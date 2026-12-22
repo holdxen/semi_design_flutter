@@ -400,6 +400,65 @@ enum MonacoLineNumbers {
 /// Mirrors `editor.matchBrackets`.
 enum MonacoMatchBrackets { always, never, near }
 
+/// `editor.guides.bracketPairs` and `editor.guides.bracketPairsHorizontal`
+/// (`IGuidesOptions`, `editorOptions.ts:4963-5080`).
+///
+/// Upstream JSON values are `false` (off), `'active'` (only the active bracket
+/// pair) and `true` (all pairs); [fromValue] and [jsonValue] map between those
+/// values and the enum so the option snapshot stays byte-for-byte upstream.
+enum MonacoBracketGuideMode {
+  off,
+  active,
+  all;
+
+  static MonacoBracketGuideMode fromValue(
+    Object? value, {
+    MonacoBracketGuideMode fallback = MonacoBracketGuideMode.off,
+  }) {
+    if (value is MonacoBracketGuideMode) return value;
+    if (value == 'active') return MonacoBracketGuideMode.active;
+    if (value == true) return MonacoBracketGuideMode.all;
+    if (value == false) return MonacoBracketGuideMode.off;
+    return fallback;
+  }
+
+  /// The upstream JSON value: `false`, `'active'` or `true`.
+  Object get jsonValue => switch (this) {
+    MonacoBracketGuideMode.off => false,
+    MonacoBracketGuideMode.active => 'active',
+    MonacoBracketGuideMode.all => true,
+  };
+}
+
+/// `editor.guides.highlightActiveIndentation` (`boolean | 'always'`).
+///
+/// `on` is upstream `true`: the active indent guide is not drawn on a line
+/// that already carries bracket-pair guides. `always` keeps it in that case.
+enum MonacoHighlightActiveIndentation {
+  off,
+  on,
+  always;
+
+  static MonacoHighlightActiveIndentation fromValue(
+    Object? value, {
+    MonacoHighlightActiveIndentation fallback =
+        MonacoHighlightActiveIndentation.on,
+  }) {
+    if (value is MonacoHighlightActiveIndentation) return value;
+    if (value == 'always') return MonacoHighlightActiveIndentation.always;
+    if (value == true) return MonacoHighlightActiveIndentation.on;
+    if (value == false) return MonacoHighlightActiveIndentation.off;
+    return fallback;
+  }
+
+  /// The upstream JSON value: `false`, `true` or `'always'`.
+  Object get jsonValue => switch (this) {
+    MonacoHighlightActiveIndentation.off => false,
+    MonacoHighlightActiveIndentation.on => true,
+    MonacoHighlightActiveIndentation.always => 'always',
+  };
+}
+
 /// Mirrors `editor.find.seedSearchStringFromSelection`.
 enum MonacoSeedSearchStringFromSelection { never, singleSelection, always }
 
@@ -1082,6 +1141,10 @@ class MonacoEditorOptions {
     int lineNumbersMinChars = 5,
     Object? selectedTextMatchMode = MonacoSelectedTextMatchMode.findOptions,
     this.showIndentGuides = true,
+    this.bracketPairs = MonacoBracketGuideMode.off,
+    this.bracketPairsHorizontal = MonacoBracketGuideMode.active,
+    this.highlightActiveBracketPair = true,
+    this.highlightActiveIndentation = MonacoHighlightActiveIndentation.on,
     bool? showCurrentLine,
     MonacoRenderLineHighlight renderLineHighlight =
         MonacoRenderLineHighlight.line,
@@ -1287,6 +1350,28 @@ class MonacoEditorOptions {
 
   /// Indentation guide rendering (M6 folds this into a nested guides option).
   final bool showIndentGuides;
+
+  /// `editor.guides.bracketPairs` — `off` (`false`, the default), `active`
+  /// (`'active'`: only the active bracket pair) or `all` (`true`).
+  ///
+  /// Consumed by `indent_guides_layer` / `bracket_pair_guides` (vertical
+  /// bracket-pair guides; wave135).
+  final MonacoBracketGuideMode bracketPairs;
+
+  /// `editor.guides.bracketPairsHorizontal` — `off` (`false`), `active`
+  /// (`'active'`, the default: only the active bracket pair) or `all` (`true`).
+  final MonacoBracketGuideMode bracketPairsHorizontal;
+
+  /// `editor.guides.highlightActiveBracketPair` (default `true`): the active
+  /// bracket pair's guides use `editorBracketPairGuide.activeBackgroundN`
+  /// (falling back to the bracket highlight colour) instead of the inactive
+  /// palette.
+  final bool highlightActiveBracketPair;
+
+  /// `editor.guides.highlightActiveIndentation` (default `true`): `off` never
+  /// highlights the active indent guide; `on` highlights it only on lines
+  /// without bracket-pair guides; `always` keeps it even when they are present.
+  final MonacoHighlightActiveIndentation highlightActiveIndentation;
 
   /// `editor.renderLineHighlight` (four modes).
   final MonacoRenderLineHighlight renderLineHighlight;
@@ -1547,6 +1632,10 @@ class MonacoEditorOptions {
     int? lineNumbersMinChars,
     Object? selectedTextMatchMode,
     bool? showIndentGuides,
+    MonacoBracketGuideMode? bracketPairs,
+    MonacoBracketGuideMode? bracketPairsHorizontal,
+    bool? highlightActiveBracketPair,
+    MonacoHighlightActiveIndentation? highlightActiveIndentation,
     bool? showCurrentLine,
     MonacoRenderLineHighlight? renderLineHighlight,
     bool? showScrollbars,
@@ -1656,6 +1745,13 @@ class MonacoEditorOptions {
       selectedTextMatchMode:
           selectedTextMatchMode ?? this.selectedTextMatchMode,
       showIndentGuides: showIndentGuides ?? this.showIndentGuides,
+      bracketPairs: bracketPairs ?? this.bracketPairs,
+      bracketPairsHorizontal:
+          bracketPairsHorizontal ?? this.bracketPairsHorizontal,
+      highlightActiveBracketPair:
+          highlightActiveBracketPair ?? this.highlightActiveBracketPair,
+      highlightActiveIndentation:
+          highlightActiveIndentation ?? this.highlightActiveIndentation,
       renderLineHighlight:
           renderLineHighlight ??
           (showCurrentLine == null
@@ -1827,8 +1923,11 @@ class MonacoEditorOptions {
         return lineNumbersMinChars;
       case 'bracketPairGuides':
         return <String, Object?>{
-          ...sub('bracketPairGuides'),
+          'bracketPairs': bracketPairs.jsonValue,
+          'bracketPairsHorizontal': bracketPairsHorizontal.jsonValue,
+          'highlightActiveBracketPair': highlightActiveBracketPair,
           'indentation': showIndentGuides,
+          'highlightActiveIndentation': highlightActiveIndentation.jsonValue,
         };
       case 'renderLineHighlight':
         return renderLineHighlight.name;
@@ -2047,6 +2146,10 @@ class MonacoEditorOptions {
         other.lineNumbersMinChars == lineNumbersMinChars &&
         other.selectedTextMatchMode == selectedTextMatchMode &&
         other.showIndentGuides == showIndentGuides &&
+        other.bracketPairs == bracketPairs &&
+        other.bracketPairsHorizontal == bracketPairsHorizontal &&
+        other.highlightActiveBracketPair == highlightActiveBracketPair &&
+        other.highlightActiveIndentation == highlightActiveIndentation &&
         other.renderLineHighlight == renderLineHighlight &&
         other.showScrollbars == showScrollbars &&
         other.bracketPairColorization == bracketPairColorization &&
@@ -2124,6 +2227,10 @@ class MonacoEditorOptions {
     lineNumbers,
     lineNumbersMinChars,
     showIndentGuides,
+    bracketPairs,
+    bracketPairsHorizontal,
+    highlightActiveBracketPair,
+    highlightActiveIndentation,
     showCurrentLine,
     showScrollbars,
     bracketPairColorization,
@@ -2200,6 +2307,10 @@ class MonacoEditorOptions {
       'selectedTextMatchMode: ${selectedTextMatchMode.name}, '
       'scrollBeyondLastColumn: $scrollBeyondLastColumn, '
       'showIndentGuides: $showIndentGuides, '
+      'bracketPairs: ${bracketPairs.name}, '
+      'bracketPairsHorizontal: ${bracketPairsHorizontal.name}, '
+      'highlightActiveBracketPair: $highlightActiveBracketPair, '
+      'highlightActiveIndentation: ${highlightActiveIndentation.name}, '
       'showCurrentLine: $showCurrentLine, showScrollbars: $showScrollbars, '
       'bracketPairColorization: $bracketPairColorization, '
       'autoIndent: $autoIndent, autoClosingBrackets: $autoClosingBrackets, '

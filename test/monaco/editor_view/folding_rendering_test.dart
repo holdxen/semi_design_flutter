@@ -15,7 +15,7 @@ import 'package:semi_design_flutter/src/monaco/editor_view/editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/lib_text_metrics.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textmate/textmate.dart'
-    show Grammar;
+    show Grammar, IThemeProvider;
 
 Widget _host(Widget child, {double width = 600, double height = 300}) =>
     Directionality(
@@ -324,6 +324,25 @@ class _FixedSpanHighlighter implements SyntaxHighlighter {
 
   @override
   List<String?> get colorMap => const <String?>[];
+
+  @override
+  List<String?> get themeColorMap => const <String?>[];
+
+  /// This fake has no compiled token theme; `SemiCodeEditor` never mounts it,
+  /// so the minimap token-theme seam is not exercised.
+  @override
+  IThemeProvider get tokenThemeProvider => throw UnimplementedError();
+
+  @override
+  List<String?>? get colorMapOverride => null;
+
+  @override
+  bool setColorMapOverride(List<String?>? colorMap) => false;
+
+  @override
+  void followStandaloneColorMapOverride(
+    List<String?>? Function()? provider,
+  ) {}
 
   @override
   int get themeRevision => 0;

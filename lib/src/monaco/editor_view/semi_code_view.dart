@@ -37,6 +37,7 @@ import '../textbuffer/selection.dart';
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
 import '../input/flutter_clipboard.dart';
+import '../theme/monaco_theme_service.dart';
 import 'text_model.dart';
 import 'view_model.dart';
 import '../textbuffer/document.dart';
@@ -219,6 +220,14 @@ class SemiCodeView extends StatefulWidget {
   /// decision, not the document's.
   final int wrapColumn;
 
+  /// Number of live `MonacoThemeService` listeners owned by mounted viewers.
+  ///
+  /// `MonacoThemeService` keeps its listener list private, so this lets tests
+  /// assert that mounting, updating and disposing a viewer neither leaks nor
+  /// duplicates a subscription.
+  @visibleForTesting
+  static int debugColorMapOverrideListenerCount = 0;
+
   @override
   State<SemiCodeView> createState() => _SemiCodeViewState();
 }
@@ -247,6 +256,16 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   /// 括号着色器；仅在 `bracketPairColorization` 开启时非空。
   BracketColorizer? _bracketColorizer;
 
+  /// `MonacoThemeService` listener: the standalone-global colour-map override
+  /// (`standaloneThemeService.ts:237,260,337-340`) is not part of the token
+  /// theme the caller's highlighter was compiled from, so the viewer has to
+  /// push it onto that highlighter and repaint when it changes.
+  void Function()? _colorMapOverrideListener;
+
+  /// The highlighter's own retheme notifier
+  /// ([SyntaxHighlighter.themeListenable]), when it exposes one.
+  Listenable? _highlighterThemeListenable;
+
   void _syncBracketColorizer() {
     if (widget.bracketPairColorization) {
       _bracketColorizer ??= BracketColorizer();
@@ -259,6 +278,11 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   void initState() {
     super.initState();
     MonacoThemes.current.addListener(_onGlobalThemeChanged);
+    _attachColorMapOverrideListener();
+    _attachHighlighterThemeListener();
+    // A viewer mounted while an override is active must paint it from the
+    // first frame: install it before the first build reads the highlighter.
+    _applyColorMapOverrideToHighlighter();
     _caret = widget.initialCaret ?? const Position(1, 1);
     _zoomLevel = widget.zoomLevel.clamp(-5, 20);
     _syncBracketColorizer();
@@ -300,12 +324,23 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       _zoomLevel = widget.zoomLevel.clamp(-5, 20);
     }
 
+    if (!identical(oldWidget.highlighter, widget.highlighter)) {
+      // The caller may hand the viewer a new highlighter at runtime: its own
+      // retheme notification must replace the old subscription, and it must be
+      // moved onto the active override before it is first painted (otherwise
+      // its own table would win for a frame and the shared cache would be
+      // rebuilt twice).
+      _attachHighlighterThemeListener();
+      _applyColorMapOverrideToHighlighter();
+    }
+
     final bool textChanged = oldWidget.text != widget.text;
     final bool styleChanged =
         oldWidget.fontSize != widget.fontSize ||
         oldWidget.lineHeight != widget.lineHeight ||
         oldWidget.fontFamily != widget.fontFamily ||
-        oldWidget.zoomLevel != widget.zoomLevel;
+        oldWidget.zoomLevel != widget.zoomLevel ||
+        oldWidget.theme != widget.theme;
 
     if (textChanged) {
       // Edit the existing document instead of rebuilding it: decorations,
@@ -363,6 +398,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
 
   @override
   void dispose() {
+    _detachColorMapOverrideListener();
+    _detachHighlighterThemeListener();
     MonacoThemes.current.removeListener(_onGlobalThemeChanged);
     _controller.attachViewModel(null);
     _viewModel.dispose();
@@ -374,8 +411,121 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   SemiCodeTheme get _theme =>
       widget.theme ?? MonacoThemes.currentTheme.semiTheme;
 
+  /// Subscribes to the standalone-global colour-map override
+  /// ([MonacoThemeService], the port's `StandaloneThemeService._colorMapOverride`,
+  /// `standaloneThemeService.ts:237,260,337-340`).
+  void _attachColorMapOverrideListener() {
+    if (_colorMapOverrideListener != null) return;
+    void listener() {
+      if (!mounted) return;
+      _onColorMapOverrideChanged();
+    }
+
+    _colorMapOverrideListener = listener;
+    SemiCodeView.debugColorMapOverrideListenerCount++;
+    MonacoThemeService.addListener(listener);
+  }
+
+  void _detachColorMapOverrideListener() {
+    final void Function()? listener = _colorMapOverrideListener;
+    if (listener != null) {
+      MonacoThemeService.removeListener(listener);
+      SemiCodeView.debugColorMapOverrideListenerCount--;
+    }
+    _colorMapOverrideListener = null;
+  }
+
+  /// Installs `MonacoThemeService.colorMapOverride` as the highlighter's
+  /// override layer (clearing it when no override is active). This mirrors
+  /// `standaloneThemeService.ts:404`, which prefers `_colorMapOverride` over
+  /// `this._theme.tokenTheme.getColorMap()`. The highlighter keeps its own
+  /// theme table underneath, so a later clear restores it.
+  ///
+  /// The real [SyntaxHighlighter] follows the standalone-global override
+  /// lazily ([StandaloneColorMapOverrideFollower]): it reads the same
+  /// `MonacoThemeService.colorMapOverride` on every span read, so a clear
+  /// performed after this viewer is disposed still restores the theme table
+  /// and drops the stale cache without waiting for a remount (the viewer has
+  /// no `Monaco` facade/registry to re-push the table). The provider closure
+  /// captures no view state; upstream's `_colorMapOverride` is
+  /// standalone-global and outlives the viewer (`standaloneThemeService.ts:237,
+  /// 337-340`).
+  void _applyColorMapOverrideToHighlighter() {
+    final SyntaxHighlighter? highlighter = widget.highlighter;
+    if (highlighter == null) return;
+    highlighter.followStandaloneColorMapOverride(
+      _readStandaloneColorMapOverride,
+    );
+  }
+
+  /// Reads the standalone-global colour-map override for the highlighter's
+  /// lazy follower. A static tear-off: it captures no viewer/state, so leaving
+  /// it installed on a shared, detached highlighter cannot keep the view alive
+  /// or observe disposed state.
+  static List<String?>? _readStandaloneColorMapOverride() =>
+      MonacoThemeService.colorMapOverride;
+
+  /// The standalone-global override changed (`setColorMapOverride` /
+  /// `monaco.languages.setColorMap` / its clear).
+  ///
+  /// The viewer renders from the caller-owned highlighter only and has no
+  /// `Monaco` facade or tokenization registry of its own (unlike
+  /// `SemiCodeEditor`), so there is nothing else to mirror: move the
+  /// highlighter to the effective table (`standaloneThemeService.ts:404`) and
+  /// repaint. A clear restores the highlighter's own table — for a
+  /// non-following custom highlighter that is its own theme, not the global
+  /// one.
+  void _onColorMapOverrideChanged() {
+    _applyColorMapOverrideToHighlighter();
+    // Rebuild whenever this view paints with a highlighter, even when the
+    // highlighter's effective table was already up to date: two viewers may
+    // share one highlighter, and the first listener installs the override
+    // (dropping the shared cache) while the second still has already-built
+    // rows holding the previous spans. The rebuild re-reads them.
+    if (widget.highlighter != null) setState(() {});
+  }
+
+  /// Subscribes to the owning TextMate theme's retheme notification, when the
+  /// caller's highlighter exposes one ([SyntaxHighlighter.themeListenable]).
+  void _attachHighlighterThemeListener() {
+    final Listenable? listenable = widget.highlighter?.themeListenable;
+    if (identical(_highlighterThemeListenable, listenable)) return;
+    _detachHighlighterThemeListener();
+    if (listenable == null) return;
+    _highlighterThemeListenable = listenable;
+    listenable.addListener(_onHighlighterThemeChanged);
+  }
+
+  void _detachHighlighterThemeListener() {
+    final Listenable? listenable = _highlighterThemeListenable;
+    if (listenable != null) {
+      listenable.removeListener(_onHighlighterThemeChanged);
+    }
+    _highlighterThemeListenable = null;
+  }
+
+  /// The highlighter's owner rethemed it in place
+  /// (`TextMateCodeTheme._applyMonacoTheme` -> `SyntaxHighlighter.retheme`):
+  /// re-assert the override layer (a custom retheme path must not drop the
+  /// standalone-global override, `standaloneThemeService.ts:404`) and repaint.
+  /// This is also what refreshes a theme-following highlighter when the viewer
+  /// was given its own chrome [SemiCodeView.theme], in which case
+  /// [_onGlobalThemeChanged] returns before rebuilding.
+  void _onHighlighterThemeChanged() {
+    if (!mounted) return;
+    _applyColorMapOverrideToHighlighter();
+    if (widget.highlighter != null) setState(() {});
+  }
+
   void _onGlobalThemeChanged() {
-    if (widget.theme != null || !mounted) return;
+    if (!mounted) return;
+    // Re-assert the override (if any) before deciding whether to rebuild: a
+    // theme switch keeps `_colorMapOverride` (`standaloneThemeService.ts:404`).
+    // A theme-following highlighter has rethemed itself (or will notify
+    // through `themeListenable`, which also repaints); a non-following custom
+    // highlighter keeps its own table after the global switch.
+    _applyColorMapOverrideToHighlighter();
+    if (widget.theme != null) return;
     _measureMetrics();
     setState(() {});
   }

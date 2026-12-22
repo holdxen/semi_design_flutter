@@ -31,6 +31,7 @@ export 'debug.dart';
 export 'encoded_token_attributes.dart';
 export 'grammar.dart';
 export 'grammar_dependencies.dart';
+export 'language_id_configuration.dart';
 export 'line_tokens.dart';
 export 'matcher.dart';
 export 'onig_lib.dart';

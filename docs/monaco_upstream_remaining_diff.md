@@ -30,7 +30,7 @@
 
 - `gaps.md` 全绿不代表语义等价；至少 §7 表中的条目应降为"部分完成"。
 - `options_matrix.md` 中 `scrollbar`、`bracketPairGuides`、`minimap`、`stickyScroll`、`lineNumbers`、`rulers`、`find`、`suggest`、`inlayHints`、`quickSuggestions` 等标 `implemented` 与代码消费情况不符。
-- `docs/monaco_editor_api.md` 称 `SemiCodeView` 支持 minimap，实际构造参数没有；文档计数"58 implemented / 122 explicit"与 registry 实际（187 spec / 62 implemented / 125 explicit）不一致。
+- `docs/monaco_editor_api.md` 称 `SemiCodeView` 支持 minimap，实际构造参数没有；文档计数"58 implemented / 122 explicit"与 registry 实际（187 spec / 62 implemented / 125 explicit）不一致。（以上为 **2026-12-16 复核快照**；当前注册表 189 spec = 180 editor 82/17/81 + 7 model 4/1/2 + 2 standalone 1/1/0 = 87/19/83，见 `options_matrix.md`。）
 - 计划里"P0 剩余 0"的结论已被本次两个 P0 推翻。
 
 ---
@@ -397,7 +397,7 @@
 - `readOnlyMessage` 是 `String?` 且只作 Semantics hint；`ariaLabel` 默认 `'Editor content'` 时被替换成 `'N lines of language'`（`semi_code_editor.dart:5591`），上游默认语义就是 Editor content；`ariaRequired` 未接。
 
 **O10 [P2][A] 文档/声明漂移**
-- `docs/monaco_editor_api.md` 称 `SemiCodeView` 支持 minimap（实际无，`semi_code_view.dart:50`）；计数"58 implemented / 122 explicit"与 registry 实际（187 spec / 62 implemented / 125 explicit；多出的 7 个是模型/派生 key）不一致，`gaps.md`/`status.md` 沿用旧口径。
+- `docs/monaco_editor_api.md` 称 `SemiCodeView` 支持 minimap（实际无，`semi_code_view.dart:50`）；计数"58 implemented / 122 explicit"与 registry 实际（187 spec / 62 implemented / 125 explicit；多出的 7 个是模型/派生 key）不一致，`gaps.md`/`status.md` 沿用旧口径。（以上为 **2026-12-16 复核快照**；当前注册表 189 spec：87 implemented / 19 partial / 83 explicitException，文档计数已于 2026-12-23 同步。）
 - `gaps.md` 78 条全 `verified` 偏乐观（见 §8）；`status.md` 若写"编辑行为 已支持 … snippet/列选/pen"也过度。
 - 旧审计 `docs/monaco_upstream_appearance_behavior_diff.md` 仍保留修复前结论，读者容易误读为现状。
 

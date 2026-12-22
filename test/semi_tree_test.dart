@@ -1046,6 +1046,51 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets(
+      'visibleKeys strict hides descendants without visible ancestors',
+      (tester) async {
+        await pumpHost(
+          tester,
+          SemiTree<SemiTreeDefaultNode>(
+            treeData: data,
+            visibleKeys: {'b'},
+            visibleKeysMode: SemiTreeVisibleKeysMode.strict,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('A'), findsNothing);
+        expect(find.text('B'), findsNothing);
+
+        await pumpHost(
+          tester,
+          SemiTree<SemiTreeDefaultNode>(
+            treeData: data,
+            visibleKeys: {'b'},
+            defaultExpandAll: true,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('A'), findsOneWidget);
+        expect(find.text('B'), findsOneWidget);
+      },
+    );
+
+    testWidgets('hiddenKeys hides the whole subtree', (tester) async {
+      await pumpHost(
+        tester,
+        SemiTree<SemiTreeDefaultNode>(
+          treeData: data,
+          defaultExpandAll: true,
+          hiddenKeys: {'a'},
+        ),
+      );
+      await tester.pump();
+      expect(find.text('A'), findsNothing);
+      expect(find.text('B'), findsNothing);
+      expect(find.text('D'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('controller search filters without onSearch callback', (
       tester,
     ) async {

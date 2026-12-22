@@ -371,6 +371,91 @@ abstract interface class SymbolInformationProvider {
   );
 }
 
+/// Reads upstream `DocumentSymbolProvider.displayName?: string`
+/// (`editor/common/languages.ts:1766-1772`).
+///
+/// The port's [DocumentSymbolProvider] and [SymbolInformationProvider]
+/// interfaces do not declare the optional property (adding a member to them
+/// would break every implementer), so a provider exposes it structurally with
+/// a `String? get displayName` getter (a non-nullable `String get displayName`
+/// works too). Returns null when the provider exposes no label, letting
+/// `OutlineModel.create`'s `provider.displayName ?? 'Unknown Outline
+/// Provider'` fallback apply. An empty string is returned unchanged: upstream
+/// only coalesces null/undefined, not falsy strings.
+String? documentSymbolProviderDisplayName(Object provider) {
+  Object? value;
+  try {
+    value = (provider as dynamic).displayName;
+  } on NoSuchMethodError {
+    return null;
+  }
+  return value is String ? value : null;
+}
+
+/// One provider in the merged outline provider list that corresponds to
+/// upstream `documentSymbolProvider.ordered(model)`.
+///
+/// Upstream 1.148 has a single
+/// `LanguageFeatureRegistry<DocumentSymbolProvider>`
+/// (`editor/common/languages.ts:1766-1776`): flat `SymbolInformation[]`
+/// results from extensions are normalised to `DocumentSymbol[]` by the
+/// extension-host adapter before registration, so every provider is
+/// hierarchical there. The port keeps legacy [SymbolInformationProvider]s in a
+/// second registry; [DocumentSymbolService.orderedOutlineProviders] merges both
+/// registries into one list using the same ordering semantics as upstream:
+/// higher [priority] (selector score counterpart) first, equal priorities
+/// later [registrationOrder] first (`languageFeatureRegistry.ts:206-227`; the
+/// port has no `isBuiltin` selector flag, so upstream's builtin
+/// de-prioritisation step has no counterpart).
+class OutlineProviderEntry {
+  const OutlineProviderEntry({
+    required this.provider,
+    required this.isLegacy,
+    required this.index,
+    required this.priority,
+    required this.registrationOrder,
+    this.displayName,
+  });
+
+  /// The [DocumentSymbolProvider] when [isLegacy] is false, or the
+  /// [SymbolInformationProvider] when it is true.
+  final Object provider;
+
+  /// Whether [provider] is a legacy flat [SymbolInformationProvider].
+  final bool isLegacy;
+
+  /// Position in the merged ordered list (0-based). Upstream
+  /// `OutlineModel.create` uses this index for `root/provider_<index>` and
+  /// `OutlineGroup.order`.
+  final int index;
+
+  /// Registration priority (upstream selector score counterpart).
+  final int priority;
+
+  /// Shared registration sequence (`Entry._time`); higher means registered
+  /// later.
+  final int registrationOrder;
+
+  /// Upstream `DocumentSymbolProvider.displayName`; null when the provider
+  /// exposes no label (callers apply the `'Unknown Outline Provider'`
+  /// fallback).
+  final String? displayName;
+
+  @override
+  String toString() =>
+      'OutlineProviderEntry(${isLegacy ? 'legacy' : 'hierarchical'} '
+      '#$index, priority $priority, order $registrationOrder'
+      '${displayName == null ? '' : ', $displayName'})';
+}
+
+typedef _OutlineProviderCandidate = ({
+  Object provider,
+  bool isLegacy,
+  int priority,
+  int registrationOrder,
+  String? displayName,
+});
+
 class DocumentSymbolService {
   DocumentSymbolService([
     LanguageFeatureRegistry<DocumentSymbolProvider>? registry,
@@ -388,9 +473,61 @@ class DocumentSymbolService {
   final LanguageFeatureRegistry<SymbolInformationProvider>
   symbolInformationRegistry;
 
-  /// Merges all matching providers (hierarchical first, then legacy
-  /// [SymbolInformation] providers), skipping providers that throw or return
-  /// `null`/empty lists and dropping results that arrive after cancellation.
+  /// The single ordered outline provider list upstream's
+  /// `OutlineModel.create` reads from `documentSymbolProvider.ordered(model)`.
+  ///
+  /// Both port registries are merged by priority descending and, for equal
+  /// priorities, later registration first. The shared
+  /// [LanguageFeatureRegistry] registration clock makes those times
+  /// comparable across the two registries, so a legacy provider and a
+  /// hierarchical provider can interleave exactly like providers in upstream's
+  /// one registry. [OutlineProviderEntry.index] is assigned after sorting,
+  /// matching upstream's provider index (used for `root/provider_<index>` and
+  /// `OutlineGroup.order`); [OutlineProviderEntry.displayName] is read
+  /// structurally from each provider (`documentSymbolProviderDisplayName`).
+  List<OutlineProviderEntry> orderedOutlineProviders(String languageId) {
+    final List<_OutlineProviderCandidate> merged = <_OutlineProviderCandidate>[
+      for (final LanguageFeatureEntry<DocumentSymbolProvider> entry
+          in registry.orderedEntriesFor(languageId))
+        (
+          provider: entry.provider,
+          isLegacy: false,
+          priority: entry.priority,
+          registrationOrder: entry.registrationOrder,
+          displayName: documentSymbolProviderDisplayName(entry.provider),
+        ),
+      for (final LanguageFeatureEntry<SymbolInformationProvider> entry
+          in symbolInformationRegistry.orderedEntriesFor(languageId))
+        (
+          provider: entry.provider,
+          isLegacy: true,
+          priority: entry.priority,
+          registrationOrder: entry.registrationOrder,
+          displayName: documentSymbolProviderDisplayName(entry.provider),
+        ),
+    ];
+    merged.sort((_OutlineProviderCandidate a, _OutlineProviderCandidate b) {
+      final int byPriority = b.priority.compareTo(a.priority);
+      if (byPriority != 0) return byPriority;
+      return b.registrationOrder.compareTo(a.registrationOrder);
+    });
+    return <OutlineProviderEntry>[
+      for (int i = 0; i < merged.length; i++)
+        OutlineProviderEntry(
+          provider: merged[i].provider,
+          isLegacy: merged[i].isLegacy,
+          index: i,
+          priority: merged[i].priority,
+          registrationOrder: merged[i].registrationOrder,
+          displayName: merged[i].displayName,
+        ),
+    ];
+  }
+
+  /// Merges all matching providers in the same single ordered list as
+  /// [orderedOutlineProviders] (upstream `documentSymbolProvider.ordered`),
+  /// skipping providers that throw or return `null`/empty lists and dropping
+  /// results that arrive after cancellation.
   ///
   /// Top-level symbols are ordered by range start like upstream
   /// `OutlineModel.getTopLevelSymbols`; each provider keeps its own child
@@ -402,30 +539,27 @@ class DocumentSymbolService {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<DocumentSymbol> result = <DocumentSymbol>[];
-    for (final DocumentSymbolProvider provider in registry.providersFor(
+    for (final OutlineProviderEntry entry in orderedOutlineProviders(
       controller.languageId,
     )) {
       if (effectiveToken.isCancelled) break;
       try {
-        final List<DocumentSymbol>? symbols = await provider
-            .provideDocumentSymbols(controller.model, effectiveToken);
-        if (symbols != null && !effectiveToken.isCancelled) {
-          result.addAll(symbols);
-        }
-      } catch (_) {
-        continue;
-      }
-    }
-    for (final SymbolInformationProvider provider
-        in symbolInformationRegistry.providersFor(controller.languageId)) {
-      if (effectiveToken.isCancelled) break;
-      try {
-        final List<SymbolInformation>? symbols = await provider
-            .provideSymbolInformation(controller.model, effectiveToken);
-        if (symbols != null &&
-            symbols.isNotEmpty &&
-            !effectiveToken.isCancelled) {
-          result.addAll(_treeFromSymbolInformation(symbols));
+        if (entry.isLegacy) {
+          final List<SymbolInformation>? symbols =
+              await (entry.provider as SymbolInformationProvider)
+                  .provideSymbolInformation(controller.model, effectiveToken);
+          if (symbols != null &&
+              symbols.isNotEmpty &&
+              !effectiveToken.isCancelled) {
+            result.addAll(_treeFromSymbolInformation(symbols));
+          }
+        } else {
+          final List<DocumentSymbol>? symbols =
+              await (entry.provider as DocumentSymbolProvider)
+                  .provideDocumentSymbols(controller.model, effectiveToken);
+          if (symbols != null && !effectiveToken.isCancelled) {
+            result.addAll(symbols);
+          }
         }
       } catch (_) {
         continue;

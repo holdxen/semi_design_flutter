@@ -1,13 +1,37 @@
 // A lightweight minimap for the editor.
 //
-// The full Monaco minimap renders glyphs on a canvas; this Flutter version
-// draws one thin run per sampled model line plus a viewport slider. With a
-// `MinimapTokensColorTracker` and accurate model line tokens it paints one run
-// per token in the tracker's `getColor(colorId)` colour (still solid runs, no
-// glyph atlas); otherwise it keeps the single `colors.foreground` bar.
+// Upstream reference (VS Code bfbf12b35b9 = 1.148.0):
+//   * `browser/viewParts/minimap/minimap.ts:166-171` — `MinimapOptions
+//     ._getMinimapForegroundOpacity`: the alpha of the theme's
+//     `minimap.foregroundOpacity` colour becomes `foregroundAlpha` (`255`
+//     when the theme does not set it);
+//   * `minimap.ts:2176-2214,2331-2395` — `InnerMinimap._renderLines` /
+//     `_renderLine`: every non-whitespace character of a view line is painted
+//     with `colorTracker.getColor(tokenColorId)`. With
+//     `editor.minimap.renderCharacters: true` (the default, `RenderMinimap
+//     .Text`) the character's coverage bitmap from `minimapCharRenderer.ts`
+//     is blended into the minimap bitmap; with `false` (`RenderMinimap
+//     .Blocks`) `blockRenderChar` paints a 50% block per character;
+//   * `minimapCharSheet.ts` / `minimapPreBaked.ts` — the 96-code atlas
+//     (ASCII 32..126 + unknown) prebaked at scales 1 and 2;
+//   * `minimapCharRenderer.ts:22-24,50` — `charDataNormal` is softened by
+//     `12/15`, `charDataLight` by `50/60`; `useLighterFont =
+//     tokensColorTracker.backgroundIsLight()` picks the lighter bitmap on
+//     light backgrounds (`minimap.ts:2178,2385`).
+//
+// Port adaptation: `renderCharacters: true` paints **character glyphs** from
+// the ported upstream prebaked atlas (`MinimapCharRenderer`) at
+// `fontScale = minimap.scale` logical pixels per column and `2 * fontScale`
+// per row; `renderCharacters: false` keeps the port's pre-existing solid
+// token runs (`_paintTokenRuns`, the `blocks` stand-in) and the
+// `colors.foreground` bar. `maxColumn` caps the drawn columns, and
+// `minimap.foregroundOpacity` (the theme colour's alpha) scales the glyph
+// coverage blend / run opacity. Without a token tracker or accurate tokens
+// the glyph renderer paints the line in `colors.foreground`.
 // It is intentionally a view over (document, scrollState) so it works with both
 // the read-only viewer and the editable editor.
 import 'dart:math' as math;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, listEquals, TargetPlatform;
@@ -16,7 +40,8 @@ import 'package:flutter/widgets.dart';
 
 import '../language/tokenization/tokenization_types.dart' show TokenizedToken;
 import '../textbuffer/document.dart';
-import '../textmate/textmate.dart' show RawTheme;
+import '../textmate/textmate.dart' show IThemeProvider, RawTheme;
+import '../theme/minimap_colors.dart';
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
 import 'layers/background_layer.dart' show EditorLayerColors;
@@ -38,6 +63,16 @@ const double kMinimapLineHeight = 2;
 /// logical pixels (the pre-existing bar width was `content.length * 1.1`).
 const double kMinimapCharWidth = 1.1;
 
+/// `editor.minimap.maxColumn` default (`editorOptions.ts:3588`).
+const int kMinimapMaxColumn = 120;
+
+/// `editor.minimap.scale` default (`editorOptions.ts:3589`).
+const int kMinimapDefaultScale = 1;
+
+/// `editor.tabSize` default (`editorOptions.ts`), used to expand tabs when
+/// laying out minimap glyphs (`minimap.ts:2362-2367`).
+const int kMinimapDefaultTabSize = 4;
+
 /// Opacity of the minimap's solid line/token runs (the pre-existing bar
 /// opacity, `colors.foreground.withValues(alpha: 0.38)`).
 const double kMinimapRunOpacity = 0.38;
@@ -49,11 +84,10 @@ const double kMinimapRunOpacity = 0.38;
 /// `useLighterFont = tokensColorTracker.backgroundIsLight()`
 /// (`minimap.ts:2178,2385`).
 ///
-/// The port has no glyph atlas (`minimapCharSheet.ts`); token runs are solid
-/// bars. The lighter bitmap's relative coverage `(50/60)/(12/15) = 25/24` is
-/// applied to a token run's alpha on light backgrounds, so light backgrounds
-/// get slightly stronger runs, mirroring upstream's heavier light-background
-/// glyphs.
+/// The glyph renderer (`MinimapCharRenderer`) applies the exact bitmap
+/// softening; the solid token runs that `renderCharacters: false` keeps still
+/// approximate it by applying the relative coverage
+/// `(50/60)/(12/15) = 25/24` to a run's alpha on light backgrounds.
 const double kMinimapLighterFontRunAlphaScale = (50 / 60) / (12 / 15);
 
 /// `editor.minimap.sectionHeaderFontSize` default.
@@ -68,10 +102,298 @@ const double kMinimapSectionHeaderGutterWidth = 8;
 /// Vertical fill behind a section header label, relative to the font size.
 const double kMinimapSectionHeaderFillFactor = 1.5;
 
+// ---------------------------------------------------------------------------
+// Character glyph atlas (`minimapCharSheet.ts`, `minimapPreBaked.ts`,
+// `minimapCharRenderer.ts`, `minimapCharRendererFactory.ts`).
+// ---------------------------------------------------------------------------
+
+/// `Constants.START_CH_CODE` — space (`minimapCharSheet.ts:10`).
+const int kMinimapCharStartCode = 32;
+
+/// `Constants.END_CH_CODE` — tilde (`minimapCharSheet.ts:11`).
+const int kMinimapCharEndCode = 126;
+
+/// `Constants.UNKNOWN_CODE` — UTF placeholder (`minimapCharSheet.ts:12`).
+const int kMinimapCharUnknownCode = 65533;
+
+/// `Constants.CHAR_COUNT` — ASCII 32..126 plus the unknown placeholder
+/// (`minimapCharSheet.ts:13`): 96 atlas entries.
+const int kMinimapCharCount = kMinimapCharEndCode - kMinimapCharStartCode + 2;
+
+/// `Constants.BASE_CHAR_WIDTH` (`minimapCharSheet.ts:18`): one logical pixel
+/// per column at `fontScale == 1`.
+const int kMinimapBaseCharWidth = 1;
+
+/// `Constants.BASE_CHAR_HEIGHT` (`minimapCharSheet.ts:17`): two logical pixels
+/// per row at `fontScale == 1`.
+const int kMinimapBaseCharHeight = 2;
+
+/// Upstream `minimapPreBaked.ts:41-45` (`prebakedMiniMaps[1]`): the 96 glyphs
+/// at scale 1, 1×2 coverage bytes per glyph, hex nibbles in atlas order
+/// (ASCII 32..126, then the unknown placeholder).
+const String _minimapPrebakedScale1Hex =
+    '0000511D6300CF609C709645A78432005642574171487021003C451900274D35D762755E8B62'
+    '9C5BA856AF57BA649530C167D1512A272A3F6038604460398526BCA2A968DB6F8957C768BE5F'
+    'BE2FB467CF5D8D5B795DC7625B5DFF50DE64C466DB2FC47CD860A65E9A2EB96CB54CE06DA763'
+    'AB2EA26860524D3763536601005116008177A8705E53AB738E6A982F88BAA35B5F5B626D9C63'
+    '6B449B737E5B7B678598869A662F6B5B8542706C704C80736A607578685B70594A49715A4522'
+    'E792';
+
+/// Upstream `minimapPreBaked.ts:47-63` (`prebakedMiniMaps[2]`): the 96 glyphs
+/// at scale 2, 2×4 coverage bytes per glyph.
+const String _minimapPrebakedScale2Hex =
+    '000000000000000055394F383D2800008B8B1F210002000081B1CBCBCC820000847AAF6B9AAF'
+    '2119BE08B8881AD60000A44FD07DCCF107015338130C00000000385972265F390B406E243763'
+    '4B4B48031B12B8A0847000001E15B29A402F0000000000004B33460B00007A752C2A00000000'
+    '00004D3900000084394B82013400ABA5CFC7AD9C0302A45A3E5A98AB000089A43382D9790000'
+    '8BA54AA087A70A0248A6A7AE6DBE0000BF6F94987EA40A01A06DCFA7A7A9030496C32F77891D'
+    '0000A99FB1A0AFA80603B29AB9CA75930D010C0948354D3900000C0948354F37460D0028BE67'
+    '3D8400000000AF9D7B6E00002B007AA8933400007AA642675C2700007984CFB9C3985B768772'
+    'A8A6B7B20000CAAECAAFC4B700009F94A6009F840009D09F9BA4CA9C0000CC8FC76DC87F0000'
+    'C991C472A2000000A894A48CA7B501079BA2C9C69BA20000B19A5D3FA89000005CA6009DA296'
+    '0901B0A7F0669FB200009D009E00B7890000DAD0F5D092820000D294D4C48BD10000B5A7A4A3'
+    'B1A50402CAB6CBA6A2000000B5A7A4A3B1A8044FCDADD19D9CB00000B7778F7B8AAE0803C9AB'
+    '5D3F5D3F00009EA09EA0BAB006039EA0989A8C7900009B9EF4D6B7C00000A9A7816CACA80000'
+    'ABAC84705D3F000096DA635CDC8C00006F486F266F263D4784006124097B00374F6D2D6D2D6D'
+    '4A3A95872322000000030000000000008D8939130000000000002E22A5C9CBC70600AB25C0B5'
+    'C9B400061A2DB04CA67001082AA6BEBEBFC606002321DACBC19E03087AA08B6768380000282F'
+    'BAC0B8CA7A88AD25BBA5A29900004C396C5894A6000040485A6E356E9442A32CD17EADA70000'
+    'B4237923628600003E2DE9C1D7B500002F25BBA5A2990000231DB6AFB4A804023025C0B5CAB5'
+    '88062B2CBDBEC0C706882435A75CA20000002326BD6A82A908048B4B9A5A668000002423A09C'
+    'B4BB060025259C9D8A7900001C1FCAB2C7C700002A2A9387ABA200002626A4A47D6E9D143331'
+    '63A0C87500004B6F9C2D643A257049364936493647358A34438355497F1A0000A24C1D590000'
+    'D38DFFBDD4CD3126';
+
+/// Decodes one of the upstream `decodeData` hex strings
+/// (`minimapPreBaked.ts:25-33`): two hex nibbles per coverage byte.
+Uint8List _decodeMinimapAtlas(String hex) {
+  int nibble(int codeUnit) {
+    if (codeUnit >= 0x30 && codeUnit <= 0x39) return codeUnit - 0x30;
+    if (codeUnit >= 0x41 && codeUnit <= 0x46) return codeUnit - 0x41 + 10;
+    if (codeUnit >= 0x61 && codeUnit <= 0x66) return codeUnit - 0x61 + 10;
+    return 0;
+  }
+
+  final Uint8List result = Uint8List(hex.length ~/ 2);
+  for (int i = 0; i < result.length; i++) {
+    result[i] =
+        (nibble(hex.codeUnitAt(i * 2)) << 4) |
+        (nibble(hex.codeUnitAt(i * 2 + 1)) & 0xF);
+  }
+  return result;
+}
+
+/// `toUint8` (`base/common/uint.ts:35-43`): clamp to 0..255 and **truncate**
+/// (`v | 0`), used by `MinimapCharRenderer.soften`.
+int _minimapToUint8(double v) {
+  if (v < 0) return 0;
+  if (v > 255) return 255;
+  return v.toInt();
+}
+
+/// `MinimapCharRenderer.soften` (`minimapCharRenderer.ts:26-33`).
+Uint8List _softenMinimapAtlas(Uint8List input, double ratio) {
+  final Uint8List result = Uint8List(input.length);
+  for (int i = 0; i < input.length; i++) {
+    result[i] = _minimapToUint8(input[i] * ratio);
+  }
+  return result;
+}
+
+/// Nearest-neighbour resample of a prebaked atlas to another scale.
+///
+/// Upstream only prebakes scales 1 and 2 (`minimapPreBaked.ts:38-63`); a
+/// configured scale 3 is sampled from the editor font by
+/// `MinimapCharRendererFactory.createSampleData` + `_downsample`. The port has
+/// no canvas font sampler, so scale 3 derives its 3×6 character bitmaps by
+/// nearest-neighbour resampling the prebaked 2×4 atlas (the 1×2 cell size and
+/// glyph layout are exact; only the glyph pixel shape is the scale-2 shapes).
+Uint8List _resampleMinimapAtlas(
+  Uint8List source,
+  int sourceScale,
+  int targetScale,
+) {
+  final int sourceWidth = kMinimapBaseCharWidth * sourceScale;
+  final int sourceHeight = kMinimapBaseCharHeight * sourceScale;
+  final int targetWidth = kMinimapBaseCharWidth * targetScale;
+  final int targetHeight = kMinimapBaseCharHeight * targetScale;
+  final Uint8List result = Uint8List(
+    kMinimapCharCount * targetWidth * targetHeight,
+  );
+  for (int ch = 0; ch < kMinimapCharCount; ch++) {
+    final int sourceCharOffset = ch * sourceWidth * sourceHeight;
+    final int targetCharOffset = ch * targetWidth * targetHeight;
+    for (int y = 0; y < targetHeight; y++) {
+      final int sy = y * sourceHeight ~/ targetHeight;
+      for (int x = 0; x < targetWidth; x++) {
+        final int sx = x * sourceWidth ~/ targetWidth;
+        result[targetCharOffset + y * targetWidth + x] =
+            source[sourceCharOffset + sy * sourceWidth + sx];
+      }
+    }
+  }
+  return result;
+}
+
+/// `getCharIndex(chCode, fontScale)` (`minimapCharSheet.ts:35-43`).
+///
+/// For scales ≤ 2 an out-of-atlas character wraps with
+/// `(chCode + CHAR_COUNT) % CHAR_COUNT` (ASCII characters are used as
+/// placeholders); at scale 3 it becomes the unknown placeholder (`index 95`).
+///
+/// Upstream's bound check is `chCode > CHAR_COUNT` (strict), which lets
+/// `chCode == CHAR_COUNT` (U+0080) through as the out-of-range index 96. The
+/// port uses `>=` so that code falls through to the same placeholder path
+/// instead of reading past the atlas.
+int minimapCharIndex(int charCode, int fontScale) {
+  int chCode = charCode - kMinimapCharStartCode;
+  if (chCode < 0 || chCode >= kMinimapCharCount) {
+    if (fontScale <= 2) {
+      return (chCode + kMinimapCharCount) % kMinimapCharCount;
+    }
+    return kMinimapCharCount - 1; // unknown symbol
+  }
+  return chCode;
+}
+
+/// `strings.isFullWidthCharacter` (`base/common/strings.ts:717-761`): CJK /
+/// full-width forms occupy two minimap columns (`minimap.ts:2374-2376`).
+bool minimapIsFullWidthCharacter(int charCode) =>
+    (charCode >= 0x2E80 && charCode <= 0xD7AF) ||
+    (charCode >= 0xF900 && charCode <= 0xFAFF) ||
+    (charCode >= 0xFF01 && charCode <= 0xFF5E) ||
+    (charCode >= 0xFFE0 && charCode <= 0xFFE6);
+
+/// `Uint8ClampedArray` conversion (ECMA-262 `ToUint8Clamp`): clamp to 0..255
+/// and round to nearest, **ties to even** — used for the blended glyph pixel
+/// channels in `MinimapCharRenderer.renderChar`.
+int _minimapClampToUint8(double v) {
+  if (v.isNaN || v <= 0) return 0;
+  if (v >= 255) return 255;
+  final int floor = v.floor();
+  final double diff = v - floor;
+  if (diff < 0.5) return floor;
+  if (diff > 0.5) return floor + 1;
+  return floor.isEven ? floor : floor + 1;
+}
+
+/// One output pixel of `MinimapCharRenderer.renderChar`
+/// (`minimapCharRenderer.ts:68-100`):
+///
+/// ```text
+/// c   = (coverage / 255) * (foregroundAlpha / 255)
+/// rgb = background + (tokenColor - background) * c    (Uint8ClampedArray)
+/// a   = max(foregroundAlpha, backgroundAlpha)
+/// ```
+///
+/// `tokenColor`'s own alpha is ignored, exactly like upstream `renderChar`
+/// (it only reads `color.r/g/b`).
+Rgba8 minimapGlyphPixel({
+  required Rgba8 background,
+  required Rgba8 tokenColor,
+  required int coverage,
+  required int foregroundAlpha,
+  required int backgroundAlpha,
+}) {
+  final int fg = foregroundAlpha.clamp(0, 255);
+  final int bgA = backgroundAlpha.clamp(0, 255);
+  final double c = (coverage / 255) * (fg / 255);
+  final int r = _minimapClampToUint8(
+    background.r + (tokenColor.r - background.r) * c,
+  );
+  final int g = _minimapClampToUint8(
+    background.g + (tokenColor.g - background.g) * c,
+  );
+  final int b = _minimapClampToUint8(
+    background.b + (tokenColor.b - background.b) * c,
+  );
+  return Rgba8(r, g, b, math.max(fg, bgA));
+}
+
+/// Port of `MinimapCharRenderer` (`minimapCharRenderer.ts:12-134`).
+///
+/// Holds the upstream softened coverage bitmaps for one `fontScale`:
+/// `charDataNormal` (`12/15`) and `charDataLight` (`50/60`). `coverageAt`
+/// returns the 0..255 coverage of one glyph pixel; the painter blends it with
+/// [minimapGlyphPixel].
+class MinimapCharRenderer {
+  MinimapCharRenderer._(this.scale, this.charDataNormal, this.charDataLight);
+
+  /// Returns the shared renderer for [scale] (clamped to upstream's 1..3
+  /// `editor.minimap.scale` range). Renderers are immutable, so they are
+  /// cached by scale (`MinimapCharRendererFactory.lastCreated`).
+  static MinimapCharRenderer forScale(int scale) {
+    final int clamped = scale.clamp(1, 3);
+    return _renderers[clamped] ??= _build(clamped);
+  }
+
+  static final Map<int, MinimapCharRenderer> _renderers =
+      <int, MinimapCharRenderer>{};
+
+  static MinimapCharRenderer _build(int scale) {
+    final Uint8List base;
+    if (scale == 1) {
+      base = _decodeMinimapAtlas(_minimapPrebakedScale1Hex);
+    } else if (scale == 2) {
+      base = _decodeMinimapAtlas(_minimapPrebakedScale2Hex);
+    } else {
+      base = _resampleMinimapAtlas(
+        _decodeMinimapAtlas(_minimapPrebakedScale2Hex),
+        2,
+        scale,
+      );
+    }
+    return MinimapCharRenderer._(
+      scale,
+      _softenMinimapAtlas(base, 12 / 15),
+      _softenMinimapAtlas(base, 50 / 60),
+    );
+  }
+
+  /// Logical-pixel font scale (upstream `MinimapOptions.fontScale`; the
+  /// port maps `editor.minimap.scale` 1..3 directly, since its minimap
+  /// geometry is in logical pixels).
+  final int scale;
+
+  /// `charDataNormal`: the raw atlas softened by `12/15`.
+  final Uint8List charDataNormal;
+
+  /// `charDataLight`: the raw atlas softened by `50/60`, used when
+  /// `useLighterFont` (light minimap background) is true.
+  final Uint8List charDataLight;
+
+  /// `BASE_CHAR_WIDTH * scale` — columns occupied by one glyph cell.
+  int get charWidth => kMinimapBaseCharWidth * scale;
+
+  /// `BASE_CHAR_HEIGHT * scale` — rows occupied by one glyph cell.
+  int get charHeight => kMinimapBaseCharHeight * scale;
+
+  /// Atlas index (`getCharIndex`) for [charCode] at this scale.
+  int charIndexFor(int charCode) => minimapCharIndex(charCode, scale);
+
+  /// Coverage (0..255) of glyph pixel ([x], [y]) for [charCode]; pixels
+  /// outside the cell are 0. [useLighterFont] selects `charDataLight`.
+  int coverageAt(int charCode, int x, int y, {bool useLighterFont = false}) {
+    if (x < 0 || x >= charWidth || y < 0 || y >= charHeight) return 0;
+    final Uint8List data = useLighterFont ? charDataLight : charDataNormal;
+    final int offset =
+        charIndexFor(charCode) * charWidth * charHeight + y * charWidth + x;
+    return data[offset];
+  }
+}
+
 /// Minimap-space scroll offset matching an editor [scrollTop].
-double minimapScrollOffset(double scrollTop, double lineHeight) {
+///
+/// [fontScale] is `editor.minimap.scale` (1..3): upstream's minimap row height
+/// is `BASE_CHAR_HEIGHT * fontScale` (2 logical pixels per row at scale 1),
+/// so the offset scales with it.
+double minimapScrollOffset(
+  double scrollTop,
+  double lineHeight, {
+  double fontScale = 1,
+}) {
   if (lineHeight <= 0) return 0;
-  return (scrollTop / lineHeight) * kMinimapLineHeight;
+  return (scrollTop / lineHeight) * kMinimapLineHeight * fontScale;
 }
 
 /// Vertical mapping between editor content pixels and minimap pixels for one
@@ -80,27 +402,29 @@ double minimapScrollOffset(double scrollTop, double lineHeight) {
 /// Two modes:
 ///
 ///   * **Legacy fixed-height** (no dynamic inputs): one editor row is
-///     [kMinimapLineHeight] minimap pixels and the window offset is
-///     `scrollTop / lineHeight * kMinimapLineHeight`. This is the pre-WP3
-///     behaviour and is kept bit-for-bit for callers that pass only
-///     `lineHeight`.
+///     `kMinimapLineHeight * fontScale` minimap pixels and the window offset
+///     is `scrollTop / lineHeight * kMinimapLineHeight * fontScale`. With the
+///     default `fontScale == 1` this is the pre-WP3 behaviour, kept
+///     bit-for-bit for callers that pass only `lineHeight`.
 ///   * **Dynamic** (any of `lineHeights`, `viewZoneController` or `viewModel`
 ///     supplied): the minimap is a linear scale of the editor's *content space*,
-///     `y = (contentY - scrollTop) * kMinimapLineHeight / defaultLineHeight`.
+///     `y = (contentY - scrollTop) * kMinimapLineHeight * fontScale /
+///     defaultLineHeight`.
 ///     A custom-height row therefore takes proportionally more minimap space and
 ///     a view zone (CodeLens row, diff spacer, …) leaves a real gap, so the
 ///     minimap window keeps tracking the editor's scroll position exactly.
 ///
-/// Limit: this is still a 2px-per-default-row run map, not Monaco's scaled
-/// glyph minimap. In dynamic mode a tall row's bar stays a single sampled bar
-/// whose height scales with the row. Token runs are solid rectangles (no glyph
-/// atlas) clipped to each view line's model slice; wrapped rows do not render
-/// indentation glyphs of their own.
+/// With `fontScale > 1` (`editor.minimap.scale: 2|3`) every row is
+/// `2 * fontScale` minimap pixels tall (upstream `minimapLineHeight =
+/// BASE_CHAR_HEIGHT * minimapScale`) and the glyph cells grow with it; the
+/// slider and hit-testing follow the same `scale`.
 class MinimapVerticalMapping {
   MinimapVerticalMapping._({
     required this.lineHeight,
     required this.scrollTop,
     required this.viewportHeight,
+    required this.fontScale,
+    required this.rowHeight,
     required this.scale,
     required this.layout,
     required this.viewModel,
@@ -122,7 +446,10 @@ class MinimapVerticalMapping {
     LineHeightsManager? lineHeights,
     ViewZoneController? viewZoneController,
     ViewModel? viewModel,
+    double fontScale = 1,
   }) {
+    final double resolvedFontScale = fontScale.clamp(1.0, 3.0).toDouble();
+    final double rowHeight = kMinimapLineHeight * resolvedFontScale;
     final bool dynamic =
         lineHeights != null || viewZoneController != null || viewModel != null;
     final double fallbackLineHeight = metrics != null && metrics.lineHeight > 0
@@ -133,9 +460,9 @@ class MinimapVerticalMapping {
         lineHeight: fallbackLineHeight,
         scrollTop: scrollTop,
         viewportHeight: viewportHeight,
-        scale: fallbackLineHeight > 0
-            ? kMinimapLineHeight / fallbackLineHeight
-            : 0,
+        fontScale: resolvedFontScale,
+        rowHeight: rowHeight,
+        scale: fallbackLineHeight > 0 ? rowHeight / fallbackLineHeight : 0,
         layout: null,
         viewModel: null,
         lineCount: documentLineCount,
@@ -176,7 +503,9 @@ class MinimapVerticalMapping {
       lineHeight: resolvedHeight,
       scrollTop: scrollTop,
       viewportHeight: viewportHeight,
-      scale: resolvedHeight > 0 ? kMinimapLineHeight / resolvedHeight : 0,
+      fontScale: resolvedFontScale,
+      rowHeight: rowHeight,
+      scale: resolvedHeight > 0 ? rowHeight / resolvedHeight : 0,
       layout: layout,
       viewModel: viewModel,
       lineCount: layout.viewLineCount,
@@ -191,6 +520,13 @@ class MinimapVerticalMapping {
 
   /// Editor viewport height.
   final double viewportHeight;
+
+  /// `editor.minimap.scale` (clamped to upstream's 1..3).
+  final double fontScale;
+
+  /// Minimap row height in logical pixels: `2 * fontScale`
+  /// (`minimapLineHeight = BASE_CHAR_HEIGHT * minimapScale` upstream).
+  final double rowHeight;
 
   /// Minimap pixels per editor pixel.
   final double scale;
@@ -208,9 +544,7 @@ class MinimapVerticalMapping {
   bool get isDynamic => layout != null;
 
   /// Minimap-space offset of the editor's top edge.
-  double get scrollOffset => isDynamic
-      ? scrollTop * scale
-      : minimapScrollOffset(scrollTop, lineHeight);
+  double get scrollOffset => scrollTop * scale;
 
   /// Minimap-space top edge of [viewLine] (1-based).
   double yForViewLine(int viewLine) {
@@ -218,7 +552,7 @@ class MinimapVerticalMapping {
     if (resolved != null) {
       return (resolved.lineTop(viewLine) - scrollTop) * scale;
     }
-    return (viewLine - 1) * kMinimapLineHeight - scrollOffset;
+    return (viewLine - 1) * rowHeight - scrollOffset;
   }
 
   /// Minimap-space height of [viewLine]'s bar.
@@ -227,7 +561,7 @@ class MinimapVerticalMapping {
     if (resolved != null) {
       return resolved.lineHeightFor(viewLine) * scale;
     }
-    return kMinimapLineHeight;
+    return rowHeight;
   }
 
   /// Minimap-space top edge of model line [modelLine].
@@ -251,7 +585,13 @@ class MinimapVerticalMapping {
           .lineNumberAtContentY(contentY)
           .clamp(1, lineCount < 1 ? 1 : lineCount);
     }
-    return minimapLineAt(localY, scrollTop, lineHeight, lineCount);
+    return minimapLineAt(
+      localY,
+      scrollTop,
+      lineHeight,
+      lineCount,
+      fontScale: fontScale,
+    );
   }
 
   /// Model line whose minimap row contains [localY].
@@ -290,11 +630,11 @@ class MinimapVerticalMapping {
   /// Editor scroll delta produced by dragging the minimap by [minimapDelta].
   ///
   /// Because the mapping is linear in content space, one minimap pixel is
-  /// `defaultLineHeight / kMinimapLineHeight` editor pixels in both modes.
+  /// `defaultLineHeight / rowHeight` editor pixels in both modes.
   double editorDeltaForMinimapDelta(double minimapDelta) {
-    final double rowHeight = layout?.defaultLineHeight ?? lineHeight;
-    if (rowHeight <= 0) return 0;
-    return minimapDelta * rowHeight / kMinimapLineHeight;
+    final double editorRowHeight = layout?.defaultLineHeight ?? lineHeight;
+    if (editorRowHeight <= 0 || rowHeight <= 0) return 0;
+    return minimapDelta * editorRowHeight / rowHeight;
   }
 }
 
@@ -303,10 +643,13 @@ int minimapLineAt(
   double localY,
   double scrollTop,
   double lineHeight,
-  int lineCount,
-) {
-  final double contentY = localY + minimapScrollOffset(scrollTop, lineHeight);
-  final int line = (contentY / kMinimapLineHeight).floor() + 1;
+  int lineCount, {
+  double fontScale = 1,
+}) {
+  final double rowHeight = kMinimapLineHeight * fontScale;
+  final double contentY =
+      localY + minimapScrollOffset(scrollTop, lineHeight, fontScale: fontScale);
+  final int line = (contentY / rowHeight).floor() + 1;
   return line.clamp(1, math.max(1, lineCount));
 }
 
@@ -432,6 +775,23 @@ String fitMinimapSectionHeaderText(
 
 bool _isWhitespace(String ch) => ch.trim().isEmpty;
 
+/// Flutter [Color] → integer [Rgba8] channels (0..255).
+///
+/// The minimap's token/background colours are carried as `Color`, while the
+/// upstream glyph blend (`MinimapCharRenderer.renderChar`, `minimap.ts:2187-
+/// 2193`) works on integer `RGBA8` channels. `toARGB32()` is the exact
+/// 0xAARRGGBB byte form (skipping the double channel rounding of the newer
+/// `Color.r/g/b/a` accessors).
+Rgba8 _minimapRgba8(Color color) {
+  final int argb = color.toARGB32();
+  return Rgba8(
+    (argb >> 16) & 0xFF,
+    (argb >> 8) & 0xFF,
+    argb & 0xFF,
+    (argb >> 24) & 0xFF,
+  );
+}
+
 /// Resolved minimap background colour.
 ///
 /// 1:1: `MinimapOptions._getMinimapBackground(theme, defaultBackgroundColor)`
@@ -476,6 +836,13 @@ class EditorMinimap extends StatefulWidget {
     this.sectionHeaderLetterSpacing = kMinimapSectionHeaderLetterSpacing,
     this.tokensColorTracker,
     this.tokenTheme,
+    this.tokenThemeProvider,
+    this.tokenThemeColorMap,
+    this.renderCharacters = true,
+    this.maxColumn = kMinimapMaxColumn,
+    this.scale = kMinimapDefaultScale,
+    this.tabSize = kMinimapDefaultTabSize,
+    this.themeColors,
   });
 
   final Document document;
@@ -529,20 +896,25 @@ class EditorMinimap extends StatefulWidget {
   ///     falling back to [colors].background when the table has no colour;
   ///   * the widget listens to the tracker, so a tokenization-registry
   ///     `changedColorMap` event (`LanguageTokenizationRegistry.setColorMap`)
-  ///     rebuilds it and repaints the painter with the new background;
+  ///     rebuilds it and repaints the painter with the new background and
+  ///     token-run colours — including the standalone colour-map override
+  ///     (`MonacoThemeService.colorMapOverride` /
+  ///     `monaco.languages.setColorMap`), which replaces the tracker's table
+  ///     at the same colour ids (`standaloneThemeService.ts:404,415`);
   ///   * when a [viewModel] (and its model's tokenization support) is supplied,
-  ///     sampled lines are painted as per-token runs using
-  ///     `tracker.getColor(colorId)` (`minimap.ts:2358-2385`) and
-  ///     `tracker.backgroundIsLight()` picks the lighter-font run alpha
-  ///     (`useLighterFont`, `minimap.ts:2178`).
+  ///     lines are painted as per-token glyphs (or solid token runs when
+  ///     [renderCharacters] is false) using `tracker.getColor(colorId)`
+  ///     (`minimap.ts:2358-2385`) and `tracker.backgroundIsLight()` picks the
+  ///     lighter-font coverage bitmap (`useLighterFont`, `minimap.ts:2178`).
   ///
   /// When null the minimap keeps its previous behaviour exactly (background
   /// from [colors].background, bars from [colors].foreground). The theme
   /// `minimap.background` override, when set on [colors], still wins.
   ///
   /// Without a [viewModel] — or when the model has no tokenization support /
-  /// the tracker has no colour table — the bar map keeps painting one
-  /// `colors.foreground` bar per sampled line, unchanged.
+  /// the tracker has no colour table — the glyph map (or, with
+  /// [renderCharacters] false, the bar map) paints the line in
+  /// `colors.foreground`.
   final MinimapTokensColorTracker? tokensColorTracker;
 
   /// The token theme (`RawTheme`, `rules[]`) used to resolve a model token's
@@ -554,7 +926,63 @@ class EditorMinimap extends StatefulWidget {
   /// The port's `TokenizedToken` has no encoded foreground id, so this
   /// scope-match is how the minimap recovers the colour id that upstream's
   /// `ViewLineData.tokens.getForeground(tokenIndex)` carries.
+  ///
+  /// The resolver returns the token theme's foreground id itself (not a
+  /// colour-hex lookup), so the tracker's current table — the theme table or
+  /// the active colour-map override — is indexed by the same ids and the
+  /// minimap paints the override colours while one is active (see
+  /// `minimap_token_colors.dart` and `minimap.ts:2359-2360`).
   final RawTheme? tokenTheme;
+
+  /// An already-compiled token theme provider to resolve token scopes against,
+  /// instead of re-parsing [tokenTheme] (or the global theme). Useful when the
+  /// editor paints with a custom `TextMateCodeTheme`: `SemiCodeEditor` passes
+  /// its highlighter's grammar theme provider here, so the minimap's scope
+  /// matching uses the same token rules as the painted code, not only
+  /// `MonacoThemes.currentTheme.tokenTheme`.
+  ///
+  /// When non-null it takes precedence over [tokenTheme]; when null the
+  /// existing `tokenTheme ?? MonacoThemes.currentTheme.tokenTheme` fallback is
+  /// unchanged.
+  final IThemeProvider? tokenThemeProvider;
+
+  /// The token theme's own colour table for [tokenThemeProvider]'s foreign-
+  /// table hex fallback (`minimap_token_colors.dart`); the highlighter's
+  /// `themeColorMap` in `SemiCodeEditor`. Optional: without it a token id that
+  /// does not index the tracker table falls back to `DefaultForeground`.
+  final List<String?>? tokenThemeColorMap;
+
+  /// `editor.minimap.renderCharacters` (default `true`,
+  /// `editorOptions.ts:3587`): `true` paints actual character glyphs from the
+  /// ported upstream atlas (`MinimapCharRenderer`), `false` keeps the port's
+  /// solid token runs / foreground bars (`RenderMinimap.Blocks` stand-in).
+  final bool renderCharacters;
+
+  /// `editor.minimap.maxColumn` (default 120, `editorOptions.ts:3588`): the
+  /// glyph renderer stops after this many columns (`minimap.ts:2345,2378-2380`
+  /// `maxDx = target.width - charWidth`; the upstream widget width is
+  /// `maxColumn * charWidth + MINIMAP_GUTTER_WIDTH`).
+  final int maxColumn;
+
+  /// `editor.minimap.scale` (default 1; upstream's validator clamps it to
+  /// 1..3, `editorOptions.ts:2830-2833,3708`): glyph cell size and minimap row
+  /// height scale with it (`minimapCharWidth = BASE_CHAR_WIDTH * fontScale`,
+  /// `minimapLineHeight = BASE_CHAR_HEIGHT * fontScale`).
+  final int scale;
+
+  /// `editor.tabSize` (default 4): a tab advances `tabSize - (charIndex +
+  /// tabsCharDelta) % tabSize` columns (`minimap.ts:2362-2367`).
+  final int tabSize;
+
+  /// The theme's resolved colour table (`MonacoTheme.semiTheme.themeColors`
+  /// or `SemiCodeTheme.themeColors`) used to resolve
+  /// `minimap.foregroundOpacity` → `foregroundAlpha`
+  /// (`MinimapOptions._getMinimapForegroundOpacity`, `minimap.ts:166-171`).
+  ///
+  /// When null the current global theme's table
+  /// (`MonacoThemes.currentTheme.semiTheme.themeColors`) is used; a theme
+  /// without the key (or a legacy palette without a table) resolves to `255`.
+  final Map<String, int>? themeColors;
 
   @override
   State<EditorMinimap> createState() => _EditorMinimapState();
@@ -628,6 +1056,13 @@ class _EditorMinimapState extends State<EditorMinimap> {
       :sectionHeaderLetterSpacing,
       :tokensColorTracker,
       :tokenTheme,
+      :tokenThemeProvider,
+      :tokenThemeColorMap,
+      :renderCharacters,
+      :maxColumn,
+      :scale,
+      :tabSize,
+      :themeColors,
     ) = widget;
     final Widget body = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -754,6 +1189,13 @@ class _EditorMinimapState extends State<EditorMinimap> {
                   sectionHeaderLetterSpacing: sectionHeaderLetterSpacing,
                   tokensColorTracker: tokensColorTracker,
                   tokenTheme: tokenTheme,
+                  tokenThemeProvider: tokenThemeProvider,
+                  tokenThemeColorMap: tokenThemeColorMap,
+                  renderCharacters: renderCharacters,
+                  maxColumn: maxColumn,
+                  scale: scale,
+                  tabSize: tabSize,
+                  themeColors: themeColors,
                 ),
               ),
             );
@@ -825,7 +1267,22 @@ class MinimapPainter extends CustomPainter {
     this.sectionHeaderLetterSpacing = kMinimapSectionHeaderLetterSpacing,
     this.tokensColorTracker,
     RawTheme? tokenTheme,
+    this.tokenThemeProvider,
+    this.tokenThemeColorMap,
+    this.renderCharacters = true,
+    int maxColumn = kMinimapMaxColumn,
+    int scale = kMinimapDefaultScale,
+    int tabSize = kMinimapDefaultTabSize,
+    Map<String, int>? themeColors,
   }) : tokenTheme = tokenTheme ?? MonacoThemes.currentTheme.tokenTheme,
+       maxColumn = maxColumn.clamp(1, 10000),
+       scale = scale.clamp(1, 3),
+       tabSize = tabSize < 1 ? 1 : tabSize,
+       themeColors =
+           themeColors ?? MonacoThemes.currentTheme.semiTheme.themeColors,
+       foregroundAlpha = minimapForegroundAlphaFromThemeColors(
+         themeColors ?? MonacoThemes.currentTheme.semiTheme.themeColors,
+       ),
        lineHeightsRevision = lineHeights?.revision,
        zonesRevision = viewZoneController?.revision,
        tokensRevision = tokensColorTracker?.revision;
@@ -869,6 +1326,38 @@ class MinimapPainter extends CustomPainter {
   /// global theme's rules when the caller did not supply one.
   final RawTheme tokenTheme;
 
+  /// An already-compiled token theme provider (see
+  /// [EditorMinimap.tokenThemeProvider]); when non-null it takes precedence
+  /// over [tokenTheme] for token scope matching.
+  final IThemeProvider? tokenThemeProvider;
+
+  /// The compiled theme's own colour table for the foreign-table fallback
+  /// (see [EditorMinimap.tokenThemeColorMap]).
+  final List<String?>? tokenThemeColorMap;
+
+  /// `editor.minimap.renderCharacters` (see [EditorMinimap.renderCharacters]).
+  final bool renderCharacters;
+
+  /// `editor.minimap.maxColumn` clamped to upstream's 1..10000 validator.
+  final int maxColumn;
+
+  /// `editor.minimap.scale` clamped to upstream's 1..3 validator.
+  final int scale;
+
+  /// `editor.tabSize` (>= 1): tab expansion column width for glyph layout.
+  final int tabSize;
+
+  /// The theme colour table used to resolve `minimap.foregroundOpacity`.
+  final Map<String, int> themeColors;
+
+  /// `MinimapOptions.foregroundAlpha` (`minimap.ts:167-171`, `:155`): the
+  /// theme's `minimap.foregroundOpacity` alpha (0..255), `255` when unset.
+  /// Applies to glyph coverage blending (`renderChar`), the solid token runs
+  /// and the `colors.foreground` fallback; decorations and selections do not
+  /// use it upstream (`grep foregroundAlpha minimap.ts` matches only
+  /// `_renderLines`/`_renderLine`).
+  final int foregroundAlpha;
+
   @override
   void paint(Canvas canvas, Size size) {
     final MinimapVerticalMapping mapping = MinimapVerticalMapping.resolve(
@@ -880,6 +1369,7 @@ class MinimapPainter extends CustomPainter {
       lineHeights: lineHeights,
       viewZoneController: viewZoneController,
       viewModel: viewModel,
+      fontScale: scale.toDouble(),
     );
     final int lineCount = mapping.lineCount;
     if (lineCount <= 0 || size.height <= 0) return;
@@ -894,23 +1384,22 @@ class MinimapPainter extends CustomPainter {
       // paints an opaque background through ColoredBox as well; painting it
       // here keeps a standalone painter (and the section-header fill below) on
       // the same resolved colour. Without a tracker and without a theme
-      // override the pre-existing bar-only painter is unchanged.
+      // override the pre-existing painter does not fill the canvas (only the
+      // glyphs / bars are painted over the widget's background).
       canvas.drawRect(Offset.zero & size, Paint()..color = background);
     }
 
-    // 1:1: `minimapLineHeight` — a 2px line, not the document stretched to
-    // fill the whole minimap height. The minimap window follows the editor's
-    // scroll position (it is a window into the document, not the whole file).
-    // Sample lines so very large documents do not paint one rect per line.
-    final int step = math.max(1, (lineCount / size.height).ceil());
-    final int firstLine = mapping.viewLineAtY(0);
-    final int firstSample = ((firstLine - 1) ~/ step) * step + 1;
+    // 1:1: `minimapLineHeight` — a 2px line (`2 * minimap.scale`), not the
+    // document stretched to fill the whole minimap height. The minimap window
+    // follows the editor's scroll position (it is a window into the document,
+    // not the whole file).
     final ViewModel? vm = mapping.viewModel;
     final TextModel? model = vm?.model;
-    // Per-token glyph runs need a colour tracker with a usable colour table
+    // Per-token glyphs/runs need a colour tracker with a usable colour table
     // (`DefaultForeground` is id 1), a view model carrying the model's
     // tokenization, and a tokenizer support installed on that model. Without
-    // all three the sampled lines keep the existing `colors.foreground` bar.
+    // all three the lines are painted in `colors.foreground` (glyphs when
+    // `renderCharacters`, the foreground bar otherwise).
     final List<String?>? trackerColorMap = tracker?.colorMap;
     final bool canPaintTokenRuns =
         tracker != null &&
@@ -919,71 +1408,103 @@ class MinimapPainter extends CustomPainter {
         trackerColorMap != null &&
         trackerColorMap.length > ColorId.defaultForeground;
     final MinimapTokenColorResolver? tokenColorResolver = canPaintTokenRuns
-        ? MinimapTokenColorResolver.forTracker(tracker, tokenTheme: tokenTheme)
+        ? MinimapTokenColorResolver.forTracker(
+            tracker,
+            tokenTheme: tokenTheme,
+            tokenThemeProvider: tokenThemeProvider,
+            themeColorMap: tokenThemeColorMap,
+          )
         : null;
     // Upstream `minimap.ts:2178`: `useLighterFont = tokensColorTracker
     // .backgroundIsLight()` (`>= 0.5` default-background luminance); it picks
     // the heavier `charDataLight` glyph bitmap (`minimapCharRenderer.ts:22-24,
-    // 50`). The port's solid-run renderer applies the same relative coverage to
-    // the run alpha (see `kMinimapLighterFontRunAlphaScale`).
+    // 50`). The solid-run renderer applies the same relative coverage to the
+    // run alpha (see `kMinimapLighterFontRunAlphaScale`).
     final bool useLighterFont = tracker != null && tracker.backgroundIsLight();
-    final Paint linePaint = Paint()
-      ..color = colors.foreground.withValues(alpha: kMinimapRunOpacity);
-    for (int line = firstSample; line <= lineCount; line += step) {
-      final ViewLine? viewLine = vm?.getLine(line);
-      final String content = viewLine != null
-          ? viewLine.content
-          : document.getLineContent(line);
-      if (content.trim().isEmpty) continue;
-      // In dynamic mode the bar rises and falls with the row's real height
-      // (custom line height) and the row's offset includes any zones above it.
-      final double y = mapping.yForViewLine(line);
-      final double rowHeight = mapping.rowHeightForViewLine(line);
-      if (y + rowHeight < 0) continue;
-      if (y > size.height) break;
-      final MinimapTokenColorResolver? resolver = tokenColorResolver;
-      if (resolver != null && viewLine != null && model != null) {
-        // `model.tokenization.getLineTokens` is the port counterpart of
-        // `ViewLineData.tokens` (`viewModelLines.ts:1243-1255`). Paint must be
-        // a pure store read like upstream's (its tokenizer runs in the
-        // background): the port's eager `getLineTokens` would synchronously
-        // tokenize the invalid suffix up to the last sampled line and mutate
-        // the token store during build, so the minimap uses the pure read half
-        // (`getLineTokensWithoutTokenizing`) and only paints tokens for lines
-        // whose token store entry is accurate (`hasAccurateTokensForLine`).
-        // Lines that are not tokenized yet keep the fallback foreground bar.
-        final int modelLine = viewLine.modelLineNumber;
-        if (model.tokenization.hasAccurateTokensForLine(modelLine)) {
-          final List<TokenizedToken> tokens = model.tokenization
-              .getLineTokensWithoutTokenizing(modelLine)
-              .tokens;
-          if (tokens.isNotEmpty) {
-            _paintTokenRuns(
-              canvas,
-              size: size,
-              content: content,
-              viewLine: viewLine,
-              tokens: tokens,
-              y: y,
-              rowHeight: rowHeight,
-              step: step,
-              resolver: resolver,
-              tracker: tracker!,
-              useLighterFont: useLighterFont,
-            );
-            continue;
+    if (renderCharacters) {
+      // `editor.minimap.renderCharacters: true` — `RenderMinimap.Text`:
+      // per-character glyph coverage from the ported upstream atlas.
+      _paintCharacterLines(
+        canvas,
+        size: size,
+        mapping: mapping,
+        vm: vm,
+        model: model,
+        background: background,
+        tracker: tracker,
+        tokenColorResolver: tokenColorResolver,
+        useLighterFont: useLighterFont,
+      );
+    } else {
+      // `editor.minimap.renderCharacters: false` — the port's pre-existing
+      // solid token runs / foreground bars (Blocks stand-in). Sample lines so
+      // very large documents do not paint one rect per line.
+      final int step = math.max(1, (lineCount / size.height).ceil());
+      final int firstLine = mapping.viewLineAtY(0);
+      final int firstSample = ((firstLine - 1) ~/ step) * step + 1;
+      final Paint linePaint = Paint()
+        ..color = colors.foreground.withValues(
+          alpha: kMinimapRunOpacity * foregroundAlpha / 255,
+        );
+      for (int line = firstSample; line <= lineCount; line += step) {
+        final ViewLine? viewLine = vm?.getLine(line);
+        final String content = viewLine != null
+            ? viewLine.content
+            : document.getLineContent(line);
+        if (content.trim().isEmpty) continue;
+        // In dynamic mode the bar rises and falls with the row's real height
+        // (custom line height) and the row's offset includes any zones above
+        // it.
+        final double y = mapping.yForViewLine(line);
+        final double rowHeight = mapping.rowHeightForViewLine(line);
+        if (y + rowHeight < 0) continue;
+        if (y > size.height) break;
+        final MinimapTokenColorResolver? resolver = tokenColorResolver;
+        if (resolver != null && viewLine != null && model != null) {
+          // `model.tokenization.getLineTokens` is the port counterpart of
+          // `ViewLineData.tokens` (`viewModelLines.ts:1243-1255`). Paint must
+          // be a pure store read like upstream's (its tokenizer runs in the
+          // background): the port's eager `getLineTokens` would synchronously
+          // tokenize the invalid suffix up to the last sampled line and mutate
+          // the token store during build, so the minimap uses the pure read
+          // half (`getLineTokensWithoutTokenizing`) and only paints tokens for
+          // lines whose token store entry is accurate
+          // (`hasAccurateTokensForLine`). Lines that are not tokenized yet keep
+          // the fallback foreground bar.
+          final int modelLine = viewLine.modelLineNumber;
+          if (model.tokenization.hasAccurateTokensForLine(modelLine)) {
+            final List<TokenizedToken> tokens = model.tokenization
+                .getLineTokensWithoutTokenizing(modelLine)
+                .tokens;
+            if (tokens.isNotEmpty) {
+              _paintTokenRuns(
+                canvas,
+                size: size,
+                content: content,
+                viewLine: viewLine,
+                tokens: tokens,
+                y: y,
+                rowHeight: rowHeight,
+                step: step,
+                resolver: resolver,
+                tracker: tracker!,
+                useLighterFont: useLighterFont,
+                foregroundAlpha: foregroundAlpha,
+              );
+              continue;
+            }
           }
         }
+        // Fallback: the pre-existing foreground bar.
+        final double lineWidth = math.min(
+          size.width,
+          content.length * kMinimapCharWidth,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(2, y, lineWidth, math.max(1, rowHeight * step * 0.55)),
+          linePaint,
+        );
       }
-      // Fallback: the pre-existing foreground bar.
-      final double lineWidth = math.min(
-        size.width,
-        content.length * kMinimapCharWidth,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(2, y, lineWidth, math.max(1, rowHeight * step * 0.55)),
-        linePaint,
-      );
     }
 
     _paintSectionHeaders(canvas, size, mapping, background);
@@ -1004,8 +1525,9 @@ class MinimapPainter extends CustomPainter {
     }
   }
 
-  /// Port stand-in for `InnerMinimap._renderLine`'s glyph loop
-  /// (`browser/viewParts/minimap/minimap.ts:2332-2395`).
+  /// Port stand-in for `InnerMinimap._renderLine` in `RenderMinimap.Blocks`
+  /// mode (`browser/viewParts/minimap/minimap.ts:2332-2395`), used when
+  /// [renderCharacters] is false.
   ///
   /// For every token of the view line, colour = `tracker.getColor(
   /// resolver.colorIdForToken(token))` and the token's non-whitespace cells are
@@ -1013,12 +1535,14 @@ class MinimapPainter extends CustomPainter {
   ///   * spaces and tabs are skipped (`minimap.ts:2362-2369`);
   ///   * the line stops at the minimap edge (`dx > maxDx` -> `return`);
   ///   * `useLighterFont` selects the heavier light-background glyph bitmap
-  ///     (`kMinimapLighterFontRunAlphaScale`).
+  ///     (`kMinimapLighterFontRunAlphaScale`);
+  ///   * the run alpha is multiplied by `foregroundAlpha / 255` like upstream
+  ///     `blockRenderChar`'s `0.5 * (foregroundAlpha / 255)`.
   ///
-  /// The port's bar map has no glyph atlas, so a run is a solid bar at
-  /// [kMinimapRunOpacity] (the existing bar opacity) with the token colour, and
-  /// cells are [kMinimapCharWidth] wide from the same 2px inset the bar map has
-  /// used since its first version (upstream's `MINIMAP_GUTTER_WIDTH` is 8).
+  /// The pre-existing port bar map has no glyph atlas, so a run is a solid bar
+  /// at [kMinimapRunOpacity] (the existing bar opacity) with the token colour,
+  /// and cells are [kMinimapCharWidth] wide from the same 2px inset the bar map
+  /// has used since its first version (upstream's `MINIMAP_GUTTER_WIDTH` is 8).
   void _paintTokenRuns(
     Canvas canvas, {
     required Size size,
@@ -1031,6 +1555,7 @@ class MinimapPainter extends CustomPainter {
     required MinimapTokenColorResolver resolver,
     required MinimapTokensColorTracker tracker,
     required bool useLighterFont,
+    required int foregroundAlpha,
   }) {
     // Tokens are offsets in the model line; the view line shows the slice of
     // model columns `startColumn..endColumn` (the whole line unless wrapped).
@@ -1065,7 +1590,11 @@ class MinimapPainter extends CustomPainter {
         (localEnd - localStart) * kMinimapCharWidth,
       );
       if (runWidth <= 0) continue;
-      final double alpha = (color.a / 255) * kMinimapRunOpacity * fontScale;
+      final double alpha =
+          (color.a / 255) *
+          kMinimapRunOpacity *
+          fontScale *
+          (foregroundAlpha / 255);
       canvas.drawRect(
         Rect.fromLTWH(x, y, runWidth, runHeight),
         Paint()
@@ -1076,6 +1605,276 @@ class MinimapPainter extends CustomPainter {
 
   static bool _isMinimapBlank(int charCode) =>
       charCode == 0x20 /* space */ || charCode == 0x09 /* tab */;
+
+  /// `InnerMinimap._renderLines` for `editor.minimap.renderCharacters: true`
+  /// (`minimap.ts:2176-2214`): walks every view line in the visible window and
+  /// paints its characters with the ported [MinimapCharRenderer] atlas.
+  ///
+  /// Unlike the solid-run map this does not sample/skip lines: upstream renders
+  /// every line whose row intersects the minimap canvas, with
+  /// `renderBackground = background over DefaultBackground` and
+  /// `backgroundAlpha = background.a` (`minimap.ts:2187-2193`).
+  void _paintCharacterLines(
+    Canvas canvas, {
+    required Size size,
+    required MinimapVerticalMapping mapping,
+    required ViewModel? vm,
+    required TextModel? model,
+    required Color background,
+    required MinimapTokensColorTracker? tracker,
+    required MinimapTokenColorResolver? tokenColorResolver,
+    required bool useLighterFont,
+  }) {
+    final int backgroundAlpha = _minimapRgba8(background).a;
+    final Rgba8 renderBackground = _minimapRenderBackgroundRgb(
+      background,
+      tracker,
+    );
+    final Rgba8 fallbackColor = _minimapRgba8(colors.foreground);
+    final int firstLine = mapping.viewLineAtY(0);
+    final int lineCount = mapping.lineCount;
+    for (int line = firstLine; line <= lineCount; line++) {
+      final ViewLine? viewLine = vm?.getLine(line);
+      final String content = viewLine != null
+          ? viewLine.content
+          : document.getLineContent(line);
+      if (content.trim().isEmpty) continue;
+      final double y = mapping.yForViewLine(line);
+      final double rowHeight = mapping.rowHeightForViewLine(line);
+      if (y + rowHeight < 0) continue;
+      if (y > size.height) break;
+      List<TokenizedToken>? tokens;
+      if (tokenColorResolver != null && viewLine != null && model != null) {
+        final int modelLine = viewLine.modelLineNumber;
+        if (model.tokenization.hasAccurateTokensForLine(modelLine)) {
+          final List<TokenizedToken> lineTokens = model.tokenization
+              .getLineTokensWithoutTokenizing(modelLine)
+              .tokens;
+          if (lineTokens.isNotEmpty) tokens = lineTokens;
+        }
+      }
+      _paintGlyphLine(
+        canvas,
+        size: size,
+        content: content,
+        viewLine: viewLine,
+        tokens: tokens,
+        y: y,
+        rowHeight: rowHeight,
+        resolver: tokenColorResolver,
+        tracker: tracker,
+        useLighterFont: useLighterFont,
+        renderBackground: renderBackground,
+        fallbackColor: fallbackColor,
+        backgroundAlpha: backgroundAlpha,
+      );
+    }
+  }
+
+  /// Upstream `InnerMinimap._renderLines`'s `renderBackground`
+  /// (`minimap.ts:2187-2193`): the resolved minimap background composited
+  /// over the tracker's `DefaultBackground` by its own alpha, rounded per
+  /// channel. When the tracker has no `DefaultBackground` (port-only: no
+  /// tracker or an empty table) the fallback is `colors.background`.
+  Rgba8 _minimapRenderBackgroundRgb(
+    Color background,
+    MinimapTokensColorTracker? tracker,
+  ) {
+    Rgba8 defaultBackground = tracker != null
+        ? tracker.getColor(ColorId.defaultBackground)
+        : Rgba8.empty;
+    if (defaultBackground.isEmpty) {
+      defaultBackground = _minimapRgba8(colors.background);
+    }
+    final Rgba8 bg = _minimapRgba8(background);
+    final double backgroundA = bg.a / 255;
+    int channel(int c, int d) =>
+        ((c - d) * backgroundA + d).round().clamp(0, 255);
+    return Rgba8(
+      channel(bg.r, defaultBackground.r),
+      channel(bg.g, defaultBackground.g),
+      channel(bg.b, defaultBackground.b),
+      255,
+    );
+  }
+
+  /// Upstream `InnerMinimap._renderLine` for `RenderMinimap.Text`
+  /// (`minimap.ts:2331-2395`).
+  ///
+  /// Mirrors the upstream loop literally:
+  ///   * `dx` starts at `MINIMAP_GUTTER_WIDTH` (8) and stops at
+  ///     `maxDx = target.width - charWidth` (`dx > maxDx` -> return);
+  ///   * `target.width` is capped by `maxColumn * charWidth + gutter`, matching
+  ///     upstream's `minimapMaxWidth = maxColumn * minimapCharWidth` layout;
+  ///   * tabs advance `tabSize - (charIndex + tabsCharDelta) % tabSize`
+  ///     columns, spaces advance one column, neither draws (`:2362-2369`);
+  ///   * every other character draws one glyph in the token's colour, or two
+  ///     for a full-width character (`:2371-2390`);
+  ///   * each glyph is vertically centred when the row is taller than the
+  ///     character cell (`innerLinePadding`, `:2185-2186`); a 1px row forces a
+  ///     1px glyph height (`force1pxHeight = minimapLineHeight === 1`);
+  ///   * token colours come from `tracker.getColor(resolver.colorIdForToken
+  ///     (token))` (see `minimap_token_colors.dart`) and characters outside
+  ///     accurate tokens use `colors.foreground`;
+  ///   * `useLighterFont` picks `charDataLight`; `foregroundAlpha` scales the
+  ///     coverage blend (`minimapCharRenderer.ts:50,68-100`).
+  void _paintGlyphLine(
+    Canvas canvas, {
+    required Size size,
+    required String content,
+    required ViewLine? viewLine,
+    required List<TokenizedToken>? tokens,
+    required double y,
+    required double rowHeight,
+    required MinimapTokenColorResolver? resolver,
+    required MinimapTokensColorTracker? tracker,
+    required bool useLighterFont,
+    required Rgba8 renderBackground,
+    required Rgba8 fallbackColor,
+    required int backgroundAlpha,
+  }) {
+    final MinimapCharRenderer renderer = MinimapCharRenderer.forScale(scale);
+    final double charWidth = renderer.charWidth.toDouble();
+    final double cellHeight = renderer.charHeight.toDouble();
+    final double maxDx =
+        math.min(
+          size.width,
+          maxColumn * charWidth + kMinimapSectionHeaderGutterWidth,
+        ) -
+        charWidth;
+    // Upstream `minimap.ts:2185-2186`: `force1pxHeight = minimapLineHeight
+    // === 1`; a taller row centres its glyph cell (`innerLinePadding`).
+    final bool force1pxHeight = rowHeight == 1;
+    final double innerLinePadding = rowHeight > cellHeight
+        ? ((rowHeight - cellHeight) / 2).floorToDouble()
+        : 0;
+    final double dy = y + innerLinePadding;
+    // Tokens are offsets in the model line; the view line shows the slice of
+    // model columns `startColumn..endColumn` (the whole line unless wrapped).
+    final int sliceStart = viewLine == null
+        ? 0
+        : math.max(0, viewLine.startColumn - 1);
+    final int sliceEnd = sliceStart + content.length;
+    final List<({int start, int end, Rgba8 color})> spans =
+        <({int start, int end, Rgba8 color})>[];
+    if (tokens != null && resolver != null && tracker != null) {
+      for (final TokenizedToken token in tokens) {
+        final int start = math.max(token.startIndex, sliceStart) - sliceStart;
+        final int end = math.min(token.endIndex, sliceEnd) - sliceStart;
+        if (end <= start) continue;
+        spans.add((
+          start: start,
+          end: end,
+          color: tracker.getColor(resolver.colorIdForToken(token)),
+        ));
+      }
+    }
+    double dx = kMinimapSectionHeaderGutterWidth.toDouble();
+    int tabsCharDelta = 0;
+    int spanIndex = 0;
+    for (int charIndex = 0; charIndex < content.length; charIndex++) {
+      if (dx > maxDx) return; // hit edge of minimap
+      final int charCode = content.codeUnitAt(charIndex);
+      if (charCode == 0x09 /* Tab */ ) {
+        final int insertSpacesCount =
+            tabSize - (charIndex + tabsCharDelta) % tabSize;
+        tabsCharDelta += insertSpacesCount - 1;
+        // No need to render anything since tab is invisible.
+        dx += insertSpacesCount * charWidth;
+      } else if (charCode == 0x20 /* Space */ ) {
+        // No need to render anything since space is invisible.
+        dx += charWidth;
+      } else {
+        while (spanIndex + 1 < spans.length &&
+            charIndex >= spans[spanIndex].end) {
+          spanIndex++;
+        }
+        final Rgba8 tokenColor =
+            spanIndex < spans.length &&
+                charIndex >= spans[spanIndex].start &&
+                charIndex < spans[spanIndex].end
+            ? spans[spanIndex].color
+            : fallbackColor;
+        // Render twice for a full width character (`minimap.ts:2374-2376`).
+        final int count = minimapIsFullWidthCharacter(charCode) ? 2 : 1;
+        for (int i = 0; i < count; i++) {
+          _paintGlyph(
+            canvas,
+            renderer: renderer,
+            dx: dx,
+            dy: dy,
+            charCode: charCode,
+            tokenColor: tokenColor,
+            background: renderBackground,
+            backgroundAlpha: backgroundAlpha,
+            size: size,
+            useLighterFont: useLighterFont,
+            force1pxHeight: force1pxHeight,
+          );
+          dx += charWidth;
+          if (dx > maxDx) return; // hit edge of minimap
+        }
+      }
+    }
+  }
+
+  /// Port of `MinimapCharRenderer.renderChar` (`minimapCharRenderer.ts:35-101`):
+  /// paints the glyph's coverage bitmap as 1×1 logical-pixel rects whose
+  /// colours are the upstream blended output pixels ([minimapGlyphPixel]).
+  ///
+  /// Upstream writes the blended RGBA into the minimap `ImageData`; Flutter
+  /// draws each output pixel as an opaque `Rect` of the same colour. The outer
+  /// `dx + charWidth > target.width || dy + renderHeight > target.height` guard
+  /// mirrors upstream's "bad render request outside image data" early return
+  /// (`minimapCharRenderer.ts:55-58`).
+  void _paintGlyph(
+    Canvas canvas, {
+    required MinimapCharRenderer renderer,
+    required double dx,
+    required double dy,
+    required int charCode,
+    required Rgba8 tokenColor,
+    required Rgba8 background,
+    required int backgroundAlpha,
+    required Size size,
+    required bool useLighterFont,
+    required bool force1pxHeight,
+  }) {
+    final double charWidth = renderer.charWidth.toDouble();
+    final double renderHeight = force1pxHeight
+        ? 1.0
+        : renderer.charHeight.toDouble();
+    if (dx + charWidth > size.width || dy + renderHeight > size.height) {
+      return;
+    }
+    final int rows = renderHeight.toInt();
+    for (int y = 0; y < rows; y++) {
+      final double pixelY = dy + y;
+      if (pixelY < 0 || pixelY >= size.height) continue;
+      for (int x = 0; x < renderer.charWidth; x++) {
+        final int coverage = renderer.coverageAt(
+          charCode,
+          x,
+          y,
+          useLighterFont: useLighterFont,
+        );
+        if (coverage == 0) continue;
+        final double pixelX = dx + x;
+        if (pixelX < 0 || pixelX >= size.width) continue;
+        final Rgba8 pixel = minimapGlyphPixel(
+          background: background,
+          tokenColor: tokenColor,
+          coverage: coverage,
+          foregroundAlpha: foregroundAlpha,
+          backgroundAlpha: backgroundAlpha,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(pixelX, pixelY, 1, 1),
+          Paint()..color = Color(pixel.argb),
+        );
+      }
+    }
+  }
 
   /// 1:1-ish: `_renderSectionHeaders` + `_renderSectionLabel`.
   ///
@@ -1185,9 +1984,16 @@ class MinimapPainter extends CustomPainter {
       oldDelegate.tokensColorTracker != tokensColorTracker ||
       oldDelegate.tokensRevision != tokensRevision ||
       !identical(oldDelegate.tokenTheme, tokenTheme) ||
+      oldDelegate.tokenThemeProvider != tokenThemeProvider ||
+      !identical(oldDelegate.tokenThemeColorMap, tokenThemeColorMap) ||
       oldDelegate.colors.minimapBackground != colors.minimapBackground ||
       !identical(oldDelegate.viewModel, viewModel) ||
       !listEquals(oldDelegate.sectionHeaders, sectionHeaders) ||
       oldDelegate.sectionHeaderFontSize != sectionHeaderFontSize ||
-      oldDelegate.sectionHeaderLetterSpacing != sectionHeaderLetterSpacing;
+      oldDelegate.sectionHeaderLetterSpacing != sectionHeaderLetterSpacing ||
+      oldDelegate.renderCharacters != renderCharacters ||
+      oldDelegate.maxColumn != maxColumn ||
+      oldDelegate.scale != scale ||
+      oldDelegate.tabSize != tabSize ||
+      oldDelegate.foregroundAlpha != foregroundAlpha;
 }

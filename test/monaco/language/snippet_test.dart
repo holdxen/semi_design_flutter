@@ -1557,6 +1557,156 @@ void main() {
     expect(SnippetParser.parse(r'${A:${B}}', resolver: nested).text, 'a');
     expect(nested.calls, <String>['A']);
   });
+
+  group('SnippetParser.guessNeedsClipboard', () {
+    // Upstream `SnippetParser.guessNeedsClipboard` (`snippetParser.ts:662-664`,
+    // checkout bfbf12b35b9) is exactly `/\${?CLIPBOARD/.test(template)`.
+    // Its signature takes only `template`: there is no regex-override
+    // parameter at this upstream revision, so no such case is ported.
+    // Oracle: `workbench/contrib/snippets/test/browser/snippetFile.test.ts:66-91`
+    // ("Snippet#needsClipboard").
+    test('matches the upstream Snippet#needsClipboard oracle', () {
+      const List<(String, bool)> cases = <(String, bool)>[
+        ('foo\$CLIPBOARD', true),
+        (r'${CLIPBOARD}', true),
+        (r'foo${CLIPBOARD}bar', true),
+        (r'foo$clipboard', false),
+        (r'foo${clipboard}', false),
+        ('baba', false),
+      ];
+      for (final (String input, bool expected) in cases) {
+        expect(
+          SnippetParser.guessNeedsClipboard(input),
+          expected,
+          reason: 'SnippetParser.guessNeedsClipboard(${_show(input)})',
+        );
+      }
+    });
+
+    test('is the lexical regex: plain, braced, defaults, transforms', () {
+      // Both forms upstream matches, anywhere in the template.
+      expect(SnippetParser.guessNeedsClipboard(r'$CLIPBOARD'), isTrue);
+      expect(SnippetParser.guessNeedsClipboard(r'${CLIPBOARD}'), isTrue);
+      // A default / transform inside the braces starts with the same prefix.
+      expect(
+        SnippetParser.guessNeedsClipboard(r'${CLIPBOARD:fallback}'),
+        isTrue,
+      );
+      expect(
+        SnippetParser.guessNeedsClipboard(r'${CLIPBOARD/(foo)/${1:/upcase}/}'),
+        isTrue,
+      );
+      // Multiple occurrences still only answer the boolean question.
+      expect(
+        SnippetParser.guessNeedsClipboard(
+          r'A$CLIPBOARD B${CLIPBOARD:default} C${CLIPBOARD} D$CLIPBOARD',
+        ),
+        isTrue,
+      );
+      // A plain template without the character sequence never matches.
+      expect(SnippetParser.guessNeedsClipboard('plain text'), isFalse);
+      expect(SnippetParser.guessNeedsClipboard('CLIPBOARD'), isFalse);
+      expect(SnippetParser.guessNeedsClipboard(r'${CLIPBOAR}'), isFalse);
+      expect(SnippetParser.guessNeedsClipboard(r'${ CLIPBOARD }'), isFalse);
+    });
+
+    test('other variables do not match', () {
+      expect(
+        SnippetParser.guessNeedsClipboard(
+          r'$TM_FILENAME|$SELECTION|$CURSOR_INDEX|$CURRENT_YEAR|$UUID',
+        ),
+        isFalse,
+      );
+      // The regex has no word boundary and no parser awareness: a longer
+      // variable name that merely starts with the prefix still matches (a
+      // harmless extra read; parsing resolves the real name).
+      expect(SnippetParser.guessNeedsClipboard(r'$CLIPBOARD_NOT'), isTrue);
+      expect(
+        SnippetParser.parse(
+          r'$CLIPBOARD_NOT',
+          resolver: const _NameEchoResolver(),
+        ).text,
+        'CLIPBOARD_NOT',
+      );
+    });
+
+    test(
+      r'escaped \$CLIPBOARD matches lexically but parses as literal text',
+      () {
+        // Upstream's guess is `/\\${?CLIPBOARD/` on the raw template, before
+        // parsing, so an escaped literal still reports true (a wasted read).
+        // The parser then renders it literally and asks no resolver for it.
+        expect(SnippetParser.guessNeedsClipboard(r'\$CLIPBOARD'), isTrue);
+        final _CountingResolver resolver = _CountingResolver(<String, String>{
+          'CLIPBOARD': 'clip',
+        });
+        expect(
+          SnippetParser.parse(r'\$CLIPBOARD', resolver: resolver).text,
+          r'$CLIPBOARD',
+        );
+        expect(resolver.calls, isEmpty);
+      },
+    );
+  });
+
+  group('whitespace adjustment runs before variable resolution', () {
+    test(
+      'parse(whitespaceAdjustment:) asks an occurrence-aware resolver after '
+      'adjusting the template and passes each occurrence its template indent',
+      () {
+        // Upstream `createEditsAndSnippetsFromSelections` is
+        // parse -> adjustWhitespace -> resolveVariables
+        // (`snippetSession.ts:554-575`); `SelectionBasedVariableResolver`
+        // reads `variable.snippet` from that adjusted tree
+        // (`snippetVariables.ts:123-131`).
+        final _OccurrenceResolver resolver = _OccurrenceResolver();
+        final Snippet parsed = SnippetParser.parse(
+          'A\n\t\$V\nB\n\t\t\$V\nC',
+          resolver: resolver,
+          whitespaceAdjustment: const SnippetWhitespaceAdjustment(
+            lineLeadingWhitespace: '\t',
+            tabSize: 4,
+            insertSpaces: false,
+          ),
+        );
+        // Adjusted tree: `A\n\t\t$V\n\tB\n\t\t\t$V\n\tC`; the walk's
+        // `templateLeadingWhitespace` is `\t\t` before the first `$V` and,
+        // after the first resolved `Text` child and the following text marker,
+        // `\t\t\t` before the second.
+        expect(
+          resolver.seen
+              .map((SnippetVariableInfo info) => info.templateLeadingWhitespace)
+              .toList(),
+          <String>['\t\t', '\t\t\t'],
+        );
+        expect(
+          parsed.text,
+          'A\n\t\t[\t\t]\n\tB\n\t\t\t[\t\t\t]\n\tC',
+        );
+      },
+    );
+
+    test(
+      'a plain name-only resolver keeps the once-per-distinct-name call count '
+      'and receives no variable occurrence info',
+      () {
+        final _CountingResolver resolver = _CountingResolver(<String, String>{
+          'V': 'v',
+        });
+        final Snippet parsed = SnippetParser.parse(
+          r'$V/$V',
+          resolver: resolver,
+          whitespaceAdjustment: const SnippetWhitespaceAdjustment(
+            lineLeadingWhitespace: '',
+            tabSize: 4,
+            insertSpaces: true,
+          ),
+        );
+        expect(parsed.text, 'v/v');
+        expect(resolver.calls, <String>['V']);
+      },
+    );
+  });
 }
 
 List<(int, int, int)> _ranges(Snippet snippet) => snippet.tabStops
@@ -1570,6 +1720,19 @@ class _NameEchoResolver implements SnippetVariableResolver {
 
   @override
   String? resolve(String name) => name;
+}
+
+class _OccurrenceResolver implements SnippetVariableOccurrenceResolver {
+  final List<SnippetVariableInfo> seen = <SnippetVariableInfo>[];
+
+  @override
+  String? resolveOccurrence(SnippetVariableInfo variable) {
+    seen.add(variable);
+    return '[${variable.templateLeadingWhitespace}]';
+  }
+
+  @override
+  String? resolve(String name) => null;
 }
 
 class _CountingResolver implements SnippetVariableResolver {

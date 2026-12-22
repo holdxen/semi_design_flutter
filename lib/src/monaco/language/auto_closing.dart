@@ -12,12 +12,12 @@
 // no longer chooses the built-in default auto-close-before sets or reads the
 // raw editor options.
 //
-// The token-based part is partially ported: `notIn` is enforced by
-// `MonacoEditorController.canAutoClosePair` from the scope-derived standard
-// token type the indentation/token-inspector consumers use
-// (`inspectTokenTypeForScope`). Upstream's `getTokenTypeIfInsertingCharacter`
-// neutral-character probe (`cursorTypeEditOperations.ts:317-324`) is not
-// modeled and remains a gap.
+// The token-based part is ported in `controller/auto_closing_token_type.dart`:
+// `MonacoEditorController.canAutoClosePair` checks `isCheapToTokenize`, reads
+// the standard token type at the caret from the line's tokens (`notIn`,
+// `languageConfiguration.ts:348-357`) and runs upstream's
+// `getTokenTypeIfInsertingCharacter` neutral-character probe
+// (`cursorTypeEditOperations.ts:313-324`, `findNeutralCharacter` below).
 
 import '../controller/editor_options.dart' show MonacoAutoClosingBehavior;
 import '../textbuffer/word_character_classifier.dart'
@@ -72,6 +72,31 @@ bool matchesBeforeText(CharacterPair pair, String text) {
   final RegExp? pattern = _beforeTextPattern(beforeText);
   if (pattern == null) return false;
   return pattern.hasMatch(text);
+}
+
+/// 1:1: `StandardAutoClosingPairConditional.findNeutralCharacter`
+/// (`languageConfiguration.ts:359-389`): the first character in `[0-9]`, then
+/// `[a-z]`, then `[A-Z]` that does not appear in the pair's open or close
+/// token, or null when every alphanumeric character is part of the pair.
+///
+/// Upstream caches the result on the pair (`_neutralCharacterSearched`); the
+/// port's [CharacterPair] is an immutable value object, so the 62-character
+/// scan is recomputed per probe (bounded constant work, no allocation beyond
+/// one-character strings).
+String? findNeutralCharacter(CharacterPair pair) {
+  String? findInRange(int fromCharCode, int toCharCode) {
+    for (int charCode = fromCharCode; charCode <= toCharCode; charCode++) {
+      final String character = String.fromCharCode(charCode);
+      if (!pair.open.contains(character) && !pair.close.contains(character)) {
+        return character;
+      }
+    }
+    return null;
+  }
+
+  return findInRange(0x30, 0x39) ??
+      findInRange(0x61, 0x7A) ??
+      findInRange(0x41, 0x5A);
 }
 
 /// 1:1: `StandardAutoClosingPairConditional.isOK`

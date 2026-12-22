@@ -41,7 +41,7 @@ import 'package:flutter/services.dart'
         KeyUpEvent,
         LogicalKeyboardKey;
 import 'package:flutter/semantics.dart'
-    show CustomSemanticsAction, SemanticsService;
+    show CustomSemanticsAction, OrdinalSortKey, SemanticsService;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/rendering.dart'
     show
@@ -143,7 +143,8 @@ import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/folding_model.dart' show FoldingRegionKind;
-import '../textbuffer/model_types.dart' show firstNonWhitespaceIndex;
+import '../textbuffer/model_types.dart'
+    show firstNonWhitespaceIndex, getLeadingWhitespace;
 import '../textbuffer/piece_tree_types.dart' show FindMatch;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
@@ -184,7 +185,9 @@ import 'post_edit_widget.dart';
 import 'quick_command.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
 import 'syntax_highlighter.dart';
-import '../textmate/textmate.dart' show Theme;
+import '../textmate/textmate.dart' show IThemeProvider, Theme;
+import '../theme/monaco_theme_service.dart';
+import 'layers/bracket_pair_guides.dart';
 import 'layers/indent_guides_layer.dart';
 import 'text_model.dart';
 import 'text_model_tokens.dart';
@@ -715,8 +718,11 @@ class SemiCodeEditor extends StatefulWidget {
     this.documentColorService,
     this.colorPickerHost,
     this.commandHistory,
+    this.commandHistoryLength,
     this.suggestedCommandIds,
     this.suggestCommands,
+    this.preserveInput,
+    this.quickOpenPreserveInput,
     this.onShowErrorDialog,
     this.codeLensService,
     this.foldingRangeService,
@@ -811,13 +817,19 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional synchronous `CLIPBOARD` snapshot seam for the internally owned
   /// controller (upstream `ISnippetSessionInsertOptions.clipboardText`).
   ///
-  /// The widget's snippet completion accept and drop/paste paths pre-read the
-  /// controller's asynchronous clipboard (`MonacoClipboard.readText`, upstream
-  /// `suggestModel.ts:600-602`) when a snippet template references
-  /// `$CLIPBOARD` and pass that fresh snapshot to the resolver; this callback
-  /// covers synchronous paths that cannot await (`editor.action.insertSnippet`
-  /// and merging into an active snippet session). Null/empty still leaves
-  /// `$CLIPBOARD` unresolved. Ignored with an external [controller].
+  /// The widget's snippet completion accept, drop/paste and
+  /// `editor.action.insertSnippet` command paths pre-read the controller's
+  /// asynchronous clipboard (`MonacoClipboard.readText`; upstream
+  /// `suggestModel.ts:600-602` and `MainThreadTextEditor.insertSnippet`) when
+  /// `SnippetParser.guessNeedsClipboard` reports that a snippet template
+  /// references `$CLIPBOARD`, and pass that fresh snapshot to the resolver
+  /// (including when the command merges into an active snippet session). This
+  /// callback remains the fallback snapshot for a host that injects no
+  /// asynchronous [MonacoClipboard], and for direct calls to the synchronous
+  /// `MonacoEditorController.insertSnippet`. Precedence: awaited snapshot >
+  /// this seam > host [snippetVariableResolver]; a null/empty snapshot still
+  /// leaves `$CLIPBOARD` unresolved by the built-ins. Ignored with an external
+  /// [controller].
   final String? Function()? readClipboardText;
 
   /// Optional host snippet-variable resolver consulted after the controller's
@@ -1063,6 +1075,23 @@ class SemiCodeEditor extends StatefulWidget {
   /// shutdown, which a Flutter widget cannot observe).
   final CommandsHistory? commandHistory;
 
+  /// Maximum number of recently used commands kept for the command palette,
+  /// mirroring upstream `workbench.commandPalette.history`
+  /// (`workbench/browser/workbench.contribution.ts`: type number, default 50,
+  /// minimum 0; `CommandsHistory.getConfiguredCommandHistoryLength` feeds it
+  /// to the LRU cache as its `limit`). `0` disables command history.
+  ///
+  /// A non-null value wins over the `extraOptions` keys
+  /// `workbench.commandPalette.history` and `commandPalette.history`. `null`
+  /// (default) reads those keys and otherwise keeps [commandHistory]'s own
+  /// length (an injected history) or upstream's default 50 (the widget-owned
+  /// history). Changing it — live, through `controller.options` or a widget
+  /// rebuild — trims the least recently used entries immediately and persists
+  /// through `CommandsHistory.storage`, mirroring upstream
+  /// `updateConfiguration`'s `cache.limit` assignment + `hasChanges = true`.
+  /// The history counter is never reset by trimming (only `clear` resets it).
+  final int? commandHistoryLength;
+
   /// Command ids to present as "commonly used" in the command palette.
   ///
   /// Mirrors upstream `ICommandsQuickAccessOptions.suggestedCommandIds`
@@ -1094,6 +1123,51 @@ class SemiCodeEditor extends StatefulWidget {
   /// `extraOptions['workbench.commandPalette.experimental.suggestCommands']`).
   /// A non-null value here wins over the `extraOptions` keys.
   final bool? suggestCommands;
+
+  /// Whether the command palette restores the input that was last accepted,
+  /// mirroring upstream `workbench.commandPalette.preserveInput`
+  /// (`workbench/browser/workbench.contribution.ts`: type boolean, default
+  /// false; `CommandsQuickAccessProvider.defaultFilterValue =
+  /// DefaultQuickAccessFilterValue.LAST`).
+  ///
+  /// Upstream `QuickAccessController` stores `picker.value` in
+  /// `lastAcceptedPickerValues` from `picker.onDidAccept` — so a value typed
+  /// and then cancelled (Escape, no results, picker focus loss) is not
+  /// remembered, and the memory is updated on every accept regardless of this
+  /// setting. When the command provider opens with its exact prefix and no
+  /// `preserveValue: true` showing, that stored value becomes the picker's
+  /// initial value; the provider's `filterValue` still strips `>`, so the
+  /// restored text filters the commands. Reopening through `?` help (its `>`
+  /// row and the help provider's prefix switch both call
+  /// `quickAccess.show(prefix, { preserveValue: true })`) starts empty instead.
+  ///
+  /// A non-null value wins over the `extraOptions` keys
+  /// `workbench.commandPalette.preserveInput` and
+  /// `commandPalette.preserveInput`; `null` (default) reads those keys and
+  /// falls back to false.
+  final bool? preserveInput;
+
+  /// Whether the default Quick Open / help picker restores the input that was
+  /// last accepted from it, mirroring upstream
+  /// `workbench.quickOpen.preserveInput`
+  /// (`workbench/browser/workbench.contribution.ts`: type boolean, default
+  /// false; `AnythingQuickAccessProvider.defaultFilterValue =
+  /// DefaultQuickAccessFilterValue.LAST`, which reads
+  /// `workbench.quickOpen.preserveInput`, not the command palette setting).
+  ///
+  /// This is a separate switch from [preserveInput]: the command provider's
+  /// LAST gate is `workbench.commandPalette.preserveInput` while the default
+  /// prefix (`''`) provider's is `workbench.quickOpen.preserveInput`; each
+  /// picker reads only its own key. Upstream's only default-prefix provider is
+  /// `AnythingQuickAccessProvider`; standalone registers help at `''` instead,
+  /// so the port attaches the default-provider LAST semantics to the help
+  /// picker (the port's only default-prefix provider). Goto line/offset and
+  /// goto symbol define no `defaultFilterValue` and never consult either key.
+  ///
+  /// A non-null value wins over the `extraOptions` keys
+  /// `workbench.quickOpen.preserveInput` and `quickOpen.preserveInput`; `null`
+  /// (default) reads those keys and falls back to false.
+  final bool? quickOpenPreserveInput;
 
   /// Optional host dialog hook replacing the self-drawn command-error modal.
   ///
@@ -1466,6 +1540,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Disposer for this projection's indent-guide resolver (registered in
   /// [_rebuildViewModel] and released in [_detachViewModel]).
   void Function()? _indentGuideResolverRegistration;
+
+  /// Cached `scanBracketPairs` result for the bracket-pair guide pass
+  /// (`bracket_pair_guides.dart`). Upstream keeps a `BracketPairsTree` on the
+  /// model; the port's scan is a linear walk, so it is memoised per (model
+  /// version, language, bracket set, tokenizer, tab size, tokenization line
+  /// limit). `SemiCodeEditor` recomputes the guide *rows* every frame from the
+  /// cached pairs, so option/cursor changes need no rescan.
+  List<BracketPairInfo>? _bracketPairScanCache;
+  int _bracketPairScanVersion = -1;
+  Object? _bracketPairScanBrackets;
+  String? _bracketPairScanLanguageId;
+  Object? _bracketPairScanSupport;
+  int _bracketPairScanTabSize = -1;
+  int _bracketPairScanMaxLineLength = -1;
   LineHeightsManager? _ownedLineHeights;
 
   /// CodeLens zones owned by this editor (one zone per model line with lenses).
@@ -1521,6 +1609,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   );
   Offset? _contextMenuPosition;
   int _contextMenuIndex = 0;
+
+  /// Anchor and keyboard-selected item of the `MenuId.StickyScrollContext`
+  /// menu opened by a secondary press on the sticky scroll widget.
+  ///
+  /// The coordinates are in the editor viewport (outer Stack) space and the
+  /// menu is rendered above the sticky widget: upstream's context view is a
+  /// workbench layer above every editor overlay, so it must not be painted
+  /// under the sticky rows. The editor's own `MenuId.EditorContext` menu
+  /// (`_contextMenuPosition`) is a separate state because the two menus have
+  /// different item sets and never show at the same time.
+  Offset? _stickyContextMenuPosition;
+  int _stickyContextMenuIndex = 0;
 
   /// First chord of a two-chord command (`Ctrl+K ...`) consumed by the preview
   /// handler so it resolves against the widget's full context (focus plus the
@@ -1665,6 +1765,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `editor.suggest.selectionMode: 'never'`).
   int _suggestIndex = 0;
   bool _suggestVisible = false;
+
+  /// Whether the last suggest hide kept the controller's overtyping capturer
+  /// locked because it was caused by a printable key about to be applied as
+  /// typed text. Upstream `SuggestModel` refilters on the resulting content
+  /// change instead of cancelling, so `OvertypingCapturer` stays locked
+  /// through `onWillType`; only `SuggestModel.cancel` unlocks. The flag is
+  /// cleared when a request re-locks the capturer or when `_scheduleSuggest`
+  /// turns out not to schedule one.
+  bool _suggestCapturerHeldForTyping = false;
 
   /// `SuggestWidget.State.Loading` (`suggestWidget.ts:57`): `showTriggered`
   /// (`:540-550`) only arms this for an *explicit* trigger (`editor.action.
@@ -2092,6 +2201,41 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// command returns under its normal group.
   final Set<String> _quickAccessRemovedIds = <String>{};
   late CommandsHistory _commandHistory;
+
+  /// Provider keys of [_lastAcceptedPickerValues]. Upstream keys the map by
+  /// provider descriptor; the port has no descriptor identity, so the prefix
+  /// identifies the provider (`:` and `::` are the two goto-line descriptors).
+  static const String _quickAccessCommandProvider = '>';
+  static const String _quickAccessHelpProvider = '?';
+  static const String _quickAccessGotoLineProvider = ':';
+  static const String _quickAccessGotoOffsetProvider = '::';
+  static const String _quickAccessSymbolProvider = '@';
+
+  /// Upstream `QuickAccessController.lastAcceptedPickerValues`: the raw picker
+  /// value accepted the last time per provider (`registerPickerListeners`'s
+  /// `picker.onDidAccept` records it before the accepted item's own handler
+  /// runs, independent of any `preserveInput` setting). The port stores the
+  /// picker value after its provider prefix — the controller text a user sees
+  /// (a `>` the user typed into the command palette stays as typed, like
+  /// upstream's stripped `filterValue`); help stores the text after `?`.
+  ///
+  /// The map is the shared per-provider memory upstream keeps on the
+  /// `QuickAccessController` service; the port scopes it to this widget state,
+  /// which owns the overlay and its pickers. Command, help, goto line/offset
+  /// and symbol accepts all record here, but it is read only by providers
+  /// whose `defaultFilterValue` is `DefaultQuickAccessFilterValue.LAST`:
+  /// commands (`workbench.commandPalette.preserveInput`) and the default
+  /// prefix/help picker (`workbench.quickOpen.preserveInput`).
+  final Map<String, String> _lastAcceptedPickerValues = <String, String>{};
+
+  /// The accepted item's handler runs after the picker has been hidden
+  /// upstream (`PickerQuickAccessProvider` calls `picker.hide()` before
+  /// `item.accept`), so a command/action that opens a quick-access provider
+  /// while being accepted sees no `visibleQuickAccess`: no cross-provider
+  /// remainder carry from the accepting picker. Providers opened by the
+  /// command still use their own `defaultFilterValue` (LAST restore).
+  bool _quickAccessAcceptInProgress = false;
+
   late KeybindingResolver _quickAccessKeyResolver;
 
   List<Selection> _lastSelections = const <Selection>[];
@@ -2171,6 +2315,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// and notifies listeners afterwards.
   Listenable? _highlighterThemeListenable;
 
+  /// `MonacoThemeService` listener: the standalone-global colour-map override
+  /// (`monaco.languages.setColorMap`) changed. Re-installs it on the
+  /// caller-owned highlighter and repaints — the render-side counterpart of
+  /// upstream `_updateThemeOrColorMap` (`standaloneThemeService.ts:382-416`).
+  void Function()? _colorMapOverrideListener;
+
   /// Whether the view computes [_foldingRegions] itself (upstream
   /// `FoldingController.getRangeProvider`) instead of using a host-supplied
   /// list: the [SemiCodeEditor.foldingRangeService] providers when the host
@@ -2236,6 +2386,38 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// re-rendered with the scope's end line.
   int? _stickyHoveredIndex;
 
+  /// Index into the current sticky rows whose scope end line is being
+  /// previewed, or null when no preview is active.
+  ///
+  /// 1:1 with upstream `StickyScrollController._showEndForLine`: while Shift is
+  /// held over a sticky row the row renders `endLineNumbers[index]` instead of
+  /// its start line (`StickyScrollWidget._findRenderingData` swaps
+  /// `candidateLineNumbers[showEndForLine]`). Upstream clears it on any key
+  /// up (`KEY_UP` on the window), a scroll-top change, a candidate-provider
+  /// change and (with relative line numbers) a cursor line change. Moving the
+  /// pointer off the widget only clears `_mouseTarget`; `_showEndForLine`
+  /// itself survives until one of those events, so the preview is not cleared
+  /// on a plain mouse leave.
+  int? _stickyShowEndForLine;
+
+  /// `scrollTop` at the moment the preview started: the preview clears when a
+  /// later scroll changes it (upstream `onDidScrollChange` with
+  /// `scrollTopChanged`).
+  double _stickyPreviewScrollTop = 0;
+
+  /// Start line of the previewed row (`rows[index].line`) when the preview
+  /// started. The index alone is not enough once folds or the model change
+  /// without going through the reset paths: the preview only applies while the
+  /// row at that index is still the same scope, like upstream's candidate
+  /// provider clearing `_showEndForLine` on `onDidChangeStickyScroll`.
+  int? _stickyPreviewStartLine;
+
+  /// Primary cursor line at the moment the preview started. With
+  /// `lineNumbers: 'relative'` a cursor line change clears the preview
+  /// (upstream `onDidChangeCursorPosition` listener installed by
+  /// `_readConfiguration`).
+  int? _stickyPreviewCursorLine;
+
   /// Index into the current sticky rows of the row that owns keyboard focus, or
   /// null when the sticky scroll widget is not focused.
   ///
@@ -2243,6 +2425,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// unfocused; the port uses null so the "not focused" case cannot collide with
   /// the first row. `stickyScrollFocused` is published from this value.
   int? _stickyFocusedIndex;
+
+  /// One Flutter [FocusNode] per rendered sticky row, in upstream DOM order
+  /// (outermost -> innermost). Upstream `RenderedStickyLine` sets `tabIndex = 0`
+  /// on every `.sticky-line-content` row (`stickyScrollWidget.ts:490-491`), so
+  /// each row is in the page's tab order; these nodes are the Flutter
+  /// equivalent. They live in a `FocusTraversalGroup` with an
+  /// `OrderedTraversalPolicy` (one `NumericFocusOrder` per row index) because
+  /// the Stack paints/hit-tests the rows in reverse order (upstream z-index)
+  /// while the DOM/tab order is index order.
+  ///
+  /// While one of them owns Flutter focus the editor's FocusNode no longer has
+  /// widget focus, which mirrors upstream's textarea losing DOM focus to the
+  /// row (`editorTextFocus` false, `stickyScrollFocused` true).
+  final List<FocusNode> _stickyRowFocusNodes = <FocusNode>[];
 
   // --- Sticky model state (`StickyScrollController` / `StickyModelProvider`) --
 
@@ -2283,6 +2479,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Object? _stickyRowsCacheKey;
   List<({int line, String content, FoldingRegion? fold, int endLine})>?
   _stickyRowsCache;
+
+  /// `lastLineRelativePosition` that belonged to the cached rows: the sticky
+  /// widget state field upstream adds to the widget height and to the last
+  /// row's top (`StickyScrollWidget._renderRootNode` / `_updatePosition`).
+  double _stickyRowsCacheLastLineRelativePosition = 0;
 
   /// View-level commands this widget registered on [_controller]. They are
   /// removed on dispose or controller swap (the handler closes over this state
@@ -2936,10 +3137,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         unawaited(_openRename());
         return true;
       case MonacoViewCommands.gotoOffset:
-        _openGotoLine(initialText: gotoLineOffsetPrefix);
+        _openGotoLineFromHost(gotoLineOffsetPrefix);
         return true;
       case MonacoViewCommands.gotoLine:
-        _openGotoLine();
+        _openGotoLineFromHost(gotoLinePrefix);
         return true;
       case MonacoViewCommands.showHover:
         _showHoverAtCaret();
@@ -4221,18 +4422,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         .maxTokenizationLineLengthFor(_controller.languageId);
   }
 
-  /// Mirrors a caller-owned highlighter's token colour table into the
-  /// editor's tokenization registry.
+  /// Mirrors the caller-owned highlighter's *effective* token colour table into
+  /// the editor's tokenization registry.
   ///
   /// Upstream keeps one colour map: the theme service sets it on
   /// `TokenizationRegistry` (`standaloneThemeService.ts:404,415`) and the
   /// TextMate tokenizer resolves its colour ids through that same table.
   /// The port's `SyntaxHighlighter` carries its own table (from the TextMate
-  /// theme, `Theme.getColorMap`); this pushes that table into
+  /// theme, `Theme.getColorMap`); this pushes that table — or the active
+  /// [MonacoThemeService.colorMapOverride], which [SyntaxHighlighter.colorMap]
+  /// exposes as the effective table when installed by
+  /// [_applyColorMapOverrideToHighlighter] — into
   /// `tokenizers.setColorMap` so the registry's `getColorMap()` /
   /// `getDefaultBackground()` describe the colours the editor paints,
-  /// including after [SyntaxHighlighter.retheme]. Values are compared first:
-  /// the facade has already pushed the global theme's table on a theme switch,
+  /// including after [SyntaxHighlighter.retheme]. While an override is active
+  /// this can never overwrite it with the highlighter's own theme table:
+  /// `highlighter.colorMap` *is* the override (`standaloneThemeService.ts:404`
+  /// prefers `_colorMapOverride`). Values are compared first: the facade has
+  /// already pushed the effective table on a theme switch or override change,
   /// and an identical table from the highlighter must not fire a second
   /// colour-map change (the registry's own `setColorMap` is unconditional, as
   /// upstream).
@@ -4242,6 +4449,82 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final List<String?> colorMap = highlighter.colorMap;
     if (listEquals(_monaco.tokenizers.getColorMap(), colorMap)) return;
     _monaco.tokenizers.setColorMap(colorMap);
+  }
+
+  /// Subscribes to the standalone-global colour-map override
+  /// ([MonacoThemeService], the port's `StandaloneThemeService._colorMapOverride`).
+  void _attachColorMapOverrideListener() {
+    if (_colorMapOverrideListener != null) return;
+    void listener() {
+      if (!mounted) return;
+      _onColorMapOverrideChanged();
+    }
+
+    _colorMapOverrideListener = listener;
+    MonacoThemeService.addListener(listener);
+  }
+
+  void _detachColorMapOverrideListener() {
+    final void Function()? listener = _colorMapOverrideListener;
+    if (listener != null) MonacoThemeService.removeListener(listener);
+    _colorMapOverrideListener = null;
+  }
+
+  /// Installs `MonacoThemeService.colorMapOverride` as the highlighter's
+  /// override layer (clearing it when no override is active). The highlighter
+  /// keeps its own theme table underneath, so a later clear restores it.
+  ///
+  /// A real [SyntaxHighlighter] instead follows the standalone-global override
+  /// lazily ([StandaloneColorMapOverrideFollower]): it reads the same
+  /// `MonacoThemeService.colorMapOverride` on every span read, so a clear
+  /// performed after this editor is disposed still restores the theme table
+  /// and drops the stale cache without waiting for a remount. The provider
+  /// closure captures no view state; upstream's `_colorMapOverride` is
+  /// standalone-global and outlives the viewer (`standaloneThemeService.ts:237,
+  /// 337-340`).
+  void _applyColorMapOverrideToHighlighter() {
+    final SyntaxHighlighter? highlighter = widget.highlighter;
+    if (highlighter == null) return;
+    highlighter.followStandaloneColorMapOverride(
+      _readStandaloneColorMapOverride,
+    );
+  }
+
+  /// Reads the standalone-global colour-map override for the highlighter's
+  /// lazy follower. A static tear-off: it captures no editor/view/controller,
+  /// so leaving it installed on a shared highlighter after dispose cannot keep
+  /// the view alive or observe disposed state.
+  static List<String?>? _readStandaloneColorMapOverride() =>
+      MonacoThemeService.colorMapOverride;
+
+  /// The standalone-global override changed (`setColorMapOverride` /
+  /// `monaco.languages.setColorMap` / its clear).
+  ///
+  /// The facade registered its [MonacoThemeService] listener when the `Monaco`
+  /// was constructed — before this view mounted — so it has already set the
+  /// registry to `override ?? theme` (`standaloneThemeService.ts:404`) and the
+  /// model token store has flushed. Here the rendered highlighter is moved to
+  /// the same effective table: install (or clear) the override layer, mirror it
+  /// into the registry (a no-op when it already agrees with the facade's push,
+  /// so an override change is one registry event per facade), and repaint. A
+  /// clear restores the highlighter's own table — for a non-following custom
+  /// highlighter that differs from the current theme, the registry is
+  /// re-asserted to the table the code is painted with, like a theme switch
+  /// without an override.
+  void _onColorMapOverrideChanged() {
+    _applyColorMapOverrideToHighlighter();
+    _syncHighlighterTokenColorMap();
+    // The rich-text clipboard's default colours/tokens come from the effective
+    // registry table (override while active), so reinstall the context with
+    // the new table before the next copy.
+    _installRichTextCopyStyle();
+    // Rebuild whenever this view paints with a highlighter, even when the
+    // highlighter's effective table was already up to date. Two editors may
+    // share one `TextMateCodeTheme.highlighter`: the first listener installs
+    // the override (dropping the shared cache), so the second sees an
+    // unchanged highlighter but its already-built rows still hold the previous
+    // spans. The rebuild re-reads them from the highlighter.
+    if (widget.highlighter != null) setState(() {});
   }
 
   /// Listens to the active registry so a changed editor option or per-language
@@ -4260,6 +4543,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       registry.addChangeListener(listener);
     }
     _syncHighlighterTokenizationLimit();
+    // Install the override layer before mirroring the table: otherwise a
+    // freshly mounted / swapped / re-attached highlighter would briefly push
+    // its own theme table over an active override.
+    _applyColorMapOverrideToHighlighter();
     _syncHighlighterTokenColorMap();
   }
 
@@ -4299,6 +4586,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _onHighlighterThemeChanged() {
     if (!mounted) return;
     final SyntaxHighlighter? highlighter = widget.highlighter;
+    // A retheme must not drop the standalone-global override: upstream's
+    // `_updateThemeOrColorMap` keeps preferring `_colorMapOverride` over the
+    // theme's new table (`standaloneThemeService.ts:404`). `retheme` itself
+    // preserves the override layer; re-asserting here also covers a custom
+    // retheme path that replaced the highlighter's state.
+    _applyColorMapOverrideToHighlighter();
     if (highlighter != null) {
       // A theme-following highlighter now carries the global theme's table,
       // which `Monaco._onThemeChanged` / this view's `_onGlobalThemeChanged`
@@ -4313,6 +4606,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _syncHighlighterTokenColorMap();
       }
     }
+    // A retheme changes the token colour table (or, under an active override,
+    // re-asserts it): the clipboard context's defaults/tokens follow it.
+    _installRichTextCopyStyle();
     if (widget.theme != null) {
       // The view's `_onGlobalThemeChanged` returns early when the host passed
       // its own chrome palette (the `theme: tm.semiTheme` pattern), so the
@@ -4358,6 +4654,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _lastPrimary = _controller.primarySelection;
     _suggestBaseValue = _controller.value;
     _suggestInsertMode = _options.suggest.insertMode.name;
+    // `CommandsHistory` is constructed with the configured history length
+    // before its cache is loaded upstream; the port applies
+    // `workbench.commandPalette.history` once the controller/options exist
+    // (trimming any entries loaded above the configured capacity).
+    _applyConfiguredCommandHistoryLength(initial: true);
     _controller.addListener(_onControllerChanged);
     _controller.addAnnouncementListener(_onControllerAnnouncement);
     // `editor.onDidChangeModelLanguageConfiguration` consumers (folding,
@@ -4377,6 +4678,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // the final table.
     _attachHighlighterTokenListener();
     _attachHighlighterThemeListener();
+    _attachColorMapOverrideListener();
     _attachMinimapTokenChangeListener();
     _syncMinimapSectionHeaderSnapshot();
     // `SectionHeaderDetector`'s constructor ends with `schedule(0)`.
@@ -4402,9 +4704,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _suggestDetailsFocus.onKeyEvent = (FocusNode node, KeyEvent event) =>
         _handleSuggestDetailsKeyEvent(event);
     _scroll.addListener(_onScrollForHover);
+    _scroll.addListener(_onScrollForStickyScroll);
     _scroll.addListener(_onScrollForCodeLens);
     _scroll.addListener(_onScrollForSemanticTokens);
     HardwareKeyboard.instance.addHandler(_onHardwareKeyForLinkHover);
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyForStickyScroll);
     _attachCursorHistoryScroll();
     _hadFocus = _focus.hasFocus;
     _syncFoldingSourceFromWidget();
@@ -4736,6 +5040,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // Linked editing is a view contribution upstream too: switching the
       // controller ends the previous editor's session.
       previousController?.stopLinkedEditing();
+      // A suggest session's `onDidCancel` would unlock the old editor's
+      // capturer; the controller-owned capturer outlives the widget, so
+      // release it when the widget moves to another controller.
+      previousController?.snippetOvertypingCapturer.unlock();
+      _suggestCapturerHeldForTyping = false;
       // `InspectTokensController` stops on `onDidChangeModel`; the widget
       // owns the inspector overlay, so a controller swap closes it on the
       // previous controller too.
@@ -4877,6 +5186,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // The highlighter's line-limit / colour-map sync follows the tokenization
       // registry to the new Monaco instance as well.
       _attachHighlighterTokenListener();
+      // The clipboard context resolves against the new registry/table.
+      _installRichTextCopyStyle();
       // The token registry follows the Monaco instance; move the
       // `onDidChangeModelTokens` listener with it.
       _attachMinimapTokenChangeListener();
@@ -4886,6 +5197,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // colour table and re-apply the editor's resolved line limit.
       _attachHighlighterThemeListener();
       _attachHighlighterTokenListener();
+      // The clipboard context's token runs/defaults come from the new
+      // highlighter's effective table.
+      _installRichTextCopyStyle();
     }
     if (!identical(oldWidget.codeLensService, widget.codeLensService)) {
       _subscribeCodeLensProviderChanges();
@@ -5085,6 +5399,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         if (mounted) _revealViewLine(viewLine);
       });
     }
+    // `CommandsHistory.updateConfiguration`: a changed
+    // `workbench.commandPalette.history` (or the explicit widget override)
+    // trims the LRU cache; re-apply after any controller/history swap above.
+    _applyConfiguredCommandHistoryLength();
   }
 
   bool _sameFoldingRegions(List<FoldingRegion> a, List<FoldingRegion> b) {
@@ -5314,9 +5632,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hoverLoadingTimer?.cancel();
     _suggestLoadingTimer?.cancel();
     _scroll.removeListener(_onScrollForHover);
+    _scroll.removeListener(_onScrollForStickyScroll);
     _scroll.removeListener(_onScrollForCodeLens);
     _scroll.removeListener(_onScrollForSemanticTokens);
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyForLinkHover);
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyForStickyScroll);
     _stickyModelTimer?.cancel();
     _stickyModelTimer = null;
     _stickyModelToken?.cancel();
@@ -5328,7 +5648,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       subscription();
     }
     _stickySymbolRegistrySubscriptions.clear();
+    for (final FocusNode node in _stickyRowFocusNodes) {
+      node.dispose();
+    }
+    _stickyRowFocusNodes.clear();
     _suggestTimer?.cancel();
+    // Upstream `SuggestController` disposes its `OvertypingCapturer` with the
+    // editor; the controller-owned capturer outlives this widget (a host can
+    // reuse the controller), so release any suggestion-session lock here.
+    _suggestCapturerHeldForTyping = false;
+    _controller.snippetOvertypingCapturer.unlock();
     _cancelPendingAcceptedResolves();
     _suggestAcceptedResolveTokens.clear();
     _suggestFocusResolution = null;
@@ -5453,6 +5782,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _detachMinimapTokenChangeListener();
     _detachHighlighterTokenListener();
     _detachHighlighterThemeListener();
+    _detachColorMapOverrideListener();
     _minimapSectionHeaderCache = const <SectionHeader>[];
     _unicodeTimer?.cancel();
     _unicodeCancel?.cancel();
@@ -5598,16 +5928,73 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _installRichTextCopyStyle();
   }
 
+  /// The effective token colour table the rich-text clipboard resolves against:
+  /// upstream `TokenizationRegistry.getColorMap()`
+  /// (`viewModelImpl.ts:1072,1105-1114`). The facade installs the standalone
+  /// colour-map override while one is active and the current theme's token
+  /// table otherwise; this view mirrors the highlighter's effective table
+  /// (override ?? theme table) into the same registry
+  /// (`_syncHighlighterTokenColorMap`).
+  ///
+  /// Normally the registry and the highlighter's effective table are equal.
+  /// They can differ for one listener callback during a theme switch: a
+  /// theme-following highlighter rethemes first (its `themeListenable` fires
+  /// before the facade's `MonacoThemes` listener re-pushes the new global map
+  /// into its per-facade registry). The rows already paint the highlighter's
+  /// new table, so prefer it in that window; a stale registry table must not
+  /// leak into the clipboard wrapper. The registry remains the source when it
+  /// agrees (and the fallback when there is no highlighter table).
+  List<String?>? _richTextColorMap() {
+    final List<String?>? highlighterMap = widget.highlighter?.colorMap;
+    final List<String?>? registryMap = _monaco.tokenizers.getColorMap();
+    if (highlighterMap != null &&
+        (registryMap == null || !listEquals(registryMap, highlighterMap))) {
+      return highlighterMap;
+    }
+    return registryMap ?? highlighterMap;
+  }
+
+  /// Resolves `colorMap[colorId]` to the ARGB int [MonacoRichTextCopyStyle]
+  /// carries, falling back to [fallback] (the chrome-palette colour) when the
+  /// registry has no map, the slot is absent/null, or the hex is malformed.
+  ///
+  /// Upstream reads `colorMap[ColorId.DefaultForeground]` /
+  /// `[ColorId.DefaultBackground]` as CSS hex strings; the port's clipboard
+  /// seam carries ARGB and formats `#rrggbb` (alpha dropped), which is the same
+  /// `Color.Format.CSS.formatHex` output.
+  int _richTextDefaultColor(
+    List<String?>? colorMap,
+    int colorId,
+    int fallback,
+  ) {
+    if (colorMap != null && colorId < colorMap.length) {
+      final String? hex = colorMap[colorId];
+      if (hex != null) {
+        final int? parsed = SyntaxHighlighter.parseHexColor(hex);
+        if (parsed != null) return parsed;
+      }
+    }
+    return fallback;
+  }
+
   /// Installs the theme/font/colour context the controller needs for
   /// `editor.action.clipboardCopyWithSyntaxHighlightingAction`
   /// (`contrib/clipboard/browser/clipboard.ts`).
   ///
   /// Upstream `getRichTextToCopy` (`viewModelImpl.ts:1058`) reads the model
-  /// tokenization, `TokenizationRegistry.getColorMap()` (the theme's token
-  /// colour table) and `EditorOption.fontInfo`. The controller is
-  /// theme-agnostic, so the view translates its TextMate `SyntaxSpan`s, theme
-  /// colours and measured font metrics into the
-  /// [MonacoRichTextCopyStyle] the controller consumes.
+  /// tokenization, `TokenizationRegistry.getColorMap()` (the effective token
+  /// colour table, including the standalone colour-map override) and
+  /// `EditorOption.fontInfo`. The controller is theme-agnostic, so the view
+  /// translates its TextMate `SyntaxSpan`s, the registry's token colours and
+  /// measured font metrics into the [MonacoRichTextCopyStyle] the controller
+  /// consumes.
+  ///
+  /// The wrapper's default foreground/background and the fallback token colour
+  /// come from the registry's `ColorId.DefaultForeground` / `DefaultBackground`
+  /// entries — not from the chrome palette of `_theme.colors` — so an active
+  /// override changes them, clearing it restores the theme table, and a theme
+  /// switch under an override keeps the override (the handler reinstalls this
+  /// style whenever the effective table changes).
   ///
   /// Without a highlighter there is no tokenization/colour source; the style is
   /// then left null and the command stays a plain-text copy (documented
@@ -5618,10 +6005,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _controller.richTextCopyStyle = null;
       return;
     }
-    final int foreground = _theme.colors.foreground.toARGB32();
+    final List<String?>? colorMap = _richTextColorMap();
+    final int foreground = _richTextDefaultColor(
+      colorMap,
+      ColorId.defaultForeground,
+      _theme.colors.foreground.toARGB32(),
+    );
+    final int background = _richTextDefaultColor(
+      colorMap,
+      ColorId.defaultBackground,
+      _theme.colors.background.toARGB32(),
+    );
     _controller.richTextCopyStyle = MonacoRichTextCopyStyle(
       defaultForeground: foreground,
-      defaultBackground: _theme.colors.background.toARGB32(),
+      defaultBackground: background,
       fontFamily: _options.fontFamily,
       defaultFontFamily: _defaultClipboardFontFamily(),
       fontSize: _metrics.fontSize,
@@ -5640,7 +6037,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           return <MonacoClipboardToken>[
             MonacoClipboardToken(
               endOffset: lineText.length,
-              foreground: foreground,
+              // Read the default again at copy time: it follows the effective
+              // table even if the style was installed before the latest sync.
+              foreground: _richTextDefaultColor(
+                _richTextColorMap(),
+                ColorId.defaultForeground,
+                foreground,
+              ),
             ),
           ];
         }
@@ -5740,6 +6143,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _detachViewModel() {
     _indentGuideResolverRegistration?.call();
     _indentGuideResolverRegistration = null;
+    // The bracket-pair scan belongs to the projection's model/language; drop
+    // it (the cache keys would also catch it, but this keeps at most one
+    // scan per projection alive).
+    _bracketPairScanCache = null;
     if (!_hasViewModel) return;
     final TextModel previous = _viewModel.model;
     previous.tokenization.removeListener(_onModelTokensChanged);
@@ -5762,6 +6169,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `controller.cursorConfiguration` — the cached snapshot kept in sync on
   /// language-configuration changes, language switches, options changes,
   /// detected indentation and model sets — on every frame.
+  ///
+  /// The same resolver runs the bracket-pair guide pass
+  /// (`attachBracketPairGuides`, `bracket_pair_guides.dart`) from the
+  /// `editor.guides.bracketPairs` / `bracketPairsHorizontal` /
+  /// `highlightActiveBracketPair` / `highlightActiveIndentation` fields and the
+  /// language configuration's `brackets`; the token-aware pair scan is
+  /// memoised per model version/language/tokenizer by `_bracketPairsForGuides`.
+  /// `MonacoEditorView`'s `showIndentGuides` flag is passed as
+  /// `options.showIndentGuides || options.bracketPairs != off` so the layer is
+  /// still installed when only `bracketPairs` is on (`indentGuides.ts:113-116`).
   void _installIndentGuideResolver() {
     _indentGuideResolverRegistration?.call();
     _indentGuideResolverRegistration = registerIndentGuideRowsResolver(
@@ -5772,12 +6189,131 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   List<IndentGuideRow> _indentGuideRowsForContext(EditorLayerContext context) {
     final CursorConfiguration configuration = _controller.cursorConfiguration;
-    return computeSimpleIndentGuides(
+    final MonacoEditorOptions options = _options;
+    final MonacoHighlightActiveIndentation highlightActiveIndentation =
+        options.highlightActiveIndentation;
+    final bool indentation = options.showIndentGuides;
+    final bool bracketPairsEnabled =
+        options.bracketPairs != MonacoBracketGuideMode.off;
+    final List<IndentGuideRow> indentRows = indentation
+        ? computeSimpleIndentGuides(
+            context,
+            tabSize: configuration.tabSize,
+            indentSize: configuration.indentSize,
+            offSide: configuration.foldingRules?.offSide ?? false,
+            // `editor.guides.highlightActiveIndentation: false` disables the
+            // active indent guide even without bracket guides; `on`/`always`
+            // compute it and `attachBracketPairGuides` suppresses it on lines
+            // that carry bracket guides unless `always`.
+            highlightActiveIndentGuide:
+                highlightActiveIndentation !=
+                MonacoHighlightActiveIndentation.off,
+          )
+        : const <IndentGuideRow>[];
+    if (!bracketPairsEnabled) return indentRows;
+    // Upstream `getLinesBracketGuides` reads the language configuration's
+    // `brackets` (`bracketPairsImpl.ts:160`); an unregistered language has no
+    // bracket tokens (the port's default registry does not register
+    // `plaintext`, a tracked pre-existing gap).
+    final List<CharacterPair> brackets =
+        _controller.languageConfiguration?.brackets ?? const <CharacterPair>[];
+    if (brackets.isEmpty) return indentRows;
+    final LanguageTokenizationRegistry tokenizers = _monaco.tokenizers;
+    final String languageId = _controller.languageId;
+    return attachBracketPairGuides(
       context,
+      indentRows: indentRows,
+      bracketPairs: options.bracketPairs,
+      bracketPairsHorizontal: options.bracketPairsHorizontal,
+      highlightActiveBracketPair: options.highlightActiveBracketPair,
+      highlightActiveIndentation: highlightActiveIndentation,
+      brackets: brackets,
+      palette: _bracketGuidePalette,
+      tokenizationRegistry: tokenizers,
+      languageId: languageId,
+      maxTokenizationLineLength: tokenizers.maxTokenizationLineLengthFor(
+        languageId,
+      ),
+      independentColorPoolPerBracketType:
+          options.independentColorPoolPerBracketType,
       tabSize: configuration.tabSize,
-      indentSize: configuration.indentSize,
-      offSide: configuration.foldingRules?.offSide ?? false,
+      scannedPairs: _bracketPairsForGuides(
+        brackets: brackets,
+        tabSize: configuration.tabSize,
+        tokenizers: tokenizers,
+        languageId: languageId,
+      ),
     );
+  }
+
+  /// Resolved `editorBracketPairGuide.*` / `editorBracketHighlight.*` palette
+  /// for the current theme (`indentGuides.ts:268-345`).
+  BracketGuideColorPalette get _bracketGuidePalette => resolveBracketGuidePalette(
+    _theme.themeColors,
+    isDark: _theme.colors.background.computeLuminance() < 0.5,
+    isHighContrast:
+        widget.theme == null && MonacoThemes.currentTheme.isHighContrast,
+  );
+
+  /// Memoised `scanBracketPairs` for the current document/language/tokenizer.
+  ///
+  /// The cache is keyed on every input the scan reads: the model version,
+  /// language id, the language configuration's bracket list, the tokenizer
+  /// support instance, `tabSize` (visible columns for the min indentation) and
+  /// `editor.maxTokenizationLineLength`. A content edit bumps the version; a
+  /// language switch, configuration change or tokenizer replacement changes
+  /// the corresponding key, so the next frame rescans.
+  List<BracketPairInfo> _bracketPairsForGuides({
+    required List<CharacterPair> brackets,
+    required int tabSize,
+    required LanguageTokenizationRegistry tokenizers,
+    required String languageId,
+  }) {
+    final Document document = _controller.model;
+    final int version = document.getVersionId();
+    final int maxLineLength = tokenizers.maxTokenizationLineLengthFor(
+      languageId,
+    );
+    final Object? support = tokenizers.supportFor(languageId);
+    final List<BracketPairInfo>? cached = _bracketPairScanCache;
+    if (cached != null &&
+        _bracketPairScanVersion == version &&
+        _bracketPairScanTabSize == tabSize &&
+        _bracketPairScanLanguageId == languageId &&
+        _bracketPairScanMaxLineLength == maxLineLength &&
+        identical(_bracketPairScanSupport, support) &&
+        _sameBracketPairs(_bracketPairScanBrackets, brackets)) {
+      return cached;
+    }
+    final List<BracketPairInfo> scanned = scanBracketPairs(
+      document,
+      brackets,
+      tabSize: tabSize,
+      tokenizationRegistry: tokenizers,
+      languageId: languageId,
+      maxTokenizationLineLength: maxLineLength,
+    );
+    _bracketPairScanCache = scanned;
+    _bracketPairScanVersion = version;
+    _bracketPairScanBrackets = brackets;
+    _bracketPairScanLanguageId = languageId;
+    _bracketPairScanSupport = support;
+    _bracketPairScanTabSize = tabSize;
+    _bracketPairScanMaxLineLength = maxLineLength;
+    return scanned;
+  }
+
+  static bool _sameBracketPairs(Object? previous, List<CharacterPair> next) {
+    if (previous is! List<CharacterPair>) return false;
+    if (identical(previous, next)) return true;
+    if (previous.length != next.length) return false;
+    for (int i = 0; i < previous.length; i++) {
+      if (previous[i].open != next[i].open ||
+          previous[i].close != next[i].close) {
+        return false;
+      }
+    }
+    return true;
   }
 
   void _rebuildViewModel() {
@@ -6118,7 +6654,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       });
       _hideHover();
       _closeContextMenu();
+      _closeStickyScrollContextMenu();
       _hideCodeLensPicker();
+      // Upstream `dom.trackFocus(stickyScrollDomNode)` blur drops the sticky
+      // focus store when focus leaves the widget (the sticky rows are outside
+      // the editor's Focus subtree, so a row taking focus lands in this branch
+      // too -- `_stickyRowOwnsFocus` keeps the index in that case). Leaving the
+      // editor for another widget therefore clears `stickyScrollFocused`.
+      if (_stickyFocusedIndex != null && !_stickyRowOwnsFocus) {
+        setState(() => _stickyFocusedIndex = null);
+      }
     } else if (_hadFocus && mounted) {
       unawaited(_controller.refreshWordHighlights());
       // 1:1: `findWidget.ts:235-243` (`onDidFocusEditorWidget`): while the find
@@ -6196,13 +6741,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (!mounted) return;
     // The facade already pushed the new global theme's token colour table
     // (`Monaco._onThemeChanged`), but a caller-owned highlighter keeps its own
-    // TextMate table. Re-assert the table the editor actually paints:
+    // TextMate table. While an override is active the facade pushed the
+    // override (`standaloneThemeService.ts:404`), so re-assert the override on
+    // the highlighter as well and keep the registry on the effective table.
+    // Without an override this only mirrors the highlighter's own table:
     //  * a theme-following `TextMateCodeTheme` has rethemed itself by now (or
     //    will notify through `themeListenable`, which re-syncs), and its table
     //    equals the global one, so the list comparison inside
     //    [_syncHighlighterTokenColorMap] avoids a duplicate registry event;
     //  * a highlighter compiled from its own raw theme keeps that table after
     //    the global theme switch.
+    _applyColorMapOverrideToHighlighter();
     _syncHighlighterTokenColorMap();
     if (widget.theme != null) return;
     // The global theme's `semanticTokenColors` feed the semantic styling
@@ -6283,6 +6832,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _hideSuggest();
       _hideHover();
       _closeContextMenu();
+      _closeStickyScrollContextMenu();
       // `contrib/unicodeHighlighter`: `onDidChangeModel` resets `_bannerClosed`
       // so the many-characters banner can show for the new document again.
       _unicodeBannerClosed = false;
@@ -6364,6 +6914,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
     }
     if (change.options) {
+      // `CommandsHistory.updateConfiguration`: the configuration service
+      // notifies on `workbench.commandPalette.history`; the port's live option
+      // surface is `controller.options.extraOptions`, applied before the
+      // palette rebuild below.
+      _applyConfiguredCommandHistoryLength();
       // `SectionHeaderDetector.onDidChangeConfiguration`
       // (`sectionHeaders.ts:65-80`): only an `editor.minimap` change (or any
       // configuration change while `this.options` was undefined) clears the
@@ -6583,6 +7138,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         change.options ||
         change.model) {
       _scheduleLightbulb();
+    }
+    // `StickyScrollController._readConfiguration`'s relative-line-number
+    // listener: with `editor.lineNumbers: 'relative'` a cursor line change
+    // clears `_showEndForLine` and re-renders the sticky widget.
+    if (_stickyShowEndForLine != null &&
+        _options.stickyScroll &&
+        _options.lineNumbers == MonacoLineNumbers.relative &&
+        _controller.primarySelection.positionLineNumber !=
+            _stickyPreviewCursorLine) {
+      _stickyShowEndForLine = null;
     }
     if (change.content ||
         change.options ||
@@ -6833,9 +7398,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       );
     }
     _quickAccessEntriesOverride = rows;
-    _openQuickCommand();
+    // `IQuickInputService.pick` creates a fresh picker with an empty value; it
+    // is not the quick-access command provider, so neither `preserveInput` nor
+    // a currently visible picker's value applies. The override rows belong to
+    // this pick session only: `_closeQuickAccess` (Escape, focus loss, a
+    // provider switch, a later show) cancels it through
+    // [_clearUnicodeExcludeOptions], like `pick()` resolving `undefined` when
+    // its picker hides without an accept.
+    _openQuickCommand(preserveValue: true, reset: true);
   }
 
+  /// Clears the running `IQuickInputService.pick` session: unregisters the
+  /// temporary row commands, forgets their options, and drops the override row
+  /// list so a later quick-access open lists the normal commands again.
+  ///
+  /// Called when a row is accepted (`_applyUnicodeExcludeOption`) and whenever
+  /// the pick is dismissed/replaced without an accept (`_closeQuickAccess`,
+  /// provider switches that reuse the overlay, and a new non-pick show).
   void _clearUnicodeExcludeOptions() {
     for (final String id in _pendingUnicodeExcludeOptions.keys) {
       _controller.unregisterCommand(id);
@@ -8573,6 +9152,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _showContextMenu(Offset position) {
+    // Upstream's context view holds one menu at a time: the `MenuId.EditorContext`
+    // request replaces a `MenuId.StickyScrollContext` menu that is still open.
+    _closeStickyScrollContextMenu();
     final Position? target = _modelPositionAtLocal(position);
     if (target != null && !_positionInSelections(target)) {
       _controller.setSelections(<Selection>[Selection.collapsed(target)]);
@@ -8624,6 +9206,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// outside click, and the scrollbar is outside the open menu.
   void _showScrollbarContextMenu(Offset contentPosition) {
     _closeContextMenu();
+    _closeStickyScrollContextMenu();
     final Position? target = _scrollbarTargetPosition(contentPosition.dy);
     if (_contextMenuEnabled) return;
     _focus.requestFocus();
@@ -8668,6 +9251,247 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _contextMenuPosition = null;
       _contextMenuIndex = 0;
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // Sticky scroll context menu (`MenuId.StickyScrollContext`)
+  // -------------------------------------------------------------------------
+
+  /// Opens `MenuId.StickyScrollContext` at [position] (editor viewport
+  /// coordinates).
+  ///
+  /// Upstream `StickyScrollController._onContextMenu`
+  /// (`stickyScrollController.ts:411-419`) shows `MenuId.StickyScrollContext`
+  /// anchored at the raw mouse event with
+  /// `menuActionOptions: { renderShortTitle: true }`. It is the sticky widget's
+  /// own menu:
+  ///
+  ///  * `ContextMenuController._onContextMenu` returns early for
+  ///    `MouseTargetType.OVERLAY_WIDGET` targets (`contextmenu.ts:100-102`), so
+  ///    the editor's `MenuId.EditorContext` menu does not open on a sticky row;
+  ///  * the sticky listener is registered directly on the widget root, not
+  ///    through `ContextMenuController`, so `editor.contextmenu: false` does
+  ///    not suppress it;
+  ///  * the listener covers the whole sticky widget root (line content, the
+  ///    line-number strip, the folding icon and the empty tail of a row), not
+  ///    just a row's text.
+  void _showStickyScrollContextMenu(Offset position) {
+    if (_contextMenuPosition != null) _closeContextMenu();
+    if (_stickyContextMenuPosition != null) _closeStickyScrollContextMenu();
+    setState(() {
+      _stickyContextMenuPosition = position;
+      _stickyContextMenuIndex = 0;
+    });
+  }
+
+  void _closeStickyScrollContextMenu() {
+    if (_stickyContextMenuPosition == null) return;
+    setState(() {
+      _stickyContextMenuPosition = null;
+      _stickyContextMenuIndex = 0;
+    });
+  }
+
+  /// Actions registered in `MenuId.StickyScrollContext`.
+  ///
+  /// The only editor-contribution item is `ToggleStickyScroll`
+  /// (`stickyScrollActions.ts:35-40`, `editor.action.toggleStickyScroll`); its
+  /// `toggled` condition is `config.editor.stickyScroll.enabled`, and the menu
+  /// is rendered with `renderShortTitle: true`, so while the sticky widget is
+  /// shown upstream renders the checked, toggled title "Sticky Scroll"
+  /// (`MenuItemAction`: `if (this.checked && toggled.title) this.label = ...`)
+  /// with a check mark. The port's localized toggled title is `粘性滚动`.
+  ///
+  /// The other registrations on this menu id belong to workbench services the
+  /// standalone port does not have: `breadcrumbs.toggle` (workbench breadcrumbs
+  /// control) and the test-coverage toolbar toggle (`testing.browser`). They
+  /// are not part of the editor contribution and are not offered here.
+  List<
+    ({String label, bool enabled, bool checked, VoidCallback onTap})
+  >
+  _stickyContextMenuItems() =>
+      <({String label, bool enabled, bool checked, VoidCallback onTap})>[
+        (
+          label: '粘性滚动',
+          enabled: true,
+          checked: _options.stickyScroll,
+          onTap: () {
+            _controller.executeCommand(MonacoViewCommands.toggleStickyScroll);
+          },
+        ),
+      ];
+
+  /// Runs the sticky menu item at [index] and closes the menu, mirroring
+  /// `MenuItemAction.run` -> the menu hides after the command runs.
+  void _runStickyContextMenuItem(int index) {
+    final List<
+      ({String label, bool enabled, bool checked, VoidCallback onTap})
+    >
+    items = _stickyContextMenuItems();
+    if (index < 0 || index >= items.length || !items[index].enabled) return;
+    final VoidCallback onTap = items[index].onTap;
+    onTap();
+    _closeStickyScrollContextMenu();
+  }
+
+  /// Keyboard control while the sticky menu is open (the upstream context view
+  /// owns the keys while its menu is displayed): Escape hides, Up/Down move the
+  /// selection, Enter runs the active item.
+  KeyEventResult _handleStickyContextMenuKey(KeyEvent event) {
+    final List<
+      ({String label, bool enabled, bool checked, VoidCallback onTap})
+    >
+    items = _stickyContextMenuItems();
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeStickyScrollContextMenu();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
+        event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      final int step = event.logicalKey == LogicalKeyboardKey.arrowDown
+          ? 1
+          : -1;
+      int next = _stickyContextMenuIndex;
+      for (int i = 0; i < items.length; i++) {
+        next = (next + step + items.length) % items.length;
+        if (items[next].enabled) break;
+      }
+      setState(() => _stickyContextMenuIndex = next);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.enter) {
+      if (_stickyContextMenuIndex >= 0 &&
+          _stickyContextMenuIndex < items.length &&
+          items[_stickyContextMenuIndex].enabled) {
+        _runStickyContextMenuItem(_stickyContextMenuIndex);
+      } else {
+        _closeStickyScrollContextMenu();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// One `MenuId.StickyScrollContext` row: a toggled menu item shows the check
+  /// mark of its `checked` state (upstream menus show a check for actions with
+  /// a matching `toggled` condition).
+  Widget _stickyContextMenuItem(
+    ({String label, bool enabled, bool checked, VoidCallback onTap}) item,
+    int index,
+  ) {
+    final Color fg = _theme.colors.foreground;
+    final bool active = index == _stickyContextMenuIndex;
+    final Color focusColor = _theme.color(
+      'focusBorder',
+      fallback: const Color(0xFF007ACC),
+    );
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      enabled: item.enabled,
+      checked: item.checked,
+      label: item.label,
+      child: InkWell(
+        canRequestFocus: item.enabled,
+        focusColor: focusColor.withValues(alpha: 0.25),
+        hoverColor: fg.withValues(alpha: 0.08),
+        onTap: item.enabled
+            ? () => _runStickyContextMenuItem(index)
+            : null,
+        child: Container(
+          height: 28,
+          color: active ? _menuSelectedBackground : null,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 16,
+                child: item.checked
+                    ? Text(
+                        '✓',
+                        key: const ValueKey<String>(
+                          'monaco-sticky-context-check',
+                        ),
+                        style: TextStyle(
+                          color: active
+                              ? _menuSelectedForeground
+                              : fg.withValues(alpha: 0.88),
+                          fontSize: 12,
+                        ),
+                      )
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  item.label,
+                  style: TextStyle(
+                    color: active
+                        ? _menuSelectedForeground.withValues(
+                            alpha: item.enabled ? 1 : 0.32,
+                          )
+                        : fg.withValues(alpha: item.enabled ? 0.88 : 0.32),
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStickyContextMenu() {
+    final List<
+      ({String label, bool enabled, bool checked, VoidCallback onTap})
+    >
+    items = _stickyContextMenuItems();
+    return Material(
+      color: _menuBackground,
+      elevation: 4,
+      child: Container(
+        key: const ValueKey<String>('monaco-sticky-context-menu'),
+        width: 196,
+        decoration: BoxDecoration(
+          border: Border.all(color: _menuBorder),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (int i = 0; i < items.length; i++)
+              _stickyContextMenuItem(items[i], i),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Positions the sticky context menu at the secondary press, clamped inside
+  /// the editor viewport like `_positionedContextMenu`. The sticky widget
+  /// spans the glyph margin + line-number gutter + content area (its Positioned
+  /// is `left: 0, right: minimapWidth`), so the horizontal clamp uses the outer
+  /// viewport width rather than the content-only `_scroll.viewportWidth`.
+  Widget _positionedStickyContextMenu() {
+    final Offset? position = _stickyContextMenuPosition;
+    if (position == null) return const SizedBox.shrink();
+    final int itemCount = _stickyContextMenuItems().length;
+    final double naturalHeight = itemCount * 28.0 + 2;
+    final double viewportWidth =
+        _scroll.viewportWidth +
+        _gutterWidth() +
+        (_options.glyphMargin ? _metrics.lineHeight : 0);
+    final double viewportHeight = _scroll.viewportHeight;
+    final double left = position.dx.clamp(0, math.max(0, viewportWidth - 196));
+    final double top = position.dy.clamp(
+      0,
+      math.max(0, viewportHeight - naturalHeight),
+    );
+    return Positioned(
+      left: left,
+      top: top,
+      child: _buildStickyContextMenu(),
+    );
   }
 
   List<({String label, String? shortcut, bool enabled, VoidCallback onTap})>
@@ -9728,11 +10552,142 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             ?.keybindingLabel,
       );
 
-  void _openQuickCommand() {
+  /// Provider key and value remainder of the quick picker currently visible,
+  /// or null when no provider picker is showing (or its value is only the
+  /// provider prefix).
+  ///
+  /// Upstream `QuickAccessController` keeps
+  /// `visibleQuickAccess = { picker, descriptor, value }` and reads `value`
+  /// for the cross-provider rewrite. The port's overlays hold the filter text
+  /// after the provider's fixed prefix, so the remainder after the old
+  /// descriptor's prefix is the controller text itself; goto line drops the
+  /// single `:` prefix in line mode and keeps `::` in offset mode, so that
+  /// prefix is removed here.
+  ({String provider, String remainder})? _visibleQuickAccessSource() {
+    // The accepted item's handler runs after the picker hid upstream
+    // (`PickerQuickAccessProvider` hides before `item.accept`), so a command
+    // or editor action it runs sees no visible quick-access picker.
+    if (_quickAccessAcceptInProgress) return null;
+    if (_quickAccessVisible) {
+      // `IQuickInputService.pick` (unicode exclude rows) is its own picker,
+      // not a quick-access provider: upstream's `visibleQuickAccess` stays
+      // unset, so its value is never carried or remembered.
+      if (_quickAccessEntriesOverride != null) return null;
+      final String text = _quickAccessController.text;
+      if (text.isEmpty) return null;
+      return (
+        provider: _quickAccessMode == _QuickAccessMode.command
+            ? _quickAccessCommandProvider
+            : _quickAccessHelpProvider,
+        remainder: text,
+      );
+    }
+    if (_gotoLineVisible) {
+      final String raw = _gotoLineController.text;
+      final bool offset = raw.startsWith(gotoLineOffsetPrefix);
+      final String remainder;
+      if (offset) {
+        remainder = raw.substring(gotoLineOffsetPrefix.length);
+      } else if (raw.startsWith(gotoLinePrefix)) {
+        remainder = raw.substring(gotoLinePrefix.length);
+      } else {
+        remainder = raw;
+      }
+      if (remainder.isEmpty) return null;
+      return (
+        provider: offset
+            ? _quickAccessGotoOffsetProvider
+            : _quickAccessGotoLineProvider,
+        remainder: remainder,
+      );
+    }
+    if (_symbolPickerVisible) {
+      final String text = _symbolFilterController.text;
+      if (text.isEmpty) return null;
+      return (provider: _quickAccessSymbolProvider, remainder: text);
+    }
+    return null;
+  }
+
+  /// Upstream `QuickAccessController.doShowOrPick`'s cross-provider rewrite:
+  /// when another provider's picker is visible with a value, the remainder
+  /// after that provider's prefix becomes the new picker's filter value
+  /// (`${newPrefix}${remainder}`, e.g. a visible goto line `:42` opens the
+  /// command palette as `>42`). The port's overlay controllers hold the value
+  /// after the new provider's fixed prefix, so the caller receives the
+  /// remainder itself.
+  ///
+  /// Returns null when no different provider is visible, its value is only
+  /// the prefix, or the showing is a `preserveValue: true` show (typed prefix
+  /// switches and help rows never rewrite the value from a visible picker).
+  String? _crossProviderCarry(
+    String newProvider, {
+    bool preserveValue = false,
+  }) {
+    if (preserveValue) return null;
+    final ({String provider, String remainder})? source =
+        _visibleQuickAccessSource();
+    if (source == null || source.provider == newProvider) return null;
+    return source.remainder;
+  }
+
+  /// Opens the command provider, mirroring `quickAccess.show('>')`.
+  ///
+  /// [preserveValue] is upstream's `IQuickAccessOptions.preserveValue`: a
+  /// showing created with `{preserveValue: true}` (quick help accepting its
+  /// `>` row, or the help provider's prefix switch) takes the value passed to
+  /// `show` as is — just the provider prefix, i.e. an empty filter input in
+  /// the port — instead of the `defaultFilterValue` ([preserveInput]) and
+  /// without the cross-provider carry.
+  /// [reset] forces a fresh empty input for a non-quick-access picker that
+  /// reuses this overlay (`IQuickInputService.pick`'s unicode exclude rows).
+  void _openQuickCommand({bool preserveValue = false, bool reset = false}) {
+    // Upstream `QuickAccessController.doShowOrPick` returns early when the
+    // visible picker already belongs to the same provider: `show('>')` while
+    // the command picker is open does not rewrite `picker.value` because the
+    // value equals the provider prefix (e.g. accepting the
+    // `editor.action.quickCommand` row keeps the typed filter). A running
+    // `pick` (override rows) is not the command provider, so it never takes
+    // this path: a `>` show replaces and cancels it.
+    if (!reset &&
+        _quickAccessVisible &&
+        _quickAccessMode == _QuickAccessMode.command &&
+        _quickAccessEntriesOverride == null) {
+      if (_quickAccessErrorDialog == null && !_quickAccessHostDialogOpen) {
+        _requestQuickAccessFocus();
+      }
+      return;
+    }
+    // Upstream rewrite rules, in order: the remainder of a visible *other*
+    // provider beats `defaultFilterValue`; then `CommandsQuickAccessProvider.
+    // defaultFilterValue`: `DefaultQuickAccessFilterValue.LAST` when
+    // `workbench.commandPalette.preserveInput` is true ->
+    // `lastAcceptedPickerValues.get(descriptor)`; otherwise the bare `>`
+    // prefix (an empty input in the port: `>` is the field's fixed prefix).
+    final String? carried = reset || preserveValue
+        ? null
+        : _crossProviderCarry(_quickAccessCommandProvider);
+    final bool keepUnicodePick = reset && _quickAccessEntriesOverride != null;
     if (_contextMenuPosition != null) _closeContextMenu();
+    if (_stickyContextMenuPosition != null) _closeStickyScrollContextMenu();
     _hideSuggest();
     _hideSignatureHelp();
     _resetQuickAccessHostDialog();
+    if (!keepUnicodePick && _quickAccessEntriesOverride != null) {
+      // A normal `>` show replaces the `pick` session: cancel it so its
+      // override rows and temporary commands do not linger in the list.
+      _clearUnicodeExcludeOptions();
+    }
+    // `QuickInputService` hides another visible picker when the new one is
+    // shown; the cancelled editor-navigation picker restores its view state.
+    if (_gotoLineVisible) _closeGotoLine(restoreView: true);
+    if (_symbolPickerVisible) _hideSymbolPicker();
+    String input = '';
+    if (carried != null) {
+      input = carried;
+    } else if (!reset && !preserveValue && _preserveCommandPaletteInput) {
+      input = _lastAcceptedPickerValues[_quickAccessCommandProvider] ?? '';
+    }
     setState(() {
       _quickAccessMode = _QuickAccessMode.command;
       _quickAccessVisible = true;
@@ -9740,19 +10695,69 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _quickAccessError = null;
       _quickAccessErrorDialog = null;
       _quickAccessRemovedIds.clear();
-      _quickAccessController.value = const TextEditingValue(
-        text: '',
-        selection: TextSelection.collapsed(offset: 0),
+      _quickAccessController.value = TextEditingValue(
+        text: input,
+        selection: TextSelection.collapsed(offset: input.length),
       );
     });
     _requestQuickAccessFocus();
   }
 
-  void _openQuickHelp({String query = ''}) {
+  /// Opens the `?` help provider (the standalone default-prefix provider).
+  ///
+  /// [query] is an explicit filter value whose prefix was already rewritten
+  /// (the `onDidChangeValue` switch on a typed `?`, upstream's
+  /// `quickAccess.show(prefix, { preserveValue: true })` hook): the picker
+  /// starts with exactly that value, with no carry and no `defaultFilterValue`.
+  /// `null` is a plain `show('?')`: same-provider re-show keeps the current
+  /// value (upstream early return), a visible other provider's remainder is
+  /// carried, and otherwise the default-prefix provider's
+  /// `defaultFilterValue = LAST` restores the last accepted help input when
+  /// `workbench.quickOpen.preserveInput` is on (the port's help picker stands
+  /// in for upstream's default-prefix `AnythingQuickAccessProvider`, whose
+  /// setting this is; upstream `HelpQuickAccessProvider` itself defines no
+  /// `defaultFilterValue`).
+  ///
+  /// [preserveValue] skips the carry and the LAST restore for the help rows
+  /// that call `show(prefix, { preserveValue: true })` upstream.
+  void _openQuickHelp({String? query, bool preserveValue = false}) {
+    final bool sameProvider =
+        _quickAccessVisible && _quickAccessMode == _QuickAccessMode.help;
+    if (query == null && sameProvider) {
+      // Same descriptor returns early upstream; `show('?')` passes the
+      // provider prefix itself, so the current value stays as typed.
+      if (_quickAccessErrorDialog == null && !_quickAccessHostDialogOpen) {
+        _requestQuickAccessFocus();
+      }
+      return;
+    }
+    final String? carried = query == null
+        ? _crossProviderCarry(
+            _quickAccessHelpProvider,
+            preserveValue: preserveValue,
+          )
+        : null;
     if (_contextMenuPosition != null) _closeContextMenu();
+    if (_stickyContextMenuPosition != null) _closeStickyScrollContextMenu();
     _hideSuggest();
     _hideSignatureHelp();
     _resetQuickAccessHostDialog();
+    if (_quickAccessEntriesOverride != null) {
+      // The help provider replaces a running `pick` session: cancel it.
+      _clearUnicodeExcludeOptions();
+    }
+    if (_gotoLineVisible) _closeGotoLine(restoreView: true);
+    if (_symbolPickerVisible) _hideSymbolPicker();
+    final String input;
+    if (query != null) {
+      input = query;
+    } else if (carried != null) {
+      input = carried;
+    } else if (!preserveValue && _preserveQuickOpenInput) {
+      input = _lastAcceptedPickerValues[_quickAccessHelpProvider] ?? '';
+    } else {
+      input = '';
+    }
     setState(() {
       _quickAccessMode = _QuickAccessMode.help;
       _quickAccessVisible = true;
@@ -9761,8 +10766,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _quickAccessErrorDialog = null;
       _quickAccessRemovedIds.clear();
       _quickAccessController.value = TextEditingValue(
-        text: query,
-        selection: TextSelection.collapsed(offset: query.length),
+        text: input,
+        selection: TextSelection.collapsed(offset: input.length),
       );
     });
     _requestQuickAccessFocus();
@@ -9784,6 +10789,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _closeQuickAccess({bool restoreFocus = true}) {
     _resetQuickAccessHostDialog();
     if (_quickAccessVisible) {
+      // Dismissing/cancelling the picker also ends a running
+      // `IQuickInputService.pick` session (the unicode exclude rows): its
+      // override rows and temporary commands must not linger into a later
+      // `>` open. Upstream `pick()` resolves `undefined` when its picker
+      // hides without an accept.
+      _clearUnicodeExcludeOptions();
       setState(() {
         _quickAccessVisible = false;
         _quickAccessMode = _QuickAccessMode.command;
@@ -9923,7 +10934,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // never switches providers.
     if (value.startsWith('>')) {
       if (_quickAccessMode != _QuickAccessMode.command) {
-        _openQuickCommand();
+        // Upstream `HelpQuickAccessProvider.onDidChangeValue` opens the typed
+        // provider with `quickAccess.show(prefix, { preserveValue: true })`,
+        // so `defaultFilterValue` (preserveInput) does not apply here.
+        _openQuickCommand(preserveValue: true);
         return;
       }
     } else {
@@ -10031,6 +11045,85 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     return all;
   }
+
+  /// Applies `workbench.commandPalette.history` to [_commandHistory].
+  ///
+  /// Mirrors upstream `CommandsHistory.updateConfiguration`
+  /// (`platform/quickinput/browser/commandsQuickAccess.ts`): the configured
+  /// number (`workbench.commandPalette.history`, default 50, minimum 0, read
+  /// by `getConfiguredCommandHistoryLength`) becomes the LRU cache's `limit`
+  /// and trims the least recently used entries when it changes. The port reads
+  /// the workbench keys from [MonacoEditorOptions.extraOptions] (full key or
+  /// short `commandPalette.history`) and the explicit
+  /// [SemiCodeEditor.commandHistoryLength] override (which wins). The initial
+  /// apply uses [CommandsHistory.configureLength] (upstream builds the cache
+  /// with the configured limit at load time; `hasChanges` stays false), while
+  /// live changes assign [CommandsHistory.length], which trims, marks dirty
+  /// and persists immediately through `CommandsHistory.storage`. The counter
+  /// is not reset (upstream only `clearHistory` resets it).
+  ///
+  /// An injected [SemiCodeEditor.commandHistory] keeps its own length when no
+  /// configuration is supplied; the widget-owned history falls back to
+  /// upstream's default 50, so removing a previously configured key restores
+  /// 50 there (upstream's `getConfiguredCommandHistoryLength` default).
+  void _applyConfiguredCommandHistoryLength({bool initial = false}) {
+    final int? configured =
+        widget.commandHistoryLength ??
+        CommandsHistory.configuredLength(_options.extraOptions);
+    final int effective;
+    if (configured != null) {
+      effective = configured;
+    } else if (widget.commandHistory == null) {
+      effective = CommandsHistory.defaultCommandsHistoryLength;
+    } else {
+      return;
+    }
+    if (_commandHistory.length == effective) return;
+    if (initial) {
+      // `CommandsHistory.load` builds the LRU cache with the configured limit
+      // and inserts the stored entries into it: entries over capacity are
+      // trimmed in memory and `hasChanges` stays false. The port constructs/
+      // loads an injected history first and applies the setting here, so the
+      // initial apply uses the same non-dirtying path.
+      _commandHistory.configureLength(effective);
+    } else {
+      // Live change (`updateConfiguration`): trims and marks dirty; the port
+      // persists immediately through the history's storage.
+      _commandHistory.length = effective;
+    }
+  }
+
+  /// `workbench.commandPalette.preserveInput` for the command palette.
+  ///
+  /// Upstream `CommandsQuickAccessProvider.defaultFilterValue`
+  /// (`workbench/contrib/quickaccess/browser/commandsQuickAccess.ts`) is
+  /// `DefaultQuickAccessFilterValue.LAST` when the setting is true and
+  /// `undefined` otherwise; `QuickAccessController` reads it only when it
+  /// creates a picker for the provider's exact prefix. The explicit
+  /// [SemiCodeEditor.preserveInput] wins over the `extraOptions` keys
+  /// `workbench.commandPalette.preserveInput` / `commandPalette.preserveInput`;
+  /// absent means upstream's default false.
+  bool get _preserveCommandPaletteInput =>
+      widget.preserveInput ??
+      configuredPreserveInput(_options.extraOptions) ??
+      false;
+
+  /// `workbench.quickOpen.preserveInput` for the default-prefix/help picker.
+  ///
+  /// Upstream `AnythingQuickAccessProvider.defaultFilterValue`
+  /// (`workbench/contrib/search/browser/anythingQuickAccess.ts`) is
+  /// `DefaultQuickAccessFilterValue.LAST` when
+  /// `workbench.quickOpen.preserveInput` is true. This is the separate Quick
+  /// Open switch: it does not gate the command provider (that is
+  /// [SemiCodeEditor.preserveInput] / `workbench.commandPalette.preserveInput`),
+  /// and `workbench.commandPalette.preserveInput` does not gate the default
+  /// prefix provider. The explicit [SemiCodeEditor.quickOpenPreserveInput]
+  /// wins over the `extraOptions` keys `workbench.quickOpen.preserveInput` /
+  /// `quickOpen.preserveInput`; absent means upstream's default false.
+  bool get _preserveQuickOpenInput =>
+      widget.quickOpenPreserveInput ??
+      configuredQuickOpenPreserveInput(_options.extraOptions) ??
+      false;
 
   /// `workbench.commandPalette.experimental.suggestCommands` gate value.
   ///
@@ -10187,7 +11280,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (_quickAccessMode == _QuickAccessMode.help) {
       final List<QuickAccessHelpPick> picks = _quickAccessHelpPicks();
       if (picks.isEmpty) return;
-      _openQuickAccessProvider(picks[_selectedQuickAccessIndex(picks.length)]);
+      _acceptQuickAccessHelpPick(
+        picks[_selectedQuickAccessIndex(picks.length)],
+      );
       return;
     }
     final List<MonacoCommandQuickPick> picks = _quickAccessCommandPicks();
@@ -10201,12 +11296,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// Accepts a `?` help row (Enter and row tap both land here).
+  ///
+  /// Upstream `registerPickerListeners`' `picker.onDidAccept` records the
+  /// accepted help picker value before the help provider's own accept handler
+  /// reopens the chosen provider. It only becomes observable with
+  /// `workbench.quickOpen.preserveInput` (the default-prefix provider's LAST
+  /// restore).
+  void _acceptQuickAccessHelpPick(QuickAccessHelpPick pick) {
+    _lastAcceptedPickerValues[_quickAccessHelpProvider] =
+        _quickAccessController.text;
+    _openQuickAccessProvider(pick);
+  }
+
   /// Opens the provider of a `?` help row, mirroring
   /// `quickAccess.show(item.prefix, { preserveValue: true })`.
   void _openQuickAccessProvider(QuickAccessHelpPick pick) {
     switch (pick.prefix) {
       case '>':
-        _openQuickCommand();
+        // `HelpQuickAccessProvider` accepts with
+        // `quickAccess.show(item.prefix, { preserveValue: true })`.
+        _openQuickCommand(preserveValue: true);
         return;
       case ':':
         _closeQuickAccess(restoreFocus: false);
@@ -10233,7 +11343,41 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _runQuickAccessCommand(MonacoCommandMetadata descriptor) {
+    // Upstream `PickerQuickAccessProvider` hides the picker (`picker.hide()`)
+    // before the accepted item's `accept` handler runs, so anything the
+    // command opens sees no `visibleQuickAccess` (no cross-provider carry).
+    // `_visibleQuickAccessSource` honours this flag; the new provider's own
+    // `defaultFilterValue` (LAST restore) still applies.
+    _quickAccessAcceptInProgress = true;
+    try {
+      _runQuickAccessCommandInner(descriptor);
+    } finally {
+      _quickAccessAcceptInProgress = false;
+    }
+  }
+
+  void _runQuickAccessCommandInner(MonacoCommandMetadata descriptor) {
     final String id = descriptor.id;
+    // Upstream `QuickAccessController.registerPickerListeners`: the picker's
+    // `onDidAccept` listener records `picker.value` in
+    // `lastAcceptedPickerValues` before the command's own `accept` runs. It is
+    // updated for every accept in the command provider, independently of
+    // `workbench.commandPalette.preserveInput` (the setting only gates whether
+    // the value is restored on the next open), and before the command executes
+    // (a failing command still accepted the pick). `IQuickInputService.pick`
+    // rows (the unicode exclude override) are not a quick-access provider
+    // picker and do not update it.
+    if (_quickAccessEntriesOverride == null) {
+      _lastAcceptedPickerValues[_quickAccessCommandProvider] =
+          _quickAccessController.text;
+    }
+    // Upstream `AbstractCommandsQuickAccessProvider.toCommandPick.accept`
+    // pushes the MRU entry before running the command, whichever path runs it
+    // — including the `editor.action.quickCommand` row itself (it is a regular
+    // editor action upstream, and accepting it re-shows the same provider).
+    // The port's `CommandsHistory.push` writes through the injected storage
+    // immediately (upstream defers to shutdown), so the run is persisted now.
+    _commandHistory.push(id);
     if (id == MonacoQuickAccessCommands.quickCommand) {
       _openQuickCommand();
       return;
@@ -10242,14 +11386,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _openQuickHelp();
       return;
     }
-    // Upstream `AbstractCommandsQuickAccessProvider.toCommandPick.accept`
-    // pushes the MRU entry before running the command, whichever path runs it.
-    // The port's `CommandsHistory.push` writes through the injected storage
-    // immediately (upstream defers to shutdown), so the run is persisted now.
-    _commandHistory.push(id);
     if (_runEditorUiAction(id)) {
       _announceCommand(id);
-      _closeQuickAccess();
+      // An action that opened its own overlay (goto line, goto symbol) keeps
+      // that overlay focused: do not hand focus back to the editor and steal
+      // the post-frame focus request the new picker made.
+      _closeQuickAccess(
+        restoreFocus: !_gotoLineVisible && !_symbolPickerVisible,
+      );
       return;
     }
     bool ran = false;
@@ -11050,7 +12194,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       child: GestureDetector(
         key: ValueKey<String>('monaco-$modeKey-item-$rowKey'),
         behavior: HitTestBehavior.opaque,
-        onTap: () => _openQuickAccessProvider(pick),
+        onTap: () => _acceptQuickAccessHelpPick(pick),
         child: Container(
           color: selected ? _selectedWidgetBackground : null,
           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -11107,7 +12251,49 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// Opens Go to Line / Go to Offset from a host invocation (`Ctrl+G`, the
+  /// `editor.action.gotoLine` / `editor.action.gotoOffset` commands) —
+  /// upstream `quickAccess.show(':')` / `show('::')` without
+  /// `preserveValue`. A visible picker of another provider contributes its
+  /// remainder after its prefix, rewritten with this provider's prefix:
+  /// a command palette value `>42` opens goto line as `:42` (port text `42`)
+  /// and goto offset as `::42`. With nothing to carry, Go to Line keeps the
+  /// port's current-line seed and Go to Offset opens in offset mode (`::`).
+  ///
+  /// An accepted command row runs after its picker hid upstream
+  /// (`_quickAccessAcceptInProgress`), so carrying the accepting picker's
+  /// filter text into the provider the row opens would not match upstream;
+  /// `_crossProviderCarry` returns null there.
+  void _openGotoLineFromHost(String prefix) {
+    final bool offset = prefix == gotoLineOffsetPrefix;
+    final String? carried = _crossProviderCarry(
+      offset ? _quickAccessGotoOffsetProvider : _quickAccessGotoLineProvider,
+    );
+    String? initialText;
+    if (offset) {
+      initialText = carried == null
+          ? gotoLineOffsetPrefix
+          : '$gotoLineOffsetPrefix$carried';
+    } else if (carried != null) {
+      // Upstream's new raw value is `:${carried}`; the port's goto-line text
+      // drops the single `:` prefix in line mode but keeps `::` when the
+      // carried remainder starts with `:` (offset mode).
+      final String raw = '$gotoLinePrefix$carried';
+      initialText = raw.startsWith(gotoLineOffsetPrefix)
+          ? raw
+          : raw.substring(gotoLinePrefix.length);
+    }
+    _openGotoLine(initialText: initialText);
+  }
+
   void _openGotoLine({String? initialText}) {
+    // Another visible picker is hidden when the goto-line picker is shown
+    // (`QuickInputService` hides the previous quick input): the quick-access
+    // overlay is replaced (cancelling a running `pick` session with it), and
+    // the symbol picker is dismissed. The goto-line overlay itself stays in
+    // place when it is the one already visible.
+    if (_quickAccessVisible) _closeQuickAccess(restoreFocus: false);
+    if (_symbolPickerVisible) _hideSymbolPicker();
     final int line = _controller.primarySelection.getPosition().lineNumber;
     final String text = initialText ?? '$line';
     _gotoLineController.value = TextEditingValue(
@@ -11189,6 +12375,25 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _submitGotoLine(String text) {
+    // `QuickAccessController.registerPickerListeners`' `picker.onDidAccept`
+    // records the goto-line picker's value before the provider's own accept
+    // handler runs (it fires for an invalid item too). Goto line/offset have
+    // no `defaultFilterValue`, so this memory is not read back; it is kept per
+    // provider like upstream's shared map. The port stores the remainder
+    // after the provider prefix (`:` or `::`), matching its other providers.
+    final bool offset = text.startsWith(gotoLineOffsetPrefix);
+    final String remainder;
+    if (offset) {
+      remainder = text.substring(gotoLineOffsetPrefix.length);
+    } else if (text.startsWith(gotoLinePrefix)) {
+      remainder = text.substring(gotoLinePrefix.length);
+    } else {
+      remainder = text;
+    }
+    _lastAcceptedPickerValues[offset
+            ? _quickAccessGotoOffsetProvider
+            : _quickAccessGotoLineProvider] =
+        remainder;
     final GotoLineResult result = _parseGotoLineText(text);
     final Position? target = result.position;
     // Upstream's accept handler returns early for an invalid item: Enter does
@@ -13219,6 +14424,33 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Future<void> _openSymbolPicker({String initialQuery = ''}) async {
     final DocumentSymbolService? service = widget.documentSymbolService;
     if (service == null) return;
+    // Upstream `show('@')` (Ctrl+Shift+O / `editor.action.quickOutline`) while
+    // the `@` picker is already visible takes the same-provider early return:
+    // the value passed is the provider prefix itself, so the current filter
+    // stays and the picker is not re-created.
+    if (_symbolPickerVisible && initialQuery.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _symbolPickerVisible) _symbolFilterFocus.requestFocus();
+      });
+      return;
+    }
+    // Cross-provider rewrite (`doShowOrPick`): a visible picker of another
+    // provider contributes its remainder after its prefix, so a command
+    // palette value `>foo` opens the symbol picker filtered by `foo` (the
+    // port's symbol filter field holds the text after `@`). A typed `@foo`
+    // switch passes its query as [initialQuery], and an accepted command row
+    // runs after its picker hid upstream (`_quickAccessAcceptInProgress`), so
+    // neither is rewritten here.
+    String query = initialQuery;
+    if (query.isEmpty) {
+      query = _crossProviderCarry(_quickAccessSymbolProvider) ?? '';
+    }
+    // The new picker hides any other visible quick picker (upstream
+    // `QuickInputService`): cancel the quick-access overlay (and a running
+    // `pick` session with it) and restore the goto-line view state like the
+    // cancelled editor-navigation picker does.
+    if (_quickAccessVisible) _closeQuickAccess(restoreFocus: false);
+    if (_gotoLineVisible) _closeGotoLine(restoreView: true);
     _suggestRequest++;
     _hideSuggest();
     _hideSignatureHelp();
@@ -13242,8 +14474,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     setState(() {
       _symbolEntries = flattened;
       _symbolFilterController.value = TextEditingValue(
-        text: initialQuery,
-        selection: TextSelection.collapsed(offset: initialQuery.length),
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
       );
       _symbolIndex = initialIndex;
       _symbolPickerVisible = true;
@@ -13427,6 +14659,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _focus.requestFocus();
       return;
     }
+    // `registerPickerListeners`' `picker.onDidAccept` records the accepted
+    // value before the provider's handler (a background accept included; the
+    // side-by-side item button is a trigger, not an accept). The `@` provider
+    // has no `defaultFilterValue`, so the memory is not read back.
+    _lastAcceptedPickerValues[_quickAccessSymbolProvider] =
+        _symbolFilterController.text;
     final Range range = symbol.selectionRange;
     // Upstream `gotoLocation`: `Range.collapseToStart(item.range.selection)`.
     _controller.setSelections(<Selection>[
@@ -14155,14 +15393,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
       return KeyEventResult.handled;
     }
+    // `MenuId.StickyScrollContext` owns the keyboard while its menu is open
+    // (upstream's context view is the focused widget): check it before the
+    // sticky focus chords so Down/Up/Enter/Escape drive the menu rather than
+    // the focused row while the menu is visible.
+    if (event is KeyDownEvent && _stickyContextMenuPosition != null) {
+      final KeyEventResult stickyMenu = _handleStickyContextMenuKey(event);
+      if (stickyMenu != KeyEventResult.ignored) return stickyMenu;
+    }
     // `contrib/stickyScroll/browser/stickyScrollActions.ts`: while the sticky
     // scroll widget owns focus, Down/Up select the next/previous sticky line,
     // Enter goes to the focused line and Escape selects the editor again
     // (precondition `stickyScrollFocused == true`, weight EditorContrib, so
-    // they outrank the core cursor/Enter/Escape rules upstream). The port has no
-    // DOM node per sticky row, so Flutter focus stays on the editor and the
-    // view resolves those four chords here, using the same commands the
-    // keybindings declare in `default_keybindings.dart`.
+    // they outrank the core cursor/Enter/Escape rules upstream). The command
+    // path (`focusStickyScroll`) focuses the editor's own FocusNode, so those
+    // chords arrive here; the row-focus path (Tab/Shift+Tab into a row, or the
+    // row's Semantics.onFocus) resolves the same actions on the row node's
+    // `onKeyEvent` (`_handleStickyRowKeyEvent`) because row FocusNodes are not
+    // in the editor Focus subtree.
     if (event is KeyDownEvent && _stickyFocusedIndex != null) {
       final KeyEventResult sticky = _handleStickyScrollFocusKey(event);
       if (sticky != KeyEventResult.ignored) return sticky;
@@ -15393,6 +16641,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hideSignatureHelp();
     _hideCodeActionPicker();
     _closeContextMenu();
+    _closeStickyScrollContextMenu();
     setState(() {
       _codeLensPickerItems = items;
       _codeLensPickerIndex = 0;
@@ -15797,6 +17046,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     _hideHover();
     _closeContextMenu();
+    _closeStickyScrollContextMenu();
     _colorPickerModel?.dispose();
     _colorPickerSession?.dispose();
     final ColorPickerModel model = ColorPickerModel(
@@ -17211,10 +18461,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   void _scheduleSuggest({String? inserted, bool userInitiated = true}) {
     _suggestTimer?.cancel();
-    if (widget.completionService == null || _controller.readOnly) return;
+    if (widget.completionService == null || _controller.readOnly) {
+      _releaseTypingHeldSuggestCapturer();
+      return;
+    }
     // `suggest.snippetsPreventQuickSuggestions` (`_doTriggerQuickSuggest`).
     if (_options.suggest.snippetsPreventQuickSuggestions &&
         _inSnippetMode) {
+      _releaseTypingHeldSuggestCapturer();
       return;
     }
     final String? insertedChar = inserted != null && inserted.isNotEmpty
@@ -17227,22 +18481,40 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _isSuggestTriggerChar(insertedChar) &&
         !RegExp(r'[A-Za-z0-9_$]').hasMatch(insertedChar) &&
         !_suggestShouldAutoTrigger()) {
-      if (_suggestSuppressedByInline()) return;
+      if (_suggestSuppressedByInline()) {
+        _releaseTypingHeldSuggestCapturer();
+        return;
+      }
       _suggestTimer = Timer(Duration.zero, () {
         unawaited(_requestSuggestions(triggerCharacter: insertedChar));
       });
       return;
     }
-    if (!userInitiated) return;
-    if (insertedChar != null && !_isSuggestTriggerChar(insertedChar)) return;
+    if (!userInitiated) {
+      _releaseTypingHeldSuggestCapturer();
+      return;
+    }
+    if (insertedChar != null && !_isSuggestTriggerChar(insertedChar)) {
+      _releaseTypingHeldSuggestCapturer();
+      return;
+    }
     // `isAllOff` is checked when scheduling (`:389`) and read again when the
     // delay elapses (`:416-420`).
-    if (_options.quickSuggestions.isAllOff) return;
+    if (_options.quickSuggestions.isAllOff) {
+      _releaseTypingHeldSuggestCapturer();
+      return;
+    }
     // `LineContext.shouldAutoTrigger`.
-    if (!_suggestShouldAutoTrigger()) return;
+    if (!_suggestShouldAutoTrigger()) {
+      _releaseTypingHeldSuggestCapturer();
+      return;
+    }
     // `canShowQuickSuggest`: suppressed while an inline suggestion that asked
     // for suppression is visible.
-    if (_suggestSuppressedByInline()) return;
+    if (_suggestSuppressedByInline()) {
+      _releaseTypingHeldSuggestCapturer();
+      return;
+    }
     final int delay = _options.quickSuggestionsDelay.clamp(0, 5000);
     // The token category is decided when the timer fires, from the option and
     // the token that are current then, like the `_triggerQuickSuggest` callback
@@ -17262,15 +18534,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
     _suggestTimer = Timer(Duration(milliseconds: delay), () {
       final MonacoQuickSuggestionsValue? category = categoryAtFireTime();
-      if (category == null) return;
+      if (category == null) {
+        _releaseTypingHeldSuggestCapturer();
+        return;
+      }
       if (category == MonacoQuickSuggestionsValue.inline) {
         // `quickSuggestions: 'inline'`: the quick suggestion is shown as ghost
         // text instead of the suggest widget (`SuggestInlineCompletions`,
         // `suggestInlineCompletions.ts:144-154` applies the same token check).
+        _releaseTypingHeldSuggestCapturer();
         unawaited(_requestInlineQuickSuggestion());
         return;
       }
       if (category == MonacoQuickSuggestionsValue.offWhenInlineCompletions) {
+        _releaseTypingHeldSuggestCapturer();
         _requestSuggestWaitingForInline();
       } else {
         unawaited(_requestSuggestions());
@@ -17583,7 +18860,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final bool snippet =
         item.kind == CompletionItemKind.snippet || item.insertAsSnippet;
     if (!snippet) return false;
-    return RegExp(r'\$\{?CLIPBOARD').hasMatch(item.insertText ?? item.label);
+    return SnippetParser.guessNeedsClipboard(item.insertText ?? item.label);
   }
 
   /// Upstream `SuggestModel._onNewModel` (`suggestModel.ts:600-602`):
@@ -17625,7 +18902,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     bool auto = true,
   }) async {
     final CompletionService? service = widget.completionService;
-    if (service == null || _controller.readOnly) return;
+    if (service == null || _controller.readOnly) {
+      _releaseTypingHeldSuggestCapturer();
+      return;
+    }
+    // Upstream `SuggestModel.trigger` fires `onDidTrigger`
+    // (`suggestModel.ts:546`), which locks the `OvertypingCapturer`
+    // (`suggestOvertypingCapturer.ts:55-57`), synchronously before the
+    // completion request is awaited. Keep the lock for the whole suggestion
+    // session so typing further characters while the list is open does not
+    // clear the snapshot the first keystroke captured.
+    _controller.snippetOvertypingCapturer.lock();
+    _suggestCapturerHeldForTyping = false;
     // `SuggestTriggerOptions.auto` of the session that opened the widget: a
     // re-request while typing keeps the original trigger kind
     // (`suggestModel.ts:818-826` reads `this._context.triggerOptions.auto`).
@@ -18086,7 +19374,42 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
   }
 
-  void _hideSuggest() {
+  /// Hides the suggest widget and cancels its session, like upstream
+  /// `SuggestModel.cancel` (`suggestModel.ts:316-329`), which fires
+  /// `onDidCancel` and unlocks the `OvertypingCapturer`
+  /// (`suggestOvertypingCapturer.ts:59-61`). The accept path calls
+  /// `model.cancel()` before inserting (`suggestController.ts:357,442`); the
+  /// retained snapshot is still read by the snippet resolver because
+  /// [_acceptSuggestion] passes the capturer explicitly. [_acceptSuggestion]
+  /// keeps the lock for its programmatic insertion (`applyTextInput` would
+  /// otherwise fire the port's `onWillType` seam like a keyboard type) and
+  /// releases it when the accept ends. Unlocking never clears the snapshot:
+  /// the next type with no selection does.
+  ///
+  /// [preserveOvertypingLock] is for the "any other key" branch when the key
+  /// is a printable character about to be applied as typed text: upstream
+  /// refilters on that content change instead of cancelling, so the capturer
+  /// must stay locked through `onWillType` (``_scheduleSuggest`` releases a
+  /// lock that ends up scheduling nothing).
+  void _hideSuggest({bool preserveOvertypingLock = false}) {
+    // The accept path's own selection changes (`setSelections` before starting
+    // the snippet) call `_hideSuggest` from the controller-change listener;
+    // keep the lock until `_acceptSuggestion`'s `finally` releases it.
+    if (preserveOvertypingLock || _acceptingSuggest) {
+      _suggestCapturerHeldForTyping = true;
+    } else {
+      _suggestCapturerHeldForTyping = false;
+      _controller.snippetOvertypingCapturer.unlock();
+    }
+    // The widget also renders the Loading and Empty states while
+    // `_suggestVisible` is false and `_suggestList` is null (explicit trigger
+    // before the model arrives, or no items): hiding those must still rebuild.
+    final bool wasShowing =
+        _suggestVisible ||
+        _suggestList != null ||
+        _suggestLoading ||
+        _suggestEmpty ||
+        _suggestFrozen;
     _suggestDetailsSelectionText = null;
     _suggestTimer?.cancel();
     _suggestLoadingTimer?.cancel();
@@ -18100,7 +19423,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _suggestRequest++;
     _suggestToken?.cancel();
     _suggestToken = null;
-    if (!_suggestVisible && _suggestList == null) return;
+    if (!wasShowing) return;
     if (!mounted) return;
     setState(() {
       _suggestVisible = false;
@@ -18108,6 +19431,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _suggestIndex = 0;
       _suggestMatches = const <List<int>>[];
     });
+  }
+
+  /// Releases a capturer lock retained for printable typing when the content
+  /// change turns out not to schedule a suggest request (for example
+  /// `quickSuggestions: off`, a non-word token, or an inline-completion
+  /// quick suggestion): upstream would not stay locked without a session
+  /// either.
+  void _releaseTypingHeldSuggestCapturer() {
+    if (!_suggestCapturerHeldForTyping) return;
+    _suggestCapturerHeldForTyping = false;
+    _controller.snippetOvertypingCapturer.unlock();
   }
 
   void _acceptSuggestion(
@@ -18148,9 +19482,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final Position requestPosition =
         _suggestRequestPosition ?? _controller.primarySelection.getPosition();
     // Upstream calls `this.model.cancel()` before the additional edits and
-    // before the snippet insert (`suggestController.ts:356,441`), so the
+    // before the snippet insert (`suggestController.ts:357,442`), so the
     // widget cannot react to the accept's own content changes.
-    _hideSuggest();
+    // Keep the capturer locked while the accept's programmatic insertion
+    // runs: upstream's snippet insert is not a keyboard `onWillType`, so it
+    // must neither overwrite the retained snapshot with the replaced range
+    // text nor clear it; the session is unlocked again when the accept ends.
+    _hideSuggest(preserveOvertypingLock: true);
     accept:
     try {
       final String baseInsert = item.insertText ?? item.label;
@@ -18321,14 +19659,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         // applies them with plain `executeEdits`); the main edit follows the
         // item's KeepWhitespace rule (`suggestController.ts:444-450`).
         final List<SnippetEdit> snippetEdits = <SnippetEdit>[
-          for (final ({MonacoTextEdit edit, int start, int end, int order})
-              entry
-              in additions)
-            SnippetEdit(
-              range: entry.edit.range,
-              template: SnippetParser.escape(entry.edit.newText),
-              keepWhitespace: true,
-            ),
+          // The main snippet edit is first so `SnippetSession.applyEdits`
+          // gives it caller order 0 (upstream `createEditsAndSnippetsFromSelections`
+          // uses the single editor selection with idx 0 for the suggestion's
+          // snippet insertion, `snippetSession.ts:554-575,715-722`). The
+          // additions are plain escaped text, so their per-edit index is
+          // unobservable.
           SnippetEdit(
             range: Range(
               _controller.model.getPositionAt(startOffset).lineNumber,
@@ -18338,6 +19674,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             ),
             template: insert,
           ),
+          for (final ({MonacoTextEdit edit, int start, int end, int order})
+              entry
+              in additions)
+            SnippetEdit(
+              range: entry.edit.range,
+              template: SnippetParser.escape(entry.edit.newText),
+              keepWhitespace: true,
+            ),
         ];
         // A snippet completion replacement cancels a drop/paste snippet
         // session (upstream has one `SnippetController2` session per editor,
@@ -18352,13 +19696,35 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             _controller,
             snippetEdits,
             adjustWhitespace: !item.keepWhitespace,
-            // The main snippet edit is resolved with its edit context
-            // (`$TM_LINE_NUMBER`, `$TM_SELECTED_TEXT`, ...; upstream
-            // `createEditsAndSnippetsFromEdits`, `snippetSession.ts:636-647`).
-            resolverFactory: snippetVariableResolverFactory(
-              hostResolver: widget.snippetVariableResolver,
-              readClipboardText: snippetReadClipboardText,
-            ),
+            // Upstream suggestion accept resolves the snippet with
+            // `SelectionBasedVariableResolver(model, editor.getSelection(),
+            // 0, overtypingCapturer)` (`snippetSession.ts:554-575`; selection
+            // = the current editor selection, not the replacement range), so
+            // the main edit (caller order 0) uses `acceptSelection`: an empty
+            // collapsed selection falls through to the overtyped snapshot
+            // even when the edit range covers the typed prefix. The
+            // additions keep their escaped-text edit contexts.
+            resolverFactory: (SnippetVariableContext context) {
+              final SnippetVariableContext effective =
+                  context.index == 0
+                  ? SnippetVariableContext(
+                      controller: context.controller,
+                      index: 0,
+                      count: 1,
+                      template: context.template,
+                      selection: acceptSelection,
+                    )
+                  : context;
+              return snippetVariableResolverFactory(
+                hostResolver: widget.snippetVariableResolver,
+                readClipboardText: snippetReadClipboardText,
+                // Upstream `suggestController.ts:451`: the suggestion accept
+                // is the only caller that passes `overtypingCapturer` into
+                // `snippetController.insert`, into every per-edit resolver of
+                // `createEditsAndSnippetsFromEdits`.
+                overtypingCapturer: _controller.snippetOvertypingCapturer,
+              )(effective);
+            },
           );
         } finally {
           _suppressSuggest = false;
@@ -18567,6 +19933,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           template: insert,
           selection: acceptSelection,
         );
+        // Upstream resolves the snippet after `SnippetSession.adjustWhitespace`
+        // (`snippetSession.ts:554-575`): pass the whitespace adjustment into
+        // `SnippetParser.parse` so the resolver reads the adjusted template
+        // indentation for the multiline `$SELECTION` adjustment
+        // (`snippetVariables.ts:107-137`). The session itself then starts
+        // without adjusting (or replaying) the template again.
+        final Position insertionStart = _controller.model.getPositionAt(
+          startOffset,
+        );
+        final String insertionLine = _controller.model.getLineContent(
+          insertionStart.lineNumber,
+        );
         _snippetSession = SnippetSession(
           controller: _controller,
           snippet: SnippetParser.parse(
@@ -18575,11 +19953,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               snippetContext,
               hostResolver: widget.snippetVariableResolver,
               readClipboardText: snippetReadClipboardText,
+              // Upstream `suggestController.ts:451` passes the capturer
+              // explicitly on the suggestion accept path only.
+              overtypingCapturer: _controller.snippetOvertypingCapturer,
+            ),
+            whitespaceAdjustment: SnippetWhitespaceAdjustment(
+              lineLeadingWhitespace: getLeadingWhitespace(
+                insertionLine,
+                0,
+                insertionStart.column - 1,
+              ),
+              tabSize: _controller.tabSize,
+              insertSpaces: _controller.insertSpaces,
+              eol: _controller.model.getEOL(),
+              adjustIndentation: !item.keepWhitespace,
             ),
           ),
-          // `adjustWhitespace: !(insertTextRules & KeepWhitespace)`
-          // (`suggestController.ts:444-450`).
-          adjustWhitespace: !item.keepWhitespace,
+          // The template was whitespace-adjusted in the parser before
+          // variable resolution above; `adjustWhitespace: !(insertTextRules &
+          // KeepWhitespace)` (`suggestController.ts:444-450`) is expressed by
+          // that adjustment's `adjustIndentation`.
+          adjustWhitespace: false,
         );
         _suppressSuggest = true;
         try {
@@ -18632,6 +20026,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
     } finally {
       _acceptingSuggest = false;
+      _releaseTypingHeldSuggestCapturer();
     }
     // `suggestController._insertSuggestion` (`:459-471`): after the insert
     // (and its undo-stop) the accepted item's `command` runs.
@@ -19110,6 +20505,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         return KeyEventResult.handled;
       }
     }
+    // `hideSuggestWidget` (`suggestController.ts:911-919`) is enabled by
+    // `SuggestContext.Visible` (`suggest.ts:33`, backed by the widget's
+    // `historyNavigationVisible`), which the widget sets while it shows the
+    // empty state or the explicit-trigger loading state too (no list yet).
+    // Escape cancels those sessions as well and unlocks the capturer.
+    if (!_suggestVisible && (_suggestEmpty || _suggestLoading)) {
+      if (event.logicalKey == LogicalKeyboardKey.escape) {
+        _hideSuggest();
+        return KeyEventResult.handled;
+      }
+    }
     final CompletionList? list = _suggestList;
     if (!_suggestVisible || list == null || list.items.isEmpty) {
       return KeyEventResult.ignored;
@@ -19180,8 +20586,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return KeyEventResult.handled;
     }
     // Any other key invalidates the current list; the editor processes it and
-    // the next content change may request fresh suggestions.
-    _hideSuggest();
+    // the next content change may request fresh suggestions. A printable key
+    // is applied as typed text after this key event; upstream `SuggestModel`
+    // refilters on that content change instead of cancelling, so the
+    // `OvertypingCapturer` stays locked through `onWillType` (an unlocked
+    // will-type with no selection would clear the overtyped snapshot). A
+    // non-printing key cancels like `SuggestModel.cancel`.
+    final String? typedCharacter = event.character;
+    final bool printsText =
+        typedCharacter != null &&
+        typedCharacter.isNotEmpty &&
+        typedCharacter.codeUnitAt(0) >= 0x20;
+    _hideSuggest(preserveOvertypingLock: printsText);
     return KeyEventResult.ignored;
   }
 
@@ -20791,6 +22207,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // Upstream `ContextMenuController` hides the context view on
     // `onMouseWheel` (unless the wheel event originates inside the menu).
     if (_contextMenuPosition != null) _closeContextMenu();
+    if (_stickyContextMenuPosition != null) _closeStickyScrollContextMenu();
+  }
+
+  /// Upstream `StickyScrollController._readConfiguration`'s
+  /// `onDidScrollChange` listener: a scroll-top change clears
+  /// `_showEndForLine` and re-renders. A horizontal-only scroll leaves the
+  /// preview alone, so the check compares against the scroll top captured when
+  /// the preview started.
+  void _onScrollForStickyScroll() {
+    if (_stickyShowEndForLine == null) return;
+    if (_scroll.scrollTop == _stickyPreviewScrollTop) return;
+    if (!mounted) return;
+    setState(() => _stickyShowEndForLine = null);
   }
 
   /// Upstream `_resolveCodeLensesInViewportSoon` on `onDidScrollChange`.
@@ -22972,22 +24401,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return raw is String ? raw : 'outlineModel';
   }
 
-  /// Upstream `StickyLineCandidateProvider.filterHiddenRanges`: a candidate
-  /// whose span lies inside a collapsed fold region's hidden area is dropped.
+  /// Upstream `editor._getViewModel()?.getHiddenAreas()`: the hidden model
+  /// ranges of the current fold projection, which the sticky candidate
+  /// provider filters against (caller-side, like
+  /// `StickyLineCandidateProvider.getCandidateStickyLinesIntersecting`).
   ///
-  /// The hidden lines of a collapsed region are `startLine + 1 .. endLine`,
-  /// and upstream keeps the candidate only when it starts before the hidden
-  /// area; the extra `end + 1` allowance matches
-  /// `candidate.end <= hiddenRange.endLineNumber + 1`.
-  bool _isStickyCandidateHidden(int startLine, int endLine) {
-    for (final FoldingRegion region in _sortedFoldRegions) {
-      if (!region.isCollapsed) continue;
-      if (startLine >= region.startLine + 1 && endLine <= region.endLine + 1) {
-        return true;
-      }
-    }
-    return false;
-  }
+  /// A collapsed fold region hides `startLine + 1 .. endLine` (the header
+  /// stays visible); the view model's collapsed region list is the port's
+  /// hidden-range model.
+  List<StickyRange> _stickyHiddenRanges() => <StickyRange>[
+    for (final FoldingRegion region in _viewModel.collapsedRegions)
+      if (region.endLine > region.startLine)
+        StickyRange(region.startLine + 1, region.endLine),
+  ];
 
   /// The foldable region whose header is [line], for the sticky folding icon
   /// (`stickyScrollWidget._renderFoldingIconForLine` looks the line up in the
@@ -23051,6 +24477,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         regions: () => _sortedFoldRegions,
         versionId: versionId,
         languageId: languageId,
+        // Upstream `StickyModelFromCandidateSyntaxFoldingProvider.isProviderValid`:
+        // the provider exists only while a folding source is selected for the
+        // model. A source with zero ranges is still VALID (empty sticky model
+        // stops the chain); no source is INVALID and the chain tries
+        // indentation.
+        isProviderValid: () => _stickyFoldingSourceAvailable,
       ),
       indentation: StickyModelFromIndentationProvider(
         scopes: _stickyIndentationScopes,
@@ -23074,6 +24506,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _stickyModelResolved = false;
     _stickyRowsCacheKey = null;
     _stickyRowsCache = null;
+    // Upstream `StickyLineCandidateProvider.onDidChangeStickyScroll` clears
+    // `_showEndForLine`: a new candidate model ends the end-line preview.
+    _stickyShowEndForLine = null;
   }
 
   /// Schedules `StickyModelProvider.update()`.
@@ -23155,6 +24590,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     setState(() {
       _stickyModel = model;
       _stickyModelResolved = true;
+      // `onDidChangeStickyScroll`: when the provider list is applied, upstream
+      // clears `_showEndForLine` before re-rendering the widget.
+      _stickyShowEndForLine = null;
     });
   }
 
@@ -23210,20 +24648,43 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return _stickyIndentationModelForBuild();
   }
 
+  /// Upstream `StickyModelFromCandidateSyntaxFoldingProvider.isProviderValid`
+  /// plus `_updateProvider`: the folding candidate exists while there is a
+  /// folding source for the model. In the port that is the host's explicit
+  /// range list (the explicit list wins over computed folds in
+  /// `_syncFoldingSourceFromWidget`), or a registered `FoldingRangeService`
+  /// provider for the current language.
+  ///
+  /// `editor.foldingStrategy: 'indentation'` without a folding range provider
+  /// is NOT a syntax folding source: the sticky chain then goes to its own
+  /// indentation candidate, like upstream's `StickyModelFromCandidateSyntaxFoldingProvider`
+  /// which is built from `FoldingController.getFoldingRangeProviders`.
+  bool get _stickyFoldingSourceAvailable {
+    if (widget.foldingRegions.isNotEmpty ||
+        widget.collapsedRegions.isNotEmpty) {
+      return true;
+    }
+    final FoldingRangeService? service = widget.foldingRangeService;
+    return service != null &&
+        service.registry.hasProvidersFor(_controller.languageId);
+  }
+
   StickyModel? _stickyFoldingModelForBuild() {
+    if (!_stickyFoldingSourceAvailable) return null;
     final List<FoldingRegion> regions = _sortedFoldRegions;
-    if (regions.isEmpty) return null;
     if (identical(regions, _stickyFoldingModelSource)) {
       return _stickyFoldingModel;
     }
     final StickyElement element = stickyElementFromFoldingRegions(regions);
-    final StickyModel? model = element.children.isEmpty
-        ? null
-        : StickyModel(
-            versionId: _controller.model.getVersionId(),
-            languageId: _controller.languageId,
-            element: element,
-          );
+    // A valid source with zero foldable ranges is a valid empty sticky model
+    // (upstream `_fromFoldingRegions` keeps the synthetic root and
+    // `isModelValid` only rejects null), so the indentation fallback is not
+    // consulted.
+    final StickyModel model = StickyModel(
+      versionId: _controller.model.getVersionId(),
+      languageId: _controller.languageId,
+      element: element,
+    );
     _stickyFoldingModelSource = regions;
     _stickyFoldingModel = model;
     return model;
@@ -23262,7 +24723,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   StickyModel? _stickyIndentationModelForBuild() {
     final List<StickyRange> scopes = _stickyIndentationScopes();
-    if (scopes.isEmpty) return null;
     if (identical(scopes, _stickyIndentationModelSource)) {
       return _stickyIndentationModel;
     }
@@ -23280,6 +24740,98 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Whether the Shift key is currently held (`mouseEvent.shiftKey` upstream).
   bool get _isStickyShiftHeld => HardwareKeyboard.instance.isShiftPressed;
 
+  /// Starts (or moves) the Shift-hover end-line preview at [index].
+  ///
+  /// Upstream `StickyScrollController._onMouseMoveOrKeyDown` stores the sticky
+  /// row index in `_showEndForLine` and calls `_renderStickyScroll`; the widget
+  /// then renders `endLineNumbers[index]` in that row's slot
+  /// (`StickyScrollWidget._findRenderingData`). The scroll top and cursor line
+  /// at the start are remembered for the matching reset checks.
+  void _setStickyShowEndForLine(int index) {
+    final List<({int line, String content, FoldingRegion? fold, int endLine})>
+    rows = _stickyLines();
+    if (index < 0 || index >= rows.length) return;
+    final int startLine = rows[index].line;
+    if (_stickyShowEndForLine == index &&
+        _stickyPreviewStartLine == startLine) {
+      return;
+    }
+    setState(() {
+      _stickyShowEndForLine = index;
+      _stickyPreviewStartLine = startLine;
+      _stickyPreviewScrollTop = _scroll.scrollTop;
+      _stickyPreviewCursorLine = _controller.primarySelection.positionLineNumber;
+    });
+  }
+
+  /// Ends the Shift-hover end-line preview (upstream KEY_UP, scroll-top
+  /// change, candidate-model change).
+  void _clearStickyShowEndForLine() {
+    if (_stickyShowEndForLine == null) return;
+    setState(() => _stickyShowEndForLine = null);
+  }
+
+  /// Pointer entered or moved over sticky row [index].
+  ///
+  /// The hover index drives the port's hover background and folding-icon
+  /// visibility. With Shift held it also starts/moves the end-line preview, as
+  /// in upstream `_onMouseMoveOrKeyDown` (called from the window `MOUSE_MOVE`
+  /// listener: `mouseEvent.shiftKey` plus `_mouseTarget` inside the sticky
+  /// widget). Re-entering a row after a scroll that cleared the preview arms
+  /// it again on the next pointer move.
+  void _onStickyRowHover(int index) {
+    final bool preview = _isStickyShiftHeld && _options.stickyScroll;
+    int? startLine;
+    if (preview) {
+      final List<({int line, String content, FoldingRegion? fold, int endLine})>
+      rows = _stickyLines();
+      if (index < 0 || index >= rows.length) return;
+      startLine = rows[index].line;
+      if (_stickyHoveredIndex == index &&
+          _stickyShowEndForLine == index &&
+          _stickyPreviewStartLine == startLine) {
+        return;
+      }
+    } else if (_stickyHoveredIndex == index) {
+      return;
+    }
+    setState(() {
+      _stickyHoveredIndex = index;
+      if (preview) {
+        _stickyShowEndForLine = index;
+        _stickyPreviewStartLine = startLine;
+        _stickyPreviewScrollTop = _scroll.scrollTop;
+        _stickyPreviewCursorLine =
+            _controller.primarySelection.positionLineNumber;
+      }
+    });
+  }
+
+  /// Upstream `StickyScrollController`'s window keyboard listeners:
+  ///
+  ///  * `KEY_DOWN` -> `_onMouseMoveOrKeyDown`: with Shift held while the
+  ///    pointer is over a sticky row, preview that row's end line
+  ///    (`mouseEvent.shiftKey` + `_mouseTarget` inside the widget);
+  ///  * `KEY_UP` (any key): clear `_showEndForLine` and re-render.
+  ///
+  /// Flutter delivers pointer movement through [MouseRegion] (see the sticky
+  /// row build), so this handler owns the keyboard half: pressing Shift while
+  /// the pointer already rests on a row starts the preview, and releasing any
+  /// key ends it. Returning false leaves the event for the editor's key maps.
+  bool _onHardwareKeyForStickyScroll(KeyEvent event) {
+    if (event is KeyDownEvent) {
+      if (!_options.stickyScroll || !_isStickyShiftHeld) return false;
+      final int? hovered = _stickyHoveredIndex;
+      if (hovered == null) return false;
+      if (hovered >= _stickyLines().length) return false;
+      _setStickyShowEndForLine(hovered);
+    } else if (event is KeyUpEvent) {
+      if (_stickyShowEndForLine == null) return false;
+      _clearStickyShowEndForLine();
+    }
+    return false;
+  }
+
   /// Upstream `findScrollWidgetState`: the scope headers that scrolled past the
   /// viewport top, capped by `maxLineCount` and by 25% of the editor height.
   ///
@@ -23288,22 +24840,42 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// outline / folding / indentation model the provider chain selected), then
   /// go through upstream's viewport test and hidden-range filter. Each row also
   /// carries the scope's end line (`endLineNumbers` in the upstream widget
-  /// state, i.e. candidate end + 1) for Shift+Click.
+  /// state, i.e. candidate end + 1) for Shift+Click and the Shift-hover
+  /// preview.
+  ///
+  /// The accompanying `lastLineRelativePosition` is upstream
+  /// `findScrollWidgetState`'s state field of the same name (not an editor
+  /// option): when a candidate's row bottom (`candidate.top + candidate.height`)
+  /// passes the bottom of its scope's end line
+  /// (`getBottomForLineNumber(end) - scrollTop`), the sticky stack is taller
+  /// than the scope still on screen, so the last sticky row is pulled up by
+  /// `bottomOfEndLine - bottomOfElement` and the widget is clipped to the
+  /// scope's end line (`StickyScrollWidget._setHeight(top +
+  /// lastLineRelativePosition)`, `_updatePosition` for the last row).
   List<({int line, String content, FoldingRegion? fold, int endLine})>
-  _stickyLines() {
+  _stickyLines() => _stickyRowsAndLastLine().rows;
+
+  ({List<({int line, String content, FoldingRegion? fold, int endLine})> rows,
+      double lastLineRelativePosition}) _stickyRowsAndLastLine() {
     final Document doc = _controller.model;
     final int lineCount = doc.getLineCount();
     if (lineCount <= 1) {
-      return const <
-        ({int line, String content, FoldingRegion? fold, int endLine})
-      >[];
+      return (
+        rows: const <
+          ({int line, String content, FoldingRegion? fold, int endLine})
+        >[],
+        lastLineRelativePosition: 0,
+      );
     }
     final ViewLayout layout = _viewLayout();
     final int viewCount = _viewModel.viewLineCount;
     if (viewCount <= 0) {
-      return const <
-        ({int line, String content, FoldingRegion? fold, int endLine})
-      >[];
+      return (
+        rows: const <
+          ({int line, String content, FoldingRegion? fold, int endLine})
+        >[],
+        lastLineRelativePosition: 0,
+      );
     }
     int viewRow = layout.lineNumberAtContentY(_scroll.scrollTop);
     if (viewRow < 1) viewRow = 1;
@@ -23320,9 +24892,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ),
     );
     if (maxLineCount <= 0) {
-      return const <
-        ({int line, String content, FoldingRegion? fold, int endLine})
-      >[];
+      return (
+        rows: const <
+          ({int line, String content, FoldingRegion? fold, int endLine})
+        >[],
+        lastLineRelativePosition: 0,
+      );
     }
 
     // `editor.getVisibleRanges()`: the first visible line through the last
@@ -23348,7 +24923,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final List<({int line, String content, FoldingRegion? fold, int endLine})>?
     cached = _stickyRowsCache;
     if (cached != null && _stickyRowsCacheKey == cacheKey) {
-      return cached;
+      return (
+        rows: cached,
+        lastLineRelativePosition: _stickyRowsCacheLastLineRelativePosition,
+      );
     }
 
     final List<StickyLineCandidate> candidates = model == null
@@ -23357,6 +24935,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             model: model,
             lineCount: lineCount,
             lineHeight: layout.defaultLineHeight,
+            // Upstream `filterHiddenRanges` reads
+            // `editor._getViewModel()?.getHiddenAreas()` inside the candidate
+            // provider, i.e. before the controller's viewport test and
+            // `maxLineCount` cap below.
+            hiddenRanges: _stickyHiddenRanges(),
           ).getCandidateStickyLinesIntersecting(
             StickyRange(topLine, bottomLine),
           );
@@ -23384,30 +24967,184 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final Set<int> seen = <int>{};
     final List<({int line, String content, FoldingRegion? fold, int endLine})>
     rows = <({int line, String content, FoldingRegion? fold, int endLine})>[];
+    double lastLineRelativePosition = 0;
     for (final StickyLineCandidate candidate in pushed) {
-      if (_isStickyCandidateHidden(
-        candidate.startLineNumber,
-        candidate.endLineNumber,
-      )) {
-        continue;
-      }
       if (!seen.add(candidate.startLineNumber)) continue;
       rows.add((
         line: candidate.startLineNumber,
         content: doc.getLineContent(candidate.startLineNumber),
         fold: _stickyFoldRegionAt(candidate.startLineNumber),
-        endLine: math.min(lineCount, candidate.endLineNumber + 1),
+        // Upstream `findScrollWidgetState`: `endLineNumbers.push(end + 1)` is
+        // deliberately unclamped. For a scope ending on the document's last
+        // line this is `lineCount + 1`, which the widget treats as an invalid
+        // line (skipped when rendering the preview).
+        endLine: candidate.endLineNumber + 1,
       ));
+      // `findScrollWidgetState`: `bottomOfElement = topOfElement + range.height`
+      // and `bottomOfEndLine = getBottomForLineNumber(end) - scrollTop`; the
+      // last candidate whose row bottom passes its scope's end line sets the
+      // offset (the deepest sticky row wins, in candidate order).
+      final int endView = _viewModel.modelToViewLine(
+        candidate.endLineNumber,
+        1,
+      );
+      final double bottomOfEndLine =
+          layout.lineBottom(endView) - _scroll.scrollTop;
+      final double bottomOfElement = candidate.top + candidate.height;
+      if (bottomOfElement > bottomOfEndLine) {
+        lastLineRelativePosition = bottomOfEndLine - bottomOfElement;
+      }
     }
     _stickyRowsCacheKey = cacheKey;
     _stickyRowsCache = rows;
-    return rows;
+    _stickyRowsCacheLastLineRelativePosition = lastLineRelativePosition;
+    return (rows: rows, lastLineRelativePosition: lastLineRelativePosition);
   }
 
   // -------------------------------------------------------------------------
   // Sticky scroll focus commands
   // (`contrib/stickyScroll/browser/stickyScrollActions.ts`)
   // -------------------------------------------------------------------------
+
+  /// Creates one Flutter [FocusNode] per sticky row as rows appear.
+  ///
+  /// Nodes stay in index/upstream-DOM order; a shrinking row list leaves the
+  /// trailing nodes unattached (they cannot hold focus while detached and are
+  /// disposed with the State).
+  void _syncStickyRowFocusNodes(int count) {
+    while (_stickyRowFocusNodes.length < count) {
+      _stickyRowFocusNodes.add(
+        FocusNode(
+          debugLabel: 'monaco-sticky-row-${_stickyRowFocusNodes.length}',
+        ),
+      );
+    }
+  }
+
+  bool get _stickyRowOwnsFocus =>
+      _stickyRowFocusNodes.any((FocusNode node) => node.hasPrimaryFocus);
+
+  /// Focuses the Flutter node of sticky row [index] when that node is attached
+  /// to the current widget tree. Upstream `focusLineWithIndex` only focuses a
+  /// rendered row (`0 <= index < _renderedStickyLines.length`).
+  void _focusStickyRowNode(int index) {
+    if (index < 0 || index >= _stickyRowFocusNodes.length) return;
+    final FocusNode node = _stickyRowFocusNodes[index];
+    if (node.context == null) return;
+    node.requestFocus();
+  }
+
+  /// Row focus changed: `stickyScrollFocused` keeps following the focused row.
+  ///
+  /// Upstream `dom.trackFocus(stickyScrollDomNode)` sets the context key while
+  /// any row inside the widget is focused and clears it when focus leaves the
+  /// widget (`onDidBlur` -> `_disposeFocusStickyScrollStore`). Moving between
+  /// two rows stays inside the widget, so a row losing focus to another row
+  /// must not clear the index.
+  void _onStickyRowFocusChange(int index, bool hasFocus) {
+    if (!mounted) return;
+    if (hasFocus) {
+      if (_stickyFocusedIndex != index) {
+        setState(() => _stickyFocusedIndex = index);
+      }
+      return;
+    }
+    final bool anotherRowFocused = _stickyRowFocusNodes.any(
+      (FocusNode node) => node.hasPrimaryFocus,
+    );
+    if (!anotherRowFocused && _stickyFocusedIndex == index) {
+      setState(() => _stickyFocusedIndex = null);
+    }
+  }
+
+  /// Keeps Flutter focus on the new row after
+  /// `selectNext/PreviousStickyScrollLine` when a row node currently owns focus
+  /// (the Tab-navigation path). The command path (`focusStickyScroll` focuses
+  /// the editor's own FocusNode, as the port always did) leaves focus where it
+  /// is.
+  void _moveStickyRowFocus(int index) {
+    if (!_stickyRowOwnsFocus) return;
+    _focusStickyRowNode(index);
+  }
+
+  /// Row-node key handling for the path where a sticky row itself is the
+  /// primary Flutter focus (Tab/Shift+Tab into the rows, or the row's
+  /// `Semantics.onFocus`).
+  ///
+  ///  * Enter / Space activate the focused row like upstream's Enter binding
+  ///    (`editor.action.goToFocusedStickyScrollLine`: select the row's line at
+  ///    column 1 and focus the editor). Upstream binds Enter only; Space is the
+  ///    standard Flutter button activation added with the button semantics;
+  ///  * Down/Up/Escape mirror `selectNext/PreviousStickyScrollLine` and
+  ///    `selectEditor`, the same actions the editor-level preview handler
+  ///    resolves while the command-focused row (focus on the editor) is active;
+  ///  * Tab/Shift+Tab move through the ordered traversal group. Upstream rows
+  ///    are `tabIndex = 0` spans, so Tab is the browser's own focus traversal
+  ///    and never inserts indentation while a row owns focus.
+  ///
+  /// Other keys bubble: a row Focus widget is not under the editor's Focus
+  /// widget, so the editor keymap (`editorTextFocus`) does not run while a row
+  /// is focused, just as upstream's blurred textarea does not edit.
+  KeyEventResult _handleStickyRowKeyEvent(int index, KeyEvent event) {
+    if (!_options.stickyScroll) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    // While the sticky context menu is open it owns the keyboard (upstream's
+    // context view takes DOM focus), even though the row Focus node still owns
+    // Flutter focus here (a right-click does not move focus). Without this the
+    // row would treat Enter/Escape as go-to/select-editor while the menu is
+    // visible.
+    if (_stickyContextMenuPosition != null) {
+      return _handleStickyContextMenuKey(event);
+    }
+    final LogicalKeyboardKey key = event.logicalKey;
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool hasModifier =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight) ||
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    if (hasModifier) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
+      if (_stickyFocusedIndex != index) {
+        setState(() => _stickyFocusedIndex = index);
+      }
+      _goToFocusedStickyScrollLine();
+      return KeyEventResult.handled;
+    }
+    switch (key) {
+      case LogicalKeyboardKey.arrowDown:
+        _focusNextStickyScrollLine();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.arrowUp:
+        _focusPreviousStickyScrollLine();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.escape:
+        _selectEditorFromStickyScroll();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.tab:
+        final bool shift =
+            pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+            pressed.contains(LogicalKeyboardKey.shiftRight);
+        final FocusNode? rowNode = index < _stickyRowFocusNodes.length
+            ? _stickyRowFocusNodes[index]
+            : null;
+        if (rowNode == null || !rowNode.hasPrimaryFocus) {
+          return KeyEventResult.ignored;
+        }
+        final FocusTraversalPolicy? policy = FocusTraversalGroup.maybeOfNode(
+          rowNode,
+        );
+        if (policy == null) return KeyEventResult.ignored;
+        final bool moved =
+            shift ? policy.previous(rowNode) : policy.next(rowNode);
+        return moved ? KeyEventResult.handled : KeyEventResult.ignored;
+      default:
+        return KeyEventResult.ignored;
+    }
+  }
 
   /// `editor.action.focusStickyScroll`.
   ///
@@ -23435,6 +25172,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final int count = _stickyLines().length;
     if (index < count - 1) {
       setState(() => _stickyFocusedIndex = index + 1);
+      _moveStickyRowFocus(index + 1);
     }
     return true;
   }
@@ -23446,6 +25184,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (index == null) return false;
     if (index > 0) {
       setState(() => _stickyFocusedIndex = index - 1);
+      _moveStickyRowFocus(index - 1);
     }
     return true;
   }
@@ -23528,9 +25267,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     required double gutterWidth,
     required double glyphWidth,
   }) {
+    final ({
+      List<({int line, String content, FoldingRegion? fold, int endLine})> rows,
+      double lastLineRelativePosition,
+    })
+    sticky = _stickyRowsAndLastLine();
     final List<({int line, String content, FoldingRegion? fold, int endLine})>
-    lines = _stickyLines();
+    lines = sticky.rows;
     if (lines.isEmpty) return const SizedBox.shrink();
+    final double lastLineRelativePosition = sticky.lastLineRelativePosition;
+    final int? previewIndex =
+        _stickyShowEndForLine != null &&
+            _stickyShowEndForLine! < lines.length &&
+            lines[_stickyShowEndForLine!].line == _stickyPreviewStartLine
+        ? _stickyShowEndForLine
+        : null;
     final Color fg = _theme.colors.foreground;
     final Color lineNumberColor = _theme.color(
       'editorLineNumber.foreground',
@@ -23540,6 +25291,43 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final Document doc = _controller.model;
     final int totalLines = doc.getLineCount();
     final ViewLayout layout = _viewLayout();
+    final double lineHeight = layout.defaultLineHeight;
+    // Upstream `_findRenderingData` swaps the previewed candidate line for
+    // `endLineNumbers[index]`; `endLineNumbers` stores `end + 1` unclamped, so
+    // a scope ending on the document's last line previews `lineCount + 1`.
+    final List<int> displayLines = <int>[
+      for (int i = 0; i < lines.length; i++)
+        previewIndex == i ? lines[i].endLine : lines[i].line,
+    ];
+    // Upstream `_findRenderingData`: only candidate line numbers that are
+    // valid in the view model contribute to the widget height; the widget's
+    // `_renderRootNode` skips the invalid rows (`lineNumber > viewLineCount`).
+    // When no candidate is valid, `totalHeight === 0` clears the widget.
+    // The port bounds by the document's line count (upstream bounds by
+    // `viewModel.getLineCount()`, which equals the document line count at EOF
+    // without wrapping), so the unclamped `lineCount + 1` end line is always
+    // the invalid case that gets skipped.
+    final List<double> rowTops = List<double>.filled(lines.length, 0);
+    int renderedCount = 0;
+    for (int i = 0; i < lines.length; i++) {
+      final int displayLine = displayLines[i];
+      if (displayLine < 1 || displayLine > totalLines) continue;
+      rowTops[i] = renderedCount * lineHeight +
+          (i == lines.length - 1 ? lastLineRelativePosition : 0);
+      renderedCount++;
+    }
+    if (renderedCount == 0) return const SizedBox.shrink();
+    _syncStickyRowFocusNodes(lines.length);
+    // Upstream `StickyScrollWidget._setHeight(top + lastLineRelativePosition)`
+    // and `_updatePosition`: rendered rows accumulate `top` by one line
+    // height, the last candidate row (the only `isLastLine` one, even if an
+    // invalid line follows it) is pulled to `top + lastLineRelativePosition`,
+    // and the widget is clipped to the resulting height. Non-last rows carry
+    // CSS `z-index: 1` vs the last row's `0`, so when the pulled-up last row
+    // overlaps them the earlier rows paint and hit-test first; the Stack lists
+    // children in reverse order to mirror that.
+    final double widgetHeight =
+        renderedCount * lineHeight + lastLineRelativePosition;
     // Upstream `StickyScrollWidget` marks the lines container with
     // `role="list"` and every sticky line with `role="listitem"`; the line
     // number strip is `role="none"`. The container label names the widget so
@@ -23550,44 +25338,104 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       explicitChildNodes: true,
       role: SemanticsRole.list,
       label: 'Sticky scroll',
-      child: Container(
-        key: const ValueKey<String>('monaco-sticky-scroll'),
-        decoration: BoxDecoration(
-          color: _theme.color(
-            'editorStickyScroll.background',
-            fallback: _theme.colors.background,
+      // Upstream `stickyScrollController.ts:120-122` registers the `contextmenu`
+      // listener on the sticky widget root, so a secondary press anywhere on
+      // the overlay (line content, line-number strip, folding icon, the empty
+      // tail of a row) opens `MenuId.StickyScrollContext` anchored at the
+      // pointer. A root `Listener` is the pointer-event equivalent of that
+      // listener: it does not compete in the gesture arena with the rows.
+      child: Listener(
+        onPointerDown: (PointerDownEvent event) {
+          if ((event.buttons & kSecondaryButton) == 0) return;
+          _showStickyScrollContextMenu(event.localPosition);
+        },
+        child: Container(
+          key: const ValueKey<String>('monaco-sticky-scroll'),
+          decoration: BoxDecoration(
+            color: _theme.color(
+              'editorStickyScroll.background',
+              fallback: _theme.colors.background,
+            ),
+            // Upstream CSS: `border-bottom: 1px solid
+            // var(--vscode-editorStickyScroll-border)`; built-in light/dark
+            // themes do not define it, high-contrast themes do.
+            border: border == null
+                ? null
+                : Border(bottom: BorderSide(color: border)),
           ),
-          // Upstream CSS: `border-bottom: 1px solid
-          // var(--vscode-editorStickyScroll-border)`; built-in light/dark
-          // themes do not define it, high-contrast themes do.
-          border: border == null
-              ? null
-              : Border(bottom: BorderSide(color: border)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            for (int i = 0; i < lines.length; i++)
-              _buildStickyLine(
-                entry: lines[i],
-                index: i,
-                doc: doc,
-                totalLines: totalLines,
-                layout: layout,
-                gutterWidth: gutterWidth,
-                glyphWidth: glyphWidth,
-                lineNumberColor: lineNumberColor,
-                foreground: fg,
+          child: ClipRect(
+            child: SizedBox(
+              height: widgetHeight,
+              // Upstream rows are DOM spans with `tabIndex = 0` in document
+              // order; `FocusTraversalGroup` + `FocusTraversalOrder` recreate
+              // that tab order (`0, 1, 2...` outermost -> innermost) even
+              // though the Stack paints the rows in reverse z-order.
+              child: FocusTraversalGroup(
+                policy: OrderedTraversalPolicy(),
+                child: Stack(
+                  children: <Widget>[
+                    for (int i = lines.length - 1; i >= 0; i--)
+                      if (displayLines[i] >= 1 && displayLines[i] <= totalLines)
+                        Positioned(
+                          top: rowTops[i],
+                          left: 0,
+                          right: 0,
+                          height: lineHeight,
+                          child: FocusTraversalOrder(
+                            order: NumericFocusOrder(i.toDouble()),
+                            child: _buildStickyLine(
+                              entry: lines[i],
+                              displayLine: displayLines[i],
+                              index: i,
+                              doc: doc,
+                              totalLines: totalLines,
+                              layout: layout,
+                              gutterWidth: gutterWidth,
+                              glyphWidth: glyphWidth,
+                              lineNumberColor: lineNumberColor,
+                              foreground: fg,
+                              focusNode: _stickyRowFocusNodes[i],
+                            ),
+                          ),
+                        ),
+                  ],
+                ),
               ),
-          ],
+            ),
+          ),
         ),
       ),
     );
   }
 
+  /// Upstream `RenderedStickyLine`'s `.sticky-line-number-inner` text for
+  /// `editor.lineNumbers` (`RenderLineNumbersType`):
+  ///  * `'on'`: the absolute line number;
+  ///  * `'interval'`: the absolute line number only on multiples of ten;
+  ///  * `'relative'`: `Math.abs(lineNumber - editor.getPosition()!.lineNumber)`
+  ///    against the primary cursor line (so the cursor's own row renders `0`,
+  ///    unlike the gutter's `_getLineRenderLineNumber`);
+  ///  * `'off'`: no text.
+  String _stickyLineNumberLabel(int line) {
+    switch (_options.lineNumbers) {
+      case MonacoLineNumbers.off:
+        return '';
+      case MonacoLineNumbers.on:
+        return '$line';
+      case MonacoLineNumbers.relative:
+        final int cursorLine = _controller.primarySelection
+            .getPosition()
+            .lineNumber;
+        return '${(line - cursorLine).abs()}';
+      case MonacoLineNumbers.interval:
+        return line % 10 == 0 ? '$line' : '';
+    }
+  }
+
   Widget _buildStickyLine({
     required ({int line, String content, FoldingRegion? fold, int endLine})
     entry,
+    required int displayLine,
     required int index,
     required Document doc,
     required int totalLines,
@@ -23596,14 +25444,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     required double glyphWidth,
     required Color lineNumberColor,
     required Color foreground,
+    required FocusNode focusNode,
   }) {
     final bool hovered = _stickyHoveredIndex == index;
-    // Upstream focuses the sticky line DOM node (browser focus outline). The
-    // port keeps Flutter focus on the editor and marks the focused row with the
-    // same background the hover state uses, so the row that Down/Enter act on
-    // is visible.
+    // Upstream focuses the sticky line DOM node (`focusLineWithIndex` ->
+    // `lineDomNode.focus()`, a browser focus outline). The port marks the row
+    // that owns style focus with the same background the hover state uses, so
+    // the row that Down/Up/Enter act on is visible, and the Focus widget below
+    // is the actual keyboard focus target.
     final bool focused = _stickyFocusedIndex == index;
-    final FoldingRegion? fold = entry.fold;
+    // Upstream `StickyScrollWidget._findRenderingData` swaps the previewed
+    // slot's line number for `endLineNumbers[index]`, so the row renders the
+    // end line's content, line number and folding icon. The row identity keys
+    // stay on the start line: the MouseRegion must survive the preview (a key
+    // change would remount it and fire a spurious exit/enter pair, which is
+    // what made the Shift preview flicker in the earlier attempt).
+    final bool previewing = displayLine != entry.line;
+    final String content = previewing
+        ? doc.getLineContent(displayLine)
+        : entry.content;
+    final FoldingRegion? fold = previewing
+        ? _stickyFoldRegionAt(displayLine)
+        : entry.fold;
     // Upstream `.sticky-line-content:hover` uses
     // `editorStickyScrollHover.background`.
     final Color hoverBackground = _theme.color(
@@ -23614,80 +25476,112 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // is the accessible name, and the row is keyboard-focusable (`tabIndex
     // 0`). The port hand builds every row, so the row wraps its painted
     // content in one semantics node; activation mirrors a plain click.
+    //
+    // Upstream does not add a button role/aria-label: the span's accessible
+    // name is its text and the role is `listitem`. The port keeps that role
+    // and the `'$displayLine: $content'` name, and adds the Flutter activation
+    // state the DOM element gets for free: focusable (tabbable), button
+    // activation (onTap/onFocus actions, Enter/Space in the row Focus) and
+    // `focused` while the row owns sticky focus.
     return Semantics(
       key: ValueKey<String>('monaco-sticky-semantics-${entry.line}'),
       container: true,
       role: SemanticsRole.listItem,
-      label: '${entry.line}: ${entry.content}',
-      onTap: () => _activateStickyLine(entry.line),
+      button: true,
+      focusable: true,
+      focused: focused,
+      label: '$displayLine: $content',
+      // The Stack paints/hit-tests the rows in reverse (upstream z-index: 1 for
+      // the earlier rows, 0 for the last); the sort key keeps the accessible
+      // reading order outermost -> innermost like upstream's DOM order.
+      sortKey: OrdinalSortKey(index.toDouble()),
+      onTap: () => _activateStickyLine(displayLine),
+      onFocus: () => _focusStickyRowNode(index),
       child: ExcludeSemantics(
-        child: MouseRegion(
-          onEnter: (_) {
-            if (_stickyHoveredIndex != index) {
-              setState(() => _stickyHoveredIndex = index);
-            }
-          },
-          onExit: (_) {
-            if (_stickyHoveredIndex == index) {
-              setState(() => _stickyHoveredIndex = null);
-            }
-          },
-          child: GestureDetector(
-            key: ValueKey<String>('monaco-sticky-line-${entry.line}'),
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (TapUpDetails details) => _handleStickyLineTap(
-              entry,
-              details.localPosition.dx,
-              gutterWidth: gutterWidth,
-              glyphWidth: glyphWidth,
-            ),
-            child: Container(
-              key: ValueKey<String>('monaco-sticky-line-bg-${entry.line}'),
-              height: layout.defaultLineHeight,
-              color: (hovered || focused) ? hoverBackground : null,
-              child: Row(
-                children: <Widget>[
-                  if (glyphWidth > 0) SizedBox(width: glyphWidth),
-                  SizedBox(
-                    width: gutterWidth - _lineNumberPadding,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        '${entry.line}',
-                        maxLines: 1,
-                        style: _textStyle.copyWith(color: lineNumberColor),
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: _lineNumberPadding,
-                    child: fold == null
-                        ? null
-                        : Align(
-                            alignment: Alignment.centerRight,
-                            child: MouseRegion(
-                              cursor: _stickyFoldingIconVisible(fold, index)
-                                  ? SystemMouseCursors.click
-                                  : SystemMouseCursors.basic,
-                              child: Opacity(
-                                opacity: _stickyFoldingIconVisible(fold, index)
-                                    ? 1
-                                    : 0,
-                                child: GestureDetector(
-                                  key: ValueKey<String>(
-                                    'monaco-sticky-fold-${entry.line}',
+        child: Focus(
+          focusNode: focusNode,
+          includeSemantics: false,
+          onFocusChange: (bool hasFocus) =>
+              _onStickyRowFocusChange(index, hasFocus),
+          onKeyEvent: (FocusNode node, KeyEvent event) =>
+              _handleStickyRowKeyEvent(index, event),
+          child: MouseRegion(
+            onEnter: (_) => _onStickyRowHover(index),
+            onHover: (_) => _onStickyRowHover(index),
+            onExit: (_) {
+              if (_stickyHoveredIndex == index) {
+                setState(() => _stickyHoveredIndex = null);
+              }
+            },
+            child: GestureDetector(
+              key: ValueKey<String>('monaco-sticky-line-${entry.line}'),
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (TapUpDetails details) => _handleStickyLineTap(
+                entry,
+                displayLine,
+                details.localPosition.dx,
+                gutterWidth: gutterWidth,
+                glyphWidth: glyphWidth,
+              ),
+              child: Container(
+                key: ValueKey<String>('monaco-sticky-line-bg-${entry.line}'),
+                height: layout.defaultLineHeight,
+                color: (hovered || focused) ? hoverBackground : null,
+                child: Row(
+                  children: <Widget>[
+                    if (glyphWidth > 0) SizedBox(width: glyphWidth),
+                    // Upstream `RenderedStickyLine` always appends a
+                    // `.sticky-line-number` span, but its inner text depends on
+                    // `editor.lineNumbers.renderType` (see
+                    // [_stickyLineNumberLabel]); with `'off'` the editor reserves
+                    // no line-number width, so the port omits the gutter slot
+                    // (the old negative-width SizedBox is gone).
+                    if (_options.lineNumbersEnabled)
+                      SizedBox(
+                        width: gutterWidth - _lineNumberPadding,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: _stickyLineNumberLabel(displayLine).isEmpty
+                              ? null
+                              : Text(
+                                  _stickyLineNumberLabel(displayLine),
+                                  maxLines: 1,
+                                  style: _textStyle.copyWith(
+                                    color: lineNumberColor,
                                   ),
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => _toggleStickyFold(fold, index),
-                                  child: SizedBox(
-                                    width: 16,
-                                    height: layout.defaultLineHeight,
-                                    child: Center(
-                                      child: Text(
-                                        fold.isCollapsed ? '▸' : '▾',
-                                        maxLines: 1,
-                                        style: _textStyle.copyWith(
-                                          color: lineNumberColor,
+                                ),
+                        ),
+                      ),
+                    SizedBox(
+                      width: _lineNumberPadding,
+                      child: fold == null
+                          ? null
+                          : Align(
+                              alignment: Alignment.centerRight,
+                              child: MouseRegion(
+                                cursor: _stickyFoldingIconVisible(fold, index)
+                                    ? SystemMouseCursors.click
+                                    : SystemMouseCursors.basic,
+                                child: Opacity(
+                                  opacity: _stickyFoldingIconVisible(fold, index)
+                                      ? 1
+                                      : 0,
+                                  child: GestureDetector(
+                                    key: ValueKey<String>(
+                                      'monaco-sticky-fold-${entry.line}',
+                                    ),
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _toggleStickyFold(fold, index),
+                                    child: SizedBox(
+                                      width: 16,
+                                      height: layout.defaultLineHeight,
+                                      child: Center(
+                                        child: Text(
+                                          fold.isCollapsed ? '▸' : '▾',
+                                          maxLines: 1,
+                                          style: _textStyle.copyWith(
+                                            color: lineNumberColor,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -23695,38 +25589,38 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                 ),
                               ),
                             ),
+                    ),
+                    Expanded(
+                      child: ClipRect(
+                        child: Transform.translate(
+                          key: ValueKey<String>(
+                            'monaco-sticky-line-text-${entry.line}',
                           ),
-                  ),
-                  Expanded(
-                    child: ClipRect(
-                      child: Transform.translate(
-                        key: ValueKey<String>(
-                          'monaco-sticky-line-text-${entry.line}',
-                        ),
-                        // `stickyScrollWidget._updateScrollLeftPosition`: the
-                        // line text follows the editor's horizontal scroll unless
-                        // `scrollWithEditor` is disabled; gutter stays fixed.
-                        offset: Offset(
-                          _stickyScrollScrollWithEditor
-                              ? -_scroll.scrollLeft
-                              : 0,
-                          0,
-                        ),
-                        child: OverflowBox(
-                          alignment: Alignment.centerLeft,
-                          maxWidth: double.infinity,
-                          child: _stickyLineText(
-                            entry.line,
-                            entry.content,
-                            doc,
-                            totalLines,
-                            foreground,
+                          // `stickyScrollWidget._updateScrollLeftPosition`: the
+                          // line text follows the editor's horizontal scroll unless
+                          // `scrollWithEditor` is disabled; gutter stays fixed.
+                          offset: Offset(
+                            _stickyScrollScrollWithEditor
+                                ? -_scroll.scrollLeft
+                                : 0,
+                            0,
+                          ),
+                          child: OverflowBox(
+                            alignment: Alignment.centerLeft,
+                            maxWidth: double.infinity,
+                            child: _stickyLineText(
+                              displayLine,
+                              content,
+                              doc,
+                              totalLines,
+                              foreground,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -23758,6 +25652,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// scope stays visible and the widget keeps its rows.
   void _toggleStickyFold(FoldingRegion region, int index) {
     if (!_options.folding) return;
+    // The fold change makes the candidate provider rebuild the sticky model,
+    // which clears `_showEndForLine` upstream.
+    _stickyShowEndForLine = null;
     final bool collapsing = !region.isCollapsed;
     _toggleFold(region);
     final int targetLine = collapsing ? region.endLine : region.startLine;
@@ -23785,6 +25682,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///  * a plain click selects the clicked position and reveals the scope head.
   void _handleStickyLineTap(
     ({int line, String content, FoldingRegion? fold, int endLine}) entry,
+    int displayLine,
     double localX, {
     required double gutterWidth,
     required double glyphWidth,
@@ -23803,8 +25701,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _revealStickyScopeEnd(entry.endLine);
       return;
     }
+    // `getEditorPositionFromNode` reads the rendered sticky line's
+    // `lineNumber`: when the Shift preview has swapped in the end line the
+    // click targets that line.
     _jumpToStickyLine(
-      entry.line,
+      displayLine,
       localX,
       gutterWidth: gutterWidth,
       glyphWidth: glyphWidth,
@@ -23832,6 +25733,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Sticky line click: select the clicked position and reveal the scope head,
   /// matching upstream `StickyScrollController._revealPosition` (set selection,
   /// reveal, focus the editor).
+  ///
+  /// The clicked column follows upstream's leaf-span mapping (see
+  /// [_stickyColumnAtLine]) instead of the earlier pointer-x character column.
   void _jumpToStickyLine(
     int line,
     double localX, {
@@ -23839,19 +25743,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     required double glyphWidth,
   }) {
     final Document doc = _controller.model;
-    final int maxColumn = doc.getLineMaxColumn(line);
-    int column = 1;
-    final double textLeft = glyphWidth + gutterWidth;
-    if (localX > textLeft) {
-      // The sticky text follows horizontal scroll, so the pointer must be
-      // mapped back into document columns.
-      final double contentX =
-          localX -
-          textLeft +
-          (_stickyScrollScrollWithEditor ? _scroll.scrollLeft : 0);
-      column = (contentX / _metrics.charWidth).floor() + 1;
-    }
-    column = column.clamp(1, maxColumn);
+    final int column = _stickyColumnAtLine(
+      line,
+      localX,
+      gutterWidth: gutterWidth,
+      glyphWidth: glyphWidth,
+      doc: doc,
+    );
     _controller.setSelections(<Selection>[
       Selection.collapsed(Position(line, column)),
     ]);
@@ -23863,6 +25761,79 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         top: math.max(0, layout.lineTop(viewLine) - layout.paddingTop),
       );
     }
+  }
+
+  /// Upstream `StickyScrollWidget.getEditorPositionFromNode`
+  /// (`stickyScrollWidget.ts:360-374`) with `getColumnOfNodeOffset(...)`
+  /// (`viewLine.ts:746-756`): a click on a leaf token `<span>` maps to the
+  /// *first column* of that rendered span through the line's
+  /// `CharacterMapping`; a click on a non-leaf node (the line container, the
+  /// empty part of a row) or on the line-number strip yields no position and
+  /// the controller falls back to column 1 of the row's line
+  /// (`stickyScrollController.ts:312-319`).
+  ///
+  /// The port has no DOM spans to hit-test. A rendered row is one `Text.rich`
+  /// whose children are the highlighter's `SyntaxSpan`s (or one plain `Text`
+  /// when the host installed no highlighter, i.e. a single span). Char width
+  /// (`_metrics.charWidth`, the monospace advance the row text is laid out
+  /// with) turns the pointer x into a character offset, and the offset selects
+  /// the token span under the pointer; the returned column is that span's start
+  /// column, exactly what upstream's `getColumnOfNodeOffset(..., 0)` yields.
+  /// A click outside the text (gutter, glyph margin, the row's empty tail)
+  /// falls back to column 1.
+  ///
+  /// Approximation left: tabs and full-width characters are counted as one
+  /// `charWidth` cell in both directions (the port's sticky text is not
+  /// tab-expanded), whereas upstream's `CharacterMapping` knows their rendered
+  /// width. This is the same charWidth approximation the editor content
+  /// hit-test uses.
+  int _stickyColumnAtLine(
+    int line,
+    double localX, {
+    required double gutterWidth,
+    required double glyphWidth,
+    required Document doc,
+  }) {
+    final String content = doc.getLineContent(line);
+    final int maxColumn = doc.getLineMaxColumn(line);
+    // The row always reserves the folding-icon slot (`_lineNumberPadding`);
+    // with `lineNumbers: 'off'` `_gutterWidth()` is 0 but the slot stays, so
+    // the text still starts after it.
+    final double textLeft =
+        glyphWidth +
+        (_options.lineNumbersEnabled ? gutterWidth : _lineNumberPadding);
+    if (localX <= textLeft) return 1;
+    // The sticky text follows horizontal scroll unless `scrollWithEditor` is
+    // off, so map the pointer back into line-content x before hit-testing.
+    final double contentX =
+        localX -
+        textLeft +
+        (_stickyScrollScrollWithEditor ? _scroll.scrollLeft : 0);
+    if (contentX < 0 || _metrics.charWidth <= 0) return 1;
+    final int offset = (contentX / _metrics.charWidth).floor();
+    // Upstream: not inside the line's text -> non-leaf target -> column 1.
+    if (offset >= content.length) return 1;
+    final List<SyntaxSpan> spans =
+        widget.highlighter?.spansFor(
+          line,
+          (int l) => doc.getLineContent(l),
+          totalLines: doc.getLineCount(),
+        ) ??
+        const <SyntaxSpan>[];
+    int column = 1;
+    if (spans.isNotEmpty) {
+      // The clicked leaf span starts at its first offset; `CharacterMapping`
+      // columns are 1-based. Spans cover the line without gaps; should a
+      // highlighter return a partial list, clicks in the gap keep the
+      // column-1 fallback.
+      for (final SyntaxSpan span in spans) {
+        if (offset >= span.start && offset < span.end) {
+          column = span.start + 1;
+          break;
+        }
+      }
+    }
+    return column.clamp(1, maxColumn);
   }
 
   Widget _stickyLineText(
@@ -23985,20 +25956,32 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return width < _minGutterWidth ? _minGutterWidth : width;
   }
 
-  /// 1:1: `EditorLayoutInfoComputer`'s minimap width formula:
-  /// `min(minimapMaxColumn * minimapCharWidth, floor(remaining * minimapCharWidth / (charWidth + minimapCharWidth)) + MINIMAP_GUTTER_WIDTH)`.
+  /// 1:1: `EditorLayoutInfoComputer._computeMinimapLayout`'s width formula
+  /// (`editorOptions.ts:2890,2991-2992`):
+  /// `min(floor(maxColumn * minimapCharWidth), max(0, floor(((remainingWidth -
+  /// verticalScrollbarWidth - 2) * minimapCharWidth) /
+  /// (typicalHalfwidthCharacterWidth + minimapCharWidth))) +
+  /// MINIMAP_GUTTER_WIDTH)`.
+  ///
+  /// `minimapCharWidth` is `minimapScale / pixelRatio` upstream, where
+  /// `_computeMinimapScale` doubles the configured scale on hi-DPI screens:
+  /// in logical pixels the configured `editor.minimap.scale` (1..3) is the
+  /// glyph advance the painter draws (`kMinimapBaseCharWidth * scale`), so the
+  /// width scales with [editor.minimap.scale]. `maxColumn` (default 120,
+  /// clamped to 1..10000 like upstream's validator) caps the width at
+  /// `maxColumn * minimapCharWidth`. The port keeps its 40px minimum, bounded
+  /// by the computed maximum so a small `maxColumn` still fits its own cap.
   double _minimapWidth(
     double totalWidth,
     double gutterWidth,
     double glyphWidth,
   ) {
     const double minimapGutterWidth = 8;
-    const double minimapMaxColumn = 120;
-    const double minimapCharWidth = 1;
     const double verticalScrollbarWidth = 14;
+    final double minimapCharWidth = _minimapScale.toDouble();
     final double remaining =
         totalWidth - gutterWidth - glyphWidth - verticalScrollbarWidth - 2;
-    final double maxWidth = minimapMaxColumn * minimapCharWidth;
+    final double maxWidth = _minimapMaxColumn * minimapCharWidth;
     final double width = math.min(
       maxWidth,
       math.max(
@@ -24009,8 +25992,26 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           ) +
           minimapGutterWidth,
     );
-    return width.clamp(40, maxWidth);
+    return width.clamp(math.min(40, maxWidth), maxWidth);
   }
+
+  /// The parsed token theme the caller-owned highlighter's grammar resolves
+  /// scopes against, for the minimap's token-colour derivation.
+  ///
+  /// A custom `TextMateCodeTheme` does not retain its `RawTheme`, so the
+  /// minimap cannot re-parse it the way `EditorMinimap.tokenTheme` does for
+  /// the global theme. The compiled grammar still carries the resolved
+  /// `Theme` behind `Grammar.themeProvider`; exposing it here lets the minimap
+  /// match scopes with the same rules/ids the code is painted with
+  /// (`minimap_token_colors.dart`). Null when no highlighter is supplied,
+  /// leaving `EditorMinimap` on its global-theme fallback.
+  IThemeProvider? get _minimapTokenThemeProvider =>
+      widget.highlighter?.tokenThemeProvider;
+
+  /// The custom token theme's own colour table (no override layer) for the
+  /// minimap resolver's foreign-table hex fallback.
+  List<String?>? get _minimapTokenThemeColorMap =>
+      widget.highlighter?.themeColorMap;
 
   // -------------------------------------------------------------------------
   // Minimap section headers (`contrib/sectionHeaders`)
@@ -24031,6 +26032,38 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     final Object? value = _options.optionValue('minimap');
     return value is Map ? value[key] : null;
+  }
+
+  /// `editor.minimap.renderCharacters` (default `true`, `editorOptions.ts:3587`):
+  /// upstream's boolean validator falls back to the default for a non-boolean
+  /// value, so this getter does the same.
+  bool get _minimapRenderCharacters {
+    final Object? value = _minimapOption('renderCharacters');
+    return value is bool ? value : true;
+  }
+
+  /// `editor.minimap.maxColumn` (default 120, `editorOptions.ts:3588`), clamped
+  /// to upstream's `clampedInt(input.maxColumn, 120, 1, 10000)` validator
+  /// (`editorOptions.ts:3709`). Used both for the minimap layout width and for
+  /// the painter's `maxColumn` glyph cutoff.
+  int get _minimapMaxColumn {
+    final Object? value = _minimapOption('maxColumn');
+    if (value is! num || value.isNaN || value.isInfinite) {
+      return kMinimapMaxColumn;
+    }
+    return value.clamp(1, 10000).toInt();
+  }
+
+  /// `editor.minimap.scale` (default 1, `editorOptions.ts:3589`), clamped to
+  /// upstream's `clampedInt(input.scale, 1, 1, 3)` validator
+  /// (`editorOptions.ts:3708`). Drives the minimap layout width, the glyph
+  /// cell size and the minimap row height.
+  int get _minimapScale {
+    final Object? value = _minimapOption('scale');
+    if (value is! num || value.isNaN || value.isInfinite) {
+      return kMinimapDefaultScale;
+    }
+    return value.clamp(1, 3).toInt();
   }
 
   /// `editor.minimap.showRegionSectionHeaders` (default true).
@@ -24831,7 +26864,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                               ? 2
                                               : options.cursorWidth,
                                           showIndentGuides:
-                                              options.showIndentGuides,
+                                              // The layer also paints
+                                              // bracket-pair guides
+                                              // (`editor.guides.bracketPairs`),
+                                              // which upstream renders even
+                                              // when `guides.indentation` is
+                                              // off (`indentGuides.ts:113-116`).
+                                              options.showIndentGuides ||
+                                              options.bracketPairs !=
+                                                  MonacoBracketGuideMode.off,
                                           tabSize: _controller
                                               .cursorConfiguration
                                               .tabSize,
@@ -25399,9 +27440,37 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                     viewModel: _viewModel,
                     tokensColorTracker:
                         MinimapTokensColorTracker.forRegistry(_monaco.tokenizers),
+                    // Resolve minimap token scopes against the token theme the
+                    // code is painted with: a custom `TextMateCodeTheme`'s
+                    // compiled theme provider when the highlighter exposes one,
+                    // otherwise the minimap keeps its global theme fallback.
+                    tokenThemeProvider: _minimapTokenThemeProvider,
+                    tokenThemeColorMap: _minimapTokenThemeColorMap,
                     sectionHeaders: _minimapSectionHeaders(),
                     sectionHeaderFontSize: _sectionHeaderFontSize,
                     sectionHeaderLetterSpacing: _sectionHeaderLetterSpacing,
+                    // Nested `editor.minimap.*`: read from
+                    // `extraOptions['minimap']` (upstream-shaped overrides) with
+                    // the upstream defaults when absent (`renderCharacters: true`,
+                    // `maxColumn: 120`, `scale: 1`), validated like
+                    // `EditorMinimap.validate` in `editorOptions.ts`.
+                    renderCharacters: _minimapRenderCharacters,
+                    maxColumn: _minimapMaxColumn,
+                    scale: _minimapScale,
+                    // Upstream `minimap.ts:2173`: `this._model.getOptions().tabSize`;
+                    // the port's effective editor/model tab size, which follows
+                    // `editor.tabSize` unless `detectIndentation` changed it (the
+                    // same value `MonacoEditorView` expands tabs with).
+                    tabSize: _controller.tabSize,
+                    // Per-editor `SemiCodeTheme.themeColors` (the active custom
+                    // `theme:` when supplied, else the global semiTheme):
+                    // resolves `minimap.foregroundOpacity` → `foregroundAlpha`
+                    // even when `theme:` differs from the global theme, where
+                    // `EditorMinimap`'s null default would read the global
+                    // `MonacoThemes.currentTheme` table. `themeColors` also
+                    // populates `_theme.colors.minimapBackground` for
+                    // `minimap.background`.
+                    themeColors: _theme.themeColors,
                   ),
                 ),
             ],
@@ -25424,6 +27493,32 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   ),
             ),
           ),
+        // `MenuId.StickyScrollContext` (upstream `StickyScrollController.
+        // _onContextMenu`): the menu must paint above the sticky rows, because
+        // upstream's context view is a workbench layer above every editor
+        // overlay. The barrier mirrors the editor-menu barrier: an outside
+        // press closes the menu, and a wheel hides it like
+        // `ContextMenuController` hides the context view on mouse wheel.
+        if (_stickyContextMenuPosition != null)
+          Positioned.fill(
+            child: Listener(
+              onPointerSignal: (PointerSignalEvent _) {
+                if (_stickyContextMenuPosition != null) {
+                  _closeStickyScrollContextMenu();
+                }
+              },
+              child: GestureDetector(
+                key: const ValueKey<String>(
+                  'monaco-sticky-context-menu-barrier',
+                ),
+                behavior: HitTestBehavior.opaque,
+                onTap: _closeStickyScrollContextMenu,
+                onSecondaryTap: _closeStickyScrollContextMenu,
+              ),
+            ),
+          ),
+        if (_stickyContextMenuPosition != null)
+          _positionedStickyContextMenu(),
         if (_unusualPrompt != null)
           Positioned.fill(
             child: _buildUnusualLineTerminatorsDialog(_unusualPrompt!),

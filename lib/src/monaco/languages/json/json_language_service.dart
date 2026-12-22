@@ -92,19 +92,81 @@
 //     are resolved by the async resolver: relative refs use the referencing
 //     schema's handle URI, load errors are wrapped as upstream `Problems
 //     loading reference '...': ...`, and every target shares the cache.
+//     Combined `fileMatch` branch request order follows upstream's LIFO
+//     traversal and handle-promise reaction order: an earlier inline/cached
+//     branch starts its nested remote refs before a later remote branch does
+//     (host loads continue one microtask turn after the loader returns), and
+//     concurrent refs to one target share one load; see
+//     `json_schema_interleaving_test.dart`.
+//     Host loads are shared across calls too: one in-flight request per final
+//     request URL on the service's `JsonSchemaCache`, so two concurrent
+//     `validateAsync`/`completeAsync`/`hoverAsync` calls (or two services
+//     sharing the cache) ask the host once for the same remote schema, while
+//     independent services/caches each load once. Loads start synchronously
+//     in traversal order (not serialized) and the completion is cached.
 //     `resetSchema` drops the requested URI's cached load plus every cached
 //     schema that transitively depends on it (upstream
 //     `parentHandle.dependencies` / `onResourceChange`); it also clears
 //     inline association handles (returning `true` when only those are
 //     cleared) and the bundled draft contribution ids, and clearing an inline
-//     handle drops its inline content for the next async resolve.
+//     handle drops its inline content for the next async resolve. Failed
+//     no-request-service loads and the synthetic
+//     `schemaservice://combinedSchema/...` handles created for multi-`fileMatch`
+//     documents materialize reset-able handles too (true once, then false;
+//     resetting a branch clears the combined handle, resetting it leaves the
+//     branches cached); see `json_schema.dart`. A pending host load counts as
+//     handle content (`resetSchema` returns `true` once like upstream
+//     `clearSchema()` returning `!!unresolvedSchema`); resetting or clearing
+//     while it is pending invalidates that load so its late completion does
+//     not repopulate the cache, while callers already awaiting it keep the old
+//     result and a retry starts a fresh request; see
+//     `json_schema_concurrency_test.dart`.
+//     Resolved schemas are memoized per handle too (upstream
+//     `SchemaHandle.getResolvedSchema()`): repeated validations reuse the
+//     fully `$ref`-resolved schema without re-running `$ref` resolution or
+//     reloading targets, and non-`$schema` document resources reuse
+//     `getSchemaForResource`'s cached resolved future (upstream
+//     `cachedSchemaForResource`) until any `resetSchema`/`resetSchemas` or a new
+//     inline registration invalidates it; `resetSchema`/`resetSchemas` drop
+//     the cleared handles' resolved memos too. Resetting an in-flight nested
+//     `$ref` target therefore lets a pending inline/host-loaded parent keep
+//     its old resolved schema and the retry reuses it without requesting the
+//     invalidated target (late `parentHandle.dependencies.add(target)` after
+//     the old target promise resolves); a later reset of the settled target
+//     clears the parent as well. See `json_schema.dart` /
+//     `json_schema_concurrency_test.dart`.
 //     `JsonLanguageService` exposes this through `validateAsync`,
 //     `validateMarkersAsync`, `completeAsync`, `hoverAsync`,
 //     `documentColorsAsync`, `resolveSchemaAsync` and `resetSchema`/
 //     `resetSchemas`; the executor/mode/provider path awaits the async
 //     methods. The synchronous service methods remain the local-association
-//     path (`JsonSchemaResolver.resolve`): they never call the host callback
-//     and report the no-service load error when content is not inline.
+//     path (`JsonSchemaResolver.resolve`, called without a cache): they never
+//     call the host callback, never consult the resolved-schema memo, and
+//     report the no-service load error when content is not inline.
+//     `JsonSchemaResolver.resolve(cache: ...)` itself can reuse a completed
+//     `_resolvedOutcomes` memo when a caller explicitly passes a
+//     `JsonSchemaCache` (wave140), but the service's sync methods keep the
+//     stateless local path documented above.
+//     In-place `resolveSchemaContent` mutation is modelled by private
+//     per-handle working copies on the cache (wave140): a recreated
+//     multi-`fileMatch` combined handle re-resolves an inline branch that an
+//     earlier resolution already mutated (no `$ref` left, so an in-flight-reset
+//     target is not reloaded and old content persists), while caller-owned
+//     association maps stay untouched. `JsonLanguageService.configure(schemas:
+//     ..., diagnostics: ...)` and `JsonSchemaCache.configure(schemas)` mirror
+//     upstream `configure` -> `clearExternalSchemas` + `registerExternalSchema`
+//     (wave141): every external handle (cached/pending loads, resolved memos,
+//     working copies, synthetic combined handles, dependency edges and inline
+//     registrations) is replaced before the new settings' inline bodies are
+//     registered, and the bundled contributions are restored. A changed inline
+//     association body detected on per-call registration is treated as that
+//     same configure with the supplied association list, so an already-resolved
+//     dependent (e.g. a remote `$schema` whose `$ref` names the changed inline
+//     id) re-resolves against the new content and unrelated external handles
+//     are cleared too. Registering the same bodies again stays idempotent (no
+//     clear, no memo dropped), and a *new* inline id only replaces its own
+//     handle like upstream `registerExternalSchema` -> `addSchemaHandle` (the
+//     port registers per call where upstream reconfigures once).
 //     Schema `$ref`s (local JSON pointers, `$defs`, anchors, chained/recursive
 //     refs, sibling merge, external absolute/relative refs to registered
 //     schemas, and transitive remote `$ref`s in the async path) are resolved
@@ -117,9 +179,12 @@
 //     `getMatchingSchemas` through the shared validation traversal (`not`
 //     inversion, `if`/`then`/`else`, `dependentSchemas`, `anyOf`/`oneOf`
 //     best-branch selection; see `json_schema.dart` and
-//     `json_schema_validation.dart`). Several `fileMatch` schemas combine
-//     through upstream's synthetic `{allOf: [...]}` wrapper (2020-12 default
-//     draft) for completion, hover and colors alike. `documentColors` filters
+//     `json_schema_validation.dart`). Several `fileMatch` schemas materialize
+//     upstream `createCombinedSchema`'s `{allOf: [{$ref: id}, ...]}` handle and
+//     resolve that content as the schema root; the resolved `allOf` entries are
+//     the resolution's `schemas` and consumers rebuild the identical wrapper
+//     (2020-12 default draft, `{}` for failed branch loads) for completion,
+//     hover and colors alike. `documentColors` filters
 //     those matches for `format: color`/`color-hex` string nodes like upstream
 //     `findDocumentColors`, including its `resultLimit`/
 //     `onResultLimitExceeded` context behavior.
@@ -179,12 +244,14 @@ class JsonLanguageService {
   final String languageId;
 
   /// Default diagnostics options; per-call overrides can be passed to
-  /// [validate].
-  final JsonDiagnosticsOptions diagnosticsOptions;
+  /// [validate]. [configure] can replace these defaults (upstream
+  /// `LanguageService.configure(settings)` -> `JSONValidation.configure`).
+  JsonDiagnosticsOptions diagnosticsOptions;
 
   /// Schema associations used by all schema-aware features (colors, completion,
-  /// hover and validation).
-  final List<JsonSchemaAssociation> schemas;
+  /// hover and validation). [configure] replaces this list (upstream
+  /// `LanguageService.configure(settings)` -> `settings.schemas`).
+  List<JsonSchemaAssociation> schemas;
 
   /// Completion participants (upstream `LanguageServiceParams.contributions`
   /// / `JSONWorkerContribution`), used by [complete] / [completeAsync] and
@@ -212,25 +279,67 @@ class JsonLanguageService {
 
   final JsonSchemaCache _schemaCache;
 
-  /// Per-service host schema load cache (one load per requested URI until
-  /// [resetSchema]/[resetSchemas]).
+  /// Per-service schema handle cache: one host load per requested URI and one
+  /// memoized fully `$ref`-resolved schema per handle (plus
+  /// `cachedSchemaForResource`) until [resetSchema]/[resetSchemas].
   JsonSchemaCache get schemaCache => _schemaCache;
 
   /// Drops the handle for [uri] and for every schema handle that transitively
   /// depends on it (upstream `JSONSchemaService.onResourceChange` walking
   /// `parentHandle.dependencies`); returns whether any handle with content
-  /// (a cached host load or an inline association schema) was cleared.
+  /// (a cached host load, a materialized no-request-service load failure, an
+  /// inline association schema, or the synthetic combined-schema handle
+  /// created for several matched `fileMatch` schemas) was cleared.
   ///
   /// Clearing an inline association handle removes its inline content (like
   /// upstream `clearSchema()` clearing `unresolvedSchema`), so a later async
-  /// resolution loads that URI from the host callback.
+  /// resolution loads that URI from the host callback. The synthetic id
+  /// `schemaservice://combinedSchema/<encodeURIComponent(resource)>` is reset
+  /// by passing that id (or its normalized spelling); its branch handles stay
+  /// cached, while resetting a branch also clears the combined handle. Every
+  /// cleared handle's memoized resolved schema is dropped too (and its
+  /// `cachedSchemaForResource` entry invalidated), so the next resolution
+  /// re-runs `$ref` resolution, like upstream `clearSchema()` dropping
+  /// `resolvedSchema`.
   bool resetSchema(String uri) => _schemaCache.resetSchema(uri);
 
   /// Drops every cached host schema load and resets inline-handle state to the
   /// configured [schemas] (inline associations are registered again).
   void resetSchemas() {
-    _schemaCache.clear();
-    _schemaCache.registerInlineSchemaAssociations(schemas);
+    _schemaCache.configure(schemas);
+  }
+
+  /// Upstream `LanguageService.configure(settings)`: always runs
+  /// `JSONSchemaService.clearExternalSchemas()` first, then registers every
+  /// `settings.schemas` entry through `registerExternalSchema`, and configures
+  /// the validation defaults (`JSONValidation.configure`).
+  ///
+  /// Replaces the configured [schemas] with [schemas] (empty by default, so
+  /// `configure()` without arguments clears every external schema and keeps
+  /// only the bundled draft contributions, like upstream with no `schemas`
+  /// setting) and, when [diagnostics] is non-null, replaces the default
+  /// [diagnosticsOptions] (an omitted [diagnostics] keeps the current defaults;
+  /// pass a full `JsonDiagnosticsOptions` to mirror upstream's
+  /// `validate`/`allowComments`/`comments` settings).
+  ///
+  /// Every external handle is replaced before the inline bodies are registered:
+  /// cached and pending host loads, resolved-schema memos, mutated working
+  /// copies, synthetic combined handles, dependency edges,
+  /// `cachedSchemaForResource` and prior inline registrations are dropped (late
+  /// completions only reach callers already awaiting them), and the bundled
+  /// contributions are restored. A remote `$schema` that `$ref`s an inline (or
+  /// remote) schema is therefore loaded and resolved again and sees the new
+  /// content, and an unrelated external handle is cleared like upstream. Unlike
+  /// this explicit reconfigure, [registerInlineSchemaAssociations]-style
+  /// per-call registration stays idempotent for unchanged bodies and only acts
+  /// as `configure` when a registered inline body changes.
+  void configure({
+    List<JsonSchemaAssociation> schemas = const <JsonSchemaAssociation>[],
+    JsonDiagnosticsOptions? diagnostics,
+  }) {
+    this.schemas = List<JsonSchemaAssociation>.of(schemas);
+    if (diagnostics != null) diagnosticsOptions = diagnostics;
+    _schemaCache.configure(this.schemas);
   }
 
   JsonSchemaRequestService? _requestServiceFor(
@@ -326,6 +435,10 @@ class JsonLanguageService {
   /// constructor or a non-null per-call [options] callback), and caches each
   /// requested URI on this service (including transitive targets;
   /// `resetSchema` clears a URI plus its dependents, `resetSchemas` all).
+  /// Concurrent calls share one in-flight load per requested URI (upstream
+  /// `SchemaHandle.unresolvedSchema` promise memoization), and a reset/clear
+  /// during a pending load makes its late completion cache-free so a retry
+  /// reloads from the host.
   /// Diagnostics are identical to [validate] for the resolved schema.
   ///
   /// Without a request callback this matches [validate]'s local behavior

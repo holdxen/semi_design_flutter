@@ -105,7 +105,16 @@
 //     while a failed `#{$|}` leaves the declaration value missing (same result
 //     as an empty value). LESS `@{...}` / `${...}` only exists in interpolated
 //     identifiers (selectors / property names); in declaration values it is
-//     not parsed at all (the declaration ends at the colon, like upstream);
+//     not parsed into the expression, like upstream (`width: @{x}` /
+//     `width: ${x}` leaves the value missing and `width: foo-@{x}` /
+//     `width: foo-${x}` ends the value at `foo-`). The declarations-loop
+//     missing-semicolon resync then skips the interpolation to the next `;` /
+//     `}`; a `}` with no preceding `;` closes the block.
+//     Completion inside `@{...}` therefore falls through to the preceding
+//     declaration in the enclosing `Declarations` node: `width` value-list
+//     proposals (current word `x` / zero-width as replace range), not the
+//     property list. A cursor after `@{x}` (no `;`) is past the block and
+//     yields the top-level list;
 //   * `@mixin` / `@include` (SCSS) and `.mixin()` / `#mixin()` (LESS) register
 //     Mixin symbols; `getCompletionsForMixinReference` proposes them with
 //     `makeTermProposal` — offsets inside a mixin argument (`FunctionArgument`)
@@ -150,9 +159,12 @@
 //     `FunctionParameter` symbols in the block `Declarations` scope (no
 //     `argument from` detail), nested content blocks chain scopes, and a bare
 //     block completes as declarations. `@content(...)` call arguments are not
-//     completed: an empty `$` or `#{...}` argument yields no items; upstream
-//     throws on a complete variable argument (`@content($x|)`), the port
-//     returns an empty list instead of reproducing that crash.
+//     completed: a zero-argument list (`@content(|)`, `@content()|`,
+//     `@content( | )`), an empty positional slot and an empty `$` / `#{...}`
+//     argument all yield no items (no upstream throw); upstream throws only
+//     on a complete variable/literal argument (`@content($x|)`,
+//     `@content(1|)`), where the port returns an empty list instead of
+//     reproducing that crash.
 //   * CSS/SCSS/LESS `@import "path"` string literals and `@import url(...)`
 //     URI literals (`getCompletionForImportPath` /
 //     `getCompletionForUriLiteralValue`): both handlers only forward to
@@ -197,36 +209,55 @@
 //   * validation/diagnostics are only a contained slice for SCSS/LESS (the
 //     shared CSS validation pipeline plus the syntax errors captured in
 //     `upstream_scss_less_validation_reference.json`; see
-//     `css_diagnostics.dart`), and formatting, symbols, folding, selection,
-//     colors, hover and navigation for `languageId` scss/less still run the
-//     CSS surface (or are not claimed);
-//   * the SCSS/LESS parser is completion-oriented, not a full port. Still not
-//     modelled: LESS detached rulesets / guards / lookups / `~`-`e()`
-//     escapes; LESS identifier interpolation in *declaration values*
-//     (`width: foo-@{x|}` is parsed as a trailing property-interpolation
-//     declaration here, so the cursor proposes the property list while
-//     upstream's expression ends at `foo-` and proposes the value list; LESS
-//     selector / property-name interpolation is modelled);
-//     `@content(...)` arguments are not parsed as a `MixinContentReference`
-//     (the empty `$`/`#{}`/`(...)` arguments and the upstream TypeError for a
-//     complete variable/literal argument are captured in
-//     `reference/upstream_css_reference.json` `scssCompletionThrows`; the port
-//     returns an empty list instead of throwing). CSS/SCSS/LESS `@import`
-//     path completion is participant-only upstream (empty list); no file
-//     system/import addon completion exists in the port either.
-//     Malformed control-flow prelude recovery differs: upstream `finish`
-//     resyncs past the block while the port still parses the body, so e.g.
-//     `@for $i 1 through 3 { a { color: $| } }` yields value proposals here
-//     and top-level items upstream (neither registers `$i`). Control-flow
-//     blocks nested directly in `@function` bodies are parsed as
-//     declaration blocks by the port, while upstream keeps the
-//     `_parseFunctionBodyDeclaration` grammar (plain declarations are skipped):
-//     `@function fn($x) { @for $i ... { width: $|; } }` gives value proposals
-//     here and the property list upstream. SCSS/LESS `//` line comments are
-//     lexed and skipped by the parser
-//     (`CssScanner(lineComments: true)`) for validation; completion behaviour
-//     around them is not separately captured. `var()` first-argument proposals
-//     inside scss/less still use the CSS custom-property collector.
+//     `css_diagnostics.dart`), and formatting for `languageId` scss/less
+//     still runs the CSS surface (or is not claimed). Symbols/folding
+//     (wave140), colors/selection (wave141), hover (wave142,
+//     `css_hover.dart` / `upstream_scss_less_hover_reference.json`) and
+//     navigation (wave143, `css_navigation.dart` /
+//     `upstream_scss_less_navigation_reference.json`: 33 covered fixtures +
+//     1 documented parser-shape deviation) are ported;
+//   * the SCSS/LESS parser is completion-oriented, not a full port. Wave137
+//     ported the value-term grammar, `!important` / `!default` / `!global`,
+//     SCSS module members, maps and named lines, and the
+//     `_tryParseRuleset(true)` dispatch; wave138 ported malformed
+//     interpolation cascades in property and selector names, statements
+//     starting at `!`, parameter-default `!default` / `!global` recovery and
+//     `@include` argument priority; wave139 added LESS detached rulesets,
+//     lookups (`@map[a]`), guards in mixin declarations and selectors, the
+//     mixin-declaration `!default` fallback, unknown-at-rule delimiter scans,
+//     SCSS `@if`/`@for`/`@each`/`@while` prelude recovery + `@else` chains,
+//     unary `not` value terms, `@content(...)` argument markers and LESS
+//     backtick escapes — see `css_diagnostics.dart`; LESS selector /
+//     property-name interpolation
+//     (including `foo-@{x}` and `@{x}-bar` property identifiers), and
+//     `@{...}` / `${...}` in declaration values / embedded in value
+//     identifiers, are modelled: the expression ends before the
+//     interpolation and the block's missing-semicolon resync skips it
+//     (`css-semicolonexpected` is reported at the opener), so completion
+//     inside yields the preceding declaration's value list; a bare `${...}`
+//     variable declaration value fails with `css-varvalueexpected` and
+//     consumes to EOF, yielding no items);
+//     `@content(...)` arguments are parsed for validation markers but kept as
+//     the tolerant `CssAtRule` shape (no `FunctionArgument` children) for
+//     completion: empty argument lists / empty `$` / `#{}` arguments are
+//     captured in `scssCompletion` as empty lists; the upstream TypeError for
+//     a complete variable/literal argument is captured in
+//     `scssCompletionThrows`, and the port returns an empty list instead of
+//     throwing. CSS/SCSS/LESS `@import` path completion is participant-only
+//     upstream (empty list); no file system/import addon completion exists in
+//     the port either. Malformed control-flow prelude recovery and control
+//     blocks nested directly in `@function` bodies now follow the upstream
+//     parser (`_parseBody` resyncs and `_parseFunctionBodyDeclaration`; see
+//     `css_diagnostics.dart`); the captured completion parity (4238 SCSS/LESS
+//     + 408 = 4646; five completion files 4693) is unchanged. SCSS/LESS `//`
+//     line comments are lexed and skipped by the parser
+//     (`CssScanner(lineComments: true)`) for validation; completion around
+//     them is captured in the reference (`wave134`): a cursor on the line
+//     after a line comment completes the enclosing declarations/selector
+//     list, a value cursor before a hanging `//` comment proposes the value
+//     list, and a cursor inside a trailing comment falls back to the
+//     property/top-level list, matching upstream. `var()` first-argument
+//     proposals inside scss/less still use the CSS custom-property collector.
 //
 // Upstream references (vscode-css-languageservice 6.2.14, in the Monaco
 // checkout's node_modules): `services/scssCompletion.js` `SCSSCompletion`
@@ -686,6 +717,17 @@ class _CssSymbolScope {
 ///   * `RuleSet` → Rule symbols for single-part selectors;
 ///   * custom-property declarations → Variable symbol in the global scope
 ///     (added without position check, like upstream `addCSSVariable`).
+/// Upstream `Node.getParent()` skips `Nodelist` wrappers; the parameter-list
+/// wrapper the SCSS/LESS parser adds for selection-range parity is
+/// transparent here as well.
+CssNode? _nonNodelistParent(CssNode node) {
+  CssNode? parent = node.parent;
+  while (parent != null && parent.type == CssNodeType.nodelist) {
+    parent = parent.parent;
+  }
+  return parent;
+}
+
 class _CssScopeBuilder {
   _CssScopeBuilder(this.global, this.text);
 
@@ -753,7 +795,11 @@ class _CssScopeBuilder {
         break;
       case CssNodeType.functionParameter:
         final CssFunctionParameter parameter = node as CssFunctionParameter;
-        final CssNode? parent = node.parent;
+        // Upstream `visitFunctionParameterNode` uses
+        // `node.getParent().getDeclarations()`; `Node.getParent()` skips
+        // `Nodelist` wrappers, so the port resolves the owner through the
+        // parameter-list wrapper added for selection-range parity.
+        final CssNode? parent = _nonNodelistParent(node);
         CssDeclarations? scopeNode;
         if (parent is CssMixinDeclaration) {
           scopeNode = parent.declarations;
@@ -1722,8 +1768,14 @@ class _CssCompletionRun {
     } else {
       isIncomplete = true;
     }
-    if (existingNode != null && existingNode.parent?.type == CssNodeType.term) {
+    if (existingNode != null &&
+        existingNode.parent?.type == CssNodeType.term &&
+        existingNode.parent is CssTerm &&
+        (existingNode.parent as CssTerm).kind != CssTermKind.other) {
       // Include the unary operator when the matched node sits inside a Term.
+      // (`other` terms with children are the parser's LESS lookup wrappers
+      // `@map[a]`: upstream keeps the lookup identifier as the matched node,
+      // so its replace range must stay the identifier, not the whole lookup.)
       existingNode = existingNode.parent;
     }
     for (final String restriction in entry.restrictions) {
@@ -2302,9 +2354,12 @@ class _CssCompletionRun {
       }
       String? detail;
       final CssNode node = symbol.node;
-      if (node is CssFunctionParameter && node.parent is CssMixinDeclaration) {
-        detail =
-            "argument from '${(node.parent as CssMixinDeclaration).name}'";
+      // `Node.getParent()` upstream skips `Nodelist` wrappers; the
+      // parameter-list wrapper added for selection parity is transparent
+      // here too.
+      final CssNode? owner = _nonNodelistParent(node);
+      if (node is CssFunctionParameter && owner is CssMixinDeclaration) {
+        detail = "argument from '${owner.name}'";
       }
       items.add(
         CssCompletionItem(

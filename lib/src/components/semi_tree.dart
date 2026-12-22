@@ -206,6 +206,16 @@ enum SemiTreeSelectionMode {
   multiple,
 }
 
+/// How [SemiTree.visibleKeys] determines which nodes can be rendered.
+enum SemiTreeVisibleKeysMode {
+  /// Only keys in [SemiTree.visibleKeys] render; a missing ancestor hides the
+  /// descendant as well.
+  strict,
+
+  /// Render the target keys and automatically include all of their ancestors.
+  includeAncestors,
+}
+
 /// 传给 [SemiTreeStatefulLabelBuilder] 的行状态。
 class SemiTreeRowState {
   const SemiTreeRowState({
@@ -334,6 +344,9 @@ class SemiTree<T extends SemiTreeNodeData<T>> extends StatefulWidget {
     this.onChangeWithObject = false,
     this.disabled = false,
     this.disabledKeys = const <String>{},
+    this.visibleKeysMode = SemiTreeVisibleKeysMode.includeAncestors,
+    this.visibleKeys,
+    this.hiddenKeys,
     this.directory = false,
     this.icon,
     this.blockNode = true,
@@ -440,6 +453,15 @@ class SemiTree<T extends SemiTreeNodeData<T>> extends StatefulWidget {
 
   /// 禁用指定节点的选择与勾选；展开箭头仍可用。
   final Set<String> disabledKeys;
+
+  /// Optional whitelist of nodes to render.
+  final Set<String>? visibleKeys;
+
+  /// Optional blacklist; hidden nodes and their descendants do not render.
+  final Set<String>? hiddenKeys;
+
+  /// Whitelist behavior. Defaults to including ancestors for structural paths.
+  final SemiTreeVisibleKeysMode visibleKeysMode;
 
   /// 目录模式图标（folder/folder-open/file 兜底）。
   final bool directory;
@@ -660,6 +682,24 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
   Set<String> get _visibleExpanded =>
       _searching ? _filteredExpanded : _expanded;
 
+  Set<String>? get _renderableKeys {
+    final visible = widget.visibleKeys;
+    final hidden = widget.hiddenKeys;
+    if (visible == null && hidden == null) return null;
+    final allowed = visible == null
+        ? _entities.keys.toSet()
+        : widget.visibleKeysMode == SemiTreeVisibleKeysMode.includeAncestors
+        ? _findAncestorKeys(visible, self: true)
+        : visible.toSet();
+    if (hidden == null || hidden.isEmpty) return allowed;
+    final blocked = _findDescendantKeys(hidden, self: true).toSet();
+    allowed.removeAll(blocked);
+    return allowed;
+  }
+
+  bool _canRender(_TreeEntity entity) =>
+      _renderableKeys?.contains(entity.key) ?? true;
+
   @override
   void initState() {
     super.initState();
@@ -692,6 +732,10 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
       // 模式切换时清掉锚点，避免 Shift 连选取到上一个模式的残留。
       _selectionAnchorKey = null;
     }
+    final visibilityChanged =
+        !setEquals(oldWidget.visibleKeys, widget.visibleKeys) ||
+        !setEquals(oldWidget.hiddenKeys, widget.hiddenKeys) ||
+        oldWidget.visibleKeysMode != widget.visibleKeysMode;
     var dataChanged = false;
     if (!identical(widget.treeData, _lastTreeData)) {
       _lastTreeData = widget.treeData;
@@ -721,7 +765,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
     }
     if (dataChanged && _searching && _filterable) {
       _applyFilter();
-    } else if (dataChanged || _searching) {
+    } else if (dataChanged || _searching || visibilityChanged) {
       _refreshFlatten();
     }
   }
@@ -1287,9 +1331,12 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
   }
 
   void _applyFilter() {
+    final renderable = _renderableKeys;
     final matched = [
       for (final entity in _entities.values)
-        if (_matches(_inputValue, entity.data)) entity.key,
+        if ((renderable == null || renderable.contains(entity.key)) &&
+            _matches(_inputValue, entity.data))
+          entity.key,
     ];
     final expandedKeys = _findAncestorKeys(matched, self: false);
     final shown = <String>{
@@ -1340,10 +1387,12 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
 
   List<_FlatNode> _flatten(Set<String> expandedKeys, {Set<String>? shown}) {
     final result = <_FlatNode>[];
+    final renderable = _renderableKeys;
     void walk(List<_TreeEntity> list, List<bool> isEndPrefix) {
       for (var i = 0; i < list.length; i++) {
         final entity = list[i];
         final isEnd = [...isEndPrefix, i == list.length - 1];
+        if (renderable != null && !renderable.contains(entity.key)) continue;
         final visible = shown == null || shown.contains(entity.key);
         if (visible) {
           result.add(_FlatNode(entity: entity, isEnd: isEnd));
@@ -1605,7 +1654,9 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
     final searchNoRes = _searching && _filteredKeys.isEmpty;
     // index.tsx:855-856：无实体，或 showFilteredOnly 下搜索无结果 → 空态。
     final noData =
-        _entities.isEmpty || (widget.showFilteredOnly && searchNoRes);
+        _entities.isEmpty ||
+        _flattenNodes.isEmpty ||
+        (widget.showFilteredOnly && searchNoRes);
 
     final list = Padding(
       padding: EdgeInsets.symmetric(

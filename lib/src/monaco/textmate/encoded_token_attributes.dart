@@ -32,6 +32,86 @@ class FontStyle {
   static const int strikethrough = 8;
 }
 
+/// 1:1: `ColorId` (`editor/common/encodedTokenAttributes.ts:29-33`).
+///
+/// The foreground / background colour ids pack into the metadata word and
+/// index the theme colour table (`TokenizationRegistry.getColorMap()`).
+/// `None = 0` is the "unset" sentinel; `DefaultForeground = 1` and
+/// `DefaultBackground = 2` are the ids the null tokenization and the default
+/// token metadata use (`LineTokens.defaultTokenMetadata` = `0x02008000`), and
+/// the `TokenTheme` defaults always occupy slots 1 and 2 before any theme rule
+/// colour is interned.
+class ColorId {
+  const ColorId._();
+
+  static const int none = 0;
+  static const int defaultForeground = 1;
+  static const int defaultBackground = 2;
+}
+
+/// 1:1: VS Code `LanguageId` (`editor/common/encodedTokenAttributes.ts:9-12`).
+///
+/// The values stored in the 8-bit language slot of an encoded token metadata
+/// int ([EncodedTokenAttributes.languageIdMask]). `0` is the null language and
+/// `1` is plaintext; every other id is allocated by `LanguageIdCodec`
+/// (`languagesRegistry.ts:32-64`), which is the only producer of the slot
+/// upstream: `TokenTheme.match(languageId, token)`, Monarch's
+/// `_currentLanguageId`, and TextMate's `initialLanguage` /
+/// `embeddedLanguages` all take numbers from that codec. Unknown or empty
+/// language ids encode to [nullId] (`LanguageId.Null`). Dart cannot spell
+/// `LanguageId.Null`, hence [nullId].
+class LanguageId {
+  const LanguageId._();
+
+  /// Upstream `LanguageId.Null = 0`; `LanguageIdCodec.decodeLanguageId(0)`
+  /// returns `'vs.editor.nullLanguage'`.
+  static const int nullId = 0;
+
+  /// Upstream `LanguageId.PlainText = 1`; the `'plaintext'` language's id.
+  static const int plainText = 1;
+}
+
+/// 1:1: `ITokenPresentation` (`editor/common/encodedTokenAttributes.ts:187-193`):
+/// the view-facing style of one encoded token, returned by
+/// `LineTokens.getPresentation` ([EncodedLineTokens.getPresentation]).
+///
+/// [foreground] is the [ColorId] into the theme colour map; the four booleans
+/// are the individual [FontStyle] bits (`TokenMetadata.getPresentationFromMetadata`
+/// / `EncodedLineTokens.getPresentation`).
+class TokenPresentation {
+  const TokenPresentation({
+    required this.foreground,
+    required this.italic,
+    required this.bold,
+    required this.underline,
+    required this.strikethrough,
+  });
+
+  final int foreground;
+  final bool italic;
+  final bool bold;
+  final bool underline;
+  final bool strikethrough;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TokenPresentation &&
+      other.foreground == foreground &&
+      other.italic == italic &&
+      other.bold == bold &&
+      other.underline == underline &&
+      other.strikethrough == strikethrough;
+
+  @override
+  int get hashCode =>
+      Object.hash(foreground, italic, bold, underline, strikethrough);
+
+  @override
+  String toString() =>
+      'TokenPresentation(foreground: $foreground, italic: $italic, '
+      'bold: $bold, underline: $underline, strikethrough: $strikethrough)';
+}
+
 /// 1:1: `StyleAttributes` — the font fields a theme can override.
 class StyleAttributes {
   const StyleAttributes({
@@ -142,6 +222,12 @@ class EncodedTokenAttributes {
   const EncodedTokenAttributes._();
 
   // 1:1: `EncodedTokenDataConsts`.
+  //
+  // The language id is an 8-bit slot at bit 0. Upstream assumes
+  // `languageId < 256` (`encodedTokenAttributes.ts:39-47`): [set] does not
+  // clamp or mask it, so an id >= 256 spills into the token-type bits while
+  // [getLanguageId] reads back only the low 8 bits. The `LanguageIdCodec`
+  // table therefore needs to stay below 256 for the slot to round-trip.
   static const int languageIdMask = 0x000000FF;
   static const int tokenTypeMask = 0x00000300;
   static const int balancedBracketsMask = 0x00000400;
@@ -182,6 +268,10 @@ class EncodedTokenAttributes {
   ///
   /// A value of `0`, [OptionalStandardTokenType.notSet] or `null` leaves that
   /// field unchanged — which is how a theme applies only the properties it sets.
+  ///
+  /// [languageId] is an encoded numeric id from `LanguageIdCodec.encodeLanguageId`
+  /// ([LanguageId.nullId] for unknown/empty strings). It is left unchanged when
+  /// `0`, and — matching upstream — not clamped to the 8-bit slot.
   static int set(
     int encoded, {
     int languageId = 0,

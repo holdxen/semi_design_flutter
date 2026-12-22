@@ -59,10 +59,14 @@
 //   * `endState.equals(state)` reuses the incoming state instance, like the
 //     upstream adapter's "try to save an object if possible".
 //
-// Encoded providers (`EncodedTokensProvider`, binary metadata) and Monarch
-// definitions (`setMonarchTokensProvider`, `MonarchTokenizer`) are NOT
-// modelled here: the port token stream is typed scopes, and there is no
-// Monarch compiler/lexer in the port. `setMonarchTokensProvider` is exposed
+// Encoded providers (`EncodedTokensProvider`, binary metadata) live in
+// `encoded_tokens_provider.dart` (`MonacoEncodedTokensProvider`,
+// `EncodedTokensProviderTokenizationSupport`). Both provider kinds share
+// [MonacoTokenizationProvider], so the standalone
+// `setTokensProvider`/`registerTokensProviderFactory` APIs accept upstream's
+// `TokensProvider | EncodedTokensProvider` union. Monarch definitions
+// (`setMonarchTokensProvider`, `MonarchTokenizer`) are NOT modelled: there is
+// no Monarch compiler/lexer in the port. `setMonarchTokensProvider` is exposed
 // as an explicit `UnsupportedError` stub and the gap is recorded in the
 // audit.
 
@@ -96,6 +100,17 @@ class MonacoLineTokens {
   final TokenizerState endState;
 }
 
+/// Common supertype of the standalone manual token providers: a
+/// [MonacoTokensProvider] (classic scopes) or a [MonacoEncodedTokensProvider]
+/// (binary metadata). Upstream types `setTokensProvider` /
+/// `TokensProviderFactory` with the union `TokensProvider |
+/// EncodedTokensProvider`; Dart models that union with this base, which
+/// carries only the `getInitialState()` both provider kinds expose.
+abstract class MonacoTokenizationProvider {
+  /// State passed to the provider for the first line.
+  TokenizerState getInitialState();
+}
+
 /// Upstream `TokensProvider` (`standaloneLanguages.ts:329-341`): a "manual"
 /// tokens provider.
 ///
@@ -113,8 +128,9 @@ class MonacoLineTokens {
 /// `monaco.languages.registerTokensProviderFactory(languageId, ...)`.
 /// [TokenizerState] is the port's immutable state: [TokenizerState.clone] can
 /// return `this` and [TokenizerState.equals] must compare by value.
-abstract class MonacoTokensProvider {
+abstract class MonacoTokensProvider extends MonacoTokenizationProvider {
   /// State passed to [tokenize] for the first line.
+  @override
   TokenizerState getInitialState();
 
   /// Tokenizes [line] starting from [state] (the previous line's `endState`).
@@ -122,8 +138,9 @@ abstract class MonacoTokensProvider {
 }
 
 /// Upstream `TokensProviderFactory` (`standaloneLanguages.ts:322-324`):
-/// creates a manual provider, possibly asynchronously and possibly resolving
-/// to null ("no tokenizer for this language").
+/// creates a manual provider (a [MonacoTokensProvider] or a
+/// [MonacoEncodedTokensProvider]), possibly asynchronously and possibly
+/// resolving to null ("no tokenizer for this language").
 ///
 /// A factory is lazy: it is only invoked when the language's tokenization
 /// support is requested (`Monaco.tokenize`/`tokenizeResult`, language rich
@@ -132,15 +149,22 @@ abstract class MonacoTokensProvider {
 /// null leaves the language without a tokenizer (the null-tokenization
 /// fallback applies) and marks the factory resolved (it is not retried).
 typedef MonacoTokensProviderFactory =
-    FutureOr<MonacoTokensProvider?> Function();
+    FutureOr<MonacoTokenizationProvider?> Function();
 
 /// Adapts a manual [MonacoTokensProvider] to the registry's
 /// [TokenizationSupport] (`standaloneLanguages.ts:149-280`,
 /// `TokenizationSupportAdapter` + `_toClassicTokens` + `adaptTokenize`).
 ///
-/// The port keeps only the typed/classic token path; the encoded
-/// `_toBinaryTokens` path (metadata colours packed into `Uint32Array`) is not
-/// modelled, so `tokenizeLine` is the only tokenization entry point.
+/// The port keeps the typed/classic token path here (`tokenizeLine`). The
+/// encoded projection (`_toBinaryTokens`: metadata colours packed into
+/// `[startIndex, metadata, ...]`) is not a method of this class: since wave140
+/// the registry's `encodedSupportFor` wraps any classic support — including
+/// this adapter — in a `ClassicEncodedTokenizationSupport`
+/// (`classic_encoded_adapter.dart`) when a token theme is installed, and
+/// `tokenizeEncodedLine` / `safeTokenizeEncodedLine` route through that
+/// wrapper. The `TokenizationSupportAdapter._toBinaryTokens` loop (theme
+/// scope match, balanced-brackets bit, equal-metadata dedupe, forced first /
+/// non-decreasing starts) lives there.
 class TokensProviderTokenizationSupport extends TokenizationSupport {
   TokensProviderTokenizationSupport({
     required this.languageId,
@@ -168,15 +192,20 @@ class TokensProviderTokenizationSupport extends TokenizationSupport {
   @override
   void dispose() {}
 
-  /// `TokenizationSupportAdapter.tokenize`:
-  /// `adaptTokenize(language, actual, line, state)` then
-  /// `_toClassicTokens(actualResult.tokens, language)`.
-  @override
-  TokenizationLineResult tokenizeLine(String line, TokenizerState state) {
-    final MonacoLineTokens actualResult = provider.tokenize(line, state);
-    final List<TokenizedToken> tokens = _toClassicTokens(
+  /// `TokenizationSupportAdapter.adaptTokenize`: `adaptTokenize(language,
+  /// actual, line, state)` then `_toClassicTokens(actualResult.tokens,
+  /// language)`. Shared with the encoded adapter's optional classic `tokenize`
+  /// path.
+  static TokenizationLineResult adaptClassicLine({
+    required String tokenPostfix,
+    required MonacoLineTokens actualResult,
+    required int lineLength,
+    required TokenizerState state,
+  }) {
+    final List<TokenizedToken> tokens = toClassicTokens(
       actualResult.tokens,
-      line.length,
+      lineLength,
+      tokenPostfix: tokenPostfix,
     );
     // Upstream `adaptTokenize`: try to save an object if possible.
     final TokenizerState endState = actualResult.endState.equals(state)
@@ -185,14 +214,27 @@ class TokensProviderTokenizationSupport extends TokenizationSupport {
     return TokenizationLineResult(tokens: tokens, endState: endState);
   }
 
+  /// `TokenizationSupportAdapter.tokenize`:
+  /// `adaptTokenize(language, actual, line, state)` then
+  /// `_toClassicTokens(actualResult.tokens, language)`.
+  @override
+  TokenizationLineResult tokenizeLine(String line, TokenizerState state) =>
+      adaptClassicLine(
+        tokenPostfix: tokenPostfix,
+        actualResult: provider.tokenize(line, state),
+        lineLength: line.length,
+        state: state,
+      );
+
   /// Upstream `TokenizationSupportAdapter._toClassicTokens` +
   /// `LineTokens.convertToEndOffset`: first start forced to 0, later starts
   /// forced to be non-decreasing, each token's exclusive end is the next
   /// token's normalized start (or the line end for the last one).
-  List<TokenizedToken> _toClassicTokens(
+  static List<TokenizedToken> toClassicTokens(
     List<MonacoProviderToken> providerTokens,
-    int lineLength,
-  ) {
+    int lineLength, {
+    required String tokenPostfix,
+  }) {
     if (providerTokens.isEmpty) return const <TokenizedToken>[];
     final List<int> starts = List<int>.filled(providerTokens.length, 0);
     int previousStartIndex = 0;

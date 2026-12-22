@@ -1,8 +1,8 @@
 # Monaco 编辑器发布检查清单（M9 / 0.1.0）
 
-> 更新：2026-12-16
+> 更新：2026-12-16（M9 基线快照）；选项计数于 2026-12-23 按当前注册表同步
 > 测试基线：`flutter test` 全仓 **4484 passed / 118 skipped / 0 failed**；`flutter test test/monaco` **1123 passed / 118 skipped**；`flutter analyze lib/src/monaco test/monaco` **0 errors / 0 warnings**（158 infos）。
-> 选项：180/180 key 默认值 0 diff（43 implemented / 15 partial / 122 explicit exceptions；另有 7 个模型/派生 spec：4 implemented / 3 exceptions，见 `docs/monaco_parity/options_matrix.md`）。
+> 选项：180/180 key 默认值 0 diff（82 implemented / 17 partial / 81 explicit exceptions；另有 7 个模型/派生 spec：4 implemented / 1 partial / 2 explicit exceptions，与 2 个 standalone spec：1 implemented / 1 partial / 0 exceptions，合计 189 spec：87 / 19 / 83，见 `docs/monaco_parity/options_matrix.md`）。
 > Gaps：78 verified / 0 in_progress / 0 open（`docs/monaco_parity/gaps.md`）。
 > 上游漂移：`check_drift.py` 显示 VS Code `bfbf12b35b9` / monaco `85549d055d7` 与 manifest 一致。
 
@@ -27,7 +27,7 @@
 
 ## 已知例外（随发布说明保留）
 
-- 122 个选项为显式例外（存值/`extraOptions`，见 `options_matrix.md`）。
+- 83 个选项为显式例外（存值/`extraOptions`；189 = 180 editor + 7 model + 2 standalone，见 `options_matrix.md`）。
 - 颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、可编辑 diff（组件已移除）、触摸长按/选区手柄、LSP adapter 未实现。
 - 默认键位仅核心子集，未与 379 条快照做全量 diff。
 - `createWebWorker` / `colorizeElement` 显式抛 `UnsupportedError`。

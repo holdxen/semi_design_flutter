@@ -70,7 +70,14 @@
 // `Utils.resolvePath` semantics. `resetSchema` tracks inline association
 // handles too: clearing an inline-only handle returns `true`, removes its
 // inline content (the next async resolve loads it from the host) and clears
-// transitive dependents. The synchronous
+// transitive dependents. `JsonLanguageService.configure(schemas: ...,
+// diagnostics: ...)` / `JsonSchemaCache.configure(schemas)` mirror upstream
+// `LanguageService.configure`: clear every external handle
+// (`clearExternalSchemas`) before re-registering the new settings' inline
+// bodies, so resolved/loading dependents and unrelated external handles are
+// reloaded; a changed inline body supplied to `registerInlineSchemaAssociations`
+// is treated the same way, while unchanged bodies stay idempotent. The
+// synchronous
 // service entry points cannot
 // await a request; `validateAsync` / `completeAsync` / `hoverAsync` /
 // `documentColorsAsync` (and the executor/mode/provider path) use it, and the

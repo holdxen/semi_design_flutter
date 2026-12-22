@@ -347,23 +347,30 @@ void main() {
       );
     });
 
-    test('null-tokenization colorize spans carry the mtk-fallback marker', () {
-      // One `text` token per line means one escaped text span per line; the
-      // port keeps the `mtk-fallback` marker for the upstream null fallback.
+    test('null-tokenization colorize spans use upstream _fakeColorize '
+        '(default metadata -> mtk1)', () {
+      // Upstream `Colorizer.colorize`: an unregistered language goes through
+      // `_fakeColorize` (`colorizer.ts:111-167`), whose default metadata
+      // (`FontStyle.None`, `ColorId.DefaultForeground` 1,
+      // `ColorId.DefaultBackground` 2) renders as `mtk1` – verified with the
+      // `monaco-editor` 0.57 Node oracle: `colorize('hello world', 'unknown')`
+      // is a `mtk1` span, and the port's old `mtk-fallback` marker is not
+      // upstream.
       final String html = monaco.colorize('var x = 1;', languageId: 'dart');
-      expect(
-        html,
-        '<span class="mtk-text mtk-fallback">var x = 1;</span>',
-      );
+      expect(html, '<span class="mtk1">var x = 1;</span>');
       expect(
         monaco.colorize('var x = 1;\nconst y = 2;', languageId: 'dart'),
-        '<span class="mtk-text mtk-fallback">var x = 1;</span>\n'
-        '<span class="mtk-text mtk-fallback">const y = 2;</span>',
+        '<span class="mtk1">var x = 1;</span>\n'
+        '<span class="mtk1">const y = 2;</span>',
       );
-      // Real tokenizer output never carries the fallback marker.
+      // A real tokenizer goes through the encoded metadata stream
+      // (`mtk6` keyword, `mtk7` number in `vs`), never the fake path.
       expect(
         monaco.colorize('var x = 1;', languageId: 'javascript'),
-        isNot(contains('mtk-fallback')),
+        '<span class="mtk6">var</span>'
+        '<span class="mtk1"> x = </span>'
+        '<span class="mtk7">1</span>'
+        '<span class="mtk1">;</span>',
       );
     });
   });
@@ -399,9 +406,9 @@ void main() {
         );
         expect(
           monaco.colorize('hi there', languageId: 'shout'),
-          '<span class="mtk-keyword">hi</span>'
-          '<span class="mtk-text"> </span>'
-          '<span class="mtk-keyword">there</span>',
+          '<span class="mtk6">hi</span>'
+          '<span class="mtk1"> </span>'
+          '<span class="mtk6">there</span>',
         );
       },
     );
@@ -424,7 +431,7 @@ void main() {
       expect(result.tokens.single.isFallback, isTrue);
       expect(
         monaco.colorize('hi there', languageId: 'shout'),
-        contains('mtk-fallback'),
+        '<span class="mtk1">hi there</span>',
       );
     });
 
@@ -538,54 +545,56 @@ void main() {
     setUp(() => monaco = Monaco());
     tearDown(() => monaco.dispose());
 
-    test('JSON and TypeScript classes follow the token type', () {
+    test('JSON and TypeScript classes follow upstream metadata (mtk<fg>)', () {
+      // `monaco-editor` 0.57 Node oracle (`vs`): JSON `{`/`: `/`}` are
+      // `mtk1`, the property key `"a"` is `mtk20`, `true` (keyword.json) is
+      // `mtk5`; TypeScript `const` is `mtk6`, ` x = ` / `;` `mtk1`, the number
+      // `1` `mtk7`. The port's collapsed span text matches the oracle.
       expect(
         monaco.colorize('{"a": true}', languageId: 'json'),
-        '<span class="mtk-delimiter.bracket">{</span>'
-        '<span class="mtk-string.key">&quot;a&quot;</span>'
-        '<span class="mtk-delimiter.colon">:</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-keyword">true</span>'
-        '<span class="mtk-delimiter.bracket">}</span>',
+        '<span class="mtk1">{</span>'
+        '<span class="mtk20">&quot;a&quot;</span>'
+        '<span class="mtk1">: </span>'
+        '<span class="mtk5">true</span>'
+        '<span class="mtk1">}</span>',
       );
       expect(
         monaco.colorize('const x = 1;', languageId: 'typescript'),
-        '<span class="mtk-keyword">const</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-identifier">x</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-delimiter">=</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-number">1</span>'
-        '<span class="mtk-delimiter">;</span>',
+        '<span class="mtk6">const</span>'
+        '<span class="mtk1"> x = </span>'
+        '<span class="mtk7">1</span>'
+        '<span class="mtk1">;</span>',
       );
     });
 
-    test('HTML is escaped and uses tag/attribute/delimiter classes', () {
+    test('HTML is escaped and uses upstream metadata tag/attribute classes', () {
+      // `monaco-editor` 0.57 Node oracle (`vs`): `<`/`=`/`>`/`</` are `mtk10`,
+      // the tag name `div` is `mtk14`, the attribute name `class` `mtk4`, its
+      // quoted value `"x"` `mtk6`, and text `hi` `mtk1`.
       final String html = monaco.colorize(
         '<div class="x">hi</div>',
         languageId: 'html',
       );
       expect(
         html,
-        '<span class="mtk-delimiter">&lt;</span>'
-        '<span class="mtk-tag">div</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-attribute.name">class</span>'
-        '<span class="mtk-delimiter">=</span>'
-        '<span class="mtk-attribute.value">&quot;x&quot;</span>'
-        '<span class="mtk-delimiter">&gt;</span>'
-        '<span class="mtk-text">hi</span>'
-        '<span class="mtk-delimiter">&lt;&#47;</span>'
-        '<span class="mtk-tag">div</span>'
-        '<span class="mtk-delimiter">&gt;</span>',
+        '<span class="mtk10">&lt;</span>'
+        '<span class="mtk14">div</span>'
+        '<span class="mtk1"> </span>'
+        '<span class="mtk4">class</span>'
+        '<span class="mtk10">=</span>'
+        '<span class="mtk6">&quot;x&quot;</span>'
+        '<span class="mtk10">&gt;</span>'
+        '<span class="mtk1">hi</span>'
+        '<span class="mtk10">&lt;&#47;</span>'
+        '<span class="mtk14">div</span>'
+        '<span class="mtk10">&gt;</span>',
       );
     });
 
-    test('plaintext escapes the whole line as one text span', () {
+    test('plaintext escapes the whole line as one default-metadata span', () {
       expect(
         monaco.colorize('a < b & c'),
-        '<span class="mtk-text">a &lt; b &amp; c</span>',
+        '<span class="mtk1">a &lt; b &amp; c</span>',
       );
       expect(monaco.colorize(''), '');
       expect(monaco.colorize('\n'), '\n');
@@ -598,10 +607,10 @@ void main() {
       );
       final List<String> lines = html.split('\n');
       expect(lines, hasLength(2));
-      expect(lines[0], startsWith('<span class="mtk-keyword">const</span>'));
-      expect(lines[0], endsWith('<span class="mtk-delimiter">;</span>'));
-      expect(lines[1], startsWith('<span class="mtk-keyword">const</span>'));
-      expect(lines[1], contains('<span class="mtk-number">2</span>'));
+      expect(lines[0], startsWith('<span class="mtk6">const</span>'));
+      expect(lines[0], endsWith('<span class="mtk1">;</span>'));
+      expect(lines[1], startsWith('<span class="mtk6">const</span>'));
+      expect(lines[1], contains('<span class="mtk7">2</span>'));
     });
 
     test('colorizeModelLine tokenizes the model language at that line', () {
@@ -612,12 +621,11 @@ void main() {
       );
       expect(
         monaco.colorizeModelLine(model, 2),
-        '<span class="mtk-delimiter.bracket">{</span>'
-        '<span class="mtk-string.key">&quot;b&quot;</span>'
-        '<span class="mtk-delimiter.colon">:</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-number">2</span>'
-        '<span class="mtk-delimiter.bracket">}</span>',
+        '<span class="mtk1">{</span>'
+        '<span class="mtk20">&quot;b&quot;</span>'
+        '<span class="mtk1">: </span>'
+        '<span class="mtk7">2</span>'
+        '<span class="mtk1">}</span>',
       );
       // Out-of-range line numbers clamp like before.
       expect(

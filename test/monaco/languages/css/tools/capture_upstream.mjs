@@ -968,6 +968,15 @@ const SCSS_COMPLETION_CASES = [
     '@mixin foo { @content(#{$|}); }'
   ),
   cursorCase('scss_content_call_empty_args', '@mixin foo { @content(|); }'),
+  // wave133: zero-argument / empty-slot `@content(...)` calls are not a
+  // `FunctionArgument` upstream, so `doComplete` returns no items (and no
+  // TypeError) at every cursor position around the empty argument list. Only
+  // a complete variable/literal argument hits the crashing `getIdentifier`
+  // path recorded in `scssCompletionThrows`.
+  cursorCase('scss_content_call_empty_args_ended', '@mixin foo { @content()|; }'),
+  cursorCase('scss_content_call_empty_args_whitespace', '@mixin foo { @content( | ); }'),
+  cursorCase('scss_content_call_empty_slot_first', '@mixin foo { @content(|, 1); }'),
+  cursorCase('scss_content_call_empty_slot_second', '@mixin foo { @content(1, |); }'),
   // wave131: `@import` string/url literals are `StringLiteral` / `URILiteral`
   // children of an `Import` node; `isImportPathParent(Import)` dispatches
   // `getCompletionForImportPath`, which is participant-only upstream (no
@@ -1040,6 +1049,17 @@ const SCSS_COMPLETION_CASES = [
   cursorCase('scss_extend_class_complete', '.base { color: red; } .x { @extend .base| }'),
   cursorCase('scss_extend_nested_placeholder', '%ph { color: red; } a { &:hover { @extend | } }'),
   cursorCase('scss_placeholder_selector_prefix', '%ph| { color: red; }'),
+  // wave134: SCSS `//` line comments. The parser scans with `lineComments:
+  // true` (comments are not parser tokens), but completion still uses the raw
+  // document offsets/current word: a cursor on the line after a line comment
+  // completes the property/selector list as if the comment were whitespace;
+  // before a hanging `//` comment in a declaration value the value list is
+  // proposed; a cursor inside a line comment after a completed declaration
+  // falls back to the property/selector list (the comment is skipped, so the
+  // offset is past the declaration's `;`).
+  cursorCase('scss_line_comment_block_prefix_after', 'a {\n  // comment\n  col|\n}'),
+  cursorCase('scss_line_comment_value_before', 'a { color: | // c\n}'),
+  cursorCase('scss_line_comment_inside', 'a { color: red; // |\n}'),
 ];
 
 // Upstream completion calls that throw instead of returning a list. They are
@@ -1147,6 +1167,63 @@ const LESS_COMPLETION_CASES = [
   cursorCase('less_interp_ident_selector_prefix_complete', '@x: foo; .prefix-@{x|} { color: red; }'),
   cursorCase('less_interp_ident_selector_bare_empty', '@x: foo; @{|} { color: red; }'),
   cursorCase('less_interp_ident_selector_bare_complete', '@x: foo; @{x|} { color: red; }'),
+  // wave133: LESS `@{...}` in declaration values. Upstream's expression parser
+  // does not accept a bare `@{...}`, so `width: foo-@{x}` ends the declaration
+  // value at `foo-` (`width: @{x}` leaves the value missing) and the missing
+  // semicolon recovery skips the interpolation up to the next `;` / `}`.
+  // Completion inside the interpolation therefore falls through to
+  // `getCompletionsForDeclarations` -> `getCompletionsForDeclarationValue` for
+  // the preceding declaration: the `width` value list (`83` items: `auto`,
+  // `fit-content`, ... `var()`) with the current word (`x`, or zero-width
+  // between `{` and `}`) as the replace range — not the property list.
+  // Upstream's recovery closes the declaration block at the interpolation's
+  // `}` when there is no `;` before it, so a cursor after `@{x}` (before the
+  // outer `}`) is past the block and yields the top-level list.
+  cursorCase('less_interp_ident_value_empty', '@x: foo; a { width: foo-@{|} }'),
+  cursorCase('less_interp_ident_value_complete', '@x: foo; a { width: foo-@{x|} }'),
+  cursorCase('less_interp_value_named_empty', '@x: foo; a { width: @{|} }'),
+  cursorCase('less_interp_value_named_complete', '@x: foo; a { width: @{x|} }'),
+  cursorCase('less_interp_ident_value_after', '@x: foo; a { width: foo-@{x} |}'),
+  // wave134: LESS `${...}` ("property reference" interpolation syntax)
+  // behaves exactly like `@{...}` in declaration values: the expression
+  // parser stops before `$`/`@`, the missing-semicolon recovery skips the
+  // interpolation to the next `;`/`}` and the cursor inside it completes the
+  // preceding declaration's value list (`83` items) — and the top-level list
+  // after the interpolation's `}` when there is no `;` before it.
+  cursorCase('less_dollar_interp_value_ident_empty', '@x: foo; a { width: foo-${|} }'),
+  cursorCase('less_dollar_interp_value_ident_complete', '@x: foo; a { width: foo-${x|} }'),
+  cursorCase('less_dollar_interp_value_named_empty', '@x: foo; a { width: ${|} }'),
+  cursorCase('less_dollar_interp_value_named_complete', '@x: foo; a { width: ${x|} }'),
+  cursorCase('less_dollar_interp_value_after', '@x: foo; a { width: foo-${x} |}'),
+  // wave134: variable-declaration value interpolation (`@y: foo-${x}` /
+  // `@y: ${x}`). Upstream `_parseVariableDeclaration` accepts the `foo-`
+  // value then the declarations loop's missing-semicolon recovery skips the
+  // interpolation, so a cursor inside `${...}` is in a Ruleset selector
+  // (`${x}` parsed as selector interpolation) and yields the selector list
+  // (`356` items, `:active` first, replacing the current word `x` with the
+  // `foo-${x}` whole-selector range). A bare `${x}` value fails `_parseExpr`
+  // with `css-varvalueexpected` and the `resync([], [])` quirk consumes to
+  // EOF, so completion falls through to an empty list (`0` items) with the
+  // current word as the replace range. Inside a rule body the parser consumes
+  // to EOF at the failed variable declaration and those positions yield `0`
+  // items too.
+  cursorCase('less_dollar_interp_var_decl_ident_empty', '@x: foo; @y: foo-${|} ;'),
+  cursorCase('less_dollar_interp_var_decl_ident_complete', '@x: foo; @y: foo-${x|} ;'),
+  cursorCase('less_dollar_interp_var_decl_bare_empty', '@x: foo; @y: ${|} ;'),
+  cursorCase('less_dollar_interp_var_decl_bare_complete', '@x: foo; @y: ${x|} ;'),
+  cursorCase('less_dollar_interp_var_decl_top_bare', '@x: ${foo|};'),
+  cursorCase('less_dollar_interp_var_decl_top_ident', '@x: foo-${bar|};'),
+  cursorCase('less_dollar_interp_var_decl_ident_after', '@x: foo; @y: foo-${x} |;'),
+  cursorCase('less_dollar_interp_var_decl_bare_after', '@x: foo; @y: ${x} |;'),
+  cursorCase('less_dollar_interp_nested_var_decl_ident_complete', '@x: foo; a { @y: foo-${x|} ; }'),
+  cursorCase('less_dollar_interp_nested_var_decl_bare_complete', '@x: foo; a { @y: ${x|} ; }'),
+  // wave134: LESS `//` line comments (same scanner/completion behaviour as
+  // SCSS): skipped for parsing, whitespace-like for completion after the
+  // comment line, a value-list cursor before a hanging `//` comment, and the
+  // top-level list after a top-level line comment.
+  cursorCase('less_line_comment_block_prefix_after', 'a {\n  // comment\n  col|\n}'),
+  cursorCase('less_line_comment_value_before', 'a { color: | // c\n}'),
+  cursorCase('less_line_comment_top_after', '// comment\n|'),
 ];
 
 const HOVER_CASES = [
@@ -1702,6 +1779,8 @@ const reference = {
       'scssCompletion / lessCompletion capture doComplete under getSCSSLanguageService / getLESSLanguageService (Monaco CSSWorker languageId scss/less): getTermProposals built-in and color/selector functions (SCSS sortText z snippets with escaped \\$name tabs; LESS name($0)), scope-aware $name/@name variable proposals (inner scopes shadow outer; mixin/function parameters carry an `argument from \'<name>\'` detail), `#{}`/`@{}` interpolation in values/selectors/properties, `@include`/`.mixin()` reference proposals (makeTermProposal, sortText y), @function declaration symbols, SCSS extends rule symbols, and the SCSS/LESS property/top-level/selector lists (SCSS scssAtDirectives, scssModuleLoaders, selector functions; LESS selector completions). SCSS at-directive items omit textEdit upstream.',
       'wave130 adds: SCSS @for/@each loop bindings (ScopeBuilder NodeType.For/Each adds the loop variables to the body Declarations scope, no value/documentation; inner scopes shadow, nested loops chain, not visible after the loop); SCSS @use/@forward string-literal import paths (isImportPathParent -> getCompletionForImportPath over scssModuleBuiltIns: seven sass:* modules, kind module, single-quoted textEdit over the literal range including quotes); SCSS @include ... using (...) / { ... } content blocks (using parameters are FunctionParameter symbols in the block Declarations scope, no argument-from detail; @content($|) / @content(#{$|}) yield no items). No module-member/namespace completion exists upstream 6.2.14: `@use "sass:math"; a { width: math.| }` yields the plain declaration value list.',
       'wave131 adds: CSS/SCSS/LESS `@import "..."` string-literal and `@import url(...)` URI-literal paths. Upstream isImportPathParent(Import) dispatches getCompletionForImportPath / getCompletionForUriLiteralValue, which only call completion participants; Monaco\'s CSS worker registers none, so a cursor inside the literal yields an empty list (there is no built-in file/path completion). `@import |;` and the media/supports preamble yield the top-level list. CSS/LESS parse only the first literal (no comma list); SCSS parses comma-separated literals, so its second string is also empty while `@import "a", |;` is top-level. Also SCSS `@include module.mixin`: the module identifier is dropped from the completion proposals (only in-scope Mixin symbols are proposed, replacing the current word including `m.`); `m.|` finishes with css-identifierexpected and still proposes, whitespace around the dot disables the module accessor. Also interpolation embedded in arbitrary identifiers (`foo-#{$x}`) in SCSS value/selector/property positions, LESS selector identifiers with embedded interpolation (`.prefix-@{x}`, `@{x}`: selector list with the whole selector-name replace range, not variable proposals), `%placeholder` rule symbols proposed by `@extend` with current-word replace ranges, and `%ph|` selector position yielding the normal selector list. `scssCompletionThrows` records the two upstream calls that throw TypeError (func.getIdentifier is not a function): `@content($x|)` and `@content(1|)`; the port returns an empty list there instead of reproducing the crash.',
+      'wave133 adds: LESS `@{...}` in declaration values. `width: foo-@{x|}` (and the empty `foo-@{|}`) is a declaration whose value ends at `foo-` (upstream `_parseExpr` cannot parse a bare `@{...}`) followed by the declaration-block missing-semicolon resync, which skips the interpolation up to the next `;` / `}`. The cursor inside `@{...}` therefore lies in the enclosing `Declarations` node after the `width` declaration: `getCompletionsForDeclarations` picks that declaration and proposes the `width` value list (`83` items, current word `x` / zero-width as the replace range), not the property list. A bare `width: @{x|}` has a value-less declaration (`css-propertyvalueexpected`) and yields the same value list; with no `;` before `}` the interpolations closing brace closes the block, so `width: foo-@{x} |` is after the block and yields the top-level list (`374` items). SCSS `@content(...)` empty argument lists (`@content(|)`, `@content()|`, `@content( | )`, empty positional slots in `@content(|, 1)` / `@content(1, |)`) yield no items upstream with no throw; only a complete variable/literal argument throws, as recorded in `scssCompletionThrows`.',
+      'wave134 adds: LESS `${...}` interpolation (the "property reference" spelling) in declaration and variable-declaration values. In a declaration value `width: foo-${x|}` / `width: ${x|}` it matches `@{...}`: the expression ends before the interpolation, the missing-semicolon recovery skips it (`css-semicolonexpected` at the opener, upstream marker order after the Stylesheet stray-`}` `css-ruleorselectorexpected`), the cursor inside proposes the `width` value list (`83` items; the top-level list after the interpolation when no `;` precedes the outer `}`). In a variable declaration `@y: foo-${x|}` the leftover `${...}` is parsed as a selector interpolation (`css-semicolonexpected` at `$` + `css-lcurlyexpected` at the trailing `;`), so a cursor inside yields the Ruleset selector list (`356` items, replacing the whole `foo-${x}` selector with the whole-selector range; itemDefaults uses the current word `x`). A bare `@y: ${x|}` variable value fails `_parseExpr` with `css-varvalueexpected` and upstream `finish(node, error, [], [])` runs `resync([], [])` to EOF, so completion yields `0` items (also inside a rule body, with `css-semicolonexpected` at EOF preceding `css-varvalueexpected` when nested). Also SCSS/LESS `//` line-comment completion: a cursor on the line after a comment completes the enclosing declarations/selector list, a value cursor before a hanging `//` comment proposes the value list, a cursor inside a trailing comment falls back to the property/top-level list, and a top-level `//` comment leaves the top-level list (`374` LESS / `396` SCSS items) — line comments are whitespace-like for completion, matching upstream.',
       'Every completion section uses one language service instance (one Monaco CSS worker). SCSSCompletion\'s constructor runs addReferencesToDocumentation on the shared scssModuleLoaders / scssModuleBuiltIns arrays, appending one more `[Sass documentation](url)` link per service construction; creating one service per case would leak that mutation into later cases (2, 3, ... links). One service per section keeps every module item at the single link the worker starts with (existing outputs are unchanged: scss_top_level_empty was already the first SCSS case).',
       'Validation uses Monaco cssDefaults.options.lint; diagnostic codes are upstream string codes (css-rcurlyexpected, emptyRules, ...).',
       'Formatting uses Monaco cssDefaults.options.format plus tabSize=2/insertSpaces=true unless the case overrides them.',

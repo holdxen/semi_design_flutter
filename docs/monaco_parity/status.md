@@ -4,12 +4,12 @@
 > 独立的阶段 1 审计见仓库根目录 `PORTING_AUDIT.md` 与
 > `PORTING_MONACO_MANIFEST.json`：Monaco 专项 86 条（84 行为项 + 2 support 库存项）中
 > 29 条 VERIFIED，0 MISSING / 54 PARTIAL / 1 APPROXIMATE / 0 UNVERIFIED / 2 NOT_APPLICABLE
-> （support 两项另计 UNVERIFIED）；已有 find 38、options 20、keybindings 20、diff 15、
+> （84 条行为项为 52 PARTIAL；support 两项 `MON-SUP-01/02` 已由初始 UNVERIFIED 转为 PARTIAL，计入 54 PARTIAL）；已有 find 38、options 20、keybindings 20、diff 15、
 > tokenization 15 场景及 caret/line/wordPart 等 Upstream 行为测试，但多数条目仍以回归测试为主。
 > 下文的“完成”不得再用于对外声明完整移植。
 > 2026-12-16 用户确认：不要求 JS API 形状兼容；功能/行为等价仍是验收要求。
 
-> 最后更新：2026-12-16（M0–M7 完成，M8 部分；自动清单见 `options.md`/`commands.md`/`contribs.md`/`view_parts.md`/`providers.md`/`standalone_api.md`）。
+> 最后更新：2026-12-23（选项计数同步为 189 spec；M0–M7 完成、M8 部分仍为 2026-12-16 自评；自动清单见 `options.md`/`commands.md`/`contribs.md`/`view_parts.md`/`providers.md`/`standalone_api.md`）。
 > 剩余差异见 `docs/monaco_upstream_remaining_diff.md`（2026-12-16 复核，95 条 + 3 条低置信项）与 `docs/monaco_parity/phase2_backlog.md`（逐条 WP / 状态 / 证据）；旧 backlog 见 `docs/monaco_parity/gaps.md`（78 条，当前 **36 verified / 42 partial / 0 in_progress / 0 open**，另有 2 条在本轮输入修正后复核关闭）。
 > 上游基线：VS Code `bfbf12b35b9`（1.148.0）/ monaco-editor `85549d05`（0.57.0）。
 
@@ -25,7 +25,7 @@
 | M5 命令/键位/上下文 | 完成 | KeyChord、默认核心键位、列选、Alt+点击、when 上下文与只读 |
 | M6 鼠标/滚动/触摸/焦点 | 完成 | 触摸滚动、按下即定位、拖放、边缘自动滚动、滚轮、minimap、ruler、滚动通知 |
 | M7 浮层/语言 UI | 完成 | Find、Suggest、Picker、Code Action/Rename、Hover/Signature、InlineCompletion、Diff、折叠/颜色/链接、a11y、InlayHint/CodeLens（含 §8 例外） |
-| M8 选项与公开 API | 部分 | 注册表 187 spec（180 上游 key：43 implemented / 15 partial / 122 explicit exceptions；7 模型/派生 key：4 / 0 / 3；合计 47 / 15 / 125）、值域/zoom/tabSize、readOnly/aria、standalone facade 38 导出、options 0 diff、API smoke；待：G-7.2/7.5 与 Phase 2 WP7（O1–O12）收尾 |
+| M8 选项与公开 API | 部分 | 注册表 189 spec（180 editor：82 implemented / 17 partial / 81 explicit exceptions；7 model：4 / 1 / 2；2 standalone：1 / 1 / 0；合计 87 / 19 / 83）、值域/zoom/tabSize、readOnly/aria、standalone facade 38 导出、options 0 diff、API smoke；待：G-7.2/7.5 与 Phase 2 WP7（O1–O12）收尾 |
 | M9 回归/性能/发布 | 部分 | 全量测试/CI/benchmark/options 0 diff/漂移检查/发布材料已完成；真实设备矩阵与 IME 手测未执行（人工项） |
 
 ## 能力状态（按实际代码）
@@ -48,7 +48,7 @@
 | InlineCompletion | 部分 | range/filterText/部分接受；只取第一项、无多候选循环、ghost text 不参与折行/行高（U10）；IME 组合输入未单独覆盖 |
 | Diff | 部分 | 只读 SemiDiffEditor 完整；可编辑 diff 组件已按维护者决定移除（上游无对应组件，上游用 `readOnly`/`originalEditable` 选项）；此后只维护 SemiDiffEditor |
 | 折叠/括号 | 部分 | gutter 折叠控件、宿主 `foldingRegions`；无内置折叠 provider；括号匹配高亮/彩虹着色 |
-| 选项体系 | 部分 | 180 上游 key：43 implemented、15 partial、122 exceptions；另 7 模型/派生 key：4 implemented、3 exceptions；窄化实现与剩余差距在 `options_matrix.md` 标注（复核 O5） |
+| 选项体系 | 部分 | 180 editor key：82 implemented、17 partial、81 explicit exceptions；另 7 model key：4 implemented、1 partial、2 exceptions；2 standalone key：1 implemented、1 partial、0 exceptions；合计 189 spec：87 / 19 / 83；generator 已产出 standalone specs（`build_options_reference.py`）；窄化实现与剩余差距在 `options_matrix.md` 标注（复核 O5） |
 | 公开 API / standalone | 部分 | barrel、controller、widgets、语言服务、38 导出 facade、API smoke；facade 与 widget/controller 连通性、Editor/Model 命令式 API 缺口（O1–O3）；`createWebWorker`/`colorizeElement` 显式 UnsupportedError |
 
 ## 已知限制与 §8 例外
@@ -57,4 +57,4 @@
 - CodeLens 以顶部 lens 条展示，不实现按行 `CodeLensViewZone`；InlayHint 折行续行不注入。
 - 触摸长按/选区手柄未实现（pen 按鼠标选择，原“pen 选字未实现”已过时）；真实设备 IME 矩阵未执行。
 - 默认键位仅核心子集，未与 379 条快照做全量 diff；F1/F5 等占位键位待补。
-- 125 个选项为显式例外，不静默忽略；可通过 `extraOptions` 存取并在 `optionValue`/矩阵中查看。逐条残余与验收证据见 `phase2_backlog.md`。
+- 83 个选项为显式例外（189 = 180 editor + 7 model + 2 standalone；87 implemented / 19 partial / 83 explicitException），不静默忽略；可通过 `extraOptions` 存取并在 `optionValue`/矩阵中查看。逐条残余与验收证据见 `phase2_backlog.md`。

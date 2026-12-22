@@ -60,6 +60,10 @@ MinimapPainter _painter(
   viewportHeight: 200,
   lineHeight: 20,
   tokensColorTracker: tracker,
+  // These tests pin the solid token-run / foreground-bar renderer; the glyph
+  // renderer (`renderCharacters: true`, the upstream default) is covered by
+  // `minimap_character_rendering_test.dart`.
+  renderCharacters: false,
 );
 
 Color _colorOf(WidgetTester tester) => tester

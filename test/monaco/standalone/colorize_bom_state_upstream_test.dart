@@ -57,10 +57,17 @@
 //     `getLineContent` never contains it and `colorizeModelLine` has no BOM
 //     column to strip or count.
 //
-// The port keeps its own simplified HTML shape (`mtk-<type>` classes, plain
-// spaces, `\n` between lines instead of upstream's nested spans / nbsp /
-// `<br/>`); these tests pin that shape together with the upstream BOM and
-// token-state semantics.
+// The port keeps its own simplified HTML shape (escaped text, plain spaces,
+// `\n` between lines instead of upstream's nested spans / nbsp / `<br/>`)
+// and uses the upstream metadata class names for every support: wave141
+// switches classic supports to the encoded `Colorizer` path too
+// (`tokenizeEncoded` -> `convertToEndOffset` -> `mtk<foreground>` + font
+// classes through `ClassicEncodedTokenizationSupport`), so the expectations
+// below are `mtk<foreground>` classes verified with the `monaco-editor` 0.57
+// Node oracle (for example `const x = 1;` in `vs` renders keyword `mtk6`,
+// ` x = ` `mtk1`, number `mtk7`, `;` `mtk1`). Unregistered languages take
+// upstream `_fakeColorize`/`nullTokenizeEncoded` and render `mtk1`; empty
+// lines emit no span, as upstream does.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
@@ -68,17 +75,13 @@ import 'package:semi_design_flutter/monaco_editor.dart';
 /// The token stream produced for `const <name> = <number>;` by the
 /// JavaScript/TypeScript tokenizer (spans introduced by the port).
 String _constDecl(String name, String number) =>
-    '<span class="mtk-keyword">const</span>'
-    '<span class="mtk-text"> </span>'
-    '<span class="mtk-identifier">$name</span>'
-    '<span class="mtk-text"> </span>'
-    '<span class="mtk-delimiter">=</span>'
-    '<span class="mtk-text"> </span>'
-    '<span class="mtk-number">$number</span>'
-    '<span class="mtk-delimiter">;</span>';
+    '<span class="mtk6">const</span>'
+    '<span class="mtk1"> $name = </span>'
+    '<span class="mtk7">$number</span>'
+    '<span class="mtk1">;</span>';
 
 /// `*/` rendered by the HTML escaper (`HtmlEscape` escapes `/` as `&#47;`).
-const String _commentClose = '<span class="mtk-comment">*&#47;</span>';
+const String _commentClose = '<span class="mtk8">*&#47;</span>';
 
 void main() {
   late Monaco monaco;
@@ -88,10 +91,10 @@ void main() {
 
   group('Monaco.colorize strips a leading UTF-8 BOM', () {
     test('strips the BOM before plaintext tokenization and rendering', () {
-      expect(monaco.colorize('\uFEFFa'), '<span class="mtk-text">a</span>');
+      expect(monaco.colorize('\uFEFFa'), '<span class="mtk1">a</span>');
       expect(monaco.colorize('\uFEFFa'), monaco.colorize('a'));
       // Text without a BOM is unaffected.
-      expect(monaco.colorize('a'), '<span class="mtk-text">a</span>');
+      expect(monaco.colorize('a'), '<span class="mtk1">a</span>');
     });
 
     test('only one leading BOM is stripped; a later BOM stays text', () {
@@ -99,12 +102,12 @@ void main() {
       // removes exactly one code unit.
       expect(
         monaco.colorize('\uFEFF\uFEFFa'),
-        '<span class="mtk-text">\uFEFFa</span>',
+        '<span class="mtk1">\uFEFFa</span>',
       );
       // A BOM after the first character is not leading.
       expect(
         monaco.colorize('a\uFEFFb'),
-        '<span class="mtk-text">a\uFEFFb</span>',
+        '<span class="mtk1">a\uFEFFb</span>',
       );
     });
 
@@ -123,7 +126,7 @@ void main() {
       );
       expect(
         monaco.colorize('\uFEFF{"a": 1}', languageId: 'json'),
-        contains('<span class="mtk-string.key">&quot;a&quot;</span>'),
+        contains('<span class="mtk20">&quot;a&quot;</span>'),
       );
       expect(
         monaco.colorize('\uFEFF<div>x</div>', languageId: 'html'),
@@ -136,15 +139,15 @@ void main() {
       // expands to the full tab stop instead of leaving a BOM column behind.
       expect(
         monaco.colorize('\uFEFF\tx'),
-        '<span class="mtk-text">    x</span>',
+        '<span class="mtk1">    x</span>',
       );
       expect(
         monaco.colorize('\uFEFF\tx', tabSize: 2),
-        '<span class="mtk-text">  x</span>',
+        '<span class="mtk1">  x</span>',
       );
       expect(
         monaco.colorize('\uFEFF\tx', tabSize: 8),
-        '<span class="mtk-text">        x</span>',
+        '<span class="mtk1">        x</span>',
       );
       expect(
         monaco.colorize('\uFEFF\tx', tabSize: 2),
@@ -152,13 +155,13 @@ void main() {
       );
       expect(
         monaco.colorize('\uFEFF\tconst x = 1;', languageId: 'typescript'),
-        '<span class="mtk-text">    </span>${_constDecl('x', '1')}',
+        '<span class="mtk1">    </span>${_constDecl('x', '1')}',
       );
       expect(
         monaco.colorize('\uFEFF\tconst x = 1;', languageId: 'json'),
-        '<span class="mtk-text">    const x = </span>'
-        '<span class="mtk-number">1</span>'
-        '<span class="mtk-text">;</span>',
+        '<span class="mtk1">    const x = </span>'
+        '<span class="mtk7">1</span>'
+        '<span class="mtk1">;</span>',
       );
     });
 
@@ -173,8 +176,8 @@ void main() {
       // After stripping, the text is just `\n`: one empty line.
       expect(monaco.colorize('\uFEFF\n'), monaco.colorize('\n'));
       expect(monaco.colorize('\uFEFF\n'), '\n');
-      // An unregistered language takes the null-tokenization path in both
-      // cases (one zero-length fallback token for the now-empty line).
+      // An unregistered language takes upstream `_fakeColorize` (the null
+      // encoded stream) in both cases; an empty line renders no span.
       const String unregistered = 'colorize-bom-unregistered';
       expect(monaco.hasTokenizer(unregistered), isFalse);
       expect(
@@ -191,8 +194,8 @@ void main() {
         // visible column 1 and expands to 3 spaces (tabSize 4).
         expect(
           monaco.colorize('a\n\uFEFF\tb'),
-          '<span class="mtk-text">a</span>\n'
-          '<span class="mtk-text">\uFEFF   b</span>',
+          '<span class="mtk1">a</span>\n'
+          '<span class="mtk1">\uFEFF   b</span>',
         );
       },
     );
@@ -200,9 +203,9 @@ void main() {
     test('BOM stripping keeps multi-line token state and tab columns', () {
       const String text = '/* c\n\tstill\n*/ const x = 1;';
       final String expected =
-          '<span class="mtk-comment">&#47;* c</span>\n'
-          '<span class="mtk-comment">    still</span>\n'
-          '$_commentClose<span class="mtk-text"> </span>'
+          '<span class="mtk8">&#47;* c</span>\n'
+          '<span class="mtk8">    still</span>\n'
+          '$_commentClose<span class="mtk1"> </span>'
           '${_constDecl('x', '1')}';
       expect(
         monaco.colorize('\uFEFF$text', languageId: 'javascript'),
@@ -238,24 +241,22 @@ void main() {
       );
       expect(
         monaco.colorizeModelLine(model, 1),
-        '<span class="mtk-comment">&#47;* comment</span>',
+        '<span class="mtk8">&#47;* comment</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 2),
-        '<span class="mtk-comment">still comment</span>',
+        '<span class="mtk8">still comment</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 3),
-        '$_commentClose<span class="mtk-text"> </span>'
+        '$_commentClose<span class="mtk1"> </span>'
         '${_constDecl('x', '1')}',
       );
       // Tokenizing the single line from the initial state would classify the
       // comment body as identifiers and the closing `*/` as plain text.
       expect(
         monaco.colorize('still comment', languageId: 'javascript'),
-        '<span class="mtk-identifier">still</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-identifier">comment</span>',
+        '<span class="mtk1">still comment</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 2),
@@ -263,7 +264,7 @@ void main() {
       );
       expect(
         monaco.colorize('*/ const x = 1;', languageId: 'javascript'),
-        '<span class="mtk-text">*&#47; </span>${_constDecl('x', '1')}',
+        '<span class="mtk1">*&#47; </span>${_constDecl('x', '1')}',
       );
     });
 
@@ -275,7 +276,7 @@ void main() {
       );
       expect(
         monaco.colorizeModelLine(model, 2),
-        '$_commentClose<span class="mtk-text"> </span>'
+        '$_commentClose<span class="mtk1"> </span>'
         '${_constDecl('a', '1')}',
       );
       // Line 3 starts in the normal state again.
@@ -290,27 +291,23 @@ void main() {
       );
       expect(
         monaco.colorizeModelLine(model, 1),
-        '<span class="mtk-keyword">const</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-identifier">s</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-delimiter">=</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-string">`abc</span>',
+        '<span class="mtk6">const</span>'
+        '<span class="mtk1"> s = </span>'
+        '<span class="mtk20">`abc</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 2),
-        '<span class="mtk-string">def</span>',
+        '<span class="mtk20">def</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 3),
-        '<span class="mtk-string">ghi`</span>'
-        '<span class="mtk-delimiter">;</span>',
+        '<span class="mtk20">ghi`</span>'
+        '<span class="mtk1">;</span>',
       );
       // From the initial state the middle line would be an identifier.
       expect(
         monaco.colorize('def', languageId: 'typescript'),
-        '<span class="mtk-identifier">def</span>',
+        '<span class="mtk1">def</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 2),
@@ -326,29 +323,28 @@ void main() {
       );
       expect(
         monaco.colorizeModelLine(model, 1),
-        '<span class="mtk-comment">&lt;!--</span>'
-        '<span class="mtk-comment.content"> comment</span>',
+        '<span class="mtk8">&lt;!-- comment</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 2),
-        '<span class="mtk-comment.content">also comment</span>',
+        '<span class="mtk8">also comment</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 3),
-        '<span class="mtk-comment">--&gt;</span>'
-        '<span class="mtk-text"> </span>'
-        '<span class="mtk-delimiter">&lt;</span>'
-        '<span class="mtk-tag">div</span>'
-        '<span class="mtk-delimiter">&gt;</span>'
-        '<span class="mtk-text">x</span>'
-        '<span class="mtk-delimiter">&lt;&#47;</span>'
-        '<span class="mtk-tag">div</span>'
-        '<span class="mtk-delimiter">&gt;</span>',
+        '<span class="mtk8">--&gt;</span>'
+        '<span class="mtk1"> </span>'
+        '<span class="mtk10">&lt;</span>'
+        '<span class="mtk14">div</span>'
+        '<span class="mtk10">&gt;</span>'
+        '<span class="mtk1">x</span>'
+        '<span class="mtk10">&lt;&#47;</span>'
+        '<span class="mtk14">div</span>'
+        '<span class="mtk10">&gt;</span>',
       );
       // Line 2 tokenized alone from the initial state is plain text.
       expect(
         monaco.colorize('also comment', languageId: 'html'),
-        '<span class="mtk-text">also comment</span>',
+        '<span class="mtk1">also comment</span>',
       );
     });
 
@@ -379,15 +375,15 @@ void main() {
       );
       expect(
         monaco.colorizeModelLine(comment, 2),
-        '<span class="mtk-comment">    still comment</span>',
+        '<span class="mtk8">    still comment</span>',
       );
       expect(
         monaco.colorizeModelLine(comment, 2, tabSize: 2),
-        '<span class="mtk-comment">  still comment</span>',
+        '<span class="mtk8">  still comment</span>',
       );
       expect(
         monaco.colorizeModelLine(comment, 2, tabSize: 8),
-        '<span class="mtk-comment">        still comment</span>',
+        '<span class="mtk8">        still comment</span>',
       );
 
       final MonacoModel template = monaco.createModel(
@@ -397,17 +393,17 @@ void main() {
       );
       expect(
         monaco.colorizeModelLine(template, 2),
-        '<span class="mtk-string">    def</span>',
+        '<span class="mtk20">    def</span>',
       );
       expect(
         monaco.colorizeModelLine(template, 3),
-        '<span class="mtk-string">    ghi`</span>'
-        '<span class="mtk-delimiter">;</span>',
+        '<span class="mtk20">    ghi`</span>'
+        '<span class="mtk1">;</span>',
       );
       expect(
         monaco.colorizeModelLine(template, 3, tabSize: 2),
-        '<span class="mtk-string">  ghi`</span>'
-        '<span class="mtk-delimiter">;</span>',
+        '<span class="mtk20">  ghi`</span>'
+        '<span class="mtk1">;</span>',
       );
     });
 
@@ -424,20 +420,16 @@ void main() {
         // text token).
         expect(
           monaco.colorizeModelLine(model, 2, tabSize: 8),
-          '$_commentClose<span class="mtk-text">      </span>'
-          '<span class="mtk-keyword">const</span>'
-          '<span class="mtk-text"> </span>'
-          '<span class="mtk-identifier">x</span>'
-          '<span class="mtk-text"> </span>'
-          '<span class="mtk-delimiter">=</span>'
-          '<span class="mtk-text"> </span>'
-          '<span class="mtk-number">1</span>'
-          '<span class="mtk-delimiter">;</span>',
+          '$_commentClose<span class="mtk1">      </span>'
+          '<span class="mtk6">const</span>'
+          '<span class="mtk1"> x = </span>'
+          '<span class="mtk7">1</span>'
+          '<span class="mtk1">;</span>',
         );
         // At tabSize 4 the tab at column 3 expands to 1 space: 1 + 1 = 2.
         expect(
           monaco.colorizeModelLine(model, 2),
-          '$_commentClose<span class="mtk-text">  </span>'
+          '$_commentClose<span class="mtk1">  </span>'
           '${_constDecl('x', '1')}',
         );
       },
@@ -451,16 +443,16 @@ void main() {
       );
       expect(
         monaco.colorizeModelLine(model, 1),
-        '<span class="mtk-text">abcd    e</span>',
+        '<span class="mtk1">abcd    e</span>',
       );
       // The tab on line 2 is unaffected by the tab on line 1.
       expect(
         monaco.colorizeModelLine(model, 2),
-        '<span class="mtk-text">    x</span>',
+        '<span class="mtk1">    x</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 2, tabSize: 2),
-        '<span class="mtk-text">  x</span>',
+        '<span class="mtk1">  x</span>',
       );
     });
 
@@ -478,11 +470,11 @@ void main() {
         expect(model.document.getLineContent(3), '*/ const x = 1;');
         expect(
           monaco.colorizeModelLine(model, 2),
-          '<span class="mtk-comment">    still</span>',
+          '<span class="mtk8">    still</span>',
         );
         expect(
           monaco.colorizeModelLine(model, 3),
-          '$_commentClose<span class="mtk-text"> </span>'
+          '$_commentClose<span class="mtk1"> </span>'
           '${_constDecl('x', '1')}',
         );
       },
@@ -498,11 +490,11 @@ void main() {
       model.document.setValue('/* open\nconst b = 2;');
       expect(
         monaco.colorizeModelLine(model, 1),
-        '<span class="mtk-comment">&#47;* open</span>',
+        '<span class="mtk8">&#47;* open</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 2),
-        '<span class="mtk-comment">const b = 2;</span>',
+        '<span class="mtk8">const b = 2;</span>',
       );
       // Editing the state back to normal restores keyword tokenization.
       model.document.setValue('const a = 1;\nconst b = 2;');
@@ -517,13 +509,13 @@ void main() {
       );
       expect(
         monaco.colorizeModelLine(model, 2),
-        '<span class="mtk-text">still *&#47; const x = 1;</span>',
+        '<span class="mtk1">still *&#47; const x = 1;</span>',
       );
       monaco.setModelLanguage(model, 'javascript');
       expect(
         monaco.colorizeModelLine(model, 2),
-        '<span class="mtk-comment">still *&#47;</span>'
-        '<span class="mtk-text"> </span>${_constDecl('x', '1')}',
+        '<span class="mtk8">still *&#47;</span>'
+        '<span class="mtk1"> </span>${_constDecl('x', '1')}',
       );
     });
 
@@ -537,11 +529,11 @@ void main() {
       expect(model.document.getLineContent(1), '\tconst x = 1;');
       expect(
         monaco.colorizeModelLine(model, 1),
-        '<span class="mtk-text">    </span>${_constDecl('x', '1')}',
+        '<span class="mtk1">    </span>${_constDecl('x', '1')}',
       );
       expect(
         monaco.colorizeModelLine(model, 1, tabSize: 2),
-        '<span class="mtk-text">  </span>${_constDecl('x', '1')}',
+        '<span class="mtk1">  </span>${_constDecl('x', '1')}',
       );
       expect(
         monaco.colorizeModelLine(model, 1),
@@ -557,11 +549,11 @@ void main() {
       expect(comment.document.getLineContent(1), '/* c');
       expect(
         monaco.colorizeModelLine(comment, 2),
-        '<span class="mtk-comment">    still</span>',
+        '<span class="mtk8">    still</span>',
       );
       expect(
         monaco.colorizeModelLine(comment, 3),
-        '$_commentClose<span class="mtk-text"> </span>'
+        '$_commentClose<span class="mtk1"> </span>'
         '${_constDecl('x', '1')}',
       );
     });
@@ -576,14 +568,15 @@ void main() {
       expect(monaco.hasTokenizer(languageId), isFalse);
       expect(
         monaco.colorizeModelLine(model, 2),
-        '<span class="mtk-text mtk-fallback">second</span>',
+        '<span class="mtk1">second</span>',
       );
       expect(
         monaco.colorizeModelLine(model, 2),
         monaco.colorize('second', languageId: languageId),
       );
-      // The null tokenizer emits one zero-length token for an empty line, as
-      // in upstream `nullTokenize` + `convertToEndOffset`.
+      // For an unregistered language upstream `Colorizer.colorizeModelLine`
+      // reads the null encoded stream. An empty line has no span (the same
+      // `_fakeColorize` result as `colorize('', ...)`).
       final MonacoModel emptyLine = monaco.createModel(
         id: 'unregistered-empty.txt',
         text: 'first\n',
@@ -591,7 +584,7 @@ void main() {
       );
       expect(
         monaco.colorizeModelLine(emptyLine, 2),
-        '<span class="mtk-text mtk-fallback"></span>',
+        '',
       );
     });
 
@@ -609,19 +602,19 @@ void main() {
         );
         expect(
           monaco.colorizeModelLine(model, 1),
-          '<span class="mtk-keyword">ok line</span>',
+          '<span class="mtk6">ok line</span>',
         );
         // Upstream `safeTokenize` catches the throwing line, reports it with
         // `onUnexpectedError` and renders `nullTokenizeEncoded` with the line's
-        // incoming state (still a registered language, so no fallback marker).
+        // incoming state: default metadata, one `mtk1` span.
         expect(
           monaco.colorizeModelLine(model, 2),
-          '<span class="mtk-text">throw line</span>',
+          '<span class="mtk1">throw line</span>',
         );
         // Tokenization resumes normally on the next line.
         expect(
           monaco.colorizeModelLine(model, 3),
-          '<span class="mtk-keyword">ok again</span>',
+          '<span class="mtk6">ok again</span>',
         );
         // `colorize` itself keeps upstream `_actualColorize`'s direct tokenizer
         // call, which is not the model's per-line `safeTokenize` path.

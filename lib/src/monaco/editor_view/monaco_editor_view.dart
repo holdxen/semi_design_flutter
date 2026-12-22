@@ -75,6 +75,7 @@ import 'inlay_hints_layer.dart' show injectedTextCellsForRun;
 import 'editor_scroll_state.dart';
 import 'editor_scrollbar.dart';
 import 'bracket_pair_colorizer.dart';
+import 'content_widgets.dart';
 import 'display_text.dart';
 import 'drop_into_editor.dart';
 import 'drag_and_drop.dart';
@@ -169,6 +170,8 @@ class MonacoEditorView extends StatefulWidget {
     this.onMiddleScrollDirectionChanged,
     this.dropIntoEditor,
     this.dropIntoEditorEnabled = true,
+    this.contentWidgetRegistry,
+    this.allowOverflow = true,
   });
 
   final Document document;
@@ -490,6 +493,29 @@ class MonacoEditorView extends StatefulWidget {
   /// also disabled when this is false.
   final bool dropIntoEditorEnabled;
 
+  /// Host content widgets (`IContentWidget` upstream) rendered in this view.
+  ///
+  /// 1:1: `CodeEditorWidget._contentWidgets` + `ViewContentWidgets`. The
+  /// registry is a [ChangeNotifier]: adding, moving, replacing or removing a
+  /// widget rebuilds the view without the host calling `setState`. The view
+  /// never disposes a host-supplied registry (the host owns it).
+  ///
+  /// Anchors are resolved by [ContentWidgetViewportGeometry]: model positions
+  /// are validated and projected through [viewModel], converted to viewport
+  /// pixels from the current [ViewLayout] and scrolled offsets, and placed with
+  /// upstream's two-pass ABOVE / BELOW / EXACT preference choice. Widgets with
+  /// `allowEditorOverflow` (and [allowOverflow]) render in the non-clipped layer
+  /// above the editor body; the rest are clipped to the viewport.
+  final ContentWidgetRegistry? contentWidgetRegistry;
+
+  /// 1:1: `EditorOption.allowOverflow` (default `true`).
+  ///
+  /// The effective flag of a widget is `widget.allowEditorOverflow &&
+  /// allowOverflow`, exactly as `ViewContentWidgets.Widget` computes it
+  /// (`(this._actual.allowEditorOverflow || false) && allowOverflow`). Turn it
+  /// off to keep every content widget inside the editor's bounds.
+  final bool allowOverflow;
+
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
 }
@@ -789,6 +815,19 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// The vertical layout built on the last frame (tests / diagnostics).
   ViewLayout? _lastLayout;
 
+  /// Hit regions of the content widgets drawn this frame, in the view's local
+  /// (viewport) coordinates, with the widget's `suppressMouseDown` flag.
+  ///
+  /// 1:1: `MouseHandler._onMouseDown` classifies a DOM hit inside a content
+  /// widget as `MouseTargetType.CONTENT_WIDGET`: the press never starts caret
+  /// or selection handling, and a widget with `suppressMouseDown` additionally
+  /// focuses the editor and prevents the default. The Flutter hit test cannot
+  /// tell the editor's `Listener` that the target is a widget — the widget is
+  /// a descendant in the same hit path — so the slots publish their laid-out
+  /// rects here and the pointer-down handler consults them.
+  final Map<String, ({Rect rect, bool suppressMouseDown})>
+  _contentWidgetHitRegions = <String, ({Rect rect, bool suppressMouseDown})>{};
+
   /// The vertical layout used on the last build (tests / diagnostics).
   ViewLayout? get debugLayout => _lastLayout;
 
@@ -848,6 +887,22 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// height and which builders are mounted, regardless of who submitted them.
   void _onViewZonesChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// Rebuilds when the content-widget registry changes: the overlay re-reads
+  /// the entries (add / replace / layout / move / remove) on the next frame.
+  void _onContentWidgetsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  ({Rect rect, bool suppressMouseDown})? _contentWidgetHitAt(
+    Offset localPosition,
+  ) {
+    for (final ({Rect rect, bool suppressMouseDown}) region
+        in _contentWidgetHitRegions.values) {
+      if (region.rect.contains(localPosition)) return region;
+    }
+    return null;
   }
 
   /// Drives caret repaints.
@@ -965,6 +1020,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
     _scroll.addListener(_onScrollChanged);
     widget.viewZoneController?.addListener(_onViewZonesChanged);
+    final ContentWidgetRegistry? contentWidgetRegistry =
+        widget.contentWidgetRegistry;
+    if (contentWidgetRegistry != null && !contentWidgetRegistry.isDisposed) {
+      contentWidgetRegistry.addListener(_onContentWidgetsChanged);
+    }
     _blinkTicker = createTicker(_onBlinkTick);
     _autoScrollTicker = createTicker(_onAutoScrollTick);
     _middleScrollTicker = createTicker(_onMiddleScrollTick);
@@ -1158,6 +1218,17 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       oldWidget.viewZoneController?.removeListener(_onViewZonesChanged);
       widget.viewZoneController?.addListener(_onViewZonesChanged);
     }
+    if (!identical(
+      oldWidget.contentWidgetRegistry,
+      widget.contentWidgetRegistry,
+    )) {
+      oldWidget.contentWidgetRegistry?.removeListener(_onContentWidgetsChanged);
+      final ContentWidgetRegistry? contentWidgetRegistry =
+          widget.contentWidgetRegistry;
+      if (contentWidgetRegistry != null && !contentWidgetRegistry.isDisposed) {
+        contentWidgetRegistry.addListener(_onContentWidgetsChanged);
+      }
+    }
     _syncBlinkTicker();
 
     // Re-seed only when the incoming selection actually *changed value*.
@@ -1185,6 +1256,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     widget.controller?.removeListener(_onControllerChanged);
     widget.controller?.attachCursorHistoryScroll();
     widget.viewZoneController?.removeListener(_onViewZonesChanged);
+    widget.contentWidgetRegistry?.removeListener(_onContentWidgetsChanged);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(
       _onGlobalPointerEvent,
     );
@@ -3071,9 +3143,93 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             if (layer.kind.index >= EditorLayerKind.viewLines.index) layer,
         ];
 
+        // Host content widgets (`ViewContentWidgets`): one slot per registry
+        // entry. Anchors are resolved against this frame's `layout`; the
+        // per-widget size is only known during layout, so each slot reads its
+        // own `CustomSingleChildLayout` delegate for the ABOVE/BELOW/EXACT
+        // placement (`ContentWidgetViewportGeometry.place`).
+        //
+        // Non-overflowing widgets join the clipped content stack; overflowing
+        // ones go to the non-clipped layer that wraps the editor body, so they
+        // may paint outside the editor box like `overflowingContentWidgetsDomNode`.
+        //
+        // `MonacoEditorView` has no gutter of its own (the host lays the gutter
+        // out as a sibling in front of this box), so its overlay origin is the
+        // content origin: `contentLeft` is 0 here. The geometry still models
+        // upstream's `layoutInfo.contentLeft` for a host that renders the
+        // overflow layer in editor-root coordinates (including the gutter).
+        final ContentWidgetViewportGeometry contentGeometry =
+            ContentWidgetViewportGeometry(
+              layout: layout,
+              document: widget.document,
+              viewModel: widget.viewModel,
+              scrollLeft: _scroll.scrollLeft,
+              viewportWidth: width,
+              viewportHeight: height,
+              columnOffset: _columnOffsetFor,
+              // `FontInfo.typicalFullwidthCharacterWidth`: the port's metrics
+              // expose a single advance; monospace uses it for both.
+              typicalFullwidthCharacterWidth: widget.metrics.charWidth,
+            );
+        final List<Widget> clippedContentWidgets = <Widget>[];
+        final List<Widget> overflowingContentWidgets = <Widget>[];
+        // Rebuilt from the slots' layout below (the delegate reports each
+        // widget's final rect during layout).
+        _contentWidgetHitRegions.clear();
+        final ContentWidgetRegistry? contentWidgetRegistry =
+            widget.contentWidgetRegistry;
+        if (contentWidgetRegistry != null &&
+            !contentWidgetRegistry.isDisposed) {
+          for (final ContentWidgetData data in contentWidgetRegistry.entries) {
+            final EditorContentWidget contentWidget = data.widget;
+            final bool overflowing =
+                contentWidget.allowEditorOverflow && widget.allowOverflow;
+            final Widget slot = _ContentWidgetSlot(
+              key: ValueKey<String>('content-widget-${contentWidget.id}'),
+              contentWidget: contentWidget,
+              position: data.position,
+              geometry: contentGeometry,
+              allowEditorOverflow: overflowing,
+              maxWidth: overflowing ? double.infinity : width,
+              onLayoutRect: (Rect? rect) {
+                if (rect == null) {
+                  _contentWidgetHitRegions.remove(contentWidget.id);
+                } else {
+                  _contentWidgetHitRegions[contentWidget.id] = (
+                    rect: rect,
+                    suppressMouseDown: contentWidget.suppressMouseDown,
+                  );
+                }
+              },
+            );
+            if (overflowing) {
+              overflowingContentWidgets.add(slot);
+            } else {
+              clippedContentWidgets.add(slot);
+            }
+          }
+        }
+
         final Widget content = Listener(
           onPointerSignal: _handlePointerSignal,
           onPointerDown: (PointerDownEvent event) {
+            // 1:1: `MouseHandler._onMouseDown`:
+            //   targetIsContent = CONTENT_TEXT || CONTENT_EMPTY
+            //   targetIsWidget = CONTENT_WIDGET
+            // Only content starts `_mouseDownOperation` (caret/selection).
+            // A widget press just emits the mouse down; when the widget has
+            // `suppressMouseDown`, the editor also takes focus and prevents the
+            // browser default. Right-clicks keep going through the context-menu
+            // path below.
+            final ({Rect rect, bool suppressMouseDown})? overContentWidget =
+                _contentWidgetHitAt(event.localPosition);
+            if (overContentWidget != null &&
+                (event.buttons & kSecondaryButton) == 0) {
+              if (overContentWidget.suppressMouseDown && widget.focusable) {
+                _focus.requestFocus();
+              }
+              return;
+            }
             // A lingering middle-scroll session (released before it scrolled)
             // is cleared by the next press, like upstream's scrollingSession
             // observable; the press itself still goes through normal handling.
@@ -3517,6 +3673,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                         ),
                       ),
                     ),
+                  // Content widgets that stay inside the editor box
+                  // (`ViewContentWidgets.domNode`, appended to `linesContent`).
+                  // They sit above the text, caret and drop indicators, and
+                  // are clipped by the surrounding `ClipRect` like the DOM
+                  // node is clipped by `overflow-guard`.
+                  ...clippedContentWidgets,
                 ],
               ),
             ),
@@ -3577,14 +3739,29 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         // read-only viewer: it needs focus for the caret to be visible and for the
         // keyboard to scroll it. What it must *not* do is register a text-input client,
         // and that comes from `EditableText`, which this tree has none of.
+        //
+        // Content widgets with `allowEditorOverflow` (`overflowingContentWidgetsDomNode`)
+        // live outside the clipped body so they may paint beyond the editor's bounds.
+        // They stay inside the Focus subtree so traversal can reach an interactive
+        // overflowing widget. The outer Stack is unclipped (`Clip.none`); the
+        // editor body itself keeps its own `ClipRect`.
+        final Widget withOverflowWidgets = overflowingContentWidgets.isEmpty
+            ? withScrollbars
+            : Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  Positioned.fill(child: withScrollbars),
+                  ...overflowingContentWidgets,
+                ],
+              );
         return widget.focusable
             ? Focus(
                 focusNode: _focus,
                 autofocus: widget.autofocus,
                 onKeyEvent: _handleKeyEvent,
-                child: withScrollbars,
+                child: withOverflowWidgets,
               )
-            : withScrollbars;
+            : withOverflowWidgets;
       },
     );
   }
@@ -3694,6 +3871,186 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       ),
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Content-widget overlay slots (`ViewContentWidgets.Widget`)
+// ---------------------------------------------------------------------------
+
+/// One content-widget slot. Mirrors the DOM widget's lifecycle: the child is
+/// kept mounted (offstage) while its anchor is outside the viewport, the
+/// measured size drives `ABOVE`/`BELOW`/`EXACT` placement, and `afterRender` is
+/// invoked once per layout with the selected preference and coordinate
+/// (`null, null` when no placement was produced).
+class _ContentWidgetSlot extends StatefulWidget {
+  const _ContentWidgetSlot({
+    super.key,
+    required this.contentWidget,
+    required this.position,
+    required this.geometry,
+    required this.allowEditorOverflow,
+    required this.maxWidth,
+    required this.onLayoutRect,
+  });
+
+  final EditorContentWidget contentWidget;
+  final EditorContentWidgetPosition? position;
+  final ContentWidgetViewportGeometry geometry;
+  final bool allowEditorOverflow;
+  final double maxWidth;
+
+  /// Reports the widget's laid-out rect in viewport coordinates (or `null`
+  /// when it has no placement), so the view's pointer-down handler can treat
+  /// the press as `MouseTargetType.CONTENT_WIDGET` / honour `suppressMouseDown`.
+  final ValueChanged<Rect?> onLayoutRect;
+
+  @override
+  State<_ContentWidgetSlot> createState() => _ContentWidgetSlotState();
+}
+
+class _ContentWidgetSlotState extends State<_ContentWidgetSlot> {
+  ContentWidgetPlacement? _pendingPlacement;
+  bool _hasPendingPlacement = false;
+  bool _afterRenderScheduled = false;
+
+  void _reportPlacement(ContentWidgetPlacement? placement, Size measuredSize) {
+    widget.onLayoutRect(
+      placement == null
+          ? null
+          : Rect.fromLTWH(
+              placement.left,
+              placement.top,
+              measuredSize.width,
+              measuredSize.height,
+            ),
+    );
+    _pendingPlacement = placement;
+    _hasPendingPlacement = true;
+    _scheduleAfterRender();
+  }
+
+  void _scheduleAfterRender() {
+    if (_afterRenderScheduled) return;
+    _afterRenderScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _afterRenderScheduled = false;
+      if (!mounted || !_hasPendingPlacement) return;
+      _hasPendingPlacement = false;
+      final ContentWidgetPlacement? placement = _pendingPlacement;
+      widget.contentWidget.afterRender(
+        placement?.preference,
+        placement?.coordinate,
+      );
+    });
+  }
+
+  Size? _beforeRender() {
+    try {
+      return widget.contentWidget.beforeRender();
+    } catch (_) {
+      // Upstream's `safeInvoke` ignores a throwing `beforeRender` and falls
+      // back to measuring the DOM node.
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final EditorContentWidget contentWidget = widget.contentWidget;
+    final EditorContentWidgetPosition? position = widget.position;
+    final bool anchored =
+        position != null &&
+        position.preference.isNotEmpty &&
+        widget.geometry.primaryAnchor(position) != null;
+    // `useDisplayNone`: upstream keeps `display: none`; the widget still takes
+    // part in `prepareRender` (and gets `afterRender`), but has no visual
+    // representation. Offstage mirrors that: state stays, nothing is painted
+    // or hit-tested.
+    final bool visible = anchored && !contentWidget.useDisplayNone;
+    final Size? preferredSize = anchored ? _beforeRender() : null;
+
+    // A content widget's DOM node is the event target for its whole box, even
+    // when its children are not interactive (`MouseTargetType.CONTENT_WIDGET`).
+    // An opaque Listener makes the Flutter hit test match that: a press on a
+    // bare SizedBox inside a content widget does not fall through to the text
+    // and start caret/selection handling in the content Listener.
+    final Widget child = Listener(
+      behavior: HitTestBehavior.opaque,
+      child: contentWidget.build(context),
+    );
+
+    return Positioned.fill(
+      child: CustomSingleChildLayout(
+        delegate: _ContentWidgetLayoutDelegate(
+          geometry: widget.geometry,
+          position: position,
+          allowEditorOverflow: widget.allowEditorOverflow,
+          anchored: anchored,
+          preferredSize: preferredSize,
+          maxWidth: widget.maxWidth,
+          onPlaced: _reportPlacement,
+        ),
+        child: Visibility(visible: visible, maintainState: true, child: child),
+      ),
+    );
+  }
+}
+
+/// `ViewContentWidgets.Widget._prepareRenderWidget`'s layout step, expressed as
+/// a [SingleChildLayoutDelegate] because a Flutter content widget is measured
+/// during layout instead of being read back from the DOM after a
+/// `display:block`.
+class _ContentWidgetLayoutDelegate extends SingleChildLayoutDelegate {
+  const _ContentWidgetLayoutDelegate({
+    required this.geometry,
+    required this.position,
+    required this.allowEditorOverflow,
+    required this.anchored,
+    required this.preferredSize,
+    required this.maxWidth,
+    required this.onPlaced,
+  });
+
+  final ContentWidgetViewportGeometry geometry;
+  final EditorContentWidgetPosition? position;
+  final bool allowEditorOverflow;
+  final bool anchored;
+  final Size? preferredSize;
+
+  /// `ViewContentWidgets.Widget._getMaxWidth`: `contentWidth` for an in-editor
+  /// widget, the page/window width for an overflowing one. The Flutter host has
+  /// no page width, so overflow is unbounded here.
+  final double maxWidth;
+
+  final void Function(ContentWidgetPlacement? placement, Size measuredSize)
+  onPlaced;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(maxWidth: maxWidth);
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    if (!anchored || position == null) {
+      onPlaced(null, Size.zero);
+      return Offset.zero;
+    }
+    final Size measured = preferredSize ?? childSize;
+    final ContentWidgetPlacement? placement = geometry.place(
+      position: position,
+      widgetSize: measured,
+      allowEditorOverflow: allowEditorOverflow,
+    );
+    onPlaced(placement, measured);
+    if (placement == null) return Offset.zero;
+    return Offset(placement.left, placement.top);
+  }
+
+  // A new frame's geometry/position must be recomputed even when the delegate
+  // type is unchanged; upstream runs `prepareRender`/`render` on every frame.
+  @override
+  bool shouldRelayout(covariant _ContentWidgetLayoutDelegate oldDelegate) =>
+      true;
 }
 
 /// Maps [EditorMouseStyle] onto Flutter's system cursors.

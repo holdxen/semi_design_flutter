@@ -35,8 +35,27 @@
 //   * `animation`/`animation-name` values referencing a `@keyframes` name
 //     highlight through the Keyframe symbol;
 //   * highlight kinds: Selector = Write, custom-property Identifier in a
-//     Property = Write, Identifier whose parent is a Keyframe = Write,
-//     everything else = Read.
+//     Property = Write, Identifier whose parent is a FunctionDeclaration,
+//     MixinDeclaration, Keyframe, VariableDeclaration or FunctionParameter =
+//     Write, everything else = Read.
+//
+// SCSS / LESS (wave143): for `languageId` `scss` / `less` the service parses
+// with `css_scss_less_parser.dart`, and `css_navigation_ast.dart` rebuilds
+// the upstream-shaped SCSS/LESS node tree from that completion parser AST
+// (variables, mixins, functions, parameters, function/mixin arguments, loop
+// bindings, interpolation, placeholders, `@extend` targets, nested
+// properties, `@media`/`@supports` preludes, `@at-root`, imports and module
+// namespaces, LESS guards/namespaces/lookups/selector-level `:extend`). The
+// same `Symbols` scope runs the upstream rules: variable/mixin/function/
+// parameter/loop symbols live in the enclosing `Declarations` scope, call
+// identifiers carry Mixin/Function reference types (LESS argument-less
+// mixin references add Rule), an `Interpolation` node is promoted to its
+// parent before resolving, a `FunctionParameter` child resolves in the body
+// `Declarations` scope and a `FunctionArgument` child of a function call
+// resolves in the called `@function`'s body scope. The oracle is
+// `reference/upstream_scss_less_navigation_reference.json` (34 fixtures /
+// 2,961 positions; 33 covered fixtures at exact parity + 1 documented
+// parser-shape deviation).
 //
 // Documented deviations from upstream (see also `css_navigation_ast.dart`):
 //   * custom property *sets* (`--x: { ... }`) are parsed as nested rules by
@@ -44,8 +63,14 @@
 //     `CustomPropertyDeclaration` + `CustomPropertySet`);
 //   * `[grid-line-names]` and `U+xxxx` unicode ranges inside values are not
 //     modeled as upstream `GridLine`/`UnicodeRange` nodes;
-//   * `@page` margin boxes, SCSS/LESS node kinds and upstream scope kinds
-//     that only exist in SCSS (mixin/function symbols) are not modeled;
+//   * SCSS/LESS residual: LESS block-level `&:extend(.foo);` inside a
+//     declarations block is dropped by the completion parser, so the upstream
+//     `ExtendsReference` target is missing there (`covered:false` fixture
+//     `less_extend_block`); selector-level `.bar:extend(.foo)` and SCSS
+//     `@extend` targets are covered;
+//   * SCSS/LESS formatting remains CSS-only; `@page` margin boxes and some
+//     CSS prelude shapes stay approximated as listed in
+//     `css_navigation_ast.dart`;
 //   * the core is single-document, so `CssLocation.uri` is `null` (the
 //     provider adapters keep the location document-local).
 //
@@ -94,7 +119,8 @@ class CssDocumentHighlight {
   String toString() => 'CssDocumentHighlight(${kind.name}, $range)';
 }
 
-/// The CSS navigation features sharing one upstream-shaped AST.
+/// The CSS / SCSS / LESS navigation features sharing one upstream-shaped
+/// AST and the upstream `Symbols` scope.
 class CssNavigation {
   CssNavigation(this.parseResult) : ast = CssNavigationAst.fromParseResult(parseResult);
 
@@ -332,6 +358,35 @@ class _Symbols {
 
   // ---- ScopeBuilder.visitNode -------------------------------------------------
 
+  /// Upstream `BodyDeclaration` node types (`node.parent.getParent()
+  /// instanceof BodyDeclaration` in `Symbols.internalFindSymbol` and
+  /// `ScopeBuilder.visitFunctionParameterNode`).
+  static const Set<int> _bodyDeclarationTypes = <int>{
+    CssNavType.ruleset,
+    CssNavType.page,
+    CssNavType.keyframe,
+    CssNavType.fontFace,
+    CssNavType.mixinDeclaration,
+    CssNavType.mixinContentDeclaration,
+    CssNavType.functionDeclaration,
+    CssNavType.ifStatement,
+    CssNavType.elseStatement,
+    CssNavType.forStatement,
+    CssNavType.eachStatement,
+    CssNavType.whileStatement,
+    CssNavType.media,
+    CssNavType.supports,
+    CssNavType.layer,
+    CssNavType.propertyAtRule,
+    CssNavType.document,
+    CssNavType.container,
+    CssNavType.viewport,
+    CssNavType.unknownAtRule,
+    CssNavType.keyframeSelector,
+    CssNavType.nestedProperties,
+    CssNavType.customPropertySet,
+  };
+
   void _visitNode(CssNavNode node) {
     switch (node.type) {
       case CssNavType.keyframe:
@@ -341,12 +396,125 @@ class _Symbols {
         _addSymbol(node, name, null, CssNavReferenceType.keyframe);
       case CssNavType.customPropertyDeclaration:
         _visitCustomPropertyDeclaration(node);
+      case CssNavType.variableDeclaration:
+        _visitVariableDeclaration(node);
       case CssNavType.ruleset:
         _visitRuleSet(node);
+      case CssNavType.mixinDeclaration:
+        _visitNamedDeclaration(node, CssNavReferenceType.mixin);
+      case CssNavType.functionDeclaration:
+        _visitNamedDeclaration(node, CssNavReferenceType.function);
+      case CssNavType.functionParameter:
+        _visitFunctionParameter(node);
+      case CssNavType.forStatement:
+        _visitLoopBindings(node);
+      case CssNavType.eachStatement:
+        _visitLoopBindings(node);
       case CssNavType.declarations:
         _addScope(node);
       default:
         break;
+    }
+  }
+
+  /// Upstream `Node.getParent()` skips `Nodelist` wrappers; `findAParent` and
+  /// `accept` do not.
+  CssNavNode? _getParent(CssNavNode node) {
+    CssNavNode? parent = node.parent;
+    while (parent != null && parent.isNodelist) {
+      parent = parent.parent;
+    }
+    return parent;
+  }
+
+  CssNavNode? _firstChildOfType(CssNavNode node, int type) {
+    for (final CssNavNode child in node.children) {
+      if (child.type == type) return child;
+    }
+    return null;
+  }
+
+  CssNavNode? _declarationsOf(CssNavNode node) =>
+      _firstChildOfType(node, CssNavType.declarations);
+
+  /// Upstream `ScopeBuilder.visitVariableDeclarationNode`.
+  void _visitVariableDeclaration(CssNavNode node) {
+    final CssNavNode? variable = node.variableChild;
+    if (variable == null) return;
+    final String name = ast.textOf(variable);
+    final String? value =
+        node.valueChild == null ? null : ast.textOf(node.valueChild!);
+    _addSymbol(node, name, value, CssNavReferenceType.variable);
+  }
+
+  /// Upstream `ScopeBuilder.visitNode` for `MixinDeclaration` /
+  /// `FunctionDeclaration`: the identifier text is the symbol name and the
+  /// declaration node itself is the definition range.
+  void _visitNamedDeclaration(CssNavNode node, int referenceType) {
+    final CssNavNode? identifier = _firstChildOfType(
+      node,
+      CssNavType.identifier,
+    );
+    if (identifier == null) return;
+    _addSymbol(node, ast.textOf(identifier), null, referenceType);
+  }
+
+  /// Upstream `ScopeBuilder.visitFunctionParameterNode`: parameters live in
+  /// the body `Declarations` scope (the definition range is the
+  /// `FunctionParameter` node).
+  void _visitFunctionParameter(CssNavNode node) {
+    final CssNavNode? parent = _getParent(node);
+    if (parent == null || !_bodyDeclarationTypes.contains(parent.type)) {
+      return;
+    }
+    final CssNavNode? declarations = _declarationsOf(parent);
+    if (declarations == null) return;
+    final CssNavNode? variable = _firstChildOfType(
+      node,
+      CssNavType.variableName,
+    );
+    if (variable == null) return;
+    final CssNavNode? defaultValue = _firstChildOfType(
+      node,
+      CssNavType.expression,
+    );
+    _addSymbolToChildScope(
+      declarations,
+      node,
+      ast.textOf(variable),
+      defaultValue == null ? null : ast.textOf(defaultValue),
+      CssNavReferenceType.variable,
+    );
+  }
+
+  /// Upstream `ScopeBuilder.visitNode` for `For` / `Each`: loop bindings are
+  /// registered in the loop body's `Declarations` scope with the variable
+  /// node as the definition range and no value.
+  void _visitLoopBindings(CssNavNode node) {
+    final CssNavNode? declarations = _declarationsOf(node);
+    if (declarations == null) return;
+    for (final CssNavNode variable in node.loopVariables) {
+      _addSymbolToChildScope(
+        declarations,
+        variable,
+        ast.textOf(variable),
+        null,
+        CssNavReferenceType.variable,
+      );
+    }
+  }
+
+  void _addSymbolToChildScope(
+    CssNavNode scopeNode,
+    CssNavNode node,
+    String name,
+    String? value,
+    int type,
+  ) {
+    if (scopeNode.start == -1) return;
+    final _Scope? current = _addScope(scopeNode);
+    if (current != null) {
+      current.symbols.add(_Symbol(name, value, node, type));
     }
   }
 
@@ -408,21 +576,28 @@ class _Symbols {
 
   // ---- Symbols -----------------------------------------------------------------
 
-  /// Upstream `Symbols.findSymbolFromNode`.
+  /// Upstream `Symbols.findSymbolFromNode`: an `Interpolation` node is
+  /// promoted to its parent before reference types are evaluated.
   _Symbol? findSymbolFromNode(CssNavNode? node) {
     if (node == null) return null;
-    final CssNavNode current = node;
+    CssNavNode current = node;
+    while (current.type == CssNavType.interpolation &&
+        current.parent != null) {
+      current = current.parent!;
+    }
     final List<int>? referenceTypes = evaluateReferenceTypes(current);
     if (referenceTypes == null) return null;
     return internalFindSymbol(current, referenceTypes);
   }
 
-
-
-  /// Upstream `Symbols.matchesSymbol`.
+  /// Upstream `Symbols.matchesSymbol` (also promotes an `Interpolation`).
   bool matchesSymbol(CssNavNode? node, _Symbol symbol) {
     if (node == null) return false;
-    final CssNavNode current = node;
+    CssNavNode current = node;
+    while (current.type == CssNavType.interpolation &&
+        current.parent != null) {
+      current = current.parent!;
+    }
     if (!_nodeMatches(current, symbol.name)) return false;
     final List<int>? referenceTypes = evaluateReferenceTypes(current);
     if (referenceTypes == null || !referenceTypes.contains(symbol.type)) {
@@ -500,13 +675,42 @@ class _Symbols {
 
   /// Upstream `Symbols.internalFindSymbol`.
   ///
-  /// Upstream redirects the scope to a function's declarations scope for
-  /// function parameters/arguments; the CSS core has no function declarations
-  /// (that branch only matters for SCSS), so the node's own scope chain is
-  /// used here.
+  /// * A `FunctionParameter` child resolves in the enclosing body's
+  ///   `Declarations` scope (`node.parent.getParent() instanceof
+  ///   BodyDeclaration`).
+  /// * A `FunctionArgument` child of a function call resolves in the called
+  ///   `@function`'s `Declarations` scope (the function is resolved from the
+  ///   call's identifier first).
   _Symbol? internalFindSymbol(CssNavNode node, List<int> referenceTypes) {
     final String name = ast.textOf(node);
-    _Scope? scope = global.findScope(node.start, node.length);
+    CssNavNode scopeNode = node;
+    final CssNavNode? parent = node.parent;
+    if (parent != null && parent.type == CssNavType.functionParameter) {
+      final CssNavNode? body = _getParent(parent);
+      if (body != null && _bodyDeclarationTypes.contains(body.type)) {
+        final CssNavNode? declarations = _declarationsOf(body);
+        if (declarations != null) scopeNode = declarations;
+      }
+    }
+    if (parent != null && parent.type == CssNavType.functionArgument) {
+      final CssNavNode? function = _getParent(parent);
+      if (function != null && function.type == CssNavType.function) {
+        final CssNavNode? functionIdentifier = function.functionIdentifier;
+        if (functionIdentifier != null) {
+          final _Symbol? functionSymbol = internalFindSymbol(
+            functionIdentifier,
+            <int>[CssNavReferenceType.function],
+          );
+          if (functionSymbol != null) {
+            final CssNavNode? declarations = _declarationsOf(
+              functionSymbol.node,
+            );
+            if (declarations != null) scopeNode = declarations;
+          }
+        }
+      }
+    }
+    _Scope? scope = global.findScope(scopeNode.start, scopeNode.length);
     while (scope != null) {
       for (final int type in referenceTypes) {
         final _Symbol? symbol = scope.getSymbol(name, type);

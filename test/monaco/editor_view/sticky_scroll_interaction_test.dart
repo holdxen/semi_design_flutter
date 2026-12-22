@@ -183,7 +183,8 @@ void main() {
     );
   });
 
-  testWidgets('a click inside sticky text maps back to a document column', (
+  testWidgets('a click inside an unstyled sticky line maps to the single '
+      'rendered span start column', (
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
@@ -202,8 +203,14 @@ void main() {
 
     final Finder stickyRoot = _inSticky(find.text('root'));
     expect(stickyRoot, findsOneWidget);
-    // The line-number glyph has the same advance as `editor` monospace text in
-    // the test font, so it can stand in for `metrics.charWidth` here.
+    // Upstream `StickyScrollWidget.getEditorPositionFromNode` maps the clicked
+    // leaf DOM span through `getColumnOfNodeOffset(characterMapping, span, 0)`
+    // (`stickyScrollWidget.ts:360-374`, `viewLine.ts:746-756`): the column is
+    // the span's *first* column, not the character under the pointer. With no
+    // highlighter installed the row is one `Text` span (upstream: one token
+    // span), so a click two characters into `root` still lands on column 1.
+    // The token-span mapping (and the `charWidth` hit-test under it) is covered
+    // by `sticky_scroll_a11y_contextmenu_test.dart`.
     final double charWidth = tester
         .getSize(
           find.descendant(
@@ -212,14 +219,13 @@ void main() {
           ),
         )
         .width;
-    // Two characters into `root` -> model column 3.
     await tester.tapAt(
       tester.getTopLeft(stickyRoot) + Offset(charWidth * 2 + 0.5, 10),
     );
     await tester.pump();
 
     expect(controller.primarySelection.positionLineNumber, 1);
-    expect(controller.primarySelection.positionColumn, 3);
+    expect(controller.primarySelection.positionColumn, 1);
     expect(scroll.scrollTop, 0);
   });
 

@@ -1,0 +1,2376 @@
+{
+  "meta": {
+    "cssLanguageServiceVersion": "6.2.14",
+    "monacoVersion": "0.57.0",
+    "vscodeUriVersion": "3.0.8",
+    "api": "getCSSLanguageService / getSCSSLanguageService / getLESSLanguageService / findDocumentLinks / findDocumentLinks2 / SCSSNavigation.toPathVariations / CSSNavigation.resolveReference / VS Code getDocumentContext",
+    "captureScript": "tools/capture_css_document_links.mjs",
+    "coordinates": "1-based [startLine, startColumn, endLine, endColumn]",
+    "notes": [
+      "findDocumentLinks (sync) resolves only through the VS Code CSS DocumentContext; it does not use fileSystemProvider, SCSS path variations or the sass: short-circuit.",
+      "findDocumentLinks2 (async) drops a link when resolveReference returns undefined (sass: targets; ~module targets without a resolvable package) and otherwise always pushes the resolved reference (falling back to the plain context resolution).",
+      "Ranges are upstream node ranges: quoted @import strings and quoted url() arguments include the quotes; unquoted url(...) ranges cover the trimmed URL text.",
+      "The in-memory file system stat() returns {type:1,size:10} for listed files, throws for listed throws, and {type:0,size:-1} (Unknown) otherwise; statCalls records the exact probe order.",
+      "The DocumentContext is a literal JS port of VS Code getDocumentContext(documentUri, workspaceFolders).",
+      "toPathVariations is a verbatim copy of the module-local upstream function in services/scssNavigation.js."
+    ]
+  },
+  "syncCases": [
+    {
+      "name": "css_imports_and_urls",
+      "language": "css",
+      "text": "@import \"theme.css\";\n@import url(\"base.css\");\n@import url(unquoted.css);\n@import url( 'spaced.css' ) screen and (min-width: 100px);\n@import url('single.css');\nbody { background-image: url(\"images/bg.png\"); }\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            20
+          ],
+          "target": "file:///project/styles/theme.css"
+        },
+        {
+          "range": [
+            2,
+            13,
+            2,
+            23
+          ],
+          "target": "file:///project/styles/base.css"
+        },
+        {
+          "range": [
+            3,
+            13,
+            3,
+            25
+          ],
+          "target": "file:///project/styles/unquoted.css"
+        },
+        {
+          "range": [
+            4,
+            14,
+            4,
+            26
+          ],
+          "target": "file:///project/styles/spaced.css"
+        },
+        {
+          "range": [
+            5,
+            13,
+            5,
+            25
+          ],
+          "target": "file:///project/styles/single.css"
+        },
+        {
+          "range": [
+            6,
+            30,
+            6,
+            45
+          ],
+          "target": "file:///project/styles/images/bg.png"
+        }
+      ]
+    },
+    {
+      "name": "css_url_variants",
+      "language": "css",
+      "text": "@font-face { src: url(\"font.woff2\") format(\"woff2\"); }\n.a { background: url(img/logo.svg) no-repeat; }\n.b { background: url(../shared/bg.png); }\n.c { background: url(/assets/root.png); }\n.d { background: url(\"./local.png\"); }\n.e { background: url(\"\"); }\n.f { background: url(); }\n.g { background: url(data:image/png;base64,AAAA); }\n.h { background: url(https://cdn.example.com/x.png); }\n.i { background: url(http://example.com/a.png); }\n.j { background: url(//example.com/proto.png); }\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            23,
+            1,
+            35
+          ],
+          "target": "file:///project/styles/font.woff2"
+        },
+        {
+          "range": [
+            2,
+            22,
+            2,
+            34
+          ],
+          "target": "file:///project/styles/img/logo.svg"
+        },
+        {
+          "range": [
+            3,
+            22,
+            3,
+            38
+          ],
+          "target": "file:///project/shared/bg.png"
+        },
+        {
+          "range": [
+            4,
+            22,
+            4,
+            38
+          ],
+          "target": "file:///project/assets/root.png"
+        },
+        {
+          "range": [
+            5,
+            22,
+            5,
+            35
+          ],
+          "target": "file:///project/styles/local.png"
+        },
+        {
+          "range": [
+            9,
+            22,
+            9,
+            51
+          ],
+          "target": "https://cdn.example.com/x.png"
+        },
+        {
+          "range": [
+            10,
+            22,
+            10,
+            46
+          ],
+          "target": "http://example.com/a.png"
+        },
+        {
+          "range": [
+            11,
+            22,
+            11,
+            45
+          ],
+          "target": "file:///project//example.com/proto.png"
+        }
+      ]
+    },
+    {
+      "name": "css_quirky_values",
+      "language": "css",
+      "text": ".a { background: url(my image.png); }\n.b { background: url(a.css?v=1#top); }\n.c { background: url(\"a b.css\"); }\n.d { background: url(a%20b.css); }\n.e { background: url(\"é.png\"); }\n.f { background: url(\"A/B/C.PNG\"); }\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            22,
+            1,
+            24
+          ],
+          "target": "file:///project/styles/my"
+        },
+        {
+          "range": [
+            2,
+            22,
+            2,
+            35
+          ],
+          "target": "file:///project/styles/a.css%3Fv=1%23top"
+        },
+        {
+          "range": [
+            3,
+            22,
+            3,
+            31
+          ],
+          "target": "file:///project/styles/a b.css"
+        },
+        {
+          "range": [
+            4,
+            22,
+            4,
+            31
+          ],
+          "target": "file:///project/styles/a%20b.css"
+        },
+        {
+          "range": [
+            5,
+            22,
+            5,
+            29
+          ],
+          "target": "file:///project/styles/é.png"
+        },
+        {
+          "range": [
+            6,
+            22,
+            6,
+            33
+          ],
+          "target": "file:///project/styles/A/B/C.PNG"
+        }
+      ]
+    },
+    {
+      "name": "css_nested_atrules",
+      "language": "css",
+      "text": "@media (min-width: 10px) { .a { background: url(inside-media.png); } }\n@supports (display: grid) { .b { background: url(inside-supports.png); } }\n@keyframes k { from { background: url(keyframe.png); } }\n@import \"nested.css\";\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            49,
+            1,
+            65
+          ],
+          "target": "file:///project/styles/inside-media.png"
+        },
+        {
+          "range": [
+            2,
+            50,
+            2,
+            69
+          ],
+          "target": "file:///project/styles/inside-supports.png"
+        },
+        {
+          "range": [
+            3,
+            39,
+            3,
+            51
+          ],
+          "target": "file:///project/styles/keyframe.png"
+        },
+        {
+          "range": [
+            4,
+            9,
+            4,
+            21
+          ],
+          "target": "file:///project/styles/nested.css"
+        }
+      ]
+    },
+    {
+      "name": "css_multiline_link",
+      "language": "css",
+      "text": "@import\n  \"multiline.css\";\n.a {\n  background:\n    url(\n      \"multiline-url.png\"\n    );\n}\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            2,
+            3,
+            2,
+            18
+          ],
+          "target": "file:///project/styles/multiline.css"
+        },
+        {
+          "range": [
+            6,
+            7,
+            6,
+            26
+          ],
+          "target": "file:///project/styles/multiline-url.png"
+        }
+      ]
+    },
+    {
+      "name": "css_data_and_schemes",
+      "language": "css",
+      "text": "@import url(data:text/css;base64,AAAA);\n@import \"data:foo.css\";\n.a { background: url(data:image/png;base64,AAAA); }\n@namespace url(http://www.w3.org/1999/xhtml);\n@import \"https://cdn.example.com/a.css\";\n@import \"//cdn.example.com/b.css\";\n@import \"mailto:foo@bar.com\";\n.b { background: url(ftp://example.com/x.png); }\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            4,
+            16,
+            4,
+            44
+          ],
+          "target": "http://www.w3.org/1999/xhtml"
+        },
+        {
+          "range": [
+            5,
+            9,
+            5,
+            40
+          ],
+          "target": "https://cdn.example.com/a.css"
+        },
+        {
+          "range": [
+            6,
+            9,
+            6,
+            34
+          ],
+          "target": "file:///project//cdn.example.com/b.css"
+        },
+        {
+          "range": [
+            7,
+            9,
+            7,
+            29
+          ],
+          "target": "file:///project/styles/mailto:foo@bar.com"
+        },
+        {
+          "range": [
+            8,
+            22,
+            8,
+            45
+          ],
+          "target": "ftp://example.com/x.png"
+        }
+      ]
+    },
+    {
+      "name": "css_crlf",
+      "language": "css",
+      "text": "@import \"a.css\";\r\n.x {\r\n  background: url(\"b.png\");\r\n}\r\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            16
+          ],
+          "target": "file:///project/styles/a.css"
+        },
+        {
+          "range": [
+            3,
+            19,
+            3,
+            26
+          ],
+          "target": "file:///project/styles/b.png"
+        }
+      ]
+    },
+    {
+      "name": "css_no_workspace_folder",
+      "language": "css",
+      "text": "@import \"theme.css\";\n@import \"/root.css\";\n",
+      "documentUri": "file:///other/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            20
+          ],
+          "target": "file:///other/theme.css"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            20
+          ],
+          "target": "file:///root.css"
+        }
+      ]
+    },
+    {
+      "name": "css_empty_workspace_folders",
+      "language": "css",
+      "text": "@import \"theme.css\";\n@import \"/root.css\";\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            20
+          ],
+          "target": "file:///project/styles/theme.css"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            20
+          ],
+          "target": "file:///root.css"
+        }
+      ]
+    },
+    {
+      "name": "css_untitled_document",
+      "language": "css",
+      "text": "@import url(\"base.css\");\n@import \"sub/theme.css\";\n@import \"/abs.css\";\n",
+      "documentUri": "untitled:untitled-1",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            23
+          ],
+          "target": "untitled:base.css"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            24
+          ],
+          "target": "untitled:sub/theme.css"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            19
+          ],
+          "target": "untitled:abs.css"
+        }
+      ]
+    },
+    {
+      "name": "css_http_document",
+      "language": "css",
+      "text": "@import \"theme.css\";\n@import \"../shared/base.css\";\n@import \"/root.css\";\n.x { background: url(\"img/a.png\"); }\n",
+      "documentUri": "https://example.com/assets/css/main.css?ver=2",
+      "workspaceFolders": [],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            20
+          ],
+          "target": "https://example.com/assets/css/theme.css?ver=2"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            29
+          ],
+          "target": "https://example.com/assets/shared/base.css?ver=2"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            20
+          ],
+          "target": "https://example.com/root.css?ver=2"
+        },
+        {
+          "range": [
+            4,
+            22,
+            4,
+            33
+          ],
+          "target": "https://example.com/assets/css/img/a.png?ver=2"
+        }
+      ]
+    },
+    {
+      "name": "css_http_document_with_port",
+      "language": "css",
+      "text": "@import \"theme.css\";\n",
+      "documentUri": "http://localhost:8080/assets/main.css",
+      "workspaceFolders": [],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            20
+          ],
+          "target": "http://localhost:8080/assets/theme.css"
+        }
+      ]
+    },
+    {
+      "name": "css_file_trailing_slash_base",
+      "language": "css",
+      "text": "@import \"theme.css\";\n",
+      "documentUri": "file:///project/styles/",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            20
+          ],
+          "target": "file:///project/styles/theme.css"
+        }
+      ]
+    },
+    {
+      "name": "scss_use_forward_sync",
+      "language": "scss",
+      "text": "@use \"theme\";\n@use \"sass:math\";\n@forward \"src/list\";\n@forward \"src/list\" as list-*;\n@use \"src/corners\" as c;\n@forward \"src/x\" with ($black: #000);\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            6,
+            1,
+            13
+          ],
+          "target": "file:///project/styles/theme"
+        },
+        {
+          "range": [
+            2,
+            6,
+            2,
+            17
+          ],
+          "target": "file:///project/styles/sass:math"
+        },
+        {
+          "range": [
+            3,
+            10,
+            3,
+            20
+          ],
+          "target": "file:///project/styles/src/list"
+        },
+        {
+          "range": [
+            4,
+            10,
+            4,
+            20
+          ],
+          "target": "file:///project/styles/src/list"
+        },
+        {
+          "range": [
+            5,
+            6,
+            5,
+            19
+          ],
+          "target": "file:///project/styles/src/corners"
+        },
+        {
+          "range": [
+            6,
+            10,
+            6,
+            17
+          ],
+          "target": "file:///project/styles/src/x"
+        }
+      ]
+    },
+    {
+      "name": "scss_import_multi_sync",
+      "language": "scss",
+      "text": "@import \"foo\", \"bar\";\n@import \"dir/\";\n@import \"_partial\";\n@import \"foo.scss\";\n@import \"foo.css\";\n@import url(\"foo\");\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            14
+          ],
+          "target": "file:///project/styles/foo"
+        },
+        {
+          "range": [
+            1,
+            16,
+            1,
+            21
+          ],
+          "target": "file:///project/styles/bar"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            15
+          ],
+          "target": "file:///project/styles/dir"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            19
+          ],
+          "target": "file:///project/styles/_partial"
+        },
+        {
+          "range": [
+            4,
+            9,
+            4,
+            19
+          ],
+          "target": "file:///project/styles/foo.scss"
+        },
+        {
+          "range": [
+            5,
+            9,
+            5,
+            18
+          ],
+          "target": "file:///project/styles/foo.css"
+        },
+        {
+          "range": [
+            6,
+            13,
+            6,
+            18
+          ],
+          "target": "file:///project/styles/foo"
+        }
+      ]
+    },
+    {
+      "name": "scss_urls_sync",
+      "language": "scss",
+      "text": ".a { background: url(\"foo\"); background-image: url(\"sass:math\"); }\n.b { background: url(../img/x.png); }\n.c { background: url(\"data:image/png;base64,AAAA\"); }\n.d { background: url(\"https://cdn.example.com/x.png\"); }\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            22,
+            1,
+            27
+          ],
+          "target": "file:///project/styles/foo"
+        },
+        {
+          "range": [
+            1,
+            52,
+            1,
+            63
+          ],
+          "target": "file:///project/styles/sass:math"
+        },
+        {
+          "range": [
+            2,
+            22,
+            2,
+            34
+          ],
+          "target": "file:///project/img/x.png"
+        },
+        {
+          "range": [
+            4,
+            22,
+            4,
+            53
+          ],
+          "target": "https://cdn.example.com/x.png"
+        }
+      ]
+    },
+    {
+      "name": "less_imports_sync",
+      "language": "less",
+      "text": "@import \"foo.less\";\n@import (reference) \"bar.less\";\n@import (css) url(\"baz.css\");\n@import url(\"qux\");\n@import \"~pkg/x.less\";\n@import \"https://cdn.example.com/y.less\";\n",
+      "documentUri": "file:///project/styles/main.less",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            19
+          ],
+          "target": "file:///project/styles/foo.less"
+        },
+        {
+          "range": [
+            2,
+            21,
+            2,
+            31
+          ],
+          "target": "file:///project/styles/bar.less"
+        },
+        {
+          "range": [
+            3,
+            19,
+            3,
+            28
+          ],
+          "target": "file:///project/styles/baz.css"
+        },
+        {
+          "range": [
+            4,
+            13,
+            4,
+            18
+          ],
+          "target": "file:///project/styles/qux"
+        },
+        {
+          "range": [
+            5,
+            9,
+            5,
+            22
+          ],
+          "target": "file:///project/styles/~pkg/x.less"
+        },
+        {
+          "range": [
+            6,
+            9,
+            6,
+            41
+          ],
+          "target": "https://cdn.example.com/y.less"
+        }
+      ]
+    },
+    {
+      "name": "less_urls_sync",
+      "language": "less",
+      "text": ".a { background: url(img.png); }\n.b { background: url(\"~pkg/x.png\"); }\n.c { background: url(\"data:image/png;base64,AAAA\"); }\n.d { background: url(/root/a.png); }\n@import \"dir/\";\n",
+      "documentUri": "file:///project/styles/main.less",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            22,
+            1,
+            29
+          ],
+          "target": "file:///project/styles/img.png"
+        },
+        {
+          "range": [
+            2,
+            22,
+            2,
+            34
+          ],
+          "target": "file:///project/styles/~pkg/x.png"
+        },
+        {
+          "range": [
+            4,
+            22,
+            4,
+            33
+          ],
+          "target": "file:///project/root/a.png"
+        },
+        {
+          "range": [
+            5,
+            9,
+            5,
+            15
+          ],
+          "target": "file:///project/styles/dir"
+        }
+      ]
+    },
+    {
+      "name": "less_import_multi_sync",
+      "language": "less",
+      "text": "@import \"foo\", \"bar\";\n@import \"baz\" screen;\n",
+      "documentUri": "file:///project/styles/main.less",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            14
+          ],
+          "target": "file:///project/styles/foo"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            14
+          ],
+          "target": "file:///project/styles/baz"
+        }
+      ]
+    }
+  ],
+  "asyncCases": [
+    {
+      "name": "css_async_no_fs",
+      "language": "css",
+      "text": "@import \"theme.css\";\n@import url(data:text/css;base64,AAAA);\n.a { background: url(\"images/bg.png\"); }\n@import \"https://cdn.example.com/a.css\";\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            20
+          ],
+          "target": "file:///project/styles/theme.css"
+        },
+        {
+          "range": [
+            3,
+            22,
+            3,
+            37
+          ],
+          "target": "file:///project/styles/images/bg.png"
+        },
+        {
+          "range": [
+            4,
+            9,
+            4,
+            40
+          ],
+          "target": "https://cdn.example.com/a.css"
+        }
+      ]
+    },
+    {
+      "name": "css_async_tilde_modules",
+      "language": "css",
+      "text": ".a { background: url(\"~foo/hello.html\"); }\n.b { background: url(\"~foo/sub/a.css\"); }\n.c { background: url(\"~@scope/pkg/x.css\"); }\n.d { background: url(\"~bootstrap/css/grid.css\"); }\n.e { background: url(\"~/home.png\"); }\n.f { background: url(\"~missing/x.css\"); }\n.g { background: url(\"~foo\"); }\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            22,
+            1,
+            39
+          ],
+          "target": "file:///project/node_modules/foo/hello.html"
+        },
+        {
+          "range": [
+            2,
+            22,
+            2,
+            38
+          ],
+          "target": "file:///project/node_modules/foo/sub/a.css"
+        },
+        {
+          "range": [
+            3,
+            22,
+            3,
+            41
+          ],
+          "target": "file:///project/node_modules/@scope/pkg/x.css"
+        },
+        {
+          "range": [
+            4,
+            22,
+            4,
+            47
+          ],
+          "target": "file:///project/node_modules/bootstrap/css/grid.css"
+        },
+        {
+          "range": [
+            5,
+            22,
+            5,
+            34
+          ],
+          "target": "file:///project/styles/~/home.png"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/node_modules/foo/package.json",
+          "file:///project/node_modules/foo/hello.html",
+          "file:///project/node_modules/foo/sub/a.css",
+          "file:///project/node_modules/foo/grid.less",
+          "file:///project/node_modules/@scope/pkg/package.json",
+          "file:///project/node_modules/@scope/pkg/x.css",
+          "file:///project/node_modules/bootstrap/package.json",
+          "file:///project/node_modules/bootstrap/css/grid.css",
+          "file:///project/node_modules/bootstrap/scss/grid.scss",
+          "file:///project/node_modules/bootstrap/_grid.scss",
+          "file:///project/node_modules/bootstrap/scss/theme/_index.scss"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/node_modules/foo/package.json",
+        "file:///project/node_modules/foo/package.json",
+        "file:///project/styles/node_modules/foo/package.json",
+        "file:///project/node_modules/foo/package.json",
+        "file:///project/styles/node_modules/@scope/pkg/package.json",
+        "file:///project/node_modules/@scope/pkg/package.json",
+        "file:///project/styles/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/package.json",
+        "file:///project/styles/~/home.png",
+        "file:///project/styles/node_modules/missing/package.json",
+        "file:///project/node_modules/missing/package.json"
+      ]
+    },
+    {
+      "name": "css_async_tilde_from_subdir",
+      "language": "css",
+      "text": ".a { background: url(\"~foo/hello.html\"); }\n.b { background: url(\"~foo/sub/a.css\"); }\n",
+      "documentUri": "file:///project/styles/sub/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            22,
+            1,
+            39
+          ],
+          "target": "file:///project/node_modules/foo/hello.html"
+        },
+        {
+          "range": [
+            2,
+            22,
+            2,
+            38
+          ],
+          "target": "file:///project/node_modules/foo/sub/a.css"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/node_modules/foo/package.json",
+          "file:///project/node_modules/foo/hello.html",
+          "file:///project/node_modules/foo/sub/a.css",
+          "file:///project/node_modules/foo/grid.less"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/sub/node_modules/foo/package.json",
+        "file:///project/styles/node_modules/foo/package.json",
+        "file:///project/node_modules/foo/package.json",
+        "file:///project/styles/sub/node_modules/foo/package.json",
+        "file:///project/styles/node_modules/foo/package.json",
+        "file:///project/node_modules/foo/package.json"
+      ]
+    },
+    {
+      "name": "css_async_tilde_outside_workspace",
+      "language": "css",
+      "text": ".a { background: url(\"~foo/hello.html\"); }\n",
+      "documentUri": "file:///other/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            22,
+            1,
+            39
+          ],
+          "target": "file:///other/node_modules/foo/hello.html"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///other/node_modules/foo/package.json",
+          "file:///other/node_modules/foo/hello.html"
+        ]
+      },
+      "statCalls": [
+        "file:///other/node_modules/foo/package.json"
+      ]
+    },
+    {
+      "name": "css_async_module_stat_unknown",
+      "language": "css",
+      "text": ".a { background: url(\"~foo/hello.html\"); }\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [],
+      "fs": {
+        "files": [
+          "file:///project/styles/node_modules/foo/hello.html"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/node_modules/foo/package.json",
+        "file:///project/node_modules/foo/package.json"
+      ]
+    },
+    {
+      "name": "css_async_import_aliases",
+      "language": "css",
+      "text": "@import \"bootstrap/css/grid.css\";\n@import \"vars\";\n@import \"@imports/a.css\";\n@import \"missing.css\";\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            33
+          ],
+          "target": "file:///project/node_modules/bootstrap/css/grid.css"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            15
+          ],
+          "target": "file:///project/theme/vars.scss"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            25
+          ],
+          "target": "file:///project/src/imports/a.css"
+        },
+        {
+          "range": [
+            4,
+            9,
+            4,
+            22
+          ],
+          "target": "file:///project/styles/missing.css"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/node_modules/bootstrap/css/grid.css",
+          "file:///project/theme/vars.scss",
+          "file:///project/src/imports/a.css"
+        ]
+      },
+      "importAliases": {
+        "bootstrap/": "node_modules/bootstrap/",
+        "vars": "theme/vars.scss",
+        "@imports/": "src/imports/"
+      },
+      "statCalls": [
+        "file:///project/styles/bootstrap/css/grid.css",
+        "file:///project/styles/vars",
+        "file:///project/styles/@imports/a.css",
+        "file:///project/styles/missing.css"
+      ]
+    },
+    {
+      "name": "css_async_root_and_relative_unchanged",
+      "language": "css",
+      "text": "@import \"theme.css\";\n@import \"/root.css\";\n@import \"missing.css\";\n",
+      "documentUri": "file:///project/styles/main.css",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            20
+          ],
+          "target": "file:///project/styles/theme.css"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            20
+          ],
+          "target": "file:///project/root.css"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            22
+          ],
+          "target": "file:///project/styles/missing.css"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/styles/theme.css"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/theme.css",
+        "file:///project/root.css",
+        "file:///project/styles/missing.css"
+      ]
+    },
+    {
+      "name": "scss_async_partials",
+      "language": "scss",
+      "text": "@use \"theme\";\n@import \"foo\";\n@import \"bar\";\n@import \"baz\";\n@import \"only\";\n@import \"exact.sass\";\n@import \"exact\";\n@import \"missing\";\n@import \"_partial\";\n@import \"foo.scss\";\n@import \"dir/\";\n@import \"with.css\";\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            6,
+            1,
+            13
+          ],
+          "target": "file:///project/styles/_theme.scss"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            14
+          ],
+          "target": "file:///project/styles/foo.scss"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            14
+          ],
+          "target": "file:///project/styles/bar/index.scss"
+        },
+        {
+          "range": [
+            4,
+            9,
+            4,
+            14
+          ],
+          "target": "file:///project/styles/baz/_index.scss"
+        },
+        {
+          "range": [
+            5,
+            9,
+            5,
+            15
+          ],
+          "target": "file:///project/styles/only.css"
+        },
+        {
+          "range": [
+            6,
+            9,
+            6,
+            21
+          ],
+          "target": "file:///project/styles/exact.sass"
+        },
+        {
+          "range": [
+            7,
+            9,
+            7,
+            16
+          ],
+          "target": "file:///project/styles/exact"
+        },
+        {
+          "range": [
+            8,
+            9,
+            8,
+            18
+          ],
+          "target": "file:///project/styles/missing"
+        },
+        {
+          "range": [
+            9,
+            9,
+            9,
+            19
+          ],
+          "target": "file:///project/styles/_partial.scss"
+        },
+        {
+          "range": [
+            10,
+            9,
+            10,
+            19
+          ],
+          "target": "file:///project/styles/foo.scss"
+        },
+        {
+          "range": [
+            11,
+            9,
+            11,
+            15
+          ],
+          "target": "file:///project/styles/dir/_index.scss"
+        },
+        {
+          "range": [
+            12,
+            9,
+            12,
+            19
+          ],
+          "target": "file:///project/styles/with.css"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/styles/_theme.scss",
+          "file:///project/styles/foo.scss",
+          "file:///project/styles/_foo.scss",
+          "file:///project/styles/bar/index.scss",
+          "file:///project/styles/baz/_index.scss",
+          "file:///project/styles/only.css",
+          "file:///project/styles/exact.sass",
+          "file:///project/styles/_partial.scss",
+          "file:///project/styles/dir/_index.scss",
+          "file:///project/styles/with.css"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/foo.scss",
+        "file:///project/styles/foo.scss",
+        "file:///project/styles/bar.scss",
+        "file:///project/styles/_bar.scss",
+        "file:///project/styles/bar/index.scss",
+        "file:///project/styles/bar/index.scss",
+        "file:///project/styles/baz.scss",
+        "file:///project/styles/_baz.scss",
+        "file:///project/styles/baz/index.scss",
+        "file:///project/styles/baz/_index.scss",
+        "file:///project/styles/baz/_index.scss",
+        "file:///project/styles/only.scss",
+        "file:///project/styles/_only.scss",
+        "file:///project/styles/only/index.scss",
+        "file:///project/styles/only/_index.scss",
+        "file:///project/styles/only.css",
+        "file:///project/styles/only.css",
+        "file:///project/styles/exact.sass.scss",
+        "file:///project/styles/_exact.sass.scss",
+        "file:///project/styles/exact.sass/index.scss",
+        "file:///project/styles/exact.sass/_index.scss",
+        "file:///project/styles/exact.sass.css",
+        "file:///project/styles/exact.sass",
+        "file:///project/styles/exact.scss",
+        "file:///project/styles/_exact.scss",
+        "file:///project/styles/exact/index.scss",
+        "file:///project/styles/exact/_index.scss",
+        "file:///project/styles/exact.css",
+        "file:///project/styles/exact",
+        "file:///project/styles/exact",
+        "file:///project/styles/missing.scss",
+        "file:///project/styles/_missing.scss",
+        "file:///project/styles/missing/index.scss",
+        "file:///project/styles/missing/_index.scss",
+        "file:///project/styles/missing.css",
+        "file:///project/styles/missing",
+        "file:///project/styles/missing",
+        "file:///project/styles/_partial.scss",
+        "file:///project/styles/_partial.scss",
+        "file:///project/styles/foo.scss",
+        "file:///project/styles/foo.scss",
+        "file:///project/styles/dir.scss",
+        "file:///project/styles/_dir.scss",
+        "file:///project/styles/dir/index.scss",
+        "file:///project/styles/dir/_index.scss",
+        "file:///project/styles/dir/_index.scss",
+        "file:///project/styles/with.css",
+        "file:///project/styles/with.css"
+      ]
+    },
+    {
+      "name": "scss_async_partial_only",
+      "language": "scss",
+      "text": "@import \"theme\";\n@use \"theme\";\n@forward \"theme\";\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            16
+          ],
+          "target": "file:///project/styles/_theme.scss"
+        },
+        {
+          "range": [
+            2,
+            6,
+            2,
+            13
+          ],
+          "target": "file:///project/styles/_theme.scss"
+        },
+        {
+          "range": [
+            3,
+            10,
+            3,
+            17
+          ],
+          "target": "file:///project/styles/_theme.scss"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/styles/_theme.scss"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/_theme.scss"
+      ]
+    },
+    {
+      "name": "scss_async_sass_library",
+      "language": "scss",
+      "text": "@use \"sass:math\";\n@use \"sass:map\";\n@import \"sass:list\";\n@forward \"sass:meta\";\n@import \"sass:\";\n@import \"theme\";\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            6,
+            9,
+            6,
+            16
+          ],
+          "target": "file:///project/styles/_theme.scss"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/styles/_theme.scss"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/_theme.scss"
+      ]
+    },
+    {
+      "name": "scss_async_modules",
+      "language": "scss",
+      "text": "@import \"bootstrap/scss/grid\";\n@import \"bootstrap/scss/grid.scss\";\n@import \"~bootstrap/scss/grid\";\n@import \"bootstrap/grid\";\n@import \"bootstrap/theme\";\n@import \"missing/grid\";\n.a { background: url(\"bootstrap/scss/grid\"); }\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            30
+          ],
+          "target": "file:///project/node_modules/bootstrap/scss/grid.scss"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            35
+          ],
+          "target": "file:///project/node_modules/bootstrap/scss/grid.scss"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            31
+          ],
+          "target": "file:///project/node_modules/bootstrap/scss/grid.scss"
+        },
+        {
+          "range": [
+            4,
+            9,
+            4,
+            25
+          ],
+          "target": "file:///project/node_modules/bootstrap/_grid.scss"
+        },
+        {
+          "range": [
+            5,
+            9,
+            5,
+            26
+          ],
+          "target": "file:///project/node_modules/bootstrap/theme"
+        },
+        {
+          "range": [
+            6,
+            9,
+            6,
+            23
+          ],
+          "target": "file:///project/styles/missing/grid"
+        },
+        {
+          "range": [
+            7,
+            22,
+            7,
+            43
+          ],
+          "target": "file:///project/node_modules/bootstrap/scss/grid"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/node_modules/bootstrap/package.json",
+          "file:///project/node_modules/bootstrap/css/grid.css",
+          "file:///project/node_modules/bootstrap/scss/grid.scss",
+          "file:///project/node_modules/bootstrap/_grid.scss",
+          "file:///project/node_modules/bootstrap/scss/theme/_index.scss"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/bootstrap/scss/grid.scss",
+        "file:///project/styles/bootstrap/scss/_grid.scss",
+        "file:///project/styles/bootstrap/scss/grid/index.scss",
+        "file:///project/styles/bootstrap/scss/grid/_index.scss",
+        "file:///project/styles/bootstrap/scss/grid.css",
+        "file:///project/styles/bootstrap/scss/grid",
+        "file:///project/styles/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/scss/grid.scss",
+        "file:///project/styles/bootstrap/scss/grid.scss",
+        "file:///project/styles/bootstrap/scss/_grid.scss",
+        "file:///project/styles/bootstrap/scss/grid.scss/index.scss",
+        "file:///project/styles/bootstrap/scss/grid.scss/_index.scss",
+        "file:///project/styles/bootstrap/scss/grid.css",
+        "file:///project/styles/bootstrap/scss/grid.scss",
+        "file:///project/styles/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/scss/grid.scss",
+        "file:///project/styles/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/scss/grid.scss",
+        "file:///project/styles/bootstrap/grid.scss",
+        "file:///project/styles/bootstrap/_grid.scss",
+        "file:///project/styles/bootstrap/grid/index.scss",
+        "file:///project/styles/bootstrap/grid/_index.scss",
+        "file:///project/styles/bootstrap/grid.css",
+        "file:///project/styles/bootstrap/grid",
+        "file:///project/styles/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/grid.scss",
+        "file:///project/node_modules/bootstrap/_grid.scss",
+        "file:///project/styles/bootstrap/theme.scss",
+        "file:///project/styles/bootstrap/_theme.scss",
+        "file:///project/styles/bootstrap/theme/index.scss",
+        "file:///project/styles/bootstrap/theme/_index.scss",
+        "file:///project/styles/bootstrap/theme.css",
+        "file:///project/styles/bootstrap/theme",
+        "file:///project/styles/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/theme.scss",
+        "file:///project/node_modules/bootstrap/_theme.scss",
+        "file:///project/node_modules/bootstrap/theme/index.scss",
+        "file:///project/node_modules/bootstrap/theme/_index.scss",
+        "file:///project/node_modules/bootstrap/theme.css",
+        "file:///project/styles/missing/grid.scss",
+        "file:///project/styles/missing/_grid.scss",
+        "file:///project/styles/missing/grid/index.scss",
+        "file:///project/styles/missing/grid/_index.scss",
+        "file:///project/styles/missing/grid.css",
+        "file:///project/styles/missing/grid",
+        "file:///project/styles/node_modules/missing/package.json",
+        "file:///project/node_modules/missing/package.json",
+        "file:///project/styles/missing/grid",
+        "file:///project/styles/bootstrap/scss/grid",
+        "file:///project/styles/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/package.json"
+      ]
+    },
+    {
+      "name": "scss_async_modules_scoped",
+      "language": "scss",
+      "text": "@import \"~@scope/pkg/x.css\";\n@import \"@scope/pkg/x.css\";\n@import \"@scope/pkg/missing.css\";\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            28
+          ],
+          "target": "file:///project/node_modules/@scope/pkg/x.css"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            27
+          ],
+          "target": "file:///project/node_modules/@scope/pkg/x.css"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            33
+          ],
+          "target": "file:///project/node_modules/@scope/pkg/missing.css"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/node_modules/@scope/pkg/package.json",
+          "file:///project/node_modules/@scope/pkg/x.css"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/node_modules/@scope/pkg/package.json",
+        "file:///project/node_modules/@scope/pkg/package.json",
+        "file:///project/node_modules/@scope/pkg/x.css",
+        "file:///project/styles/@scope/pkg/x.css",
+        "file:///project/styles/@scope/pkg/x.css",
+        "file:///project/styles/node_modules/@scope/pkg/package.json",
+        "file:///project/node_modules/@scope/pkg/package.json",
+        "file:///project/node_modules/@scope/pkg/x.css",
+        "file:///project/styles/@scope/pkg/missing.css",
+        "file:///project/styles/@scope/pkg/missing.css",
+        "file:///project/styles/node_modules/@scope/pkg/package.json",
+        "file:///project/node_modules/@scope/pkg/package.json",
+        "file:///project/node_modules/@scope/pkg/missing.css"
+      ]
+    },
+    {
+      "name": "scss_async_module_from_subdir",
+      "language": "scss",
+      "text": "@import \"foo/sub/a.css\";\n",
+      "documentUri": "file:///project/styles/sub/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            24
+          ],
+          "target": "file:///project/node_modules/foo/sub/a.css"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/node_modules/foo/package.json",
+          "file:///project/node_modules/foo/hello.html",
+          "file:///project/node_modules/foo/sub/a.css",
+          "file:///project/node_modules/foo/grid.less"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/sub/foo/sub/a.css",
+        "file:///project/styles/sub/foo/sub/a.css",
+        "file:///project/styles/sub/node_modules/foo/package.json",
+        "file:///project/styles/node_modules/foo/package.json",
+        "file:///project/node_modules/foo/package.json",
+        "file:///project/node_modules/foo/sub/a.css"
+      ]
+    },
+    {
+      "name": "scss_async_stat_throw",
+      "language": "scss",
+      "text": "@import \"theme\";\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            16
+          ],
+          "target": "file:///project/styles/_theme.scss"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/styles/_theme.scss"
+        ],
+        "throws": [
+          "file:///project/styles/theme.scss"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/_theme.scss"
+      ]
+    },
+    {
+      "name": "scss_async_encoded_and_space",
+      "language": "scss",
+      "text": "@import \"a%20b\";\n@import \"a b\";\n@import \"é\";\n@import \"café\";\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            16
+          ],
+          "target": "file:///project/styles/a b.scss"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            14
+          ],
+          "target": "file:///project/styles/a b.scss"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            12
+          ],
+          "target": "file:///project/styles/é.scss"
+        },
+        {
+          "range": [
+            4,
+            9,
+            4,
+            15
+          ],
+          "target": "file:///project/styles/_café.scss"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/styles/a b.scss",
+          "file:///project/styles/é.scss",
+          "file:///project/styles/_café.scss"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/a b.scss",
+        "file:///project/styles/a b.scss",
+        "file:///project/styles/a b.scss",
+        "file:///project/styles/a b.scss",
+        "file:///project/styles/é.scss",
+        "file:///project/styles/é.scss",
+        "file:///project/styles/café.scss",
+        "file:///project/styles/_café.scss",
+        "file:///project/styles/_café.scss"
+      ]
+    },
+    {
+      "name": "scss_async_alias",
+      "language": "scss",
+      "text": "@import \"bootstrap/grid\";\n@import \"vars\";\n@import \"src/thing\";\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            25
+          ],
+          "target": "file:///project/node_modules/bootstrap/_grid.scss"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            15
+          ],
+          "target": "file:///project/theme/vars.scss"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            20
+          ],
+          "target": "file:///project/lib/src/thing"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/node_modules/bootstrap/_grid.scss",
+          "file:///project/theme/vars.scss"
+        ]
+      },
+      "importAliases": {
+        "bootstrap/": "node_modules/bootstrap/",
+        "vars": "theme/vars.scss",
+        "src/": "lib/src/"
+      },
+      "statCalls": [
+        "file:///project/styles/bootstrap/grid.scss",
+        "file:///project/styles/bootstrap/_grid.scss",
+        "file:///project/styles/bootstrap/grid/index.scss",
+        "file:///project/styles/bootstrap/grid/_index.scss",
+        "file:///project/styles/bootstrap/grid.css",
+        "file:///project/styles/bootstrap/grid",
+        "file:///project/styles/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/package.json",
+        "file:///project/styles/bootstrap/grid",
+        "file:///project/node_modules/bootstrap/grid.scss",
+        "file:///project/node_modules/bootstrap/_grid.scss",
+        "file:///project/styles/vars.scss",
+        "file:///project/styles/_vars.scss",
+        "file:///project/styles/vars/index.scss",
+        "file:///project/styles/vars/_index.scss",
+        "file:///project/styles/vars.css",
+        "file:///project/styles/vars",
+        "file:///project/styles/vars",
+        "file:///project/theme/vars.scss",
+        "file:///project/styles/src/thing.scss",
+        "file:///project/styles/src/_thing.scss",
+        "file:///project/styles/src/thing/index.scss",
+        "file:///project/styles/src/thing/_index.scss",
+        "file:///project/styles/src/thing.css",
+        "file:///project/styles/src/thing",
+        "file:///project/styles/node_modules/src/package.json",
+        "file:///project/node_modules/src/package.json",
+        "file:///project/styles/src/thing",
+        "file:///project/lib/src/thing.scss",
+        "file:///project/lib/src/_thing.scss",
+        "file:///project/lib/src/thing/index.scss",
+        "file:///project/lib/src/thing/_index.scss",
+        "file:///project/lib/src/thing.css"
+      ]
+    },
+    {
+      "name": "less_async_imports",
+      "language": "less",
+      "text": "@import \"foo\";\n@import \"foo.less\";\n@import \"missing.less\";\n@import (reference) \"bar\";\n@import \"~foo/grid.less\";\n@import \"~foo/missing.less\";\n@import \"bootstrap/css/grid.css\";\n@import \"~@missing/x.css\";\n@import (css) url(\"baz.css\");\n.a { background: url(\"~foo/grid.less\"); }\n.b { background: url(\"foo\"); }\n",
+      "documentUri": "file:///project/styles/main.less",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            14
+          ],
+          "target": "file:///project/styles/foo"
+        },
+        {
+          "range": [
+            2,
+            9,
+            2,
+            19
+          ],
+          "target": "file:///project/styles/foo.less"
+        },
+        {
+          "range": [
+            3,
+            9,
+            3,
+            23
+          ],
+          "target": "file:///project/styles/missing.less"
+        },
+        {
+          "range": [
+            4,
+            21,
+            4,
+            26
+          ],
+          "target": "file:///project/styles/bar"
+        },
+        {
+          "range": [
+            5,
+            9,
+            5,
+            25
+          ],
+          "target": "file:///project/node_modules/foo/grid.less"
+        },
+        {
+          "range": [
+            6,
+            9,
+            6,
+            28
+          ],
+          "target": "file:///project/node_modules/foo/missing.less"
+        },
+        {
+          "range": [
+            7,
+            9,
+            7,
+            33
+          ],
+          "target": "file:///project/node_modules/bootstrap/css/grid.css"
+        },
+        {
+          "range": [
+            9,
+            19,
+            9,
+            28
+          ],
+          "target": "file:///project/styles/baz.css"
+        },
+        {
+          "range": [
+            10,
+            22,
+            10,
+            38
+          ],
+          "target": "file:///project/node_modules/foo/grid.less"
+        },
+        {
+          "range": [
+            11,
+            22,
+            11,
+            27
+          ],
+          "target": "file:///project/styles/foo"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/styles/foo.less",
+          "file:///project/styles/bar.less",
+          "file:///project/node_modules/foo/package.json",
+          "file:///project/node_modules/foo/grid.less",
+          "file:///project/node_modules/foo/missing-not.less",
+          "file:///project/node_modules/bootstrap/package.json",
+          "file:///project/node_modules/bootstrap/css/grid.css"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/foo",
+        "file:///project/styles/foo",
+        "file:///project/styles/foo.less",
+        "file:///project/styles/missing.less",
+        "file:///project/styles/missing.less",
+        "file:///project/styles/bar",
+        "file:///project/styles/bar",
+        "file:///project/styles/node_modules/foo/package.json",
+        "file:///project/node_modules/foo/package.json",
+        "file:///project/styles/node_modules/foo/package.json",
+        "file:///project/node_modules/foo/package.json",
+        "file:///project/styles/bootstrap/css/grid.css",
+        "file:///project/styles/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/package.json",
+        "file:///project/styles/node_modules/@missing/x.css/package.json",
+        "file:///project/node_modules/@missing/x.css/package.json",
+        "file:///project/styles/baz.css",
+        "file:///project/styles/baz.css",
+        "file:///project/styles/node_modules/foo/package.json",
+        "file:///project/node_modules/foo/package.json",
+        "file:///project/styles/foo",
+        "file:///project/styles/foo"
+      ]
+    },
+    {
+      "name": "less_async_alias",
+      "language": "less",
+      "text": "@import \"bootstrap/css/grid.css\";\n",
+      "documentUri": "file:///project/styles/main.less",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            33
+          ],
+          "target": "file:///project/node_modules/bootstrap/css/grid.css"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/node_modules/bootstrap/css/grid.css"
+        ]
+      },
+      "importAliases": {
+        "bootstrap/": "node_modules/bootstrap/"
+      },
+      "statCalls": [
+        "file:///project/styles/bootstrap/css/grid.css",
+        "file:///project/styles/node_modules/bootstrap/package.json",
+        "file:///project/node_modules/bootstrap/package.json",
+        "file:///project/styles/bootstrap/css/grid.css"
+      ]
+    },
+    {
+      "name": "scss_async_tilde_home",
+      "language": "scss",
+      "text": "@import \"~/home\";\n@import \"~\";\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            17
+          ],
+          "target": "file:///project/styles/~/home.scss"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/styles/~/home.scss"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/~/home.scss",
+        "file:///project/styles/~/home.scss"
+      ]
+    },
+    {
+      "name": "scss_async_use_forward_variants",
+      "language": "scss",
+      "text": "@use \"theme\" as t;\n@forward \"src/list\" as list-*;\n@use \"src/corners\" as c;\n@use \"sass:math\";\n@forward \"missing\" show foo;\n",
+      "documentUri": "file:///project/styles/main.scss",
+      "workspaceFolders": [
+        "file:///project"
+      ],
+      "links": [
+        {
+          "range": [
+            1,
+            6,
+            1,
+            13
+          ],
+          "target": "file:///project/styles/_theme.scss"
+        },
+        {
+          "range": [
+            2,
+            10,
+            2,
+            20
+          ],
+          "target": "file:///project/styles/src/list"
+        },
+        {
+          "range": [
+            3,
+            6,
+            3,
+            19
+          ],
+          "target": "file:///project/styles/src/corners/_index.scss"
+        },
+        {
+          "range": [
+            5,
+            10,
+            5,
+            19
+          ],
+          "target": "file:///project/styles/missing"
+        }
+      ],
+      "fs": {
+        "files": [
+          "file:///project/styles/_theme.scss",
+          "file:///project/src/_list.scss",
+          "file:///project/styles/src/corners/_index.scss"
+        ]
+      },
+      "statCalls": [
+        "file:///project/styles/theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/src/list.scss",
+        "file:///project/styles/src/_list.scss",
+        "file:///project/styles/src/list/index.scss",
+        "file:///project/styles/src/list/_index.scss",
+        "file:///project/styles/src/list.css",
+        "file:///project/styles/src/list",
+        "file:///project/styles/node_modules/src/package.json",
+        "file:///project/node_modules/src/package.json",
+        "file:///project/styles/src/list",
+        "file:///project/styles/src/corners.scss",
+        "file:///project/styles/src/_corners.scss",
+        "file:///project/styles/src/corners/index.scss",
+        "file:///project/styles/src/corners/_index.scss",
+        "file:///project/styles/src/corners/_index.scss",
+        "file:///project/styles/missing.scss",
+        "file:///project/styles/_missing.scss",
+        "file:///project/styles/missing/index.scss",
+        "file:///project/styles/missing/_index.scss",
+        "file:///project/styles/missing.css",
+        "file:///project/styles/missing",
+        "file:///project/styles/missing"
+      ]
+    }
+  ],
+  "pathVariationCases": [
+    {
+      "target": "a.css",
+      "variations": [
+        "a.css"
+      ]
+    },
+    {
+      "target": "a.scss",
+      "variations": [
+        "file:///a.scss",
+        "file:///_a.scss",
+        "a.scss/index.scss",
+        "a.scss/_index.scss",
+        "file:///a.css"
+      ]
+    },
+    {
+      "target": "a",
+      "variations": [
+        "file:///a.scss",
+        "file:///_a.scss",
+        "a/index.scss",
+        "a/_index.scss",
+        "file:///a.css"
+      ]
+    },
+    {
+      "target": "dir/a",
+      "variations": [
+        "file:///dir/a.scss",
+        "file:///dir/_a.scss",
+        "dir/a/index.scss",
+        "dir/a/_index.scss",
+        "file:///dir/a.css"
+      ]
+    },
+    {
+      "target": "_a",
+      "variations": [
+        "file:///_a.scss"
+      ]
+    },
+    {
+      "target": "dir/_a",
+      "variations": [
+        "file:///dir/_a.scss"
+      ]
+    },
+    {
+      "target": "a/",
+      "variations": [
+        "a/index.scss",
+        "a/_index.scss"
+      ]
+    },
+    {
+      "target": "dir/a/",
+      "variations": [
+        "dir/a/index.scss",
+        "dir/a/_index.scss"
+      ]
+    },
+    {
+      "target": "a.scss",
+      "variations": [
+        "file:///a.scss",
+        "file:///_a.scss",
+        "a.scss/index.scss",
+        "a.scss/_index.scss",
+        "file:///a.css"
+      ]
+    },
+    {
+      "target": "file:///project/styles/theme",
+      "variations": [
+        "file:///project/styles/theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/theme/index.scss",
+        "file:///project/styles/theme/_index.scss",
+        "file:///project/styles/theme.css"
+      ]
+    },
+    {
+      "target": "file:///project/styles/theme.scss",
+      "variations": [
+        "file:///project/styles/theme.scss",
+        "file:///project/styles/_theme.scss",
+        "file:///project/styles/theme.scss/index.scss",
+        "file:///project/styles/theme.scss/_index.scss",
+        "file:///project/styles/theme.css"
+      ]
+    },
+    {
+      "target": "file:///project/styles/_theme",
+      "variations": [
+        "file:///project/styles/_theme.scss"
+      ]
+    },
+    {
+      "target": "file:///project/styles/_theme.scss",
+      "variations": [
+        "file:///project/styles/_theme.scss"
+      ]
+    },
+    {
+      "target": "file:///project/styles/theme/",
+      "variations": [
+        "file:///project/styles/theme/index.scss",
+        "file:///project/styles/theme/_index.scss"
+      ]
+    },
+    {
+      "target": "file:///project/styles/theme.css",
+      "variations": [
+        "file:///project/styles/theme.css"
+      ]
+    },
+    {
+      "target": "file:///project/styles/sub/_index.scss",
+      "variations": [
+        "file:///project/styles/sub/_index.scss"
+      ]
+    },
+    {
+      "target": "file:///project/styles/a b",
+      "variations": [
+        "file:///project/styles/a b.scss",
+        "file:///project/styles/_a b.scss",
+        "file:///project/styles/a b/index.scss",
+        "file:///project/styles/a b/_index.scss",
+        "file:///project/styles/a b.css"
+      ]
+    },
+    {
+      "target": "file:///project/styles/a%20b",
+      "variations": [
+        "file:///project/styles/a b.scss",
+        "file:///project/styles/_a b.scss",
+        "file:///project/styles/a%20b/index.scss",
+        "file:///project/styles/a%20b/_index.scss",
+        "file:///project/styles/a b.css"
+      ]
+    },
+    {
+      "target": "http://example.com/x/y",
+      "variations": [
+        "http://example.com/x/y.scss",
+        "http://example.com/x/_y.scss",
+        "http://example.com/x/y/index.scss",
+        "http://example.com/x/y/_index.scss",
+        "http://example.com/x/y.css"
+      ]
+    },
+    {
+      "target": "untitled:theme",
+      "variations": [
+        "untitled:theme.scss",
+        "untitled:_theme.scss",
+        "untitled:theme/index.scss",
+        "untitled:theme/_index.scss",
+        "untitled:theme.css"
+      ]
+    },
+    {
+      "target": "file:///project/styles/a.sass",
+      "variations": [
+        "file:///project/styles/a.sass.scss",
+        "file:///project/styles/_a.sass.scss",
+        "file:///project/styles/a.sass/index.scss",
+        "file:///project/styles/a.sass/_index.scss",
+        "file:///project/styles/a.sass.css"
+      ]
+    },
+    {
+      "target": "file:///project/styles/a.scss.css",
+      "variations": [
+        "file:///project/styles/a.scss.css"
+      ]
+    }
+  ]
+}

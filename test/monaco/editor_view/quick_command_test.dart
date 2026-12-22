@@ -19,6 +19,8 @@ import 'package:semi_design_flutter/src/monaco/commands/quick_command_dialog.dar
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/quick_command.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
+import 'package:semi_design_flutter/src/monaco/language/unicode_highlighter.dart';
+import 'package:semi_design_flutter/src/monaco/language/unicode_highlighter_commands.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
 const ValueKey<String> _commandOverlay = ValueKey<String>(
@@ -30,6 +32,8 @@ const ValueKey<String> _commandInput = ValueKey<String>(
 const ValueKey<String> _commandEmpty = ValueKey<String>(
   'monaco-quick-command-empty',
 );
+const ValueKey<String> _helpOverlay = ValueKey<String>('monaco-quick-help');
+const ValueKey<String> _helpInput = ValueKey<String>('monaco-quick-help-input');
 
 Finder _item(String id) =>
     find.byKey(ValueKey<String>('monaco-quick-command-item-$id'));
@@ -50,8 +54,10 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
   List<KeybindingRule> extraKeybindings = const <KeybindingRule>[],
   Widget? trailing,
   CommandsHistory? commandHistory,
+  int? commandHistoryLength,
   Set<String>? suggestedCommandIds,
   bool? suggestCommands,
+  bool? preserveInput,
   QuickCommandErrorDialogHandler? onShowErrorDialog,
   Map<String, Object?>? extraOptions,
 }) async {
@@ -81,8 +87,10 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
                 focusNode: focus,
                 extraKeybindings: extraKeybindings,
                 commandHistory: commandHistory,
+                commandHistoryLength: commandHistoryLength,
                 suggestedCommandIds: suggestedCommandIds,
                 suggestCommands: suggestCommands,
+                preserveInput: preserveInput,
                 onShowErrorDialog: onShowErrorDialog,
               ),
             ),
@@ -101,6 +109,41 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
 Future<void> _openQuickCommand(WidgetTester tester) async {
   await tester.sendKeyEvent(LogicalKeyboardKey.f1);
   await tester.pump();
+  await tester.pump();
+}
+
+String _commandInputText(WidgetTester tester) =>
+    tester.widget<EditableText>(find.byKey(_commandInput)).controller.text;
+
+String _helpInputText(WidgetTester tester) =>
+    tester.widget<EditableText>(find.byKey(_helpInput)).controller.text;
+
+/// Types [query] into an open command palette and runs the selected row.
+Future<void> _acceptQuickCommand(WidgetTester tester, String query) async {
+  await tester.enterText(find.byKey(_commandInput), query);
+  await tester.pump();
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.pump();
+}
+
+/// Opens the palette, accepts [query], and asserts the palette closed.
+Future<void> _runQuickCommandQuery(WidgetTester tester, String query) async {
+  await _openQuickCommand(tester);
+  await _acceptQuickCommand(tester, query);
+  expect(find.byKey(_commandOverlay), findsNothing, reason: query);
+}
+
+/// Adds an undo step (`abc` -> `abcd`) so undo/redo are executable.
+Future<void> _seedUndoRedo(
+  WidgetTester tester,
+  MonacoEditorController controller,
+) async {
+  controller.applyTextInput(
+    'abcd',
+    selectionAnchorOffset: 4,
+    selectionExtentOffset: 4,
+    closeUndoGroup: true,
+  );
   await tester.pump();
 }
 
@@ -1474,5 +1517,782 @@ void main() {
     expect(editor.controller.value, 'abc');
     expect(find.byKey(quickCommandErrorDialogKey), findsNothing);
     expect(find.byKey(_commandOverlay), findsNothing);
+  });
+
+  // -------------------------------------------------------------------------
+  // `workbench.commandPalette.history`
+  // (`CommandsHistory.getConfiguredCommandHistoryLength` -> LRU `limit`)
+  // -------------------------------------------------------------------------
+
+  _testLinux(
+    'workbench.commandPalette.history caps the MRU list and its grouping',
+    (WidgetTester tester) async {
+      final CommandsHistory history = CommandsHistory();
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(
+            tester,
+            text: 'abc',
+            commandHistory: history,
+            extraOptions: <String, Object?>{
+              'workbench.commandPalette.history': 2,
+            },
+          );
+      // The configured number becomes the LRU limit before any entry exists
+      // (`CommandsHistory.getConfiguredCommandHistoryLength` feeds
+      // `cache.limit`).
+      expect(history.length, 2);
+      await _seedUndoRedo(tester, editor.controller);
+
+      await _runQuickCommandQuery(tester, '撤销'); // undo
+      await _runQuickCommandQuery(tester, '重做'); // redo
+      await _runQuickCommandQuery(tester, '撤销光标'); // cursorUndo
+      expect(editor.controller.value, 'abcd');
+      expect(history.recentIds, <String>['cursorUndo', 'redo']);
+      expect(history.peek('undo'), isNull);
+
+      await _openQuickCommand(tester);
+      await tester.enterText(find.byKey(_commandInput), '撤销');
+      await tester.pump();
+      // `撤销` matches undo and cursorUndo; only cursorUndo survived the cap,
+      // so it is the recently-used group and undo falls back under "other".
+      expect(find.text('最近使用'), findsOneWidget);
+      expect(find.text('其他命令'), findsOneWidget);
+      final double recent = tester.getTopLeft(find.text('最近使用')).dy;
+      final double other = tester.getTopLeft(find.text('其他命令')).dy;
+      expect(tester.getTopLeft(_item('cursorUndo')).dy, greaterThan(recent));
+      expect(tester.getTopLeft(_item('cursorUndo')).dy, lessThan(other));
+      expect(tester.getTopLeft(_item('undo')).dy, greaterThan(other));
+      expect(_rowSelected(tester, 'cursorUndo'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
+
+  _testLinux('workbench.commandPalette.history=0 disables command history', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory();
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(
+          tester,
+          text: 'abc',
+          commandHistory: history,
+          extraOptions: <String, Object?>{
+            'workbench.commandPalette.history': 0,
+          },
+        );
+    expect(history.length, 0);
+    await _seedUndoRedo(tester, editor.controller);
+    await _runQuickCommandQuery(tester, '撤销');
+    expect(editor.controller.value, 'abc');
+    // `LRUCache(0)`: the push is trimmed immediately.
+    expect(history.size, 0);
+    expect(history.peek('undo'), isNull);
+
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    expect(_item('undo'), findsOneWidget);
+    expect(_item('cursorUndo'), findsOneWidget);
+    // No entry is in history, so no recently-used/other separators appear;
+    // untouched commands sort by label (`撤销` before `撤销光标更改`).
+    expect(find.text('最近使用'), findsNothing);
+    expect(find.text('其他命令'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-quick-command-separator-0')),
+      findsNothing,
+    );
+    expect(
+      tester.getTopLeft(_item('undo')).dy,
+      lessThan(tester.getTopLeft(_item('cursorUndo')).dy),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
+
+  _testLinux(
+    'an injected history keeps its own length when no setting is supplied',
+    (WidgetTester tester) async {
+      final CommandsHistory history = CommandsHistory(length: 2);
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(tester, text: 'abc', commandHistory: history);
+      await _seedUndoRedo(tester, editor.controller);
+      await _runQuickCommandQuery(tester, '撤销');
+      await _runQuickCommandQuery(tester, '重做');
+      await _runQuickCommandQuery(tester, '撤销光标');
+      // Upstream would use the configuration default 50, but the port's
+      // injected `CommandsHistory` seam owns its capacity when the widget is
+      // not configured; applying a default would clobber the host's choice.
+      expect(history.length, 2);
+      expect(history.recentIds, <String>['cursorUndo', 'redo']);
+      expect(history.peek('undo'), isNull);
+    },
+  );
+
+  _testLinux('widget commandHistoryLength wins over the extraOptions key', (
+    WidgetTester tester,
+  ) async {
+    // No injected history: the widget-owned history is the one configured.
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(
+          tester,
+          text: 'abc',
+          commandHistoryLength: 2,
+          extraOptions: <String, Object?>{
+            'workbench.commandPalette.history': 5,
+          },
+        );
+    await _seedUndoRedo(tester, editor.controller);
+    await _runQuickCommandQuery(tester, '撤销');
+    await _runQuickCommandQuery(tester, '重做');
+    await _runQuickCommandQuery(tester, '撤销光标');
+
+    // With the widget override (2) undo was evicted even though the
+    // extraOptions key says 5: filtering to `撤销` leaves cursorUndo as the
+    // only recently-used match and undo under "other commands". If the 5 had
+    // won, both would be in history and no "other commands" group would show.
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    expect(find.text('最近使用'), findsOneWidget);
+    expect(find.text('其他命令'), findsOneWidget);
+    expect(_rowSelected(tester, 'cursorUndo'), isTrue);
+    expect(
+      tester.getTopLeft(_item('undo')).dy,
+      greaterThan(tester.getTopLeft(find.text('其他命令')).dy),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
+
+  _testLinux('removing the history key restores the widget-owned default 50', (
+    WidgetTester tester,
+  ) async {
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(
+          tester,
+          text: 'abc',
+          extraOptions: <String, Object?>{
+            'workbench.commandPalette.history': 2,
+          },
+        );
+    await _seedUndoRedo(tester, editor.controller);
+    await _runQuickCommandQuery(tester, '撤销');
+    await _runQuickCommandQuery(tester, '重做');
+    await _runQuickCommandQuery(tester, '撤销光标');
+    // Configured 2: undo was evicted; cursorUndo is the MRU match for 撤销.
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    expect(_rowSelected(tester, 'cursorUndo'), isTrue);
+
+    // Upstream `getConfiguredCommandHistoryLength` falls back to the default
+    // 50 when the setting is absent; the widget-owned history restores it.
+    editor.controller.options = editor.controller.options.copyWith(
+      extraOptions: <String, Object?>{},
+    );
+    await tester.pump();
+
+    // Pick undo (second row) after the capacity is back to 50: with capacity
+    // 2 this push would evict redo, with 50 all three entries survive.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(_rowSelected(tester, 'undo'), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(editor.controller.value, 'abc');
+
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '重做');
+    await tester.pump();
+    expect(_item('redo'), findsOneWidget);
+    // `重做` also matches cursorRedo (`重做光标更改`); redo is the
+    // recently-used one and therefore sits above the "other commands" group.
+    expect(find.text('最近使用'), findsOneWidget);
+    expect(find.text('其他命令'), findsOneWidget);
+    expect(_rowSelected(tester, 'redo'), isTrue);
+    expect(
+      tester.getTopLeft(_item('redo')).dy,
+      greaterThan(tester.getTopLeft(find.text('最近使用')).dy),
+    );
+    expect(
+      tester.getTopLeft(_item('redo')).dy,
+      lessThan(tester.getTopLeft(find.text('其他命令')).dy),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
+
+  _testLinux(
+    'live history length changes trim, persist and rebuild the open palette',
+    (WidgetTester tester) async {
+      final _FakeHistoryStorage storage = _FakeHistoryStorage();
+      final CommandsHistory history = CommandsHistory(storage: storage);
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(
+            tester,
+            text: 'abc',
+            commandHistory: history,
+            extraOptions: <String, Object?>{
+              'workbench.commandPalette.history': 3,
+            },
+          );
+      await _seedUndoRedo(tester, editor.controller);
+      await _runQuickCommandQuery(tester, '撤销');
+      await _runQuickCommandQuery(tester, '重做');
+      await _runQuickCommandQuery(tester, '撤销光标');
+      expect(history.recentIds, <String>['cursorUndo', 'redo', 'undo']);
+      // The initial capacity is the load-time `new LRUCache(configured)` limit
+      // (non-dirtying, like upstream's constructor path), so only the three
+      // pushes have written so far.
+      expect(storage.stringWrites, 3);
+      expect(storage.readNumber(CommandsHistory.prefKeyCounter), 4);
+
+      // `CommandsHistory.updateConfiguration`: assigning `cache.limit` trims
+      // the least recently used entries; the port also persists immediately
+      // through the injected storage. The counter is untouched.
+      editor.controller.options = editor.controller.options.copyWith(
+        extraOptions: <String, Object?>{'workbench.commandPalette.history': 1},
+      );
+      await tester.pump();
+      expect(history.length, 1);
+      expect(history.recentIds, <String>['cursorUndo']);
+      expect(history.peek('undo'), isNull);
+      expect(history.peek('redo'), isNull);
+      expect(storage.stringWrites, 4);
+      expect(storage.readNumber(CommandsHistory.prefKeyCounter), 4);
+      expect(CommandsHistory(storage: storage).recentIds, <String>[
+        'cursorUndo',
+      ]);
+
+      // Growing the limit does not bring evicted entries back; a new push
+      // continues the counter above the persisted value.
+      editor.controller.options = editor.controller.options.copyWith(
+        extraOptions: <String, Object?>{'workbench.commandPalette.history': 3},
+      );
+      await tester.pump();
+      expect(history.length, 3);
+      expect(history.recentIds, <String>['cursorUndo']);
+      // `cursorUndo` is still the MRU match for `撤销`, so pick the second row
+      // (undo) with ArrowDown.
+      await _openQuickCommand(tester);
+      await tester.enterText(find.byKey(_commandInput), '撤销');
+      await tester.pump();
+      expect(_rowSelected(tester, 'cursorUndo'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(_rowSelected(tester, 'undo'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(editor.controller.value, 'abc');
+      expect(history.recentIds, <String>['undo', 'cursorUndo']);
+      expect(history.peek('undo'), 4);
+
+      // Both filtered matches are in history: MRU order, no "other" group.
+      await _openQuickCommand(tester);
+      await tester.enterText(find.byKey(_commandInput), '撤销');
+      await tester.pump();
+      expect(find.text('最近使用'), findsOneWidget);
+      expect(find.text('其他命令'), findsNothing);
+      expect(
+        tester.getTopLeft(_item('undo')).dy,
+        lessThan(tester.getTopLeft(_item('cursorUndo')).dy),
+      );
+
+      // A live change while the palette is open rebuilds the rows on the
+      // trimmed history (`change.options` -> setState).
+      editor.controller.options = editor.controller.options.copyWith(
+        extraOptions: <String, Object?>{'workbench.commandPalette.history': 0},
+      );
+      await tester.pump();
+      expect(history.length, 0);
+      expect(history.size, 0);
+      expect(find.text('最近使用'), findsNothing);
+      expect(find.text('其他命令'), findsNothing);
+      expect(_item('undo'), findsOneWidget);
+      expect(_item('cursorUndo'), findsOneWidget);
+      expect(CommandsHistory(storage: storage).size, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // `workbench.commandPalette.preserveInput`
+  // (`CommandsQuickAccessProvider.defaultFilterValue = LAST` ->
+  // `QuickAccessController.lastAcceptedPickerValues`)
+  // -------------------------------------------------------------------------
+
+  _testLinux(
+    'preserveInput=true restores the accepted filter and applies it to MRU',
+    (WidgetTester tester) async {
+      final CommandsHistory history = CommandsHistory();
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(
+            tester,
+            text: 'abc',
+            commandHistory: history,
+            extraOptions: <String, Object?>{
+              'workbench.commandPalette.preserveInput': true,
+            },
+          );
+      await _seedUndoRedo(tester, editor.controller);
+      await _openQuickCommand(tester);
+      // No picker has accepted anything yet, so the first open is empty.
+      expect(_commandInputText(tester), isEmpty);
+      await _acceptQuickCommand(tester, '撤销');
+      expect(editor.controller.value, 'abc');
+      expect(history.recentIds, <String>['undo']);
+      expect(find.byKey(_commandOverlay), findsNothing);
+
+      // `defaultFilterValue = LAST` -> the accepted picker value becomes the
+      // initial value and filters the command list.
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '撤销');
+      expect(_item('undo'), findsOneWidget);
+      expect(_item('cursorUndo'), findsOneWidget);
+      expect(_item('redo'), findsNothing);
+      expect(find.text('最近使用'), findsOneWidget);
+      expect(find.text('其他命令'), findsOneWidget);
+      final double recent = tester.getTopLeft(find.text('最近使用')).dy;
+      final double other = tester.getTopLeft(find.text('其他命令')).dy;
+      expect(tester.getTopLeft(_item('undo')).dy, greaterThan(recent));
+      expect(tester.getTopLeft(_item('undo')).dy, lessThan(other));
+      expect(tester.getTopLeft(_item('cursorUndo')).dy, greaterThan(other));
+      expect(_rowSelected(tester, 'undo'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      // Accepting a different command updates the remembered value.
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '撤销');
+      await _acceptQuickCommand(tester, '重做');
+      expect(editor.controller.value, 'abcd');
+      expect(history.recentIds, <String>['redo', 'undo']);
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '重做');
+      expect(_item('redo'), findsOneWidget);
+      expect(_item('undo'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      // Accepting a row with an empty filter records the empty value too
+      // (`lastAcceptedPickerValues.set(descriptor, picker.value)` with `>`),
+      // so the previously remembered `重做` is cleared.
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '重做');
+      await tester.enterText(find.byKey(_commandInput), '');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(find.byKey(_commandOverlay), findsNothing);
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
+
+  _testLinux(
+    'preserveInput defaults to false and resets the filter on reopen',
+    (WidgetTester tester) async {
+      final CommandsHistory history = CommandsHistory();
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(tester, text: 'abc', commandHistory: history);
+      await _seedUndoRedo(tester, editor.controller);
+      await _runQuickCommandQuery(tester, '撤销');
+      expect(history.recentIds, <String>['undo']);
+
+      // `defaultFilterValue` is undefined by default: the picker starts with
+      // `>` alone (empty port input) even though the input was `撤销` when the
+      // command was accepted.
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), isEmpty);
+      expect(_item('undo'), findsOneWidget);
+      expect(find.text('最近使用'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      // An explicit `false` behaves the same.
+      editor.controller.options = editor.controller.options.copyWith(
+        extraOptions: <String, Object?>{
+          'workbench.commandPalette.preserveInput': false,
+        },
+      );
+      await tester.pump();
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
+
+  _testLinux(
+    'preserveInput remembers only accepted input, not cancelled or no-result entries',
+    (WidgetTester tester) async {
+      final CommandsHistory history = CommandsHistory();
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(
+            tester,
+            text: 'abc',
+            commandHistory: history,
+            extraOptions: <String, Object?>{
+              'workbench.commandPalette.preserveInput': true,
+            },
+          );
+      await _seedUndoRedo(tester, editor.controller);
+
+      // No accept yet: typing and pressing Escape does not seed the value
+      // (`lastAcceptedPickerValues` is only written from `onDidAccept`).
+      await _openQuickCommand(tester);
+      await tester.enterText(find.byKey(_commandInput), '重做');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), isEmpty);
+
+      // Accept undo with `撤销`; then cancel a different typed query.
+      await _acceptQuickCommand(tester, '撤销');
+      expect(history.recentIds, <String>['undo']);
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '撤销');
+      await tester.enterText(find.byKey(_commandInput), '重做');
+      await tester.pump();
+      expect(_item('redo'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(history.recentIds, <String>['undo']);
+      // The cancelled `重做` is not remembered; the previous accepted value is.
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '撤销');
+
+      // Enter with no results is not an accept either: the palette stays open
+      // and the remembered value is unchanged.
+      await tester.enterText(find.byKey(_commandInput), '不存在的命令');
+      await tester.pump();
+      expect(find.byKey(_commandEmpty), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(find.byKey(_commandOverlay), findsOneWidget);
+      expect(history.recentIds, <String>['undo']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '撤销');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
+
+  _testLinux('preserveInput records a command accepted by tapping its row', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory();
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(
+          tester,
+          text: 'abc',
+          commandHistory: history,
+          extraOptions: <String, Object?>{
+            'workbench.commandPalette.preserveInput': true,
+          },
+        );
+    await _seedUndoRedo(tester, editor.controller);
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    // `picker.onDidAccept` fires for row activation regardless of the input
+    // method, so a tapped accept updates the remembered value too.
+    await tester.tap(_item('undo'));
+    await tester.pump();
+    expect(editor.controller.value, 'abc');
+    expect(find.byKey(_commandOverlay), findsNothing);
+    await _openQuickCommand(tester);
+    expect(_commandInputText(tester), '撤销');
+    expect(_item('undo'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
+
+  _testLinux(
+    'preserveInput is a live option and the accept memory is independent of it',
+    (WidgetTester tester) async {
+      final CommandsHistory history = CommandsHistory();
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(
+            tester,
+            text: 'abc',
+            commandHistory: history,
+            extraOptions: <String, Object?>{
+              'workbench.commandPalette.preserveInput': false,
+            },
+          );
+      await _seedUndoRedo(tester, editor.controller);
+      await _runQuickCommandQuery(tester, '撤销');
+      // Off: reopening resets the filter.
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      // `lastAcceptedPickerValues` is updated regardless of preserveInput; the
+      // setting only decides whether it is read. Enabling it live therefore
+      // restores the accept that happened while it was off.
+      editor.controller.options = editor.controller.options.copyWith(
+        extraOptions: <String, Object?>{
+          'workbench.commandPalette.preserveInput': true,
+        },
+      );
+      await tester.pump();
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '撤销');
+      expect(_item('undo'), findsOneWidget);
+
+      // Changing the setting while the picker is open does not rewrite the
+      // current value (`defaultFilterValue` is read when a picker is created).
+      editor.controller.options = editor.controller.options.copyWith(
+        extraOptions: <String, Object?>{
+          'workbench.commandPalette.preserveInput': false,
+        },
+      );
+      await tester.pump();
+      expect(_commandInputText(tester), '撤销');
+      expect(_item('undo'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      // Off again: the next open resets; turning it back on restores the same
+      // remembered value.
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), isEmpty);
+      editor.controller.options = editor.controller.options.copyWith(
+        extraOptions: <String, Object?>{
+          'workbench.commandPalette.preserveInput': true,
+        },
+      );
+      await tester.pump();
+      expect(_commandInputText(tester), isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '撤销');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
+
+  _testLinux('preserveInput restores a raw value including a typed > prefix', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory();
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(
+          tester,
+          text: 'abc',
+          commandHistory: history,
+          extraOptions: <String, Object?>{
+            'workbench.commandPalette.preserveInput': true,
+          },
+        );
+    await _seedUndoRedo(tester, editor.controller);
+    await _openQuickCommand(tester);
+    // A leading `>` the user typed is part of the raw picker value and is
+    // stripped only for filtering (`filterValue`), so it round-trips.
+    await _acceptQuickCommand(tester, '>撤销');
+    expect(editor.controller.value, 'abc');
+    expect(history.recentIds, <String>['undo']);
+    await _openQuickCommand(tester);
+    expect(_commandInputText(tester), '>撤销');
+    expect(_item('undo'), findsOneWidget);
+    expect(_item('cursorUndo'), findsOneWidget);
+    expect(_rowSelected(tester, 'undo'), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
+
+  _testLinux('accepting the Show and Run Commands row keeps the typed filter', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory();
+    await _pumpEditor(
+      tester,
+      text: 'abc',
+      commandHistory: history,
+      extraOptions: <String, Object?>{
+        'workbench.commandPalette.preserveInput': true,
+      },
+    );
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '显示并运行命令');
+    await tester.pump();
+    expect(_item('editor.action.quickCommand'), findsOneWidget);
+    // The row's accept runs `editor.action.quickCommand` ->
+    // `quickAccess.show('>')` while the command picker is visible. Upstream
+    // `doShowOrPick` returns early for the same provider and, since the
+    // value equals the provider prefix, does not rewrite `picker.value`.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsOneWidget);
+    expect(_commandInputText(tester), '显示并运行命令');
+    expect(_item('editor.action.quickCommand'), findsOneWidget);
+    // `toCommandPick.accept` pushes every accepted pick, the
+    // `editor.action.quickCommand` row included (the picker itself stays open
+    // on the same filter, so its current rows do not re-sort).
+    expect(history.recentIds, <String>['editor.action.quickCommand']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+
+    // The accept was recorded, so the next open restores it; the row is now
+    // also the recently-used match for that filter.
+    await _openQuickCommand(tester);
+    expect(_commandInputText(tester), '显示并运行命令');
+    expect(_item('editor.action.quickCommand'), findsOneWidget);
+    expect(find.text('最近使用'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
+
+  _testLinux(
+    'help reopen and help prefix switches ignore preserveInput (preserveValue)',
+    (WidgetTester tester) async {
+      final CommandsHistory history = CommandsHistory();
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(
+            tester,
+            text: 'abc',
+            commandHistory: history,
+            extraOptions: <String, Object?>{
+              'workbench.commandPalette.preserveInput': true,
+            },
+          );
+      await _seedUndoRedo(tester, editor.controller);
+      await _runQuickCommandQuery(tester, '撤销');
+      expect(history.recentIds, <String>['undo']);
+
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '撤销');
+      // `?` selects the default help provider (the input's `?` is consumed).
+      await tester.enterText(find.byKey(_commandInput), '?');
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(_helpOverlay), findsOneWidget);
+      expect(find.byKey(_commandOverlay), findsNothing);
+      expect(_helpInputText(tester), isEmpty);
+
+      // Accepting the `>` help row mirrors
+      // `quickAccess.show('>', { preserveValue: true })`: no
+      // `defaultFilterValue` restore, so the command input starts empty.
+      await tester.enterText(find.byKey(_helpInput), '显示并运行命令');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(_helpOverlay), findsNothing);
+      expect(find.byKey(_commandOverlay), findsOneWidget);
+      expect(_commandInputText(tester), isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      // The help accept did not overwrite `lastAcceptedPickerValues`.
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '撤销');
+      await tester.enterText(find.byKey(_commandInput), '?');
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(_helpOverlay), findsOneWidget);
+      // `HelpQuickAccessProvider.onDidChangeValue` opens the typed provider
+      // with `{ preserveValue: true }` too.
+      await tester.enterText(find.byKey(_helpInput), '>');
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(_helpOverlay), findsNothing);
+      expect(find.byKey(_commandOverlay), findsOneWidget);
+      expect(_commandInputText(tester), isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await _openQuickCommand(tester);
+      expect(_commandInputText(tester), '撤销');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
+
+  _testLinux('preserveInput does not leak into IQuickInputService.pick rows', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory();
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(
+          tester,
+          text: 'a\u200Db',
+          commandHistory: history,
+          extraOptions: <String, Object?>{
+            'workbench.commandPalette.preserveInput': true,
+          },
+        );
+    await _openQuickCommand(tester);
+    await _acceptQuickCommand(tester, '撤销');
+    expect(find.byKey(_commandOverlay), findsNothing);
+    expect(history.recentIds, <String>['undo']);
+
+    // `ShowExcludeOptions` runs `IQuickInputService.pick(options)`: a fresh
+    // picker with an empty value, not the quick-access command provider.
+    expect(
+      editor.controller.executeCommand(
+        MonacoUnicodeHighlightCommands.showExcludeOptions,
+        UnicodeShowExcludeOptionsArgs(
+          codePoint: 0x200D,
+          reason: const UnicodeInvisibleReason(),
+          inComment: false,
+          inString: false,
+        ),
+      ),
+      isTrue,
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsOneWidget);
+    expect(_commandInputText(tester), isEmpty);
+    expect(
+      find.text('Disable highlighting of invisible characters'),
+      findsOneWidget,
+    );
+
+    // Accepting an exclude row closes the pick. It is not a quick-access
+    // accept, so `lastAcceptedPickerValues` keeps the earlier `撤销`.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsNothing);
+    await _openQuickCommand(tester);
+    expect(_commandInputText(tester), '撤销');
+    expect(_item('undo'), findsOneWidget);
+    expect(_item('cursorUndo'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
+
+  _testLinux('widget preserveInput wins over extraOptions', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory();
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(
+          tester,
+          text: 'abc',
+          commandHistory: history,
+          preserveInput: true,
+          extraOptions: <String, Object?>{
+            'workbench.commandPalette.preserveInput': false,
+          },
+        );
+    await _seedUndoRedo(tester, editor.controller);
+    await _runQuickCommandQuery(tester, '撤销');
+    await _openQuickCommand(tester);
+    expect(_commandInputText(tester), '撤销');
+    expect(_item('undo'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
   });
 }

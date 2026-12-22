@@ -241,6 +241,9 @@ void main() {
       expect(configuration.autoIndent, MonacoAutoIndent.full);
       expect(configuration.wordSegmenterLocales, <String>['en', 'de']);
       expect(configuration.overtypeOnPaste, isFalse);
+      // `cursorCommon.ts:183-185`: `InputMode.getInputMode()`; the port's
+      // option is `MonacoEditorOptions.overtype` (default insert).
+      expect(configuration.inputMode, 'insert');
 
       // `:157`: `getAutoClosingPairs()` — the explicitly configured pairs,
       // preserving the conditional `notIn` / `beforeText` payload.
@@ -327,6 +330,7 @@ void main() {
       expect(configuration.autoIndent, MonacoAutoIndent.advanced);
       expect(configuration.wordSegmenterLocales, isEmpty);
       expect(configuration.overtypeOnPaste, isTrue);
+      expect(configuration.inputMode, 'insert');
 
       expect(configuration.autoClosingPairs, isEmpty);
       expect(configuration.surroundingPairs, isEmpty);

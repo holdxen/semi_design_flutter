@@ -72,6 +72,123 @@ void main() {
     }
   });
 
+  test('standalone options are generated and kept separate', () {
+    final List<Map<String, Object?>> standaloneEntries = <Map<String, Object?>>[
+      for (final Object? entry
+          in reference['standaloneOptions']! as List<Object?>)
+        entry! as Map<String, Object?>,
+    ];
+    final List<String> expectedKeys = <String>[
+      'maxTokenizationLineLength',
+      'suggest.fitWidthToDetails',
+    ];
+    expect(
+      standaloneEntries.map((Map<String, Object?> e) => e['key']).toList(),
+      expectedKeys,
+    );
+    expect(monacoStandaloneOptionSpecs, hasLength(2));
+    expect(
+      monacoStandaloneOptionSpecs
+          .map((MonacoOptionSpec spec) => spec.key)
+          .toList(),
+      expectedKeys,
+    );
+    for (final Map<String, Object?> entry in standaloneEntries) {
+      final String key = entry['key']! as String;
+      final MonacoOptionSpec? spec = monacoStandaloneOptionSpecByKey[key];
+      expect(spec, isNotNull, reason: key);
+      expect(spec!.type, entry['type'], reason: key);
+      expect(spec.defaultValue, entry['default'], reason: key);
+      expect(spec.status.name, entry['status'], reason: key);
+      expect(spec.note, entry['note'], reason: key);
+      // Standalone specs must not leak into the 180 EditorOption keys or the
+      // 7 model-level keys.
+      expect(monacoOptionSpecByKey.containsKey(key), isFalse, reason: key);
+      expect(
+        monacoModelOptionSpecs.any((MonacoOptionSpec m) => m.key == key),
+        isFalse,
+        reason: key,
+      );
+    }
+    expect(
+      monacoStandaloneOptionSpecByKey['maxTokenizationLineLength']!
+          .defaultValue,
+      20000,
+    );
+    expect(
+      monacoStandaloneOptionSpecByKey['maxTokenizationLineLength']!.status,
+      MonacoOptionStatus.partial,
+    );
+    expect(
+      monacoStandaloneOptionSpecByKey['suggest.fitWidthToDetails']!
+          .defaultValue,
+      false,
+    );
+    expect(
+      monacoStandaloneOptionSpecByKey['suggest.fitWidthToDetails']!.status,
+      MonacoOptionStatus.implemented,
+    );
+    // 180 editor + 7 model + 2 standalone = 189 registry specs.
+    expect(
+      monacoOptionSpecs.length +
+          monacoModelOptionSpecs.length +
+          monacoStandaloneOptionSpecs.length,
+      189,
+    );
+  });
+
+  test('generated docs and registry metadata stay in sync', () {
+    for (final Map<String, Object?> entry in entries) {
+      final String key = entry['key']! as String;
+      final MonacoOptionSpec spec = monacoOptionSpecByKey[key]!;
+      expect(spec.status.name, entry['status'], reason: key);
+      expect(spec.note, entry['note'] ?? '', reason: key);
+    }
+    for (final Object? raw in reference['modelOptions']! as List<Object?>) {
+      final Map<String, Object?> entry = raw! as Map<String, Object?>;
+      final String key = entry['key']! as String;
+      final MonacoOptionSpec spec = monacoModelOptionSpecs.singleWhere(
+        (MonacoOptionSpec candidate) => candidate.key == key,
+      );
+      expect(spec.status.name, entry['status'], reason: key);
+      expect(spec.note, entry['note'] ?? '', reason: key);
+    }
+  });
+
+  test('status totals reconcile across the 189 registry specs', () {
+    int count(Iterable<MonacoOptionSpec> specs, MonacoOptionStatus status) =>
+        specs.where((MonacoOptionSpec spec) => spec.status == status).length;
+    int implemented(Iterable<MonacoOptionSpec> specs) =>
+        count(specs, MonacoOptionStatus.implemented);
+    int partial(Iterable<MonacoOptionSpec> specs) =>
+        count(specs, MonacoOptionStatus.partial);
+    int exceptions(Iterable<MonacoOptionSpec> specs) =>
+        count(specs, MonacoOptionStatus.explicitException);
+
+    // 180 editor options: 82 implemented / 17 partial / 81 exceptions.
+    expect(implemented(monacoOptionSpecs), 82);
+    expect(partial(monacoOptionSpecs), 17);
+    expect(exceptions(monacoOptionSpecs), 81);
+    // 7 model-level options: 4 implemented / 1 partial / 2 exceptions.
+    expect(implemented(monacoModelOptionSpecs), 4);
+    expect(partial(monacoModelOptionSpecs), 1);
+    expect(exceptions(monacoModelOptionSpecs), 2);
+    // 2 standalone options: 1 implemented / 1 partial / 0 exceptions.
+    expect(implemented(monacoStandaloneOptionSpecs), 1);
+    expect(partial(monacoStandaloneOptionSpecs), 1);
+    expect(exceptions(monacoStandaloneOptionSpecs), 0);
+
+    final List<MonacoOptionSpec> all = <MonacoOptionSpec>[
+      ...monacoOptionSpecs,
+      ...monacoModelOptionSpecs,
+      ...monacoStandaloneOptionSpecs,
+    ];
+    expect(all, hasLength(189));
+    expect(implemented(all), 87);
+    expect(partial(all), 19);
+    expect(exceptions(all), 83);
+  });
+
   test('every key has a status and matches the captured default', () {
     final MonacoEditorOptions local = MonacoEditorOptions.defaults;
     for (final Map<String, Object?> entry in entries) {
@@ -114,6 +231,15 @@ void main() {
       'inlineSuggest',
       'suggestSelection',
       'snippetSuggestions',
+      // wave136: metadata cleanup — these were wired in earlier waves but the
+      // registry still claimed they were value-only exceptions.
+      'overtypeOnPaste',
+      'autoIndentOnPaste',
+      'autoIndentOnPasteWithinString',
+      'autoClosingComments',
+      'autoClosingDelete',
+      'comments',
+      'copyWithSyntaxHighlighting',
     ]) {
       expect(implemented, contains(key), reason: key);
     }

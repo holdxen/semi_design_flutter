@@ -27,8 +27,10 @@
 // Port adaptation: the minimap has no glyph atlas, so a token is one solid run
 // at the port's existing bar opacity (`0.38`), coloured by
 // `MinimapTokensColorTracker.getColor(colorId)`. The colour id comes from
-// `MinimapTokenColorResolver` (scope -> token-theme colour -> tracker id),
-// because the port's `TokenizedToken` has no packed foreground id. Runs only
+// `MinimapTokenColorResolver` (scope -> token-theme foreground id -> tracker
+// table slot), because the port's `TokenizedToken` has no packed foreground id.
+// The tracker table is the registry colour map (theme table or override); ids
+// stay the same under an override, so the lookup follows the override. Runs only
 // cover tokens for lines whose model token store entry is accurate; everything
 // else keeps the pre-existing `colors.foreground` bar.
 
@@ -140,6 +142,7 @@ MinimapPainter _painter(
   RawTheme? tokenTheme,
   List<SectionHeader> sectionHeaders = const <SectionHeader>[],
   double lineHeight = 20,
+  bool renderCharacters = false,
 }) => MinimapPainter(
   document: fixture.document,
   colors: colors ?? SemiCodeTheme.vs.colors,
@@ -155,6 +158,10 @@ MinimapPainter _painter(
   sectionHeaders: sectionHeaders,
   tokensColorTracker: withTracker ? (tracker ?? fixture.tracker) : null,
   tokenTheme: tokenTheme,
+  // This suite pins the port's pre-existing solid-run renderer (the
+  // `renderCharacters: false` / Blocks path); `renderCharacters: true` glyph
+  // rendering is covered by `minimap_character_rendering_test.dart`.
+  renderCharacters: renderCharacters,
 );
 
 const EditorLayerColors _colorsWithOverride = EditorLayerColors(
@@ -272,8 +279,8 @@ void main() {
       );
     });
 
-    test('matches by colour hex in a differing table and falls back to '
-        'DefaultForeground when the colour is absent', () {
+    test('uses the theme colour id when a differing table has that slot and '
+        'falls back by hex / DefaultForeground when it does not', () {
       const RawTheme raw = <String, Object?>{
         'settings': <Object?>[
           <String, Object?>{
@@ -606,7 +613,7 @@ void main() {
       expect(row3[1].paint.color.toARGB32(), _runArgb(0x000000, _lightAlpha));
     });
 
-    test('a changedColorMap rebuild repaints token runs from the rebuilt table '
+    test('a changedColorMap rebuild repaints token runs at the same colour ids '
         'and shouldRepaint sees it', () {
       const RawTheme customTheme = <String, Object?>{
         'settings': <Object?>[
@@ -637,9 +644,12 @@ void main() {
         _runArgb(0xFF0000, _lightAlpha),
       );
 
-      // Rebuild the table: the keyword colour #FF0000 is no longer present, so
-      // the token falls back to the rebuilt table's DefaultForeground id 1
-      // (#0000FF).
+      // Rebuild the table (the registry-level equivalent of an override). The
+      // keyword's token-theme colour id is 3, and the rebuilt table is indexed
+      // by the same ids, like upstream `TokenizationRegistry.setColorMap` +
+      // `colorTracker.getColor(tokens.getForeground(tokenIndex))`
+      // (`minimap.ts:2359-2360`): id 3 now paints #00FF00, and the default
+      // foreground id 1 paints #0000FF.
       f.registry.setColorMap(<String?>[null, '#0000FF', '#FFFFFF', '#00FF00']);
       final MinimapPainter after = _painter(f, tokenTheme: customTheme);
       expect(after.shouldRepaint(before), isTrue);
@@ -650,7 +660,7 @@ void main() {
       final List<({Rect rect, Paint paint})> runs = _runsAt(second, 0);
       expect(
         runs.first.paint.color.toARGB32(),
-        _runArgb(0x0000FF, _lightAlpha),
+        _runArgb(0x00FF00, _lightAlpha),
       );
       // Default-coloured tokens (identifier/delimiter) also follow the table.
       expect(runs[1].paint.color.toARGB32(), _runArgb(0x0000FF, _lightAlpha));
@@ -793,6 +803,8 @@ void main() {
                 viewModel: viewModel,
                 tokensColorTracker: tracker,
                 tokenTheme: MonacoThemes.vs.tokenTheme,
+                // Pin the solid-run renderer for this bar -> token-runs test.
+                renderCharacters: false,
               ),
             ),
           ),

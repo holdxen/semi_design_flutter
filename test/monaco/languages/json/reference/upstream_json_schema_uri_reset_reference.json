@@ -1476,11 +1476,76 @@
       "diagnostics": [
         "Incorrect type. Expected \"number\"."
       ]
+    },
+    {
+      "name": "filematch_combined_two_branches_validate_and_load",
+      "schemas": [
+        {
+          "uri": "file:///work/project/fm-schema-1.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/fm-schema-2.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/fm-schema-1.json": "{\"type\":\"object\",\"required\":[\"a\"],\"properties\":{\"a\":{\"type\":\"string\"}}}",
+        "file:///work/project/fm-schema-2.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"type\":\"number\"}}}"
+      },
+      "text": "{\"a\":1,\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "requests": [
+        "file:///work/project/fm-schema-2.json",
+        "file:///work/project/fm-schema-1.json"
+      ],
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "filematch_combined_branches_with_external_refs",
+      "schemas": [
+        {
+          "uri": "file:///work/project/fm-ref-1.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/fm-ref-2.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/fm-ref-1.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"shared-value.json\"}}}",
+        "file:///work/project/fm-ref-2.json": "{\"type\":\"object\",\"required\":[\"b\"],\"properties\":{\"b\":{\"type\":\"number\"}}}",
+        "file:///work/project/shared-value.json": "{\"type\":\"string\"}"
+      },
+      "text": "{\"a\":1}",
+      "uri": "file:///work/project/item.json",
+      "requests": [
+        "file:///work/project/fm-ref-2.json",
+        "file:///work/project/fm-ref-1.json",
+        "file:///work/project/shared-value.json"
+      ],
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Missing property \"b\"."
+      ]
     }
   ],
   "sequenceCases": [
     {
       "name": "inline_only_reset_is_true_then_reloads_from_host",
+      "noRequestService": false,
       "schemas": [
         {
           "uri": "file:///work/project/inline-schema.json",
@@ -1566,6 +1631,7 @@
     },
     {
       "name": "configured_inline_handle_resets_before_any_validation",
+      "noRequestService": false,
       "schemas": [
         {
           "uri": "file:///work/project/inline-schema.json",
@@ -1616,6 +1682,7 @@
     },
     {
       "name": "never_matched_inline_association_is_still_a_handle",
+      "noRequestService": false,
       "schemas": [
         {
           "uri": "file:///work/project/inline-schema.json",
@@ -1685,6 +1752,7 @@
     },
     {
       "name": "reset_uri_normalization_equivalence",
+      "noRequestService": false,
       "schemas": [
         {
           "uri": "HTTP://Example.COM/Schema%20A.json",
@@ -1725,6 +1793,7 @@
     },
     {
       "name": "reset_inline_fragment_query_handle_keys",
+      "noRequestService": false,
       "schemas": [
         {
           "uri": "http://example.com/frag.json#frag",
@@ -1797,6 +1866,7 @@
     },
     {
       "name": "reset_draft_contribution_and_unknown_handles",
+      "noRequestService": false,
       "schemas": [],
       "request": {},
       "steps": [
@@ -1840,6 +1910,7 @@
     },
     {
       "name": "reset_loaded_handle_by_normalized_equivalence",
+      "noRequestService": false,
       "schemas": [],
       "request": {
         "HTTP://example.com/Schema A.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}},\"required\":[\"a\"]}"
@@ -1895,6 +1966,7 @@
     },
     {
       "name": "reset_dependencies_with_inline_root_clears_transitively",
+      "noRequestService": false,
       "schemas": [
         {
           "uri": "file:///work/project/schemas/a.json",
@@ -2001,6 +2073,244 @@
         {
           "op": "resetSchema",
           "uri": "file:///work/project/schemas/unknown.json",
+          "requests": [],
+          "result": false
+        }
+      ]
+    },
+    {
+      "name": "no_request_service_root_failure_handle_reset",
+      "noRequestService": true,
+      "schemas": [],
+      "request": {},
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./missing.json\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [],
+          "diagnostics": [
+            "Unable to load schema from '/work/project/missing.json'. No schema request service available"
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/missing.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/missing.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./missing.json\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [],
+          "diagnostics": [
+            "Unable to load schema from '/work/project/missing.json'. No schema request service available"
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/missing.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/missing.json",
+          "requests": [],
+          "result": false
+        }
+      ]
+    },
+    {
+      "name": "no_request_service_filematch_failure_handle_reset",
+      "noRequestService": true,
+      "schemas": [
+        {
+          "uri": "file:///work/project/fm-1.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {},
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [],
+          "diagnostics": [
+            "Unable to load schema from '/work/project/fm-1.json'. No schema request service available"
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-1.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-1.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [],
+          "diagnostics": [
+            "Unable to load schema from '/work/project/fm-1.json'. No schema request service available"
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-1.json",
+          "requests": [],
+          "result": true
+        }
+      ]
+    },
+    {
+      "name": "no_request_service_multi_filematch_resets_branches",
+      "noRequestService": true,
+      "schemas": [
+        {
+          "uri": "file:///work/project/fm-1.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/fm-2.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {},
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [],
+          "diagnostics": [
+            "Problems loading reference 'file:///work/project/fm-2.json': Unable to load schema from '/work/project/fm-2.json'. No schema request service available"
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-2.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-2.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-1.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-1.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [],
+          "diagnostics": [
+            "Problems loading reference 'file:///work/project/fm-2.json': Unable to load schema from '/work/project/fm-2.json'. No schema request service available"
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-1.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-2.json",
+          "requests": [],
+          "result": true
+        }
+      ]
+    },
+    {
+      "name": "no_request_service_ref_failure_handle_reset",
+      "noRequestService": true,
+      "schemas": [
+        {
+          "uri": "file:///work/project/root.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "$ref": "./missing-leaf.json"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./root.json\",\"x\":\"s\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [],
+          "diagnostics": [
+            "Problems loading reference 'file:///work/project/missing-leaf.json': Unable to load schema from '/work/project/missing-leaf.json'. No schema request service available"
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/missing-leaf.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/missing-leaf.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./root.json\",\"x\":\"s\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [],
+          "diagnostics": [
+            "Unable to load schema from '/work/project/root.json'. No schema request service available"
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/root.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/root.json",
           "requests": [],
           "result": false
         }

@@ -267,4 +267,202 @@ void main() {
       'undo',
     ]);
   });
+
+  // `workbench.commandPalette.history` (`workbench/browser/workbench.
+  // contribution.ts`: number, default 50, minimum 0) is read by
+  // `CommandsHistory.getConfiguredCommandHistoryLength` and assigned as the
+  // `LRUCache` limit by `updateConfiguration`. The port supplies the workbench
+  // value through `MonacoEditorOptions.extraOptions`; the reader returns null
+  // when no numeric key is present so an injected history keeps its length.
+  test('configuredLength reads the workbench key and clamps like the schema', () {
+    expect(CommandsHistory.configuredLength(const <String, Object?>{}), isNull);
+    expect(
+      CommandsHistory.configuredLength(<String, Object?>{
+        'workbench.commandPalette.history': 7,
+      }),
+      7,
+    );
+    // The short port alias is accepted too.
+    expect(
+      CommandsHistory.configuredLength(<String, Object?>{
+        'commandPalette.history': 3,
+      }),
+      3,
+    );
+    expect(
+      CommandsHistory.configuredLength(<String, Object?>{
+        'workbench.commandPalette.history': 0,
+      }),
+      0,
+    );
+    // `minimum: 0`: negative values disable history instead of producing a
+    // negative LRU capacity.
+    expect(
+      CommandsHistory.configuredLength(<String, Object?>{
+        'workbench.commandPalette.history': -3,
+      }),
+      0,
+    );
+    // Upstream stores the number as the LRU limit: the cache trims when
+    // `size > limit` down to `Math.round(limit)`, so a fractional limit keeps
+    // `round(limit)` entries. The port rounds to the same effective capacity.
+    expect(
+      CommandsHistory.configuredLength(<String, Object?>{
+        'workbench.commandPalette.history': 2.4,
+      }),
+      2,
+    );
+    expect(
+      CommandsHistory.configuredLength(<String, Object?>{
+        'workbench.commandPalette.history': 2.6,
+      }),
+      3,
+    );
+    // Non-numeric values are ignored (upstream falls back to the default 50
+    // via `typeof === 'number'`); a non-numeric short key falls through to the
+    // full upstream key.
+    expect(
+      CommandsHistory.configuredLength(<String, Object?>{
+        'workbench.commandPalette.history': '5',
+      }),
+      isNull,
+    );
+    expect(
+      CommandsHistory.configuredLength(<String, Object?>{
+        'workbench.commandPalette.history': true,
+      }),
+      isNull,
+    );
+    expect(
+      CommandsHistory.configuredLength(<String, Object?>{
+        'commandPalette.history': 'bad',
+        'workbench.commandPalette.history': 4,
+      }),
+      4,
+    );
+  });
+
+  test('a history length below 0 is clamped to 0; 0 disables history', () {
+    final CommandsHistory negative = CommandsHistory(length: -4);
+    expect(negative.length, 0);
+    negative.push('a');
+    expect(negative.size, 0);
+    expect(negative.peek('a'), isNull);
+    negative.length = -1;
+    expect(negative.length, 0);
+
+    // Limit 0 mirrors `LRUCache(0)`: the push still advances the counter and
+    // marks/saves state, but the entry is trimmed right away.
+    final _FakeStorage storage = _FakeStorage();
+    final CommandsHistory history = CommandsHistory(
+      length: 0,
+      storage: storage,
+    );
+    history.push('a');
+    history.push('b');
+    expect(history.size, 0);
+    expect(history.peek('a'), isNull);
+    expect(storage.readNumber(CommandsHistory.prefKeyCounter), 3);
+    expect(
+      storage.readString(CommandsHistory.prefKeyCache),
+      contains('"entries":[]'),
+    );
+    expect(CommandsHistory(storage: storage).size, 0);
+  });
+
+  test(
+    'setting length trims the LRU entries, persists, and keeps the counter',
+    () {
+      final _FakeStorage storage = _FakeStorage();
+      final CommandsHistory history = CommandsHistory(storage: storage);
+      history.push('a');
+      history.push('b');
+      history.push('c');
+      expect(history.recentIds, <String>['c', 'b', 'a']);
+      expect(storage.stringWrites, 3);
+      expect(storage.readNumber(CommandsHistory.prefKeyCounter), 4);
+
+      // `updateConfiguration`: `cache.limit = configured` trims the least
+      // recently used entries and marks the state dirty; the port persists
+      // right away (its shutdown-hook counterpart).
+      history.length = 2;
+      expect(history.size, 2);
+      expect(history.recentIds, <String>['c', 'b']);
+      expect(history.peek('a'), isNull);
+      expect(storage.stringWrites, 4);
+      expect(storage.numberWrites, 4);
+      final String serialized = storage.readString(
+        CommandsHistory.prefKeyCache,
+      )!;
+      expect(serialized, contains('"key":"c"'));
+      expect(serialized, contains('"key":"b"'));
+      expect(serialized, isNot(contains('"key":"a"')));
+      // Trimming does not reset the counter (only `clearHistory` does).
+      expect(storage.readNumber(CommandsHistory.prefKeyCounter), 4);
+
+      // Reloading sees the trimmed persisted cache.
+      final CommandsHistory reloaded = CommandsHistory(storage: storage);
+      expect(reloaded.recentIds, <String>['c', 'b']);
+      reloaded.push('d');
+      expect(reloaded.peek('d'), 4);
+      expect(storage.readNumber(CommandsHistory.prefKeyCounter), 5);
+
+      // Growing the limit evicts nothing but still marks/saves when it differs
+      // (upstream `cache.limit !== configured` -> `hasChanges = true`).
+      final int writesBeforeGrow = storage.stringWrites;
+      reloaded.length = 10;
+      expect(storage.stringWrites, writesBeforeGrow + 1);
+      expect(reloaded.recentIds, <String>['d', 'c', 'b']);
+      // Setting the same length again is a no-op (no extra write).
+      reloaded.length = 10;
+      expect(storage.stringWrites, writesBeforeGrow + 1);
+
+      // Shrinking to 0 drops every entry but keeps the next counter value.
+      reloaded.length = 0;
+      expect(reloaded.size, 0);
+      expect(reloaded.recentIds, isEmpty);
+      // With a 0 limit a push is trimmed immediately, like `LRUCache(0)`; the
+      // counter still advances and persists.
+      reloaded.push('e');
+      expect(reloaded.size, 0);
+      expect(reloaded.peek('e'), isNull);
+      expect(storage.readNumber(CommandsHistory.prefKeyCounter), 6);
+      // Raising the limit again keeps the same counter for the next push.
+      reloaded.length = 2;
+      reloaded.push('f');
+      expect(reloaded.peek('f'), 6);
+      final CommandsHistory afterShrink = CommandsHistory(storage: storage);
+      expect(afterShrink.recentIds, <String>['f']);
+      expect(afterShrink.peek('f'), 6);
+    },
+  );
+
+  test('a configured length trims entries loaded from storage', () {
+    final _FakeStorage storage = _FakeStorage();
+    storage.values[CommandsHistory.prefKeyCache] =
+        '{"usesLRU":true,"entries":['
+        '{"key":"newest","value":3},'
+        '{"key":"middle","value":2},'
+        '{"key":"oldest","value":1}]}';
+    storage.values[CommandsHistory.prefKeyCounter] = 4;
+
+    final CommandsHistory history = CommandsHistory(
+      length: 2,
+      storage: storage,
+    );
+    expect(history.size, 2);
+    expect(history.recentIds, <String>['newest', 'middle']);
+    expect(history.peek('oldest'), isNull);
+    // Loading itself does not mark the cache dirty; the first mutation
+    // persists the trimmed state.
+    expect(history.hasChanges, isFalse);
+    expect(storage.stringWrites, 0);
+    history.push('pushed');
+    expect(history.peek('pushed'), 4);
+    expect(history.recentIds, <String>['pushed', 'newest']);
+    expect(CommandsHistory(storage: storage).recentIds, <String>[
+      'pushed',
+      'newest',
+    ]);
+  });
 }

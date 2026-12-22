@@ -1,0 +1,6295 @@
+{
+  "meta": {
+    "capturedWith": "vscode-css-languageservice@6.2.14 (from monaco-editor 0.57.0 node_modules)",
+    "monacoCheckout": "MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)",
+    "monacoCommit": "85549d05",
+    "cssLanguageServiceVersion": "6.2.14",
+    "api": "getSCSSLanguageService / getLESSLanguageService / getCSSLanguageService: parseStylesheet(doc) then findDocumentSymbols2 / findDocumentSymbols; getFoldingRanges(doc, rangeLimit ? {rangeLimit} : undefined)",
+    "coordinates": "1-based lines and columns; ranges are [startLine, startColumn, endLine, endColumn]; folding lines are 1-based inclusive",
+    "captureScript": "test/monaco/languages/css/tools/capture_scss_less_symbols_folding.mjs",
+    "notes": [
+      "Symbols come from services/cssNavigation.js collectDocumentSymbols: RuleSet selectors -> Class(5), VariableDeclaration -> Variable(13), MixinDeclaration -> Method(6), FunctionDeclaration -> Function(12), Keyframe -> Class(5) named \"@keyframes <name>\", FontFace -> Class(5) named \"@font-face\", Media -> Module(2) named \"@media <medialist>\"; SCSS \"@at-root\" is parsed as a RuleSet by upstream and becomes a Class symbol whose selector text includes the optional query.",
+      "The parser context decides whether @font-face / @keyframes are symbol nodes: CSS turns both directly inside a ruleset into UnknownAtRule (no symbol); LESS keeps @keyframes in a ruleset (symbol) but turns @font-face there into UnknownAtRule; SCSS allows both in rulesets; @font-face directly in a LESS mixin body is a FontFace. @keyframes keyframe selectors (from/to/50%) are not RuleSets upstream and produce no child symbols; SCSS/LESS variables inside a keyframes body are children of the keyframes symbol.",
+      "SCSS/LESS @media symbols use the upstream Medialist text: leading/trailing comments and whitespace are excluded from the name and selection range; an empty prelude still yields \"@media \" with selection at the \"{\" (or \";\" when there is no block).",
+      "LESS lookup variable declarations (@map[a]: value;) expose upstream Variable.getName()/getText() ranges that stop before the final \"]\": name and selection range are \"@map[a\" / \"@map[a][b\".",
+      "Folding uses services/cssFolding.js and the SCSS/LESS scanners: braces, SCSS \"InterpolationFunction\" (#{), block comments, /* #region */ markers, and (SCSS/LESS only) \"// #region\" / \"// #endregion\" line-comment markers; CSS does not treat \"//\" as a comment. Range limiting, sort order and overlap removal match upstream.",
+      "covered:true fixtures are exact-parity expectations for the Dart port; covered:false fixtures record known parser-level deviations with a note (the Dart test asserts the port still differs).",
+      "wave140 implements the SCSS/LESS document-symbols + folding-range surface over the existing css_scss_less_parser AST, including keyframe percentage selectors (50% / 0%, 100%, comma lists) for SCSS/LESS symbols and the // #region / // #endregion folding markers. Reference totals: 43 symbol cases (40 covered, 3 documented parser-level deviations: interpolated @keyframes name, and malformed @keyframes recovery in SCSS/LESS and CSS) and 30 folding cases (all covered). LESS @page :first and a $variable inside a LESS mixin body now match upstream via the variable/mixin symbol collectors; they are covered parity cases."
+    ]
+  },
+  "symbolCases": [
+    {
+      "name": "css_top_level_symbols",
+      "language": "css",
+      "text": "body, html {\n  margin: 0;\n  padding: 0;\n}\n\n.card {\n  color: red;\n  .title { font-weight: bold; }\n}\n\n@media screen and (min-width: 600px) {\n  .card { display: flex; }\n}\n\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}\n\n@font-face {\n  font-family: \"Custom\";\n  src: url(\"custom.woff2\");\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "body",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            5
+          ]
+        },
+        {
+          "name": "html",
+          "kind": 5,
+          "range": [
+            1,
+            7,
+            4,
+            2
+          ],
+          "selectionRange": [
+            1,
+            7,
+            1,
+            11
+          ]
+        },
+        {
+          "name": ".card",
+          "kind": 5,
+          "range": [
+            6,
+            1,
+            9,
+            2
+          ],
+          "selectionRange": [
+            6,
+            1,
+            6,
+            6
+          ],
+          "children": [
+            {
+              "name": ".title",
+              "kind": 5,
+              "range": [
+                8,
+                3,
+                8,
+                32
+              ],
+              "selectionRange": [
+                8,
+                3,
+                8,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media screen and (min-width: 600px)",
+          "kind": 2,
+          "range": [
+            11,
+            1,
+            13,
+            2
+          ],
+          "selectionRange": [
+            11,
+            8,
+            11,
+            37
+          ],
+          "children": [
+            {
+              "name": ".card",
+              "kind": 5,
+              "range": [
+                12,
+                3,
+                12,
+                27
+              ],
+              "selectionRange": [
+                12,
+                3,
+                12,
+                8
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            15,
+            1,
+            18,
+            2
+          ],
+          "selectionRange": [
+            15,
+            12,
+            15,
+            16
+          ]
+        },
+        {
+          "name": "@font-face",
+          "kind": 5,
+          "range": [
+            20,
+            1,
+            23,
+            2
+          ],
+          "selectionRange": [
+            20,
+            1,
+            20,
+            1
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "body",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ]
+        },
+        {
+          "name": "html",
+          "kind": 5,
+          "range": [
+            1,
+            7,
+            4,
+            2
+          ]
+        },
+        {
+          "name": ".card",
+          "kind": 5,
+          "range": [
+            6,
+            1,
+            9,
+            2
+          ]
+        },
+        {
+          "name": ".title",
+          "kind": 5,
+          "range": [
+            8,
+            3,
+            8,
+            32
+          ]
+        },
+        {
+          "name": "@media screen and (min-width: 600px)",
+          "kind": 2,
+          "range": [
+            11,
+            1,
+            13,
+            2
+          ]
+        },
+        {
+          "name": ".card",
+          "kind": 5,
+          "range": [
+            12,
+            3,
+            12,
+            27
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            15,
+            1,
+            18,
+            2
+          ]
+        },
+        {
+          "name": "@font-face",
+          "kind": 5,
+          "range": [
+            20,
+            1,
+            23,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "css_media_comments_and_empty_prelude",
+      "language": "css",
+      "text": "@media /*x*/ screen and (min-width: 10px) {\n  .a { color: red; }\n}\n\n@media /*only*/ {\n  .b { color: red; }\n}\n\n@media screen /*tail*/ {\n  .c { color: red; }\n}\n\n@keyframes /*c*/ fade {\n  from { opacity: 0; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@media screen and (min-width: 10px)",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ],
+          "selectionRange": [
+            1,
+            14,
+            1,
+            42
+          ],
+          "children": [
+            {
+              "name": ".a",
+              "kind": 5,
+              "range": [
+                2,
+                3,
+                2,
+                21
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ],
+          "selectionRange": [
+            5,
+            17,
+            5,
+            17
+          ],
+          "children": [
+            {
+              "name": ".b",
+              "kind": 5,
+              "range": [
+                6,
+                3,
+                6,
+                21
+              ],
+              "selectionRange": [
+                6,
+                3,
+                6,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ],
+          "selectionRange": [
+            9,
+            8,
+            9,
+            14
+          ],
+          "children": [
+            {
+              "name": ".c",
+              "kind": 5,
+              "range": [
+                10,
+                3,
+                10,
+                21
+              ],
+              "selectionRange": [
+                10,
+                3,
+                10,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            13,
+            1,
+            15,
+            2
+          ],
+          "selectionRange": [
+            13,
+            18,
+            13,
+            22
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@media screen and (min-width: 10px)",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            21
+          ]
+        },
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            6,
+            3,
+            6,
+            21
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            10,
+            3,
+            10,
+            21
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            13,
+            1,
+            15,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "css_nested_at_rules",
+      "language": "css",
+      "text": ".x {\n  @media screen { .m { color: red; } }\n  @supports (display: grid) { .s { display: grid; } }\n  @font-face { font-family: F; }\n  @keyframes fade { from { opacity: 0; } }\n  @layer x { .l { color: red; } }\n  @container (min-width: 10px) { .c { color: red; } }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".x",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            8,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            3
+          ],
+          "children": [
+            {
+              "name": "@media screen",
+              "kind": 2,
+              "range": [
+                2,
+                3,
+                2,
+                39
+              ],
+              "selectionRange": [
+                2,
+                10,
+                2,
+                16
+              ],
+              "children": [
+                {
+                  "name": ".m",
+                  "kind": 5,
+                  "range": [
+                    2,
+                    19,
+                    2,
+                    37
+                  ],
+                  "selectionRange": [
+                    2,
+                    19,
+                    2,
+                    21
+                  ]
+                }
+              ]
+            },
+            {
+              "name": ".s",
+              "kind": 5,
+              "range": [
+                3,
+                31,
+                3,
+                52
+              ],
+              "selectionRange": [
+                3,
+                31,
+                3,
+                33
+              ]
+            },
+            {
+              "name": ".l",
+              "kind": 5,
+              "range": [
+                6,
+                14,
+                6,
+                32
+              ],
+              "selectionRange": [
+                6,
+                14,
+                6,
+                16
+              ]
+            },
+            {
+              "name": ".c",
+              "kind": 5,
+              "range": [
+                7,
+                34,
+                7,
+                52
+              ],
+              "selectionRange": [
+                7,
+                34,
+                7,
+                36
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".x",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            8,
+            2
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            2,
+            3,
+            2,
+            39
+          ]
+        },
+        {
+          "name": ".m",
+          "kind": 5,
+          "range": [
+            2,
+            19,
+            2,
+            37
+          ]
+        },
+        {
+          "name": ".s",
+          "kind": 5,
+          "range": [
+            3,
+            31,
+            3,
+            52
+          ]
+        },
+        {
+          "name": ".l",
+          "kind": 5,
+          "range": [
+            6,
+            14,
+            6,
+            32
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            7,
+            34,
+            7,
+            52
+          ]
+        }
+      ]
+    },
+    {
+      "name": "css_non_symbol_containers",
+      "language": "css",
+      "text": "@supports (display: grid) {\n  .s { display: grid; }\n}\n\n@layer base {\n  .l { color: red; }\n}\n\n@container (min-width: 10px) {\n  .c { color: red; }\n}\n\n@page :first {\n  margin: 1cm;\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".s",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            24
+          ],
+          "selectionRange": [
+            2,
+            3,
+            2,
+            5
+          ]
+        },
+        {
+          "name": ".l",
+          "kind": 5,
+          "range": [
+            6,
+            3,
+            6,
+            21
+          ],
+          "selectionRange": [
+            6,
+            3,
+            6,
+            5
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            10,
+            3,
+            10,
+            21
+          ],
+          "selectionRange": [
+            10,
+            3,
+            10,
+            5
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".s",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            24
+          ]
+        },
+        {
+          "name": ".l",
+          "kind": 5,
+          "range": [
+            6,
+            3,
+            6,
+            21
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            10,
+            3,
+            10,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "name": "css_empty_media",
+      "language": "css",
+      "text": "@media {\n  a { color: red; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ],
+          "selectionRange": [
+            1,
+            8,
+            1,
+            8
+          ],
+          "children": [
+            {
+              "name": "a",
+              "kind": 5,
+              "range": [
+                2,
+                3,
+                2,
+                20
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                4
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_top_level_variables",
+      "language": "scss",
+      "text": "$color: red;\n$size: 12px !default;\n$list: 1, 2, 3;\n$map: (a: 1, b: 2);\n$computed: $size * 2;\n$nested: (\n  key: value,\n  other: 2px\n);\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "$color",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            7
+          ]
+        },
+        {
+          "name": "$size",
+          "kind": 13,
+          "range": [
+            2,
+            1,
+            2,
+            21
+          ],
+          "selectionRange": [
+            2,
+            1,
+            2,
+            6
+          ]
+        },
+        {
+          "name": "$list",
+          "kind": 13,
+          "range": [
+            3,
+            1,
+            3,
+            15
+          ],
+          "selectionRange": [
+            3,
+            1,
+            3,
+            6
+          ]
+        },
+        {
+          "name": "$map",
+          "kind": 13,
+          "range": [
+            4,
+            1,
+            4,
+            19
+          ],
+          "selectionRange": [
+            4,
+            1,
+            4,
+            5
+          ]
+        },
+        {
+          "name": "$computed",
+          "kind": 13,
+          "range": [
+            5,
+            1,
+            5,
+            21
+          ],
+          "selectionRange": [
+            5,
+            1,
+            5,
+            10
+          ]
+        },
+        {
+          "name": "$nested",
+          "kind": 13,
+          "range": [
+            6,
+            1,
+            9,
+            2
+          ],
+          "selectionRange": [
+            6,
+            1,
+            6,
+            8
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "$color",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ]
+        },
+        {
+          "name": "$size",
+          "kind": 13,
+          "range": [
+            2,
+            1,
+            2,
+            21
+          ]
+        },
+        {
+          "name": "$list",
+          "kind": 13,
+          "range": [
+            3,
+            1,
+            3,
+            15
+          ]
+        },
+        {
+          "name": "$map",
+          "kind": 13,
+          "range": [
+            4,
+            1,
+            4,
+            19
+          ]
+        },
+        {
+          "name": "$computed",
+          "kind": 13,
+          "range": [
+            5,
+            1,
+            5,
+            21
+          ]
+        },
+        {
+          "name": "$nested",
+          "kind": 13,
+          "range": [
+            6,
+            1,
+            9,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_mixin_and_function",
+      "language": "scss",
+      "text": "@mixin button($color: blue, $size: 1rem) {\n  $local: darken($color, 10%);\n  color: $color;\n  font-size: $size;\n\n  &:hover {\n    color: darken($color, 20%);\n  }\n}\n\n@mixin plain {\n  display: block;\n}\n\n@function double($value) {\n  $result: $value * 2;\n  @return $result;\n}\n\n@function no-args() {\n  @return 1;\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "button",
+          "kind": 6,
+          "range": [
+            1,
+            1,
+            9,
+            2
+          ],
+          "selectionRange": [
+            1,
+            8,
+            1,
+            14
+          ],
+          "children": [
+            {
+              "name": "$local",
+              "kind": 13,
+              "range": [
+                2,
+                3,
+                2,
+                30
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                9
+              ]
+            },
+            {
+              "name": "&:hover",
+              "kind": 5,
+              "range": [
+                6,
+                3,
+                8,
+                4
+              ],
+              "selectionRange": [
+                6,
+                3,
+                6,
+                10
+              ]
+            }
+          ]
+        },
+        {
+          "name": "plain",
+          "kind": 6,
+          "range": [
+            11,
+            1,
+            13,
+            2
+          ],
+          "selectionRange": [
+            11,
+            8,
+            11,
+            13
+          ]
+        },
+        {
+          "name": "double",
+          "kind": 12,
+          "range": [
+            15,
+            1,
+            18,
+            2
+          ],
+          "selectionRange": [
+            15,
+            11,
+            15,
+            17
+          ],
+          "children": [
+            {
+              "name": "$result",
+              "kind": 13,
+              "range": [
+                16,
+                3,
+                16,
+                22
+              ],
+              "selectionRange": [
+                16,
+                3,
+                16,
+                10
+              ]
+            }
+          ]
+        },
+        {
+          "name": "no-args",
+          "kind": 12,
+          "range": [
+            20,
+            1,
+            22,
+            2
+          ],
+          "selectionRange": [
+            20,
+            11,
+            20,
+            18
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "button",
+          "kind": 6,
+          "range": [
+            1,
+            1,
+            9,
+            2
+          ]
+        },
+        {
+          "name": "$local",
+          "kind": 13,
+          "range": [
+            2,
+            3,
+            2,
+            30
+          ]
+        },
+        {
+          "name": "&:hover",
+          "kind": 5,
+          "range": [
+            6,
+            3,
+            8,
+            4
+          ]
+        },
+        {
+          "name": "plain",
+          "kind": 6,
+          "range": [
+            11,
+            1,
+            13,
+            2
+          ]
+        },
+        {
+          "name": "double",
+          "kind": 12,
+          "range": [
+            15,
+            1,
+            18,
+            2
+          ]
+        },
+        {
+          "name": "$result",
+          "kind": 13,
+          "range": [
+            16,
+            3,
+            16,
+            22
+          ]
+        },
+        {
+          "name": "no-args",
+          "kind": 12,
+          "range": [
+            20,
+            1,
+            22,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_rules_and_nesting",
+      "language": "scss",
+      "text": "body, html {\n  margin: 0;\n  padding: 0;\n}\n\n.card {\n  $gap: 8px;\n  padding: $gap;\n\n  &__title {\n    font-weight: bold;\n  }\n\n  &:hover, &:focus {\n    outline: 2px solid blue;\n  }\n\n  > .child {\n    color: red;\n  }\n}\n\n%placeholder {\n  color: red;\n}\n\n#main [data-x=\"y\"] {\n  color: blue;\n}\n\n@media screen and (min-width: 600px), print {\n  .card { display: flex; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "body",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            5
+          ]
+        },
+        {
+          "name": "html",
+          "kind": 5,
+          "range": [
+            1,
+            7,
+            4,
+            2
+          ],
+          "selectionRange": [
+            1,
+            7,
+            1,
+            11
+          ]
+        },
+        {
+          "name": ".card",
+          "kind": 5,
+          "range": [
+            6,
+            1,
+            21,
+            2
+          ],
+          "selectionRange": [
+            6,
+            1,
+            6,
+            6
+          ],
+          "children": [
+            {
+              "name": "$gap",
+              "kind": 13,
+              "range": [
+                7,
+                3,
+                7,
+                12
+              ],
+              "selectionRange": [
+                7,
+                3,
+                7,
+                7
+              ]
+            },
+            {
+              "name": "&__title",
+              "kind": 5,
+              "range": [
+                10,
+                3,
+                12,
+                4
+              ],
+              "selectionRange": [
+                10,
+                3,
+                10,
+                11
+              ]
+            },
+            {
+              "name": "&:hover",
+              "kind": 5,
+              "range": [
+                14,
+                3,
+                16,
+                4
+              ],
+              "selectionRange": [
+                14,
+                3,
+                14,
+                10
+              ]
+            },
+            {
+              "name": "&:focus",
+              "kind": 5,
+              "range": [
+                14,
+                12,
+                16,
+                4
+              ],
+              "selectionRange": [
+                14,
+                12,
+                14,
+                19
+              ]
+            },
+            {
+              "name": "> .child",
+              "kind": 5,
+              "range": [
+                18,
+                3,
+                20,
+                4
+              ],
+              "selectionRange": [
+                18,
+                3,
+                18,
+                11
+              ]
+            }
+          ]
+        },
+        {
+          "name": "%placeholder",
+          "kind": 5,
+          "range": [
+            23,
+            1,
+            25,
+            2
+          ],
+          "selectionRange": [
+            23,
+            1,
+            23,
+            13
+          ]
+        },
+        {
+          "name": "#main [data-x=\"y\"]",
+          "kind": 5,
+          "range": [
+            27,
+            1,
+            29,
+            2
+          ],
+          "selectionRange": [
+            27,
+            1,
+            27,
+            19
+          ]
+        },
+        {
+          "name": "@media screen and (min-width: 600px), print",
+          "kind": 2,
+          "range": [
+            31,
+            1,
+            33,
+            2
+          ],
+          "selectionRange": [
+            31,
+            8,
+            31,
+            44
+          ],
+          "children": [
+            {
+              "name": ".card",
+              "kind": 5,
+              "range": [
+                32,
+                3,
+                32,
+                27
+              ],
+              "selectionRange": [
+                32,
+                3,
+                32,
+                8
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "body",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ]
+        },
+        {
+          "name": "html",
+          "kind": 5,
+          "range": [
+            1,
+            7,
+            4,
+            2
+          ]
+        },
+        {
+          "name": ".card",
+          "kind": 5,
+          "range": [
+            6,
+            1,
+            21,
+            2
+          ]
+        },
+        {
+          "name": "$gap",
+          "kind": 13,
+          "range": [
+            7,
+            3,
+            7,
+            12
+          ]
+        },
+        {
+          "name": "&__title",
+          "kind": 5,
+          "range": [
+            10,
+            3,
+            12,
+            4
+          ]
+        },
+        {
+          "name": "&:hover",
+          "kind": 5,
+          "range": [
+            14,
+            3,
+            16,
+            4
+          ]
+        },
+        {
+          "name": "&:focus",
+          "kind": 5,
+          "range": [
+            14,
+            12,
+            16,
+            4
+          ]
+        },
+        {
+          "name": "> .child",
+          "kind": 5,
+          "range": [
+            18,
+            3,
+            20,
+            4
+          ]
+        },
+        {
+          "name": "%placeholder",
+          "kind": 5,
+          "range": [
+            23,
+            1,
+            25,
+            2
+          ]
+        },
+        {
+          "name": "#main [data-x=\"y\"]",
+          "kind": 5,
+          "range": [
+            27,
+            1,
+            29,
+            2
+          ]
+        },
+        {
+          "name": "@media screen and (min-width: 600px), print",
+          "kind": 2,
+          "range": [
+            31,
+            1,
+            33,
+            2
+          ]
+        },
+        {
+          "name": ".card",
+          "kind": 5,
+          "range": [
+            32,
+            3,
+            32,
+            27
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_media_queries",
+      "language": "scss",
+      "text": "@media screen {\n  .a { color: red; }\n\n  @media (min-width: 600px) {\n    .b { color: red; }\n  }\n}\n\n@media print {\n  .c { color: black; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            7,
+            2
+          ],
+          "selectionRange": [
+            1,
+            8,
+            1,
+            14
+          ],
+          "children": [
+            {
+              "name": ".a",
+              "kind": 5,
+              "range": [
+                2,
+                3,
+                2,
+                21
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                5
+              ]
+            },
+            {
+              "name": "@media (min-width: 600px)",
+              "kind": 2,
+              "range": [
+                4,
+                3,
+                6,
+                4
+              ],
+              "selectionRange": [
+                4,
+                10,
+                4,
+                28
+              ],
+              "children": [
+                {
+                  "name": ".b",
+                  "kind": 5,
+                  "range": [
+                    5,
+                    5,
+                    5,
+                    23
+                  ],
+                  "selectionRange": [
+                    5,
+                    5,
+                    5,
+                    7
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media print",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ],
+          "selectionRange": [
+            9,
+            8,
+            9,
+            13
+          ],
+          "children": [
+            {
+              "name": ".c",
+              "kind": 5,
+              "range": [
+                10,
+                3,
+                10,
+                23
+              ],
+              "selectionRange": [
+                10,
+                3,
+                10,
+                5
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            7,
+            2
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            21
+          ]
+        },
+        {
+          "name": "@media (min-width: 600px)",
+          "kind": 2,
+          "range": [
+            4,
+            3,
+            6,
+            4
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            5,
+            5,
+            5,
+            23
+          ]
+        },
+        {
+          "name": "@media print",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            10,
+            3,
+            10,
+            23
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_keyframes_fontface",
+      "language": "scss",
+      "text": "@keyframes fade {\n  from { opacity: 0; }\n  50% { opacity: 0.5; }\n  to { opacity: 1; }\n}\n\n@-webkit-keyframes spin {\n  to { transform: rotate(360deg); }\n}\n\n@font-face {\n  font-family: \"Custom\";\n  src: url(\"custom.woff2\");\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            5,
+            2
+          ],
+          "selectionRange": [
+            1,
+            12,
+            1,
+            16
+          ]
+        },
+        {
+          "name": "@keyframes spin",
+          "kind": 5,
+          "range": [
+            7,
+            1,
+            9,
+            2
+          ],
+          "selectionRange": [
+            7,
+            20,
+            7,
+            24
+          ]
+        },
+        {
+          "name": "@font-face",
+          "kind": 5,
+          "range": [
+            11,
+            1,
+            14,
+            2
+          ],
+          "selectionRange": [
+            11,
+            1,
+            11,
+            1
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            5,
+            2
+          ]
+        },
+        {
+          "name": "@keyframes spin",
+          "kind": 5,
+          "range": [
+            7,
+            1,
+            9,
+            2
+          ]
+        },
+        {
+          "name": "@font-face",
+          "kind": 5,
+          "range": [
+            11,
+            1,
+            14,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_keyframes_variable_children",
+      "language": "scss",
+      "text": "@keyframes pulse {\n  $start: 0.5;\n  from {\n    $inner: 1;\n    opacity: $start;\n  }\n  to { opacity: 1; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@keyframes pulse",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            8,
+            2
+          ],
+          "selectionRange": [
+            1,
+            12,
+            1,
+            17
+          ],
+          "children": [
+            {
+              "name": "$start",
+              "kind": 13,
+              "range": [
+                2,
+                3,
+                2,
+                14
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                9
+              ]
+            },
+            {
+              "name": "$inner",
+              "kind": 13,
+              "range": [
+                4,
+                5,
+                4,
+                14
+              ],
+              "selectionRange": [
+                4,
+                5,
+                4,
+                11
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@keyframes pulse",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            8,
+            2
+          ]
+        },
+        {
+          "name": "$start",
+          "kind": 13,
+          "range": [
+            2,
+            3,
+            2,
+            14
+          ]
+        },
+        {
+          "name": "$inner",
+          "kind": 13,
+          "range": [
+            4,
+            5,
+            4,
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_keyframes_percentage_lists",
+      "language": "scss",
+      "text": "@keyframes slide {\n  0%, 100% { transform: translateX(0); }\n  50%, 75% {\n    $mid: 10px;\n    transform: translateX($mid);\n  }\n  from, 20% { opacity: 0; }\n  to { opacity: 1; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@keyframes slide",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            9,
+            2
+          ],
+          "selectionRange": [
+            1,
+            12,
+            1,
+            17
+          ],
+          "children": [
+            {
+              "name": "$mid",
+              "kind": 13,
+              "range": [
+                4,
+                5,
+                4,
+                15
+              ],
+              "selectionRange": [
+                4,
+                5,
+                4,
+                9
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@keyframes slide",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            9,
+            2
+          ]
+        },
+        {
+          "name": "$mid",
+          "kind": 13,
+          "range": [
+            4,
+            5,
+            4,
+            15
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_interpolation_selectors_and_media",
+      "language": "scss",
+      "text": ".item-#{$i} {\n  color: red;\n}\n\n@media (min-width: $breakpoint) {\n  .grid-#{$cols} { display: grid; }\n}\n\n.multi, .other-#{$n} {\n  color: blue;\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".item-#{$i}",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            12
+          ]
+        },
+        {
+          "name": "@media (min-width: $breakpoint)",
+          "kind": 2,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ],
+          "selectionRange": [
+            5,
+            8,
+            5,
+            32
+          ],
+          "children": [
+            {
+              "name": ".grid-#{$cols}",
+              "kind": 5,
+              "range": [
+                6,
+                3,
+                6,
+                36
+              ],
+              "selectionRange": [
+                6,
+                3,
+                6,
+                17
+              ]
+            }
+          ]
+        },
+        {
+          "name": ".multi",
+          "kind": 5,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ],
+          "selectionRange": [
+            9,
+            1,
+            9,
+            7
+          ]
+        },
+        {
+          "name": ".other-#{$n}",
+          "kind": 5,
+          "range": [
+            9,
+            9,
+            11,
+            2
+          ],
+          "selectionRange": [
+            9,
+            9,
+            9,
+            21
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".item-#{$i}",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "name": "@media (min-width: $breakpoint)",
+          "kind": 2,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ]
+        },
+        {
+          "name": ".grid-#{$cols}",
+          "kind": 5,
+          "range": [
+            6,
+            3,
+            6,
+            36
+          ]
+        },
+        {
+          "name": ".multi",
+          "kind": 5,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ]
+        },
+        {
+          "name": ".other-#{$n}",
+          "kind": 5,
+          "range": [
+            9,
+            9,
+            11,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_at_root_variants",
+      "language": "scss",
+      "text": "@at-root {\n  .a { color: red; }\n  $v: 1;\n}\n\n@at-root (without: media) {\n  .b { color: red; }\n}\n\n@at-root (with: rule) {\n  @media screen { .c { color: red; } }\n}\n\n.a {\n  @at-root {\n    .d { color: red; }\n  }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@at-root",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            9
+          ],
+          "children": [
+            {
+              "name": ".a",
+              "kind": 5,
+              "range": [
+                2,
+                3,
+                2,
+                21
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                5
+              ]
+            },
+            {
+              "name": "$v",
+              "kind": 13,
+              "range": [
+                3,
+                3,
+                3,
+                8
+              ],
+              "selectionRange": [
+                3,
+                3,
+                3,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@at-root (without: media)",
+          "kind": 5,
+          "range": [
+            6,
+            1,
+            8,
+            2
+          ],
+          "selectionRange": [
+            6,
+            1,
+            6,
+            26
+          ],
+          "children": [
+            {
+              "name": ".b",
+              "kind": 5,
+              "range": [
+                7,
+                3,
+                7,
+                21
+              ],
+              "selectionRange": [
+                7,
+                3,
+                7,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@at-root (with: rule)",
+          "kind": 5,
+          "range": [
+            10,
+            1,
+            12,
+            2
+          ],
+          "selectionRange": [
+            10,
+            1,
+            10,
+            22
+          ],
+          "children": [
+            {
+              "name": "@media screen",
+              "kind": 2,
+              "range": [
+                11,
+                3,
+                11,
+                39
+              ],
+              "selectionRange": [
+                11,
+                10,
+                11,
+                16
+              ],
+              "children": [
+                {
+                  "name": ".c",
+                  "kind": 5,
+                  "range": [
+                    11,
+                    19,
+                    11,
+                    37
+                  ],
+                  "selectionRange": [
+                    11,
+                    19,
+                    11,
+                    21
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            14,
+            1,
+            18,
+            2
+          ],
+          "selectionRange": [
+            14,
+            1,
+            14,
+            3
+          ],
+          "children": [
+            {
+              "name": "@at-root",
+              "kind": 5,
+              "range": [
+                15,
+                3,
+                17,
+                4
+              ],
+              "selectionRange": [
+                15,
+                3,
+                15,
+                11
+              ],
+              "children": [
+                {
+                  "name": ".d",
+                  "kind": 5,
+                  "range": [
+                    16,
+                    5,
+                    16,
+                    23
+                  ],
+                  "selectionRange": [
+                    16,
+                    5,
+                    16,
+                    7
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@at-root",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            21
+          ]
+        },
+        {
+          "name": "$v",
+          "kind": 13,
+          "range": [
+            3,
+            3,
+            3,
+            8
+          ]
+        },
+        {
+          "name": "@at-root (without: media)",
+          "kind": 5,
+          "range": [
+            6,
+            1,
+            8,
+            2
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            7,
+            3,
+            7,
+            21
+          ]
+        },
+        {
+          "name": "@at-root (with: rule)",
+          "kind": 5,
+          "range": [
+            10,
+            1,
+            12,
+            2
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            11,
+            3,
+            11,
+            39
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            11,
+            19,
+            11,
+            37
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            14,
+            1,
+            18,
+            2
+          ]
+        },
+        {
+          "name": "@at-root",
+          "kind": 5,
+          "range": [
+            15,
+            3,
+            17,
+            4
+          ]
+        },
+        {
+          "name": ".d",
+          "kind": 5,
+          "range": [
+            16,
+            5,
+            16,
+            23
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_non_symbol_at_rules",
+      "language": "scss",
+      "text": "@supports (display: grid) {\n  .s { display: grid; }\n  $sv: 1;\n}\n\n@layer base {\n  .l { color: red; }\n}\n\n@container (min-width: 10px) {\n  .c { color: red; }\n}\n\n@page :first {\n  margin: 1cm;\n}\n\n@if $cond {\n  .if-rule { color: red; }\n  $iv: 2;\n}\n\n@for $i from 1 through 2 {\n  .for-#{$i} { width: $i; }\n}\n\n@each $k in a, b {\n  .each-#{$k} { color: red; }\n}\n\n@while $cond {\n  .while-rule { color: red; }\n}\n\n@use \"sass:math\";\n@forward \"foo\";\n@import \"bar\";\n\n.mixin-user {\n  @include button(red);\n  @extend %placeholder;\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".s",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            24
+          ],
+          "selectionRange": [
+            2,
+            3,
+            2,
+            5
+          ]
+        },
+        {
+          "name": "$sv",
+          "kind": 13,
+          "range": [
+            3,
+            3,
+            3,
+            9
+          ],
+          "selectionRange": [
+            3,
+            3,
+            3,
+            6
+          ]
+        },
+        {
+          "name": ".l",
+          "kind": 5,
+          "range": [
+            7,
+            3,
+            7,
+            21
+          ],
+          "selectionRange": [
+            7,
+            3,
+            7,
+            5
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            11,
+            3,
+            11,
+            21
+          ],
+          "selectionRange": [
+            11,
+            3,
+            11,
+            5
+          ]
+        },
+        {
+          "name": ".if-rule",
+          "kind": 5,
+          "range": [
+            19,
+            3,
+            19,
+            27
+          ],
+          "selectionRange": [
+            19,
+            3,
+            19,
+            11
+          ]
+        },
+        {
+          "name": "$iv",
+          "kind": 13,
+          "range": [
+            20,
+            3,
+            20,
+            9
+          ],
+          "selectionRange": [
+            20,
+            3,
+            20,
+            6
+          ]
+        },
+        {
+          "name": ".for-#{$i}",
+          "kind": 5,
+          "range": [
+            24,
+            3,
+            24,
+            28
+          ],
+          "selectionRange": [
+            24,
+            3,
+            24,
+            13
+          ]
+        },
+        {
+          "name": ".each-#{$k}",
+          "kind": 5,
+          "range": [
+            28,
+            3,
+            28,
+            30
+          ],
+          "selectionRange": [
+            28,
+            3,
+            28,
+            14
+          ]
+        },
+        {
+          "name": ".while-rule",
+          "kind": 5,
+          "range": [
+            32,
+            3,
+            32,
+            30
+          ],
+          "selectionRange": [
+            32,
+            3,
+            32,
+            14
+          ]
+        },
+        {
+          "name": ".mixin-user",
+          "kind": 5,
+          "range": [
+            39,
+            1,
+            42,
+            2
+          ],
+          "selectionRange": [
+            39,
+            1,
+            39,
+            12
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".s",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            24
+          ]
+        },
+        {
+          "name": "$sv",
+          "kind": 13,
+          "range": [
+            3,
+            3,
+            3,
+            9
+          ]
+        },
+        {
+          "name": ".l",
+          "kind": 5,
+          "range": [
+            7,
+            3,
+            7,
+            21
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            11,
+            3,
+            11,
+            21
+          ]
+        },
+        {
+          "name": ".if-rule",
+          "kind": 5,
+          "range": [
+            19,
+            3,
+            19,
+            27
+          ]
+        },
+        {
+          "name": "$iv",
+          "kind": 13,
+          "range": [
+            20,
+            3,
+            20,
+            9
+          ]
+        },
+        {
+          "name": ".for-#{$i}",
+          "kind": 5,
+          "range": [
+            24,
+            3,
+            24,
+            28
+          ]
+        },
+        {
+          "name": ".each-#{$k}",
+          "kind": 5,
+          "range": [
+            28,
+            3,
+            28,
+            30
+          ]
+        },
+        {
+          "name": ".while-rule",
+          "kind": 5,
+          "range": [
+            32,
+            3,
+            32,
+            30
+          ]
+        },
+        {
+          "name": ".mixin-user",
+          "kind": 5,
+          "range": [
+            39,
+            1,
+            42,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_nested_mixin_and_media",
+      "language": "scss",
+      "text": ".outer {\n  @mixin nested($a) {\n    $v: 1px;\n    color: $a;\n  }\n  color: red;\n}\n\n@media screen {\n  @mixin in-media { color: red; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".outer",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            7,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            7
+          ],
+          "children": [
+            {
+              "name": "nested",
+              "kind": 6,
+              "range": [
+                2,
+                3,
+                5,
+                4
+              ],
+              "selectionRange": [
+                2,
+                10,
+                2,
+                16
+              ],
+              "children": [
+                {
+                  "name": "$v",
+                  "kind": 13,
+                  "range": [
+                    3,
+                    5,
+                    3,
+                    12
+                  ],
+                  "selectionRange": [
+                    3,
+                    5,
+                    3,
+                    7
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ],
+          "selectionRange": [
+            9,
+            8,
+            9,
+            14
+          ],
+          "children": [
+            {
+              "name": "in-media",
+              "kind": 6,
+              "range": [
+                10,
+                3,
+                10,
+                34
+              ],
+              "selectionRange": [
+                10,
+                10,
+                10,
+                18
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".outer",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            7,
+            2
+          ]
+        },
+        {
+          "name": "nested",
+          "kind": 6,
+          "range": [
+            2,
+            3,
+            5,
+            4
+          ]
+        },
+        {
+          "name": "$v",
+          "kind": 13,
+          "range": [
+            3,
+            5,
+            3,
+            12
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ]
+        },
+        {
+          "name": "in-media",
+          "kind": 6,
+          "range": [
+            10,
+            3,
+            10,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_nested_at_rules",
+      "language": "scss",
+      "text": ".x {\n  @media screen { .m { color: red; } }\n  @supports (display: grid) { .s { display: grid; } }\n  @font-face { font-family: F; }\n  @keyframes fade { from { opacity: 0; } }\n  @layer x { .l { color: red; } }\n  @container (min-width: 10px) { .c { color: red; } }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".x",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            8,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            3
+          ],
+          "children": [
+            {
+              "name": "@media screen",
+              "kind": 2,
+              "range": [
+                2,
+                3,
+                2,
+                39
+              ],
+              "selectionRange": [
+                2,
+                10,
+                2,
+                16
+              ],
+              "children": [
+                {
+                  "name": ".m",
+                  "kind": 5,
+                  "range": [
+                    2,
+                    19,
+                    2,
+                    37
+                  ],
+                  "selectionRange": [
+                    2,
+                    19,
+                    2,
+                    21
+                  ]
+                }
+              ]
+            },
+            {
+              "name": ".s",
+              "kind": 5,
+              "range": [
+                3,
+                31,
+                3,
+                52
+              ],
+              "selectionRange": [
+                3,
+                31,
+                3,
+                33
+              ]
+            },
+            {
+              "name": "@font-face",
+              "kind": 5,
+              "range": [
+                4,
+                3,
+                4,
+                33
+              ],
+              "selectionRange": [
+                4,
+                3,
+                4,
+                3
+              ]
+            },
+            {
+              "name": "@keyframes fade",
+              "kind": 5,
+              "range": [
+                5,
+                3,
+                5,
+                43
+              ],
+              "selectionRange": [
+                5,
+                14,
+                5,
+                18
+              ]
+            },
+            {
+              "name": ".l",
+              "kind": 5,
+              "range": [
+                6,
+                14,
+                6,
+                32
+              ],
+              "selectionRange": [
+                6,
+                14,
+                6,
+                16
+              ]
+            },
+            {
+              "name": ".c",
+              "kind": 5,
+              "range": [
+                7,
+                34,
+                7,
+                52
+              ],
+              "selectionRange": [
+                7,
+                34,
+                7,
+                36
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".x",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            8,
+            2
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            2,
+            3,
+            2,
+            39
+          ]
+        },
+        {
+          "name": ".m",
+          "kind": 5,
+          "range": [
+            2,
+            19,
+            2,
+            37
+          ]
+        },
+        {
+          "name": ".s",
+          "kind": 5,
+          "range": [
+            3,
+            31,
+            3,
+            52
+          ]
+        },
+        {
+          "name": "@font-face",
+          "kind": 5,
+          "range": [
+            4,
+            3,
+            4,
+            33
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            5,
+            3,
+            5,
+            43
+          ]
+        },
+        {
+          "name": ".l",
+          "kind": 5,
+          "range": [
+            6,
+            14,
+            6,
+            32
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            7,
+            34,
+            7,
+            52
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_media_comments_and_empty_prelude",
+      "language": "scss",
+      "text": "@media /*x*/ screen and (min-width: 10px) {\n  .a { color: red; }\n}\n\n@media /*only*/ {\n  .b { color: red; }\n}\n\n@media screen /*tail*/ {\n  .c { color: red; }\n}\n\n@media {\n  .d { color: red; }\n}\n\n@keyframes /*c*/ fade {\n  from { opacity: 0; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@media screen and (min-width: 10px)",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ],
+          "selectionRange": [
+            1,
+            14,
+            1,
+            42
+          ],
+          "children": [
+            {
+              "name": ".a",
+              "kind": 5,
+              "range": [
+                2,
+                3,
+                2,
+                21
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ],
+          "selectionRange": [
+            5,
+            17,
+            5,
+            17
+          ],
+          "children": [
+            {
+              "name": ".b",
+              "kind": 5,
+              "range": [
+                6,
+                3,
+                6,
+                21
+              ],
+              "selectionRange": [
+                6,
+                3,
+                6,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ],
+          "selectionRange": [
+            9,
+            8,
+            9,
+            14
+          ],
+          "children": [
+            {
+              "name": ".c",
+              "kind": 5,
+              "range": [
+                10,
+                3,
+                10,
+                21
+              ],
+              "selectionRange": [
+                10,
+                3,
+                10,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            13,
+            1,
+            15,
+            2
+          ],
+          "selectionRange": [
+            13,
+            8,
+            13,
+            8
+          ],
+          "children": [
+            {
+              "name": ".d",
+              "kind": 5,
+              "range": [
+                14,
+                3,
+                14,
+                21
+              ],
+              "selectionRange": [
+                14,
+                3,
+                14,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            17,
+            1,
+            19,
+            2
+          ],
+          "selectionRange": [
+            17,
+            18,
+            17,
+            22
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@media screen and (min-width: 10px)",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            21
+          ]
+        },
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            6,
+            3,
+            6,
+            21
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            10,
+            3,
+            10,
+            21
+          ]
+        },
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            13,
+            1,
+            15,
+            2
+          ]
+        },
+        {
+          "name": ".d",
+          "kind": 5,
+          "range": [
+            14,
+            3,
+            14,
+            21
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            17,
+            1,
+            19,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_media_without_block",
+      "language": "scss",
+      "text": "@media screen;\n.a { color: red; }\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            1,
+            15
+          ],
+          "selectionRange": [
+            1,
+            8,
+            1,
+            14
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            2,
+            19
+          ],
+          "selectionRange": [
+            2,
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            1,
+            15
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            2,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_top_level_media_and_keyframes_with_comments",
+      "language": "scss",
+      "text": "@media print {\n  // a line comment in the media body\n  .print { color: black; }\n}\n\n@keyframes fade /* between */ {\n  from { opacity: 0; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@media print",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ],
+          "selectionRange": [
+            1,
+            8,
+            1,
+            13
+          ],
+          "children": [
+            {
+              "name": ".print",
+              "kind": 5,
+              "range": [
+                3,
+                3,
+                3,
+                27
+              ],
+              "selectionRange": [
+                3,
+                3,
+                3,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            6,
+            1,
+            8,
+            2
+          ],
+          "selectionRange": [
+            6,
+            12,
+            6,
+            16
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@media print",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ]
+        },
+        {
+          "name": ".print",
+          "kind": 5,
+          "range": [
+            3,
+            3,
+            3,
+            27
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            6,
+            1,
+            8,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_single_line_rules",
+      "language": "scss",
+      "text": "a { color: red; }\nb { color: blue; }\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            1,
+            18
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            2
+          ]
+        },
+        {
+          "name": "b",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            2,
+            19
+          ],
+          "selectionRange": [
+            2,
+            1,
+            2,
+            2
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            1,
+            18
+          ]
+        },
+        {
+          "name": "b",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            2,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_top_level_variables",
+      "language": "less",
+      "text": "@color: red;\n@size: 12px;\n@var-with-dash: 3;\n@computed: @size * 2;\n@list: 1, 2, 3;\n@font-stack: \"Helvetica\", Arial, sans-serif;\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@color",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            7
+          ]
+        },
+        {
+          "name": "@size",
+          "kind": 13,
+          "range": [
+            2,
+            1,
+            2,
+            12
+          ],
+          "selectionRange": [
+            2,
+            1,
+            2,
+            6
+          ]
+        },
+        {
+          "name": "@var-with-dash",
+          "kind": 13,
+          "range": [
+            3,
+            1,
+            3,
+            18
+          ],
+          "selectionRange": [
+            3,
+            1,
+            3,
+            15
+          ]
+        },
+        {
+          "name": "@computed",
+          "kind": 13,
+          "range": [
+            4,
+            1,
+            4,
+            21
+          ],
+          "selectionRange": [
+            4,
+            1,
+            4,
+            10
+          ]
+        },
+        {
+          "name": "@list",
+          "kind": 13,
+          "range": [
+            5,
+            1,
+            5,
+            15
+          ],
+          "selectionRange": [
+            5,
+            1,
+            5,
+            6
+          ]
+        },
+        {
+          "name": "@font-stack",
+          "kind": 13,
+          "range": [
+            6,
+            1,
+            6,
+            44
+          ],
+          "selectionRange": [
+            6,
+            1,
+            6,
+            12
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@color",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ]
+        },
+        {
+          "name": "@size",
+          "kind": 13,
+          "range": [
+            2,
+            1,
+            2,
+            12
+          ]
+        },
+        {
+          "name": "@var-with-dash",
+          "kind": 13,
+          "range": [
+            3,
+            1,
+            3,
+            18
+          ]
+        },
+        {
+          "name": "@computed",
+          "kind": 13,
+          "range": [
+            4,
+            1,
+            4,
+            21
+          ]
+        },
+        {
+          "name": "@list",
+          "kind": 13,
+          "range": [
+            5,
+            1,
+            5,
+            15
+          ]
+        },
+        {
+          "name": "@font-stack",
+          "kind": 13,
+          "range": [
+            6,
+            1,
+            6,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_lookup_variables",
+      "language": "less",
+      "text": "@map[a]: 1;\n@map[a][b]: 2;\n@map[foo]: 4;\n@after: 5;\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@map[a",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            11
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            7
+          ]
+        },
+        {
+          "name": "@map[a][b",
+          "kind": 13,
+          "range": [
+            2,
+            1,
+            2,
+            14
+          ],
+          "selectionRange": [
+            2,
+            1,
+            2,
+            10
+          ]
+        },
+        {
+          "name": "@map[foo",
+          "kind": 13,
+          "range": [
+            3,
+            1,
+            3,
+            13
+          ],
+          "selectionRange": [
+            3,
+            1,
+            3,
+            9
+          ]
+        },
+        {
+          "name": "@after",
+          "kind": 13,
+          "range": [
+            4,
+            1,
+            4,
+            10
+          ],
+          "selectionRange": [
+            4,
+            1,
+            4,
+            7
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@map[a",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            11
+          ]
+        },
+        {
+          "name": "@map[a][b",
+          "kind": 13,
+          "range": [
+            2,
+            1,
+            2,
+            14
+          ]
+        },
+        {
+          "name": "@map[foo",
+          "kind": 13,
+          "range": [
+            3,
+            1,
+            3,
+            13
+          ]
+        },
+        {
+          "name": "@after",
+          "kind": 13,
+          "range": [
+            4,
+            1,
+            4,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_detached_ruleset_variable",
+      "language": "less",
+      "text": "@detached: {\n  color: red;\n  @inside: 1;\n};\n\n@after: 2;\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@detached",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            10
+          ]
+        },
+        {
+          "name": "@inside",
+          "kind": 13,
+          "range": [
+            3,
+            3,
+            3,
+            13
+          ],
+          "selectionRange": [
+            3,
+            3,
+            3,
+            10
+          ]
+        },
+        {
+          "name": "@after",
+          "kind": 13,
+          "range": [
+            6,
+            1,
+            6,
+            10
+          ],
+          "selectionRange": [
+            6,
+            1,
+            6,
+            7
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@detached",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ]
+        },
+        {
+          "name": "@inside",
+          "kind": 13,
+          "range": [
+            3,
+            3,
+            3,
+            13
+          ]
+        },
+        {
+          "name": "@after",
+          "kind": 13,
+          "range": [
+            6,
+            1,
+            6,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_mixins_and_namespaces",
+      "language": "less",
+      "text": ".mixin(@a: 1px) {\n  color: @a;\n}\n\n.mixin(@a; @b: 2px) {\n  width: @a;\n}\n\n#ns {\n  .m(@x) {\n    width: @x;\n  }\n}\n\n.outer {\n  .inner(@x) {\n    width: @x;\n  }\n}\n\n.anon(@a: 1px) {\n  color: @a;\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".mixin",
+          "kind": 6,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            7
+          ]
+        },
+        {
+          "name": ".mixin",
+          "kind": 6,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ],
+          "selectionRange": [
+            5,
+            1,
+            5,
+            7
+          ]
+        },
+        {
+          "name": "#ns",
+          "kind": 5,
+          "range": [
+            9,
+            1,
+            13,
+            2
+          ],
+          "selectionRange": [
+            9,
+            1,
+            9,
+            4
+          ],
+          "children": [
+            {
+              "name": ".m",
+              "kind": 6,
+              "range": [
+                10,
+                3,
+                12,
+                4
+              ],
+              "selectionRange": [
+                10,
+                3,
+                10,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": ".outer",
+          "kind": 5,
+          "range": [
+            15,
+            1,
+            19,
+            2
+          ],
+          "selectionRange": [
+            15,
+            1,
+            15,
+            7
+          ],
+          "children": [
+            {
+              "name": ".inner",
+              "kind": 6,
+              "range": [
+                16,
+                3,
+                18,
+                4
+              ],
+              "selectionRange": [
+                16,
+                3,
+                16,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "name": ".anon",
+          "kind": 6,
+          "range": [
+            21,
+            1,
+            23,
+            2
+          ],
+          "selectionRange": [
+            21,
+            1,
+            21,
+            6
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".mixin",
+          "kind": 6,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "name": ".mixin",
+          "kind": 6,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ]
+        },
+        {
+          "name": "#ns",
+          "kind": 5,
+          "range": [
+            9,
+            1,
+            13,
+            2
+          ]
+        },
+        {
+          "name": ".m",
+          "kind": 6,
+          "range": [
+            10,
+            3,
+            12,
+            4
+          ]
+        },
+        {
+          "name": ".outer",
+          "kind": 5,
+          "range": [
+            15,
+            1,
+            19,
+            2
+          ]
+        },
+        {
+          "name": ".inner",
+          "kind": 6,
+          "range": [
+            16,
+            3,
+            18,
+            4
+          ]
+        },
+        {
+          "name": ".anon",
+          "kind": 6,
+          "range": [
+            21,
+            1,
+            23,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_mixin_and_selector_guards",
+      "language": "less",
+      "text": ".m(@a: 1px) when (@a > 0) {\n  color: @a;\n}\n\n.guarded when (@color = red) {\n  color: blue;\n}\n\n.m(@a) when (@a > 0), (@a < -10) {\n  width: @a;\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".m",
+          "kind": 6,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            3
+          ]
+        },
+        {
+          "name": ".guarded when (@color = red)",
+          "kind": 5,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ],
+          "selectionRange": [
+            5,
+            1,
+            5,
+            29
+          ]
+        },
+        {
+          "name": ".m",
+          "kind": 6,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ],
+          "selectionRange": [
+            9,
+            1,
+            9,
+            3
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".m",
+          "kind": 6,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "name": ".guarded when (@color = red)",
+          "kind": 5,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ]
+        },
+        {
+          "name": ".m",
+          "kind": 6,
+          "range": [
+            9,
+            1,
+            11,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_rules_and_nesting",
+      "language": "less",
+      "text": ".a, .b {\n  @local: 1px;\n  color: @color;\n\n  .nested {\n    width: 2px;\n  }\n\n  &:hover {\n    color: blue;\n  }\n\n  @media screen {\n    color: red;\n  }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            16,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            3
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            1,
+            5,
+            16,
+            2
+          ],
+          "selectionRange": [
+            1,
+            5,
+            1,
+            7
+          ],
+          "children": [
+            {
+              "name": "@local",
+              "kind": 13,
+              "range": [
+                2,
+                3,
+                2,
+                14
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                9
+              ]
+            },
+            {
+              "name": ".nested",
+              "kind": 5,
+              "range": [
+                5,
+                3,
+                7,
+                4
+              ],
+              "selectionRange": [
+                5,
+                3,
+                5,
+                10
+              ]
+            },
+            {
+              "name": "&:hover",
+              "kind": 5,
+              "range": [
+                9,
+                3,
+                11,
+                4
+              ],
+              "selectionRange": [
+                9,
+                3,
+                9,
+                10
+              ]
+            },
+            {
+              "name": "@media screen",
+              "kind": 2,
+              "range": [
+                13,
+                3,
+                15,
+                4
+              ],
+              "selectionRange": [
+                13,
+                10,
+                13,
+                16
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            16,
+            2
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            1,
+            5,
+            16,
+            2
+          ]
+        },
+        {
+          "name": "@local",
+          "kind": 13,
+          "range": [
+            2,
+            3,
+            2,
+            14
+          ]
+        },
+        {
+          "name": ".nested",
+          "kind": 5,
+          "range": [
+            5,
+            3,
+            7,
+            4
+          ]
+        },
+        {
+          "name": "&:hover",
+          "kind": 5,
+          "range": [
+            9,
+            3,
+            11,
+            4
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            13,
+            3,
+            15,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_media_queries",
+      "language": "less",
+      "text": "@media {\n  .a { color: red; }\n}\n\n@media /*x*/ screen and (min-width: 10px) {\n  .b { color: red; }\n}\n\n@media print {\n  .c { color: black; }\n\n  @media (orientation: landscape) {\n    .d { color: blue; }\n  }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ],
+          "selectionRange": [
+            1,
+            8,
+            1,
+            8
+          ],
+          "children": [
+            {
+              "name": ".a",
+              "kind": 5,
+              "range": [
+                2,
+                3,
+                2,
+                21
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media screen and (min-width: 10px)",
+          "kind": 2,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ],
+          "selectionRange": [
+            5,
+            14,
+            5,
+            42
+          ],
+          "children": [
+            {
+              "name": ".b",
+              "kind": 5,
+              "range": [
+                6,
+                3,
+                6,
+                21
+              ],
+              "selectionRange": [
+                6,
+                3,
+                6,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media print",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            15,
+            2
+          ],
+          "selectionRange": [
+            9,
+            8,
+            9,
+            13
+          ],
+          "children": [
+            {
+              "name": ".c",
+              "kind": 5,
+              "range": [
+                10,
+                3,
+                10,
+                23
+              ],
+              "selectionRange": [
+                10,
+                3,
+                10,
+                5
+              ]
+            },
+            {
+              "name": "@media (orientation: landscape)",
+              "kind": 2,
+              "range": [
+                12,
+                3,
+                14,
+                4
+              ],
+              "selectionRange": [
+                12,
+                10,
+                12,
+                34
+              ],
+              "children": [
+                {
+                  "name": ".d",
+                  "kind": 5,
+                  "range": [
+                    13,
+                    5,
+                    13,
+                    24
+                  ],
+                  "selectionRange": [
+                    13,
+                    5,
+                    13,
+                    7
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            21
+          ]
+        },
+        {
+          "name": "@media screen and (min-width: 10px)",
+          "kind": 2,
+          "range": [
+            5,
+            1,
+            7,
+            2
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            6,
+            3,
+            6,
+            21
+          ]
+        },
+        {
+          "name": "@media print",
+          "kind": 2,
+          "range": [
+            9,
+            1,
+            15,
+            2
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            10,
+            3,
+            10,
+            23
+          ]
+        },
+        {
+          "name": "@media (orientation: landscape)",
+          "kind": 2,
+          "range": [
+            12,
+            3,
+            14,
+            4
+          ]
+        },
+        {
+          "name": ".d",
+          "kind": 5,
+          "range": [
+            13,
+            5,
+            13,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_keyframes_and_fontface",
+      "language": "less",
+      "text": "@keyframes fade {\n  from { opacity: 0; }\n  50% { opacity: 0.5; }\n  to { opacity: 1; }\n}\n\n@-webkit-keyframes spin {\n  to { transform: rotate(360deg); }\n}\n\n@font-face {\n  font-family: \"Custom\";\n  src: url(\"custom.woff2\");\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            5,
+            2
+          ],
+          "selectionRange": [
+            1,
+            12,
+            1,
+            16
+          ]
+        },
+        {
+          "name": "@keyframes spin",
+          "kind": 5,
+          "range": [
+            7,
+            1,
+            9,
+            2
+          ],
+          "selectionRange": [
+            7,
+            20,
+            7,
+            24
+          ]
+        },
+        {
+          "name": "@font-face",
+          "kind": 5,
+          "range": [
+            11,
+            1,
+            14,
+            2
+          ],
+          "selectionRange": [
+            11,
+            1,
+            11,
+            1
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            5,
+            2
+          ]
+        },
+        {
+          "name": "@keyframes spin",
+          "kind": 5,
+          "range": [
+            7,
+            1,
+            9,
+            2
+          ]
+        },
+        {
+          "name": "@font-face",
+          "kind": 5,
+          "range": [
+            11,
+            1,
+            14,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_keyframes_variable_name",
+      "language": "less",
+      "text": "@name: fade;\n@keyframes @name {\n  from { opacity: 0; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@name",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            6
+          ]
+        },
+        {
+          "name": "@keyframes @name",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            4,
+            2
+          ],
+          "selectionRange": [
+            2,
+            12,
+            2,
+            17
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@name",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ]
+        },
+        {
+          "name": "@keyframes @name",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            4,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_keyframes_variable_children",
+      "language": "less",
+      "text": "@keyframes fade {\n  from {\n    @v: 1;\n    opacity: 0;\n  }\n  to { opacity: 1; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            7,
+            2
+          ],
+          "selectionRange": [
+            1,
+            12,
+            1,
+            16
+          ],
+          "children": [
+            {
+              "name": "@v",
+              "kind": 13,
+              "range": [
+                3,
+                5,
+                3,
+                10
+              ],
+              "selectionRange": [
+                3,
+                5,
+                3,
+                7
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            7,
+            2
+          ]
+        },
+        {
+          "name": "@v",
+          "kind": 13,
+          "range": [
+            3,
+            5,
+            3,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_keyframes_percentage_lists",
+      "language": "less",
+      "text": "@keyframes slide {\n  0%, 100% { transform: translateX(0); }\n  50%, 75% {\n    @mid: 10px;\n    transform: translateX(@mid);\n  }\n  from, 20% { opacity: 0; }\n  to { opacity: 1; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@keyframes slide",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            9,
+            2
+          ],
+          "selectionRange": [
+            1,
+            12,
+            1,
+            17
+          ],
+          "children": [
+            {
+              "name": "@mid",
+              "kind": 13,
+              "range": [
+                4,
+                5,
+                4,
+                15
+              ],
+              "selectionRange": [
+                4,
+                5,
+                4,
+                9
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@keyframes slide",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            9,
+            2
+          ]
+        },
+        {
+          "name": "@mid",
+          "kind": 13,
+          "range": [
+            4,
+            5,
+            4,
+            15
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_non_symbol_at_rules",
+      "language": "less",
+      "text": "@supports (display: grid) {\n  .s { display: grid; }\n  @sv: 1;\n}\n\n@layer base {\n  .l { color: red; }\n}\n\n@container (min-width: 10px) {\n  .c { color: red; }\n}\n\n@plugin \"my-plugin\";\n@import \"foo\";\n@import (css) \"bar\";\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".s",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            24
+          ],
+          "selectionRange": [
+            2,
+            3,
+            2,
+            5
+          ]
+        },
+        {
+          "name": "@sv",
+          "kind": 13,
+          "range": [
+            3,
+            3,
+            3,
+            9
+          ],
+          "selectionRange": [
+            3,
+            3,
+            3,
+            6
+          ]
+        },
+        {
+          "name": ".l",
+          "kind": 5,
+          "range": [
+            7,
+            3,
+            7,
+            21
+          ],
+          "selectionRange": [
+            7,
+            3,
+            7,
+            5
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            11,
+            3,
+            11,
+            21
+          ],
+          "selectionRange": [
+            11,
+            3,
+            11,
+            5
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".s",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            24
+          ]
+        },
+        {
+          "name": "@sv",
+          "kind": 13,
+          "range": [
+            3,
+            3,
+            3,
+            9
+          ]
+        },
+        {
+          "name": ".l",
+          "kind": 5,
+          "range": [
+            7,
+            3,
+            7,
+            21
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            11,
+            3,
+            11,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_nested_at_rules",
+      "language": "less",
+      "text": ".x {\n  @media screen { .m { color: red; } }\n  @supports (display: grid) { .s { display: grid; } }\n  @font-face { font-family: F; }\n  @keyframes fade { from { opacity: 0; } }\n  @layer x { .l { color: red; } }\n  @container (min-width: 10px) { .c { color: red; } }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".x",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            8,
+            2
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            3
+          ],
+          "children": [
+            {
+              "name": "@media screen",
+              "kind": 2,
+              "range": [
+                2,
+                3,
+                2,
+                39
+              ],
+              "selectionRange": [
+                2,
+                10,
+                2,
+                16
+              ],
+              "children": [
+                {
+                  "name": ".m",
+                  "kind": 5,
+                  "range": [
+                    2,
+                    19,
+                    2,
+                    37
+                  ],
+                  "selectionRange": [
+                    2,
+                    19,
+                    2,
+                    21
+                  ]
+                }
+              ]
+            },
+            {
+              "name": ".s",
+              "kind": 5,
+              "range": [
+                3,
+                31,
+                3,
+                52
+              ],
+              "selectionRange": [
+                3,
+                31,
+                3,
+                33
+              ]
+            },
+            {
+              "name": "@keyframes fade",
+              "kind": 5,
+              "range": [
+                5,
+                3,
+                5,
+                43
+              ],
+              "selectionRange": [
+                5,
+                14,
+                5,
+                18
+              ]
+            },
+            {
+              "name": ".l",
+              "kind": 5,
+              "range": [
+                6,
+                14,
+                6,
+                32
+              ],
+              "selectionRange": [
+                6,
+                14,
+                6,
+                16
+              ]
+            },
+            {
+              "name": ".c",
+              "kind": 5,
+              "range": [
+                7,
+                34,
+                7,
+                52
+              ],
+              "selectionRange": [
+                7,
+                34,
+                7,
+                36
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".x",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            8,
+            2
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            2,
+            3,
+            2,
+            39
+          ]
+        },
+        {
+          "name": ".m",
+          "kind": 5,
+          "range": [
+            2,
+            19,
+            2,
+            37
+          ]
+        },
+        {
+          "name": ".s",
+          "kind": 5,
+          "range": [
+            3,
+            31,
+            3,
+            52
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            5,
+            3,
+            5,
+            43
+          ]
+        },
+        {
+          "name": ".l",
+          "kind": 5,
+          "range": [
+            6,
+            14,
+            6,
+            32
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            7,
+            34,
+            7,
+            52
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_mixin_references_are_not_symbols",
+      "language": "less",
+      "text": "@color: red;\n\n.mixin();\n.mixin(@color);\n#ns > .mixin();\n\n.a {\n  .mixin();\n  .nested {\n    color: @color;\n  }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@color",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            7
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            7,
+            1,
+            12,
+            2
+          ],
+          "selectionRange": [
+            7,
+            1,
+            7,
+            3
+          ],
+          "children": [
+            {
+              "name": ".nested",
+              "kind": 5,
+              "range": [
+                9,
+                3,
+                11,
+                4
+              ],
+              "selectionRange": [
+                9,
+                3,
+                9,
+                10
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@color",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            7,
+            1,
+            12,
+            2
+          ]
+        },
+        {
+          "name": ".nested",
+          "kind": 5,
+          "range": [
+            9,
+            3,
+            11,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_media_comments_and_prelude",
+      "language": "less",
+      "text": "@media /*x*/ screen and (min-width: 10px) {\n  .a { color: red; }\n}\n@media /*only*/ {\n  .b { color: red; }\n}\n@media screen /*tail*/ {\n  .c { color: red; }\n}\n@keyframes /*c*/ fade {\n  from { opacity: 0; }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@media screen and (min-width: 10px)",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ],
+          "selectionRange": [
+            1,
+            14,
+            1,
+            42
+          ],
+          "children": [
+            {
+              "name": ".a",
+              "kind": 5,
+              "range": [
+                2,
+                3,
+                2,
+                21
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            4,
+            1,
+            6,
+            2
+          ],
+          "selectionRange": [
+            4,
+            17,
+            4,
+            17
+          ],
+          "children": [
+            {
+              "name": ".b",
+              "kind": 5,
+              "range": [
+                5,
+                3,
+                5,
+                21
+              ],
+              "selectionRange": [
+                5,
+                3,
+                5,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            7,
+            1,
+            9,
+            2
+          ],
+          "selectionRange": [
+            7,
+            8,
+            7,
+            14
+          ],
+          "children": [
+            {
+              "name": ".c",
+              "kind": 5,
+              "range": [
+                8,
+                3,
+                8,
+                21
+              ],
+              "selectionRange": [
+                8,
+                3,
+                8,
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            10,
+            1,
+            12,
+            2
+          ],
+          "selectionRange": [
+            10,
+            18,
+            10,
+            22
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@media screen and (min-width: 10px)",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            21
+          ]
+        },
+        {
+          "name": "@media ",
+          "kind": 2,
+          "range": [
+            4,
+            1,
+            6,
+            2
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            5,
+            3,
+            5,
+            21
+          ]
+        },
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            7,
+            1,
+            9,
+            2
+          ]
+        },
+        {
+          "name": ".c",
+          "kind": 5,
+          "range": [
+            8,
+            3,
+            8,
+            21
+          ]
+        },
+        {
+          "name": "@keyframes fade",
+          "kind": 5,
+          "range": [
+            10,
+            1,
+            12,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_media_without_block",
+      "language": "less",
+      "text": "@media screen;\n.a { color: red; }\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            1,
+            15
+          ],
+          "selectionRange": [
+            1,
+            8,
+            1,
+            14
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            2,
+            19
+          ],
+          "selectionRange": [
+            2,
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@media screen",
+          "kind": 2,
+          "range": [
+            1,
+            1,
+            1,
+            15
+          ]
+        },
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            2,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_single_line_rules",
+      "language": "less",
+      "text": ".a { color: red; }\n.b { color: blue; }\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            1,
+            19
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            3
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            2,
+            20
+          ],
+          "selectionRange": [
+            2,
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".a",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            1,
+            19
+          ]
+        },
+        {
+          "name": ".b",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            2,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scss_keyframes_interpolation_name",
+      "language": "scss",
+      "text": "$name: fade;\n@keyframes #{$name} {\n  from { opacity: 0; }\n}\n",
+      "covered": false,
+      "hierarchical": [
+        {
+          "name": "$name",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            6
+          ]
+        },
+        {
+          "name": "@keyframes #{$name}",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            4,
+            2
+          ],
+          "selectionRange": [
+            2,
+            12,
+            2,
+            20
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "$name",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ]
+        },
+        {
+          "name": "@keyframes #{$name}",
+          "kind": 5,
+          "range": [
+            2,
+            1,
+            4,
+            2
+          ]
+        }
+      ],
+      "note": "Upstream SCSS accepts an interpolated `@keyframes #{$name}` identifier. The port SCSS/LESS generic at-rule prelude parser stops at the interpolation `{` and parses `$name` as a body variable declaration."
+    },
+    {
+      "name": "scss_keyframes_without_identifier_recovery",
+      "language": "scss",
+      "text": "@keyframes;\n.b { color: red; }\n",
+      "covered": false,
+      "hierarchical": [
+        {
+          "name": "@keyframes ",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            2,
+            19
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@keyframes ",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            2,
+            19
+          ]
+        }
+      ],
+      "note": "Upstream `@keyframes;` with no identifier finishes the Keyframe node and resyncs to the next `}` (so its range spans the following ruleset). The port generic at-rule parser finishes at the semicolon and parses the next ruleset independently."
+    },
+    {
+      "name": "css_keyframes_without_identifier_recovery",
+      "language": "css",
+      "text": "@keyframes {\n  from { opacity: 0; }\n}\n",
+      "covered": false,
+      "hierarchical": [
+        {
+          "name": "@keyframes ",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            2,
+            23
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@keyframes ",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            2,
+            23
+          ]
+        }
+      ],
+      "note": "Upstream CSS `@keyframes { ... }` with no identifier finishes the Keyframe node with IdentifierExpected and resyncs to the `}` of the first keyframe selector (range ends at line 6 col 23), while the port CSS parser consumes the whole block (range includes the closing `}`). The symbol name/selection (`@keyframes `, zero-width at the at-rule) match; only the range differs."
+    },
+    {
+      "name": "less_page_at_rule_variable_path",
+      "language": "less",
+      "text": "@page :first {\n  margin: 1cm;\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": "@page",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            13
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            6
+          ]
+        },
+        {
+          "name": "margin",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            15
+          ],
+          "selectionRange": [
+            2,
+            3,
+            2,
+            9
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "@page",
+          "kind": 13,
+          "range": [
+            1,
+            1,
+            1,
+            13
+          ]
+        },
+        {
+          "name": "margin",
+          "kind": 5,
+          "range": [
+            2,
+            3,
+            2,
+            15
+          ]
+        }
+      ]
+    },
+    {
+      "name": "less_dollar_variable_in_mixin_body",
+      "language": "less",
+      "text": ".outer {\n  .inner(@x) {\n    $v: 1px;\n    width: @x;\n  }\n}\n",
+      "covered": true,
+      "hierarchical": [
+        {
+          "name": ".outer",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            5,
+            4
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            7
+          ],
+          "children": [
+            {
+              "name": ".inner",
+              "kind": 6,
+              "range": [
+                2,
+                3,
+                3,
+                13
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                9
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": ".outer",
+          "kind": 5,
+          "range": [
+            1,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "name": ".inner",
+          "kind": 6,
+          "range": [
+            2,
+            3,
+            3,
+            13
+          ]
+        }
+      ]
+    }
+  ],
+  "foldingCases": [
+    {
+      "name": "css_blocks_comments_regions",
+      "language": "css",
+      "text": "/* #region A */\n.a {\n  /* one\n     two */\n  color: red;\n}\n/* #endregion */\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 7,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 5,
+          "kind": null
+        },
+        {
+          "startLine": 3,
+          "endLine": 4,
+          "kind": "comment"
+        }
+      ]
+    },
+    {
+      "name": "css_line_region_markers_ignored",
+      "language": "css",
+      "text": "// #region A\n.a {\n  color: red;\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "css_empty_media",
+      "language": "css",
+      "text": "@media {\n}\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": []
+    },
+    {
+      "name": "scss_line_region_basic",
+      "language": "scss",
+      "text": "// #region A\n.a {\n  color: red;\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_line_region_with_description",
+      "language": "scss",
+      "text": "// #region A -- description\n.a {\n  color: red;\n}\n// #endregion trailing\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_line_region_mixed_markers",
+      "language": "scss",
+      "text": "// #region A\n.a {\n  color: red;\n}\n/* #endregion */\n\n/* #region B */\n.b {\n  color: red;\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        },
+        {
+          "startLine": 7,
+          "endLine": 11,
+          "kind": "region"
+        },
+        {
+          "startLine": 8,
+          "endLine": 9,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_nested_line_regions",
+      "language": "scss",
+      "text": "// #region outer\n.a {\n  // #region inner\n  color: red;\n  // #endregion\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 7,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 5,
+          "kind": null
+        },
+        {
+          "startLine": 3,
+          "endLine": 5,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "scss_region_inside_rule",
+      "language": "scss",
+      "text": ".a {\n  // #region start\n  color: red;\n  // #endregion\n}\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        },
+        {
+          "startLine": 2,
+          "endLine": 4,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "scss_region_malformed_marker",
+      "language": "scss",
+      "text": "// #regionA\n.a {\n  color: red;\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_region_across_rules",
+      "language": "scss",
+      "text": "// #region group\n.a {\n  color: red;\n}\n.b {\n  color: blue;\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 8,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        },
+        {
+          "startLine": 5,
+          "endLine": 6,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_multiline_interpolation",
+      "language": "scss",
+      "text": "$x: 1px;\n.item-#{\n  $x\n} {\n  color: red;\n}\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        },
+        {
+          "startLine": 4,
+          "endLine": 5,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_inline_interpolation",
+      "language": "scss",
+      "text": ".item-#{$i} {\n  color: red;\n}\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_line_and_block_comments",
+      "language": "scss",
+      "text": "// one line\n/*\n multi\n line\n*/\n.a {\n  // inside\n  color: red;\n}\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 5,
+          "kind": "comment"
+        },
+        {
+          "startLine": 6,
+          "endLine": 8,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_braces_in_strings_and_comments",
+      "language": "scss",
+      "text": ".a {\n  content: \"}\";\n  /* } */\n  color: red;\n}\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_limit_1",
+      "language": "scss",
+      "text": "// #region A\n.a {\n  color: red;\n}\n// #endregion\n.b {\n  color: blue;\n}\n",
+      "rangeLimit": 1,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "scss_limit_2",
+      "language": "scss",
+      "text": "// #region A\n.a {\n  color: red;\n}\n// #endregion\n.b {\n  color: blue;\n}\n",
+      "rangeLimit": 2,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_crlf_line_region",
+      "language": "scss",
+      "text": "// #region A\r\n.a {\r\n  color: red;\r\n}\r\n// #endregion\r\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "scss_multiline_block_region_marker",
+      "language": "scss",
+      "text": "/* #region A\nstill inside marker */\n.a {\n  color: red;\n}\n/* #endregion */\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": "comment"
+        },
+        {
+          "startLine": 3,
+          "endLine": 4,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "less_line_region_basic",
+      "language": "less",
+      "text": "// #region A\n.a {\n  color: red;\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "less_line_region_mixed_markers",
+      "language": "less",
+      "text": "// #region A\n.a {\n  color: red;\n}\n/* #endregion */\n\n/* #region B */\n.b {\n  color: red;\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        },
+        {
+          "startLine": 7,
+          "endLine": 11,
+          "kind": "region"
+        },
+        {
+          "startLine": 8,
+          "endLine": 9,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "less_nested_line_regions",
+      "language": "less",
+      "text": "// #region outer\n.a {\n  // #region inner\n  color: red;\n  // #endregion\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 7,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 5,
+          "kind": null
+        },
+        {
+          "startLine": 3,
+          "endLine": 5,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "less_region_inside_rule",
+      "language": "less",
+      "text": ".a {\n  // #region start\n  color: red;\n  // #endregion\n}\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        },
+        {
+          "startLine": 2,
+          "endLine": 4,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "less_region_malformed_marker",
+      "language": "less",
+      "text": "// #regionA\n.a {\n  color: red;\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "less_region_across_rules",
+      "language": "less",
+      "text": "// #region group\n.a {\n  color: red;\n}\n.b {\n  color: blue;\n}\n// #endregion\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 8,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        },
+        {
+          "startLine": 5,
+          "endLine": 6,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "less_at_interpolation_multiline",
+      "language": "less",
+      "text": "@p: red;\n.x-@{\n  @p\n} {\n  color: red;\n}\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        },
+        {
+          "startLine": 4,
+          "endLine": 5,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "less_at_interpolation_inline",
+      "language": "less",
+      "text": ".x-@{p} {\n  color: red;\n}\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "less_line_and_block_comments",
+      "language": "less",
+      "text": "// one line\n/*\n multi\n line\n*/\n.a {\n  // inside\n  color: red;\n}\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 5,
+          "kind": "comment"
+        },
+        {
+          "startLine": 6,
+          "endLine": 8,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "less_limit_1",
+      "language": "less",
+      "text": "// #region A\n.a {\n  color: red;\n}\n// #endregion\n.b {\n  color: blue;\n}\n",
+      "rangeLimit": 1,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "less_limit_2",
+      "language": "less",
+      "text": "// #region A\n.a {\n  color: red;\n}\n// #endregion\n.b {\n  color: blue;\n}\n",
+      "rangeLimit": 2,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "less_crlf_line_region",
+      "language": "less",
+      "text": "// #region A\r\n.a {\r\n  color: red;\r\n}\r\n// #endregion\r\n",
+      "rangeLimit": null,
+      "covered": true,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": "region"
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    }
+  ]
+}

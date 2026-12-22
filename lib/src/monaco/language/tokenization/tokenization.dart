@@ -6,6 +6,10 @@
 
 export 'tokenization_registry.dart';
 export 'tokenization_types.dart';
+export 'encoded_line_tokens.dart';
 export 'tokens_provider.dart';
+export 'encoded_tokens_provider.dart';
+export 'token_theme.dart';
+export 'classic_encoded_adapter.dart';
 export 'null_tokenize.dart';
 export 'line_limit.dart';

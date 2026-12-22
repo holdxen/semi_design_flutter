@@ -52,6 +52,25 @@
 //     `scssCompletionThrows` section records the two upstream `@content(...)`
 //     calls that throw `func.getIdentifier is not a function` (the port
 //     returns an empty list there as a documented deviation).
+//   * wave133: LESS `@{...}` in declaration values (`width: foo-@{x|}`,
+//     `width: @{x|}`): the expression ends before the interpolation and the
+//     declaration-block missing-semicolon resync skips it up to the next
+//     `;` / `}` (an interpolation `}` with no `;` closes the block), so a
+//     cursor inside `@{...}` proposes the preceding declaration's value list
+//     (current word replace range) rather than the property list. Empty
+//     `@content(|)` / `@content()|` / `@content( | )` arguments yield no
+//     items upstream (no throw); only a complete variable/literal argument
+//     throws (still captured in `scssCompletionThrows`).
+//   * wave134: LESS `${...}` in declaration / variable-declaration values
+//     (`width: foo-${x|}` / `width: ${x|}` mirror `@{...}`; `@y: foo-${x|}`
+//     completes as a Ruleset selector list because `${x}` is parsed as a
+//     selector interpolation after the missing-semicolon recovery; a bare
+//     `${x}` variable value fails `_parseExpr` and consumes to EOF, yielding
+//     no items), plus SCSS/LESS `//` line-comment completion (a cursor on the
+//     line after a line comment completes declarations/selectors, a value
+//     cursor before a hanging `//` comment proposes the value list, and a
+//     cursor inside a trailing comment falls back to the property/top-level
+//     list).
 //
 // The parity group compares every captured item field-by-field. The
 // semantics group covers offsets/behaviours the captured samples do not spell
@@ -869,6 +888,35 @@ void main() {
         completeMarked('@mixin foo { @content(#{\$|}); }').items,
         isEmpty,
       );
+      // Empty argument lists (no arguments, whitespace, an empty positional
+      // slot) are not a `FunctionArgument` node upstream: `doComplete`
+      // returns no items without throwing. Only a *complete* variable/literal
+      // argument reaches the crashing `getIdentifier` path (captured in
+      // `scssCompletionThrows`).
+      expect(
+        completeMarked(r'@mixin foo { @content(|); }').items,
+        isEmpty,
+      );
+      expect(
+        completeMarked(r'@mixin foo { @content()|; }').items,
+        isEmpty,
+      );
+      expect(
+        completeMarked(r'@mixin foo { @content( | ); }').items,
+        isEmpty,
+      );
+      expect(
+        completeMarked(r'@mixin foo { @content(|, 1); }').items,
+        isEmpty,
+      );
+      expect(
+        completeMarked(r'@mixin foo { @content(1, |); }').items,
+        isEmpty,
+      );
+      expect(
+        completeMarked(r'@mixin foo($x: 1) { @content($x, |); }').items,
+        isEmpty,
+      );
       // Upstream throws on a *complete* variable argument (`@content($x|)`:
       // `func.getIdentifier is not a function`); the port returns an empty
       // list instead of reproducing that crash.
@@ -1498,6 +1546,379 @@ void main() {
       );
       expect(empty.items, hasLength(992));
       expect(empty.items.first.textEdit?.range, Range(1, 21, 1, 21));
+    });
+  });
+
+  group('wave133 LESS declaration-value interpolation semantics', () {
+    CssCompletionList completeMarked(String marked) {
+      final int index = marked.indexOf('|');
+      final String text =
+          marked.substring(0, index) + marked.substring(index + 1);
+      final String before = marked.substring(0, index);
+      final int line = '\n'.allMatches(before).length + 1;
+      final int column = index - before.lastIndexOf('\n');
+      return lessService.completion(text, Position(line, column));
+    }
+
+    List<String> labels(CssCompletionList list) =>
+        list.items.map((CssCompletionItem item) => item.label).toList();
+
+    test('identifier interpolation in a declaration value completes width values', () {
+      final CssCompletionList complete = completeMarked(
+        '@x: foo; a { width: foo-@{x|} }',
+      );
+      // Upstream's value list: keyword/fit-content entries, the global
+      // keywords, `var()`, LESS built-in functions and the `@x` variable,
+      // not the property/selector list for the interpolation as a property.
+      expect(complete.items, hasLength(83));
+      expect(complete.items.first.label, 'auto');
+      expect(
+        labels(complete),
+        containsAll(<String>[
+          '@x',
+          'auto',
+          'fit-content',
+          'max-content',
+          'min-content',
+          'initial',
+          'inherit',
+          'unset',
+          'var()',
+        ]),
+      );
+      expect(labels(complete), isNot(contains(':active')));
+      expect(labels(complete), isNot(contains('width')));
+      // The replace range is the current word inside the interpolation (`x`),
+      // not the whole value (`foo-`) nor the interpolation node.
+      expect(complete.items.first.textEdit?.range, Range(1, 27, 1, 28));
+      expect(complete.itemDefaults.editRange, Range(1, 27, 1, 28));
+      expect(complete.items.first.textEdit?.newText, 'auto');
+
+      final CssCompletionList empty = completeMarked(
+        '@x: foo; a { width: foo-@{|} }',
+      );
+      expect(empty.items, hasLength(83));
+      expect(labels(empty), contains('@x'));
+      expect(labels(empty), isNot(contains(':active')));
+      expect(empty.items.first.textEdit?.range, Range(1, 27, 1, 27));
+    });
+
+    test('bare interpolation in a declaration value completes width values', () {
+      final CssCompletionList complete = completeMarked(
+        '@x: foo; a { width: @{x|} }',
+      );
+      expect(complete.items, hasLength(83));
+      expect(complete.items.first.label, 'auto');
+      expect(labels(complete), containsAll(<String>['@x', 'auto', 'var()']));
+      expect(labels(complete), isNot(contains(':active')));
+      expect(complete.items.first.textEdit?.range, Range(1, 23, 1, 24));
+
+      final CssCompletionList empty = completeMarked(
+        '@x: foo; a { width: @{|} }',
+      );
+      expect(empty.items, hasLength(83));
+      expect(labels(empty), contains('@x'));
+      expect(empty.items.first.textEdit?.range, Range(1, 23, 1, 23));
+    });
+
+    test('cursor after the interpolation closing brace falls back to top level', () {
+      // Without a `;` before it, the interpolation's `}` closes the
+      // declaration block upstream; the offset after `@{x}` is then past the
+      // rule set and yields the top-level list.
+      final CssCompletionList list = completeMarked(
+        '@x: foo; a { width: foo-@{x} |}',
+      );
+      expect(list.items, hasLength(374));
+      expect(list.items.first.label, '@charset');
+      expect(labels(list), isNot(contains('auto')));
+      expect(list.items.first.textEdit?.range, Range(1, 30, 1, 30));
+    });
+
+    test('the trailing interpolation is not a second declaration', () {
+      final CssParseResult parsed = lessService.parse(
+        '@x: foo; a { width: foo-@{x} }',
+      );
+      final CssRuleSet rule =
+          parsed.stylesheet.children.whereType<CssRuleSet>().last;
+      final CssDeclarations declarations = rule.declarations!;
+      expect(
+        declarations.declarations.map((CssDeclaration d) => d.name).toList(),
+        <String>['width'],
+      );
+      // The value ends at `foo-` (the interpolation is skipped, like
+      // upstream); its closing brace closes the block (`{ width: foo-@{x}`).
+      expect(declarations.declarations.single.value?.end, 24);
+      expect(declarations.end, 28);
+      expect(rule.end, 28);
+      // Upstream marker order: the Stylesheet's stray-`}` rule error is
+      // collected pre-order before the Declarations node's missing-semicolon
+      // marker at the interpolation opener (`@` at offset 24).
+      expect(
+        parsed.parseErrors.map((CssParseError e) => e.code).toList(),
+        <String>[
+          CssErrorCode.ruleOrSelectorExpected,
+          CssErrorCode.semiColonExpected,
+        ],
+      );
+      expect(parsed.parseErrors[0].start, 29);
+      expect(parsed.parseErrors[1].start, 24);
+      expect(parsed.parseErrors[1].end, 25);
+    });
+
+    test('a property interpolation after a semicolon still completes as properties', () {
+      // Guard for the resync condition: `foo-@{p}: 1px` after a real `;` is
+      // still a property-name interpolation declaration (properties + selector
+      // list, 992 items), not value interpolation.
+      final CssCompletionList complete = completeMarked(
+        '@p: red; .a { color: red; foo-@{p|}: 1px; }',
+      );
+      expect(complete.items, hasLength(992));
+      expect(complete.items.first.label, ':active');
+      expect(labels(complete), isNot(contains('@p')));
+      expect(complete.items.first.textEdit?.range, Range(1, 33, 1, 34));
+
+      final CssCompletionList empty = completeMarked(
+        '@p: red; .a { color: red; foo-@{|}: 1px; }',
+      );
+      expect(empty.items, hasLength(992));
+      expect(empty.items.first.label, ':active');
+      expect(empty.items.first.textEdit?.range, Range(1, 33, 1, 33));
+    });
+  });
+
+  group('wave134 LESS \${...} interpolation and // line comments', () {
+    CssCompletionList completeMarked(CssLanguageService service, String marked) {
+      final int index = marked.indexOf('|');
+      final String text =
+          marked.substring(0, index) + marked.substring(index + 1);
+      final String before = marked.substring(0, index);
+      final int line = '\n'.allMatches(before).length + 1;
+      final int column = index - before.lastIndexOf('\n');
+      return service.completion(text, Position(line, column));
+    }
+
+    List<String> labels(CssCompletionList list) =>
+        list.items.map((CssCompletionItem item) => item.label).toList();
+
+    List<String> errorCodes(CssLanguageService service, String text) =>
+        service
+            .parse(text)
+            .parseErrors
+            .map((CssParseError error) => error.code)
+            .toList();
+
+    test(r'`${...}` in a declaration value completes width values like `@{...}`', () {
+      final CssCompletionList identComplete = completeMarked(
+        lessService,
+        '@x: foo; a { width: foo-\${x|} }',
+      );
+      expect(identComplete.items, hasLength(83));
+      expect(labels(identComplete), containsAll(<String>['@x', 'auto', 'var()']));
+      expect(labels(identComplete), isNot(contains(':active')));
+      expect(identComplete.items.first.textEdit?.range, Range(1, 27, 1, 28));
+
+      final CssCompletionList identEmpty = completeMarked(
+        lessService,
+        '@x: foo; a { width: foo-\${|} }',
+      );
+      expect(identEmpty.items, hasLength(83));
+      expect(identEmpty.items.first.textEdit?.range, Range(1, 27, 1, 27));
+
+      final CssCompletionList bareComplete = completeMarked(
+        lessService,
+        '@x: foo; a { width: \${x|} }',
+      );
+      expect(bareComplete.items, hasLength(83));
+      expect(bareComplete.items.first.label, 'auto');
+      expect(bareComplete.items.first.textEdit?.range, Range(1, 23, 1, 24));
+
+      final CssCompletionList bareEmpty = completeMarked(
+        lessService,
+        '@x: foo; a { width: \${|} }',
+      );
+      expect(bareEmpty.items, hasLength(83));
+      expect(bareEmpty.items.first.textEdit?.range, Range(1, 23, 1, 23));
+
+      // No `;` before the closing brace: the interpolation's `}` closes the
+      // block, so a cursor after it yields the top-level list.
+      final CssCompletionList after = completeMarked(
+        lessService,
+        '@x: foo; a { width: foo-\${x} |}',
+      );
+      expect(after.items, hasLength(374));
+      expect(after.items.first.label, '@charset');
+      expect(after.items.first.textEdit?.range, Range(1, 30, 1, 30));
+    });
+
+    test(r'variable-declaration `${...}` values: selector list for `foo-`, empty list for bare', () {
+      final CssCompletionList identComplete = completeMarked(
+        lessService,
+        '@x: foo; @y: foo-\${x|} ;',
+      );
+      expect(identComplete.items, hasLength(356));
+      expect(identComplete.items.first.label, ':active');
+      expect(labels(identComplete), isNot(contains('auto')));
+      // The selector-list replace range covers the whole `${x}` selector
+      // (`foo-${x}`), while itemDefaults uses the current word `x`.
+      expect(identComplete.items.first.textEdit?.range, Range(1, 18, 1, 22));
+      expect(identComplete.itemDefaults.editRange, Range(1, 20, 1, 21));
+
+      final CssCompletionList identEmpty = completeMarked(
+        lessService,
+        '@x: foo; @y: foo-\${|} ;',
+      );
+      expect(identEmpty.items, hasLength(356));
+      expect(identEmpty.items.first.textEdit?.range, Range(1, 18, 1, 20));
+      expect(identEmpty.itemDefaults.editRange, Range(1, 20, 1, 20));
+
+      // A bare `${x}` value fails `_parseExpr`; upstream's `finish` passes an
+      // empty panic list, so `resync([], [])` consumes the rest of the
+      // document to EOF — completion has no node path and yields no items.
+      for (final (String marked, List<int> range) in <(String, List<int>)>[
+        ('@x: foo; @y: \${x|} ;', <int>[1, 16, 1, 17]),
+        ('@x: foo; @y: \${|} ;', <int>[1, 16, 1, 16]),
+        ('@x: \${foo|};', <int>[1, 7, 1, 10]),
+        ('@x: foo; a { @y: \${x|} ; }', <int>[1, 20, 1, 21]),
+        ('@x: foo; a { @y: foo-\${x|} ; }', <int>[1, 24, 1, 25]),
+      ]) {
+        final CssCompletionList empty = completeMarked(lessService, marked);
+        expect(empty.items, isEmpty, reason: marked);
+        final Range edit = empty.itemDefaults.editRange;
+        expect(
+          <int>[
+            edit.startLineNumber,
+            edit.startColumn,
+            edit.endLineNumber,
+            edit.endColumn,
+          ],
+          range,
+          reason: marked,
+        );
+      }
+
+      final CssCompletionList topIdent = completeMarked(
+        lessService,
+        '@x: foo-\${bar|};',
+      );
+      expect(topIdent.items, hasLength(356));
+      expect(topIdent.items.first.label, ':active');
+      expect(topIdent.items.first.textEdit?.range, Range(1, 9, 1, 15));
+      expect(topIdent.itemDefaults.editRange, Range(1, 11, 1, 14));
+    });
+
+    test(r'parse errors for interpolation recovery match the validation oracle', () {
+      expect(
+        lessService
+            .parse('@x: foo; a { width: foo-\${x} }')
+            .parseErrors
+            .map((CssParseError e) => <Object>[e.code, e.start])
+            .toList(),
+        <Object>[
+          <Object>[CssErrorCode.ruleOrSelectorExpected, 29],
+          <Object>[CssErrorCode.semiColonExpected, 24],
+        ],
+      );
+      expect(
+        lessService
+            .parse('@x: foo; a { width: \${x} }')
+            .parseErrors
+            .map((CssParseError e) => <Object>[e.code, e.start])
+            .toList(),
+        <Object>[
+          <Object>[CssErrorCode.ruleOrSelectorExpected, 25],
+          <Object>[CssErrorCode.propertyValueExpected, 20],
+        ],
+      );
+      expect(errorCodes(lessService, '@x: \${foo}; a { color: red; }'), <String>[
+        CssErrorCode.variableValueExpected,
+      ]);
+      expect(
+        lessService
+            .parse('@x: foo-\${bar};')
+            .parseErrors
+            .map((CssParseError e) => <Object>[e.code, e.start])
+            .toList(),
+        <Object>[
+          <Object>[CssErrorCode.semiColonExpected, 8],
+          <Object>[CssErrorCode.leftCurlyExpected, 14],
+        ],
+      );
+      expect(
+        lessService
+            .parse('a { @y: \${bar}; }')
+            .parseErrors
+            .map((CssParseError e) => <Object>[e.code, e.start, e.end])
+            .toList(),
+        <Object>[
+          <Object>[CssErrorCode.semiColonExpected, 17, 17],
+          <Object>[CssErrorCode.variableValueExpected, 8, 9],
+        ],
+      );
+      expect(
+        lessService
+            .parse('a { @y: foo-\${bar}; }')
+            .parseErrors
+            .map((CssParseError e) => <Object>[e.code, e.start])
+            .toList(),
+        <Object>[
+          <Object>[CssErrorCode.ruleOrSelectorExpected, 20],
+          <Object>[CssErrorCode.semiColonExpected, 12],
+        ],
+      );
+    });
+
+    test('SCSS / LESS // line comments complete like whitespace', () {
+      final CssCompletionList lessBlock = completeMarked(
+        lessService,
+        'a {\n  // comment\n  col|\n}',
+      );
+      expect(lessBlock.items, hasLength(991));
+      expect(lessBlock.items.first.label, ':active');
+      expect(lessBlock.items.first.textEdit?.range, Range(3, 3, 3, 6));
+
+      final CssCompletionList lessValue = completeMarked(
+        lessService,
+        'a { color: | // c\n}',
+      );
+      expect(lessValue.items, hasLength(239));
+      expect(lessValue.items.first.label, 'argb');
+      expect(lessValue.items.first.textEdit?.range, Range(1, 12, 1, 12));
+
+      final CssCompletionList lessTop = completeMarked(
+        lessService,
+        '// comment\n|',
+      );
+      expect(lessTop.items, hasLength(374));
+      expect(lessTop.items.first.label, '@charset');
+      expect(lessTop.items.first.textEdit?.range, Range(2, 1, 2, 1));
+
+      final CssCompletionList scssBlock = completeMarked(
+        scssService,
+        'a {\n  // comment\n  col|\n}',
+      );
+      expect(scssBlock.items, hasLength(1011));
+      expect(scssBlock.items.first.label, '@extend');
+      // SCSS at-directive items carry no textEdit upstream; itemDefaults
+      // still replaces the typed word `col`.
+      expect(scssBlock.items.first.textEdit, isNull);
+      expect(scssBlock.itemDefaults.editRange, Range(3, 3, 3, 6));
+
+      final CssCompletionList scssValue = completeMarked(
+        scssService,
+        'a { color: | // c\n}',
+      );
+      expect(scssValue.items, hasLength(242));
+      expect(scssValue.items.first.label, 'red');
+      expect(scssValue.items.first.textEdit?.range, Range(1, 12, 1, 12));
+
+      final CssCompletionList scssInside = completeMarked(
+        scssService,
+        'a { color: red; // |\n}',
+      );
+      expect(scssInside.items, hasLength(1011));
+      expect(scssInside.items.first.label, '@extend');
+      expect(scssInside.items.first.textEdit, isNull);
+      expect(scssInside.itemDefaults.editRange, Range(1, 20, 1, 20));
     });
   });
 }

@@ -33,10 +33,18 @@
 // Upstream stores `Color[]`; the port's registry table is `List<String?>`
 // (`Theme.getColorMap()` is uppercase `#RRGGBB[AA]` with a null at index 0),
 // so the override is stored in that same table form.
+//
+// wave139: the service also exposes the token CSS generated from the same
+// effective table — `generateTokensCSSForColorMap` (upstream
+// `editor/common/languages/supports/tokenization.ts:414-428`, called from
+// `standaloneThemeService.ts:404-405`), `tokensCssFor`/`tokensCss` and a
+// `tokensCssListenable` that follows both the theme and the override.
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, visibleForTesting;
 
-import '../editor_view/monaco_builtin_themes.dart' show MonacoTheme;
+import '../editor_view/monaco_builtin_themes.dart'
+    show MonacoTheme, MonacoThemes;
 import '../textmate/textmate.dart' show Theme;
 
 /// Standalone-global token colour-map override: the port counterpart of
@@ -139,6 +147,158 @@ abstract final class MonacoThemeService {
   /// null-vs-empty ambiguous because `setColorMap([])` stores `[null]`.
   static List<String?> colorMapFor(MonacoTheme theme) =>
       _colorMapOverride ?? themeColorMapFor(theme);
+
+  /// 1:1: `generateTokensCSSForColorMap(colorMap: readonly Color[])`
+  /// (`editor/common/languages/supports/tokenization.ts:414-428`), called by
+  /// `StandaloneThemeService._updateThemeOrColorMap`
+  /// (`standaloneThemeService.ts:404-405`):
+  ///
+  /// ```ts
+  /// const colorMap = this._colorMapOverride || this._theme.tokenTheme.getColorMap();
+  /// ruleCollector.addRule(generateTokensCSSForColorMap(colorMap));
+  /// ```
+  ///
+  /// Upstream builds ``rules[i] = `.mtk${i} { color: ${color}; }` `` for every
+  /// `i = 1 .. colorMap.length - 1`; index 0 is the "no colour" sentinel and
+  /// gets no rule, which is why a table with at least one colour starts with
+  /// an empty line once `rules.join('\n')` runs. The five font-style rules are
+  /// appended unconditionally, in this order:
+  /// `.mtki { font-style: italic; }`, `.mtkb { font-weight: bold; }`,
+  /// `.mtku { text-decoration: underline; text-underline-position: under; }`,
+  /// `.mtks { text-decoration: line-through; }`,
+  /// `.mtks.mtku { text-decoration: underline line-through; text-underline-position: under; }`.
+  ///
+  /// `${color}` is `Color.toString()` (`base/common/color.ts:550-555`), i.e.
+  /// `Color.Format.CSS.format` (`:656-663`): an opaque colour is lowercase
+  /// `#rrggbb`, and a translucent one is `rgba(r, g, b, a)` where `a` is the
+  /// alpha rounded to three decimals (`RGBA` constructor / `roundFloat`,
+  /// `:10-14,36-41`), formatted by `toFixed(2)` and unary `+`. So
+  /// `#11223380` → `rgba(17, 34, 51, 0.5)`, `#112233fe` →
+  /// `rgba(17, 34, 51, 1)`, and `#11223300` → `rgba(17, 34, 51, 0)`: a fully
+  /// transparent colour is *not* skipped, upstream emits its rule like any
+  /// other. Table entries are parsed through [canonicalHexColor] first, the
+  /// port's equivalent of the `Color.fromHex` parsing done by
+  /// `monaco.languages.setColorMap` (`standaloneLanguages.ts:374-385`), so
+  /// `#RGB`/`#RGBA` shorthand expands and invalid input falls back to
+  /// `#FF0000` before formatting.
+  ///
+  /// This is the CSS side of the same table [colorMapFor] selects: pass the
+  /// effective map (`colorMapFor(theme)`, or use [tokensCss]/[tokensCssFor]).
+  ///
+  /// Port tolerance: a `null` slot at index `>= 1` has no upstream
+  /// counterpart (upstream's table is `Color[]`; its `Color.fromHex(null)`
+  /// throws and the port's `setColorMap` accepts `null` entries as "no
+  /// colour"). Such a slot is skipped: no `.mtkN { color: null; }` rule is
+  /// emitted. Because upstream's rule array is indexed by colour id, a skipped
+  /// slot between two emitted rules leaves an empty line in the joined output,
+  /// exactly like the hole at index 0 does. A table with no non-null entry
+  /// (`[]`, `[null]`, `[null, null, ...]`) therefore has no leading line and
+  /// consists of the five font-style rules only. For every table without
+  /// `null` entries the result is byte-for-byte the upstream output.
+  static String generateTokensCSSForColorMap(List<String?> colorMap) {
+    final List<String> rules = <String>[];
+    for (int i = 1; i < colorMap.length; i++) {
+      final String? value = colorMap[i];
+      if (value == null) continue;
+      // Upstream writes `rules[i] = ...` into a sparse array; holes join as
+      // empty strings. Reproduce that layout for the emitted ids (the first
+      // rule is at index 1, so the output starts with an empty line).
+      while (rules.length < i) {
+        rules.add('');
+      }
+      rules.add('.mtk$i { color: ${_tokensCssColor(value)}; }');
+    }
+    rules.addAll(_tokenFontStyleRules);
+    return rules.join('\n');
+  }
+
+  /// The five font-style rules `generateTokensCSSForColorMap` always appends
+  /// (`tokenization.ts:419-423`); the selectors match the classes
+  /// `TokenMetadata.getClassNameFromMetadata` adds
+  /// (`encodedTokenAttributes.ts:125-144`).
+  static const List<String> _tokenFontStyleRules = <String>[
+    '.mtki { font-style: italic; }',
+    '.mtkb { font-weight: bold; }',
+    '.mtku { text-decoration: underline; text-underline-position: under; }',
+    '.mtks { text-decoration: line-through; }',
+    '.mtks.mtku { text-decoration: underline line-through; text-underline-position: under; }',
+  ];
+
+  /// Token CSS for the effective colour table of [theme]:
+  /// `generateTokensCSSForColorMap(colorMapFor(theme))` — the active override
+  /// when one is installed (`standaloneThemeService.ts:404`), otherwise
+  /// [theme]'s own compiled table.
+  static String tokensCssFor(MonacoTheme theme) =>
+      generateTokensCSSForColorMap(colorMapFor(theme));
+
+  /// The token CSS `_updateThemeOrColorMap` would inject right now: the
+  /// effective colour table of [MonacoThemes.currentTheme]
+  /// (`_colorMapOverride || _theme.tokenTheme.getColorMap()`,
+  /// `standaloneThemeService.ts:404`). Re-evaluated on every read; an active
+  /// override wins over the current theme, and clearing it restores that
+  /// theme's table.
+  static String get tokensCss => tokensCssFor(MonacoThemes.currentTheme);
+
+  /// A listenable view of [tokensCss] for standalone-facing consumers that
+  /// want to mirror upstream's injected `.mtk` style sheet.
+  ///
+  /// Upstream has no such object: `_updateThemeOrColorMap` writes the rules
+  /// into the DOM `<style>` elements on every theme switch and every
+  /// `setColorMapOverride` (`standaloneThemeService.ts:382-416`). The port
+  /// computes the CSS on demand, so the only cached value is the one this
+  /// notifier exposes. It is created on first access with the current CSS and
+  /// recomputed on every `MonacoThemes.current` change and every
+  /// [addListener] notification (override changes, including clears), in that
+  /// order. Like a `ValueNotifier`, it notifies only when the CSS text
+  /// actually changes: a theme switch while an override is active keeps the
+  /// override CSS, so it is recomputed to the same string and no event is
+  /// emitted. Consumers detach their own listeners; the notifier itself is
+  /// process-global like the upstream singleton service.
+  static ValueListenable<String> get tokensCssListenable {
+    if (_tokensCssNotifier == null) {
+      final ValueNotifier<String> notifier = ValueNotifier<String>(tokensCss);
+      _tokensCssNotifier = notifier;
+      MonacoThemes.current.addListener(_onTokensCssSourceChanged);
+      addListener(_onTokensCssSourceChanged);
+    }
+    return _tokensCssNotifier!;
+  }
+
+  /// The notifier behind [tokensCssListenable], or null until first accessed.
+  static ValueNotifier<String>? _tokensCssNotifier;
+
+  /// `_updateThemeOrColorMap` recomputed the token CSS: refresh the cached
+  /// value (a no-op when [tokensCssListenable] was never accessed or when the
+  /// CSS text is unchanged).
+  static void _onTokensCssSourceChanged() {
+    final ValueNotifier<String>? notifier = _tokensCssNotifier;
+    if (notifier == null) return;
+    final String css = tokensCss;
+    if (notifier.value != css) notifier.value = css;
+  }
+
+  /// `Color.toString()` (`color.ts:550-555`) for a port table entry:
+  /// `Color.Format.CSS.format` (`:656-663`) — lowercase `#rrggbb` when
+  /// opaque, otherwise `rgba(r, g, b, a)` with `toFixed(2)` + unary `+`
+  /// (`formatRGBA`, `:614-616`).
+  static String _tokensCssColor(String value) {
+    final String hex = canonicalHexColor(value);
+    // canonicalHexColor only returns #RRGGBB or #RRGGBBAA.
+    if (hex.length == 7) return hex.toLowerCase();
+    final int r = _hexPair(hex, 1);
+    final int g = _hexPair(hex, 3);
+    final int b = _hexPair(hex, 5);
+    final int alphaByte = _hexPair(hex, 7);
+    // `new RGBA(r, g, b, alphaByte / 255)` rounds the alpha to 3 decimals
+    // (`roundFloat`); `formatRGBA` then does `+(a).toFixed(2)`.
+    final double alpha = (alphaByte / 255 * 1000).round() / 1000;
+    String text = alpha.toStringAsFixed(2);
+    if (text.contains('.')) {
+      text = text.replaceFirst(RegExp(r'0+$'), '');
+      if (text.endsWith('.')) text = text.substring(0, text.length - 1);
+    }
+    return 'rgba($r, $g, $b, $text)';
+  }
 
   /// 1:1: `Color.fromHex` + `Color.Format.CSS.formatHexA(color, true)`
   /// (`base/common/color.ts:258-260,646-652,862-911`) in the port's canonical

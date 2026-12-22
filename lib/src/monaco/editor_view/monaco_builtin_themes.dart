@@ -25,7 +25,8 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, ValueNotifier, visibleForTesting;
 import 'package:flutter/widgets.dart' show Brightness, Color, WidgetsBinding;
 
-import '../textmate/textmate.dart' show IOnigLib, RawGrammar, RawTheme;
+import '../textmate/textmate.dart'
+    show IOnigLib, LanguageIdEncoder, RawGrammar, RawTheme;
 import 'semi_code_view.dart';
 import 'monaco_standalone_token_themes.dart';
 import 'textmate_code_theme.dart';
@@ -65,10 +66,46 @@ class MonacoTheme {
   /// matching editor chrome.
   ///
   /// The caller owns the returned instance and must [TextMateCodeTheme.dispose] it.
+  ///
+  /// [languageId], [encodeLanguageId], [embeddedLanguages] and
+  /// [isRegisteredLanguageId] are the TextMate language-id configuration
+  /// forwarded to [TextMateCodeTheme.fromGrammar]:
+  ///
+  ///  * The grammar is compiled for [languageId] with
+  ///    `encodedLanguageId = encodeLanguageId(languageId)` before tokenization,
+  ///    so every host token carries that id in the 8-bit metadata language slot
+  ///    — upstream `textMateTokenizationFeatureImpl.ts:300-301`
+  ///    (`languageIdCodec.encodeLanguageId(languageId)`, then
+  ///    `grammarFactory.createGrammar(languageId, encodedLanguageId)`).
+  ///  * [embeddedLanguages] is the grammar contribution's
+  ///    `{scopeName: languageId}` map; the same encoder turns each target into
+  ///    its numeric id. [isRegisteredLanguageId] optionally filters out targets
+  ///    that are not registered, matching upstream
+  ///    `_validateGrammarDefinition` (`textMateTokenizationFeatureImpl.ts:153-166`).
+  ///
+  /// Defaults preserve the historical plaintext behaviour: [languageId] is
+  /// `'plaintext'` (encoded to `LanguageId.PlainText = 1`) and, when
+  /// [encodeLanguageId] is omitted, [TextMateCodeTheme.fromGrammar] falls back
+  /// to the shared codec `Monaco.instance.languages.getEncodedLanguageId` (the
+  /// same table the built-ins use: `plaintext=1`, `json=2`, …, `html=7`). A
+  /// dynamic language registered on `Monaco.instance` therefore resolves
+  /// through the default; a caller using its own `Monaco` facade should pass
+  /// that facade's `languages.getEncodedLanguageId` (or
+  /// `languageIdCodec.encodeLanguageId`) so its registrations are visible.
+  /// Unknown or empty language ids encode to `0` (`LanguageId.Null`), never to
+  /// plaintext.
+  ///
+  /// The token theme still follows the global theme ([MonacoThemes.current]);
+  /// switching themes recompiles the grammar with this same language-id
+  /// configuration, so the encoded language slot is preserved.
   TextMateCodeTheme textMateTheme(
     RawGrammar rawGrammar, {
     String? scopeName,
     IOnigLib? onigLib,
+    String languageId = 'plaintext',
+    LanguageIdEncoder? encodeLanguageId,
+    Map<String, String> embeddedLanguages = const <String, String>{},
+    bool Function(String languageId)? isRegisteredLanguageId,
   }) => TextMateCodeTheme.fromGrammar(
     rawGrammar: rawGrammar,
     rawTheme: tokenTheme,
@@ -76,6 +113,10 @@ class MonacoTheme {
     semiTheme: semiTheme,
     onigLib: onigLib,
     followGlobalTheme: true,
+    languageId: languageId,
+    encodeLanguageId: encodeLanguageId,
+    embeddedLanguages: embeddedLanguages,
+    isRegisteredLanguageId: isRegisteredLanguageId,
   );
 
   @override

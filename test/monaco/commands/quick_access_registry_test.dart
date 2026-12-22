@@ -186,4 +186,126 @@ void main() {
       expect(registry.hasDefaultProvider, isTrue);
     });
   });
+
+  // Upstream `CommandsQuickAccessProvider.defaultFilterValue`
+  // (`workbench/contrib/quickaccess/browser/commandsQuickAccess.ts`) returns
+  // `DefaultQuickAccessFilterValue.LAST` when `workbench.commandPalette.
+  // preserveInput` is true (`workbench/browser/workbench.contribution.ts`,
+  // boolean, default false). The port reads the workbench key from
+  // `MonacoEditorOptions.extraOptions`.
+  group('commandPalette.preserveInput configuration', () {
+    test(
+      'reads the upstream key and the short alias; absent when non-bool',
+      () {
+        expect(configuredPreserveInput(const <String, Object?>{}), isNull);
+        expect(
+          configuredPreserveInput(<String, Object?>{
+            'workbench.commandPalette.preserveInput': true,
+          }),
+          isTrue,
+        );
+        expect(
+          configuredPreserveInput(<String, Object?>{
+            'commandPalette.preserveInput': false,
+          }),
+          isFalse,
+        );
+        expect(
+          configuredPreserveInput(<String, Object?>{
+            'workbench.commandPalette.preserveInput': 'true',
+          }),
+          isNull,
+        );
+        // A non-bool short key falls through to the full upstream key.
+        expect(
+          configuredPreserveInput(<String, Object?>{
+            'commandPalette.preserveInput': 'bad',
+            'workbench.commandPalette.preserveInput': true,
+          }),
+          isTrue,
+        );
+      },
+    );
+  });
+
+  // Upstream `AnythingQuickAccessProvider.defaultFilterValue` reads
+  // `workbench.quickOpen.preserveInput` (`workbench/browser/
+  // workbench.contribution.ts`, boolean, default false); the command palette's
+  // `workbench.commandPalette.preserveInput` is a separate key. The port reads
+  // the Quick Open key from `MonacoEditorOptions.extraOptions`.
+  group('quickOpen.preserveInput configuration', () {
+    test(
+      'reads the upstream key and the short alias; absent when non-bool',
+      () {
+        expect(
+          configuredQuickOpenPreserveInput(const <String, Object?>{}),
+          isNull,
+        );
+        expect(
+          configuredQuickOpenPreserveInput(<String, Object?>{
+            'workbench.quickOpen.preserveInput': true,
+          }),
+          isTrue,
+        );
+        expect(
+          configuredQuickOpenPreserveInput(<String, Object?>{
+            'quickOpen.preserveInput': false,
+          }),
+          isFalse,
+        );
+        expect(
+          configuredQuickOpenPreserveInput(<String, Object?>{
+            'workbench.quickOpen.preserveInput': 'true',
+          }),
+          isNull,
+        );
+        // A non-bool short key falls through to the full upstream key.
+        expect(
+          configuredQuickOpenPreserveInput(<String, Object?>{
+            'quickOpen.preserveInput': 'bad',
+            'workbench.quickOpen.preserveInput': true,
+          }),
+          isTrue,
+        );
+        // Both booleans: the short alias wins, like `configuredPreserveInput`.
+        expect(
+          configuredQuickOpenPreserveInput(<String, Object?>{
+            'quickOpen.preserveInput': false,
+            'workbench.quickOpen.preserveInput': true,
+          }),
+          isFalse,
+        );
+      },
+    );
+
+    test('the command palette and Quick Open switches are independent', () {
+      // Each helper ignores the other provider's key.
+      expect(
+        configuredPreserveInput(<String, Object?>{
+          'workbench.quickOpen.preserveInput': true,
+        }),
+        isNull,
+      );
+      expect(
+        configuredQuickOpenPreserveInput(<String, Object?>{
+          'workbench.commandPalette.preserveInput': true,
+        }),
+        isNull,
+      );
+      expect(
+        configuredPreserveInput(<String, Object?>{
+          'workbench.commandPalette.preserveInput': true,
+          'workbench.quickOpen.preserveInput': false,
+        }),
+        isTrue,
+      );
+      expect(
+        configuredQuickOpenPreserveInput(<String, Object?>{
+          'workbench.commandPalette.preserveInput': false,
+          'workbench.quickOpen.preserveInput': true,
+        }),
+        isTrue,
+      );
+    });
+  });
 }

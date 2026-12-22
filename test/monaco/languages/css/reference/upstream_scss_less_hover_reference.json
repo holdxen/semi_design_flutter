@@ -1,0 +1,5456 @@
+{
+ "meta": {
+  "cssLanguageServiceVersion": "6.2.14",
+  "monacoVersion": "0.57.0",
+  "api": "getCSSLanguageService / getSCSSLanguageService / getLESSLanguageService / doHover",
+  "captureScript": "tools/capture_scss_less_hover.mjs",
+  "notes": [
+   "Captured from the shared CSSHover: SCSS/LESS differ only by parser AST (nesting selectors, placeholders, interpolation, @at-root, @extend, detached rulesets, mixins/functions/control statements, nested properties, LESS guards).",
+   "wave142 covered cases: declaration/property hover (incl. SCSS nested properties whose upstream full name concatenates the parent declaration), selector printing (nesting & suffixes, placeholders, interpolation, attribute selectors, LESS :extend), SCSS @at-root selector printing (queries, trailing selectors, bare blocks, nested parent chains), @extend target hovers, @supports condition declaration hovers, at-rule data hovers, and the shared media/nested-parent selector expansion.",
+   "covered:false cases are documented parser-shape deviations (multiple selector interpolations `.#{$a}-#{$b}`, `$a`-prefixed attribute selectors, `&-#{$x}` suffix interpolation); the test asserts they still differ.",
+   "CSS sanity cases mirror the shared hover path (plus nested media/supports parent expansion and @supports condition declarations); the full 34-case CSS hover oracle remains in upstream_css_reference.json."
+  ]
+ },
+ "cases": [
+  {
+   "name": "css_property_selector_media__property",
+   "language": "css",
+   "text": "a {\n  color: red;\n}\n@media screen {\n  .foo { color: blue; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_property_selector_media__value",
+   "language": "css",
+   "text": "a {\n  color: red;\n}\n@media screen {\n  .foo { color: blue; }\n}\n",
+   "position": [
+    2,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_property_selector_media__selector",
+   "language": "css",
+   "text": "a {\n  color: red;\n}\n@media screen {\n  .foo { color: blue; }\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "@media screen \n … <element class=\"foo\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     5,
+     3,
+     5,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_property_selector_media__media_selector",
+   "language": "css",
+   "text": "a {\n  color: red;\n}\n@media screen {\n  .foo { color: blue; }\n}\n",
+   "position": [
+    4,
+    8
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "css_at_rules__counter_style",
+   "language": "css",
+   "text": "@counter-style foo {}\n@font-feature-values bar {}\n@foo {}\n@keyframes k {\n  from { opacity: 0; }\n}\n",
+   "position": [
+    1,
+    2
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Defines a custom counter style\\.\n\n(Edge 91, Firefox 33, Safari 17, Chrome 91, Opera 77)\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/@counter-style)"
+    },
+    "range": [
+     1,
+     1,
+     1,
+     15
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_at_rules__font_feature_values",
+   "language": "css",
+   "text": "@counter-style foo {}\n@font-feature-values bar {}\n@foo {}\n@keyframes k {\n  from { opacity: 0; }\n}\n",
+   "position": [
+    2,
+    2
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Defines named values for the indices used to select alternate glyphs for a given font family\\.\n\n(Edge 111, Firefox 34, Safari 9, Chrome 111, Opera 97)\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/@font-feature-values)"
+    },
+    "range": [
+     2,
+     1,
+     2,
+     21
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_at_rules__unknown_at_rule",
+   "language": "css",
+   "text": "@counter-style foo {}\n@font-feature-values bar {}\n@foo {}\n@keyframes k {\n  from { opacity: 0; }\n}\n",
+   "position": [
+    3,
+    2
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "css_at_rules__keyframes_selector",
+   "language": "css",
+   "text": "@counter-style foo {}\n@font-feature-values bar {}\n@foo {}\n@keyframes k {\n  from { opacity: 0; }\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "css_nested_selector__amp_child",
+   "language": "css",
+   "text": ".a {\n  & > .b { color: red; }\n  .c & { color: blue; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">\n  <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     9
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_nested_selector__parent_then_amp",
+   "language": "css",
+   "text": ".a {\n  & > .b { color: red; }\n  .c & { color: blue; }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"c\">\n  …\n    <element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     3,
+     3,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_variable__declaration",
+   "language": "scss",
+   "text": "$primary: #336699;\na {\n  color: $primary;\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_variable__value",
+   "language": "scss",
+   "text": "$primary: #336699;\na {\n  color: $primary;\n}\n",
+   "position": [
+    1,
+    12
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_variable__reference",
+   "language": "scss",
+   "text": "$primary: #336699;\na {\n  color: $primary;\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_variable__reference_last_char",
+   "language": "scss",
+   "text": "$primary: #336699;\na {\n  color: $primary;\n}\n",
+   "position": [
+    3,
+    17
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_variable__reference_end_semicolon",
+   "language": "scss",
+   "text": "$primary: #336699;\na {\n  color: $primary;\n}\n",
+   "position": [
+    3,
+    18
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_variable__property",
+   "language": "scss",
+   "text": "$primary: #336699;\na {\n  color: $primary;\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_variable_default__decl",
+   "language": "scss",
+   "text": "$x: 1px !default;\na {\n  width: $x;\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_variable_default__default",
+   "language": "scss",
+   "text": "$x: 1px !default;\na {\n  width: $x;\n}\n",
+   "position": [
+    1,
+    10
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_variable_default__ref",
+   "language": "scss",
+   "text": "$x: 1px !default;\na {\n  width: $x;\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Specifies the width of the content area, padding area or border area \\(depending on 'box\\-sizing'\\) of certain boxes\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: auto | &lt;length&gt; | &lt;percentage&gt; | min\\-content | max\\-content | fit\\-content | fit\\-content\\(&lt;length\\-percentage&gt;\\)\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/width)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     12
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_variable_in_expression__first",
+   "language": "scss",
+   "text": "$gap: 4px;\na {\n  margin: $gap * 2 $gap;\n}\n",
+   "position": [
+    3,
+    11
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property to set values for the thickness of the margin area\\. If left is omitted, it is the same as right\\. If bottom is omitted it is the same as top, if right is omitted it is the same as top\\. Negative values for margin properties are allowed, but there may be implementation\\-specific limits\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ &lt;length&gt; | &lt;percentage&gt; | auto \\]\\{1,4\\}\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/margin)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     24
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_variable_in_expression__second",
+   "language": "scss",
+   "text": "$gap: 4px;\na {\n  margin: $gap * 2 $gap;\n}\n",
+   "position": [
+    3,
+    20
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property to set values for the thickness of the margin area\\. If left is omitted, it is the same as right\\. If bottom is omitted it is the same as top, if right is omitted it is the same as top\\. Negative values for margin properties are allowed, but there may be implementation\\-specific limits\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ &lt;length&gt; | &lt;percentage&gt; | auto \\]\\{1,4\\}\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/margin)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     24
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_variable_in_expression__whole_decl",
+   "language": "scss",
+   "text": "$gap: 4px;\na {\n  margin: $gap * 2 $gap;\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property to set values for the thickness of the margin area\\. If left is omitted, it is the same as right\\. If bottom is omitted it is the same as top, if right is omitted it is the same as top\\. Negative values for margin properties are allowed, but there may be implementation\\-specific limits\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ &lt;length&gt; | &lt;percentage&gt; | auto \\]\\{1,4\\}\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/margin)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     24
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_custom_property_var__custom_decl",
+   "language": "scss",
+   "text": ":root {\n  --main-color: #336699;\n}\na {\n  color: var(--main-color);\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_custom_property_var__custom_decl_value",
+   "language": "scss",
+   "text": ":root {\n  --main-color: #336699;\n}\na {\n  color: var(--main-color);\n}\n",
+   "position": [
+    2,
+    18
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_custom_property_var__custom_decl_after",
+   "language": "scss",
+   "text": ":root {\n  --main-color: #336699;\n}\na {\n  color: var(--main-color);\n}\n",
+   "position": [
+    4,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 1)"
+    ],
+    "range": [
+     4,
+     1,
+     4,
+     2
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_custom_property_var__var_call",
+   "language": "scss",
+   "text": ":root {\n  --main-color: #336699;\n}\na {\n  color: var(--main-color);\n}\n",
+   "position": [
+    5,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     27
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_custom_property_var__var_arg",
+   "language": "scss",
+   "text": ":root {\n  --main-color: #336699;\n}\na {\n  color: var(--main-color);\n}\n",
+   "position": [
+    5,
+    14
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     27
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_map__map_decl",
+   "language": "scss",
+   "text": "$colors: (\n  primary: red,\n  secondary: blue,\n);\na {\n  color: map-get($colors, primary);\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_map__map_key",
+   "language": "scss",
+   "text": "$colors: (\n  primary: red,\n  secondary: blue,\n);\na {\n  color: map-get($colors, primary);\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_map__map_value",
+   "language": "scss",
+   "text": "$colors: (\n  primary: red,\n  secondary: blue,\n);\na {\n  color: map-get($colors, primary);\n}\n",
+   "position": [
+    2,
+    12
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_map__map_get",
+   "language": "scss",
+   "text": "$colors: (\n  primary: red,\n  secondary: blue,\n);\na {\n  color: map-get($colors, primary);\n}\n",
+   "position": [
+    6,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     6,
+     3,
+     6,
+     35
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_map__map_get_arg",
+   "language": "scss",
+   "text": "$colors: (\n  primary: red,\n  secondary: blue,\n);\na {\n  color: map-get($colors, primary);\n}\n",
+   "position": [
+    6,
+    18
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     6,
+     3,
+     6,
+     35
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_map__map_get_key_arg",
+   "language": "scss",
+   "text": "$colors: (\n  primary: red,\n  secondary: blue,\n);\na {\n  color: map-get($colors, primary);\n}\n",
+   "position": [
+    6,
+    27
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     6,
+     3,
+     6,
+     35
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_properties__outer",
+   "language": "scss",
+   "text": "a {\n  font: {\n    family: serif;\n    size: 12px;\n  }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting 'font\\-style', 'font\\-variant', 'font\\-weight', 'font\\-size', 'line\\-height', and 'font\\-family', at the same place in the style sheet\\. The syntax of this property is based on a traditional typographical shorthand notation to set multiple properties related to fonts\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ \\[ &lt;'font\\-style'&gt; || &lt;font\\-variant\\-css21&gt; || &lt;'font\\-weight'&gt; || &lt;'font\\-stretch'&gt; \\]? &lt;'font\\-size'&gt; \\[ / &lt;'line\\-height'&gt; \\]? &lt;'font\\-family'&gt; \\] | caption | icon | menu | message\\-box | small\\-caption | status\\-bar\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/font)"
+    },
+    "range": [
+     2,
+     3,
+     5,
+     4
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_properties__nested_family",
+   "language": "scss",
+   "text": "a {\n  font: {\n    family: serif;\n    size: 12px;\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting 'font\\-style', 'font\\-variant', 'font\\-weight', 'font\\-size', 'line\\-height', and 'font\\-family', at the same place in the style sheet\\. The syntax of this property is based on a traditional typographical shorthand notation to set multiple properties related to fonts\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ \\[ &lt;'font\\-style'&gt; || &lt;font\\-variant\\-css21&gt; || &lt;'font\\-weight'&gt; || &lt;'font\\-stretch'&gt; \\]? &lt;'font\\-size'&gt; \\[ / &lt;'line\\-height'&gt; \\]? &lt;'font\\-family'&gt; \\] | caption | icon | menu | message\\-box | small\\-caption | status\\-bar\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/font)"
+    },
+    "range": [
+     2,
+     3,
+     5,
+     4
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_properties__nested_size",
+   "language": "scss",
+   "text": "a {\n  font: {\n    family: serif;\n    size: 12px;\n  }\n}\n",
+   "position": [
+    4,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting 'font\\-style', 'font\\-variant', 'font\\-weight', 'font\\-size', 'line\\-height', and 'font\\-family', at the same place in the style sheet\\. The syntax of this property is based on a traditional typographical shorthand notation to set multiple properties related to fonts\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ \\[ &lt;'font\\-style'&gt; || &lt;font\\-variant\\-css21&gt; || &lt;'font\\-weight'&gt; || &lt;'font\\-stretch'&gt; \\]? &lt;'font\\-size'&gt; \\[ / &lt;'line\\-height'&gt; \\]? &lt;'font\\-family'&gt; \\] | caption | icon | menu | message\\-box | small\\-caption | status\\-bar\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/font)"
+    },
+    "range": [
+     2,
+     3,
+     5,
+     4
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_properties__nested_value",
+   "language": "scss",
+   "text": "a {\n  font: {\n    family: serif;\n    size: 12px;\n  }\n}\n",
+   "position": [
+    3,
+    13
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting 'font\\-style', 'font\\-variant', 'font\\-weight', 'font\\-size', 'line\\-height', and 'font\\-family', at the same place in the style sheet\\. The syntax of this property is based on a traditional typographical shorthand notation to set multiple properties related to fonts\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ \\[ &lt;'font\\-style'&gt; || &lt;font\\-variant\\-css21&gt; || &lt;'font\\-weight'&gt; || &lt;'font\\-stretch'&gt; \\]? &lt;'font\\-size'&gt; \\[ / &lt;'line\\-height'&gt; \\]? &lt;'font\\-family'&gt; \\] | caption | icon | menu | message\\-box | small\\-caption | status\\-bar\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/font)"
+    },
+    "range": [
+     2,
+     3,
+     5,
+     4
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_properties_deep__outer",
+   "language": "scss",
+   "text": "a {\n  border: {\n    top: {\n      color: red;\n    }\n  }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting border width, style, and color\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: &lt;line\\-width&gt; || &lt;line\\-style&gt; || &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/border)"
+    },
+    "range": [
+     2,
+     3,
+     6,
+     4
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_properties_deep__nested_top",
+   "language": "scss",
+   "text": "a {\n  border: {\n    top: {\n      color: red;\n    }\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting border width, style, and color\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: &lt;line\\-width&gt; || &lt;line\\-style&gt; || &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/border)"
+    },
+    "range": [
+     2,
+     3,
+     6,
+     4
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_properties_deep__nested_color",
+   "language": "scss",
+   "text": "a {\n  border: {\n    top: {\n      color: red;\n    }\n  }\n}\n",
+   "position": [
+    4,
+    7
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting border width, style, and color\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: &lt;line\\-width&gt; || &lt;line\\-style&gt; || &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/border)"
+    },
+    "range": [
+     2,
+     3,
+     6,
+     4
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_properties_in_media__outer",
+   "language": "scss",
+   "text": "@media screen {\n  a {\n    font: {\n      family: serif;\n    }\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting 'font\\-style', 'font\\-variant', 'font\\-weight', 'font\\-size', 'line\\-height', and 'font\\-family', at the same place in the style sheet\\. The syntax of this property is based on a traditional typographical shorthand notation to set multiple properties related to fonts\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ \\[ &lt;'font\\-style'&gt; || &lt;font\\-variant\\-css21&gt; || &lt;'font\\-weight'&gt; || &lt;'font\\-stretch'&gt; \\]? &lt;'font\\-size'&gt; \\[ / &lt;'line\\-height'&gt; \\]? &lt;'font\\-family'&gt; \\] | caption | icon | menu | message\\-box | small\\-caption | status\\-bar\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/font)"
+    },
+    "range": [
+     3,
+     5,
+     5,
+     6
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_properties_in_media__nested",
+   "language": "scss",
+   "text": "@media screen {\n  a {\n    font: {\n      family: serif;\n    }\n  }\n}\n",
+   "position": [
+    4,
+    7
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting 'font\\-style', 'font\\-variant', 'font\\-weight', 'font\\-size', 'line\\-height', and 'font\\-family', at the same place in the style sheet\\. The syntax of this property is based on a traditional typographical shorthand notation to set multiple properties related to fonts\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ \\[ &lt;'font\\-style'&gt; || &lt;font\\-variant\\-css21&gt; || &lt;'font\\-weight'&gt; || &lt;'font\\-stretch'&gt; \\]? &lt;'font\\-size'&gt; \\[ / &lt;'line\\-height'&gt; \\]? &lt;'font\\-family'&gt; \\] | caption | icon | menu | message\\-box | small\\-caption | status\\-bar\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/font)"
+    },
+    "range": [
+     3,
+     5,
+     5,
+     6
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_mixin__mixin_name",
+   "language": "scss",
+   "text": "@mixin rounded($r: 4px) {\n  border-radius: $r;\n}\n.card {\n  @include rounded(8px);\n}\n",
+   "position": [
+    1,
+    8
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_mixin__mixin_param",
+   "language": "scss",
+   "text": "@mixin rounded($r: 4px) {\n  border-radius: $r;\n}\n.card {\n  @include rounded(8px);\n}\n",
+   "position": [
+    1,
+    16
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_mixin__mixin_body_decl",
+   "language": "scss",
+   "text": "@mixin rounded($r: 4px) {\n  border-radius: $r;\n}\n.card {\n  @include rounded(8px);\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Defines the radii of the outer border edge\\.\n\n(Edge 12, Firefox 4, Safari 5, Chrome 4, IE 9, Opera 10)\n\nSyntax: &lt;length\\-percentage&gt;\\{1,4\\} \\[ / &lt;length\\-percentage&gt;\\{1,4\\} \\]?\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/border-radius)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_mixin__mixin_body_var",
+   "language": "scss",
+   "text": "@mixin rounded($r: 4px) {\n  border-radius: $r;\n}\n.card {\n  @include rounded(8px);\n}\n",
+   "position": [
+    2,
+    18
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Defines the radii of the outer border edge\\.\n\n(Edge 12, Firefox 4, Safari 5, Chrome 4, IE 9, Opera 10)\n\nSyntax: &lt;length\\-percentage&gt;\\{1,4\\} \\[ / &lt;length\\-percentage&gt;\\{1,4\\} \\]?\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/border-radius)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_mixin__include_name",
+   "language": "scss",
+   "text": "@mixin rounded($r: 4px) {\n  border-radius: $r;\n}\n.card {\n  @include rounded(8px);\n}\n",
+   "position": [
+    5,
+    12
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_mixin__include_arg",
+   "language": "scss",
+   "text": "@mixin rounded($r: 4px) {\n  border-radius: $r;\n}\n.card {\n  @include rounded(8px);\n}\n",
+   "position": [
+    5,
+    20
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_mixin__include_at",
+   "language": "scss",
+   "text": "@mixin rounded($r: 4px) {\n  border-radius: $r;\n}\n.card {\n  @include rounded(8px);\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_mixin_content__content",
+   "language": "scss",
+   "text": "@mixin wrap($gap: 2px) {\n  padding: $gap;\n  @content;\n}\n.a {\n  @include wrap(4px) {\n    color: red;\n  }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_mixin_content__content_block_decl",
+   "language": "scss",
+   "text": "@mixin wrap($gap: 2px) {\n  padding: $gap;\n  @content;\n}\n.a {\n  @include wrap(4px) {\n    color: red;\n  }\n}\n",
+   "position": [
+    7,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     7,
+     5,
+     7,
+     15
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_mixin_content__include_block_selector",
+   "language": "scss",
+   "text": "@mixin wrap($gap: 2px) {\n  padding: $gap;\n  @content;\n}\n.a {\n  @include wrap(4px) {\n    color: red;\n  }\n}\n",
+   "position": [
+    5,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     5,
+     1,
+     5,
+     3
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_function__function_name",
+   "language": "scss",
+   "text": "@function double($n) {\n  @return $n * 2;\n}\na {\n  width: double(10px);\n}\n",
+   "position": [
+    1,
+    11
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_function__param",
+   "language": "scss",
+   "text": "@function double($n) {\n  @return $n * 2;\n}\na {\n  width: double(10px);\n}\n",
+   "position": [
+    1,
+    18
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_function__return",
+   "language": "scss",
+   "text": "@function double($n) {\n  @return $n * 2;\n}\na {\n  width: double(10px);\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_function__return_var",
+   "language": "scss",
+   "text": "@function double($n) {\n  @return $n * 2;\n}\na {\n  width: double(10px);\n}\n",
+   "position": [
+    2,
+    11
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_function__call",
+   "language": "scss",
+   "text": "@function double($n) {\n  @return $n * 2;\n}\na {\n  width: double(10px);\n}\n",
+   "position": [
+    5,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Specifies the width of the content area, padding area or border area \\(depending on 'box\\-sizing'\\) of certain boxes\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: auto | &lt;length&gt; | &lt;percentage&gt; | min\\-content | max\\-content | fit\\-content | fit\\-content\\(&lt;length\\-percentage&gt;\\)\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/width)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     22
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_function__decl",
+   "language": "scss",
+   "text": "@function double($n) {\n  @return $n * 2;\n}\na {\n  width: double(10px);\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Specifies the width of the content area, padding area or border area \\(depending on 'box\\-sizing'\\) of certain boxes\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: auto | &lt;length&gt; | &lt;percentage&gt; | min\\-content | max\\-content | fit\\-content | fit\\-content\\(&lt;length\\-percentage&gt;\\)\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/width)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     22
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_if_else__if",
+   "language": "scss",
+   "text": "$dark: true;\n.a {\n  @if $dark {\n    color: white;\n  } @else {\n    color: black;\n  }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_if_else__if_var",
+   "language": "scss",
+   "text": "$dark: true;\n.a {\n  @if $dark {\n    color: white;\n  } @else {\n    color: black;\n  }\n}\n",
+   "position": [
+    3,
+    7
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_if_else__then_decl",
+   "language": "scss",
+   "text": "$dark: true;\n.a {\n  @if $dark {\n    color: white;\n  } @else {\n    color: black;\n  }\n}\n",
+   "position": [
+    4,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     4,
+     5,
+     4,
+     17
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_if_else__else",
+   "language": "scss",
+   "text": "$dark: true;\n.a {\n  @if $dark {\n    color: white;\n  } @else {\n    color: black;\n  }\n}\n",
+   "position": [
+    5,
+    5
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_if_else__else_decl",
+   "language": "scss",
+   "text": "$dark: true;\n.a {\n  @if $dark {\n    color: white;\n  } @else {\n    color: black;\n  }\n}\n",
+   "position": [
+    6,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     6,
+     5,
+     6,
+     17
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_for_each__for",
+   "language": "scss",
+   "text": "@for $i from 1 through 3 {\n  .item-#{$i} {\n    width: $i * 2px;\n  }\n}\n@each $k, $v in (a: 1, b: 2) {\n  .#{$k} {\n    z-index: $v;\n  }\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_for_each__for_var",
+   "language": "scss",
+   "text": "@for $i from 1 through 3 {\n  .item-#{$i} {\n    width: $i * 2px;\n  }\n}\n@each $k, $v in (a: 1, b: 2) {\n  .#{$k} {\n    z-index: $v;\n  }\n}\n",
+   "position": [
+    1,
+    6
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_for_each__for_sel_interp",
+   "language": "scss",
+   "text": "@for $i from 1 through 3 {\n  .item-#{$i} {\n    width: $i * 2px;\n  }\n}\n@each $k, $v in (a: 1, b: 2) {\n  .#{$k} {\n    z-index: $v;\n  }\n}\n",
+   "position": [
+    2,
+    9
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"item-#{$i}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     14
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_for_each__for_decl",
+   "language": "scss",
+   "text": "@for $i from 1 through 3 {\n  .item-#{$i} {\n    width: $i * 2px;\n  }\n}\n@each $k, $v in (a: 1, b: 2) {\n  .#{$k} {\n    z-index: $v;\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Specifies the width of the content area, padding area or border area \\(depending on 'box\\-sizing'\\) of certain boxes\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: auto | &lt;length&gt; | &lt;percentage&gt; | min\\-content | max\\-content | fit\\-content | fit\\-content\\(&lt;length\\-percentage&gt;\\)\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/width)"
+    },
+    "range": [
+     3,
+     5,
+     3,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_for_each__each",
+   "language": "scss",
+   "text": "@for $i from 1 through 3 {\n  .item-#{$i} {\n    width: $i * 2px;\n  }\n}\n@each $k, $v in (a: 1, b: 2) {\n  .#{$k} {\n    z-index: $v;\n  }\n}\n",
+   "position": [
+    6,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_for_each__each_sel_interp",
+   "language": "scss",
+   "text": "@for $i from 1 through 3 {\n  .item-#{$i} {\n    width: $i * 2px;\n  }\n}\n@each $k, $v in (a: 1, b: 2) {\n  .#{$k} {\n    z-index: $v;\n  }\n}\n",
+   "position": [
+    7,
+    4
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"#{$k}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     7,
+     3,
+     7,
+     9
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_for_each__each_value",
+   "language": "scss",
+   "text": "@for $i from 1 through 3 {\n  .item-#{$i} {\n    width: $i * 2px;\n  }\n}\n@each $k, $v in (a: 1, b: 2) {\n  .#{$k} {\n    z-index: $v;\n  }\n}\n",
+   "position": [
+    8,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "For a positioned box, the 'z\\-index' property specifies the stack level of the box in the current stacking context and whether the box establishes a local stacking context\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 4)\n\nSyntax: auto | &lt;integer&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/z-index)"
+    },
+    "range": [
+     8,
+     5,
+     8,
+     16
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_while__while",
+   "language": "scss",
+   "text": "$i: 1;\n@while $i < 4 {\n  .w-#{$i} {\n    width: $i * 2px;\n  }\n  $i: $i + 1;\n}\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_while__while_sel",
+   "language": "scss",
+   "text": "$i: 1;\n@while $i < 4 {\n  .w-#{$i} {\n    width: $i * 2px;\n  }\n  $i: $i + 1;\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"w-#{$i}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     3,
+     3,
+     11
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_while__while_decl",
+   "language": "scss",
+   "text": "$i: 1;\n@while $i < 4 {\n  .w-#{$i} {\n    width: $i * 2px;\n  }\n  $i: $i + 1;\n}\n",
+   "position": [
+    4,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Specifies the width of the content area, padding area or border area \\(depending on 'box\\-sizing'\\) of certain boxes\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: auto | &lt;length&gt; | &lt;percentage&gt; | min\\-content | max\\-content | fit\\-content | fit\\-content\\(&lt;length\\-percentage&gt;\\)\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/width)"
+    },
+    "range": [
+     4,
+     5,
+     4,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_while__var_assign",
+   "language": "scss",
+   "text": "$i: 1;\n@while $i < 4 {\n  .w-#{$i} {\n    width: $i * 2px;\n  }\n  $i: $i + 1;\n}\n",
+   "position": [
+    6,
+    10
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_use_forward__use",
+   "language": "scss",
+   "text": "@use \"sass:math\";\n@use \"colors\" as c;\n@forward \"theme\";\n.a {\n  color: c.$primary;\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_use_forward__use_path",
+   "language": "scss",
+   "text": "@use \"sass:math\";\n@use \"colors\" as c;\n@forward \"theme\";\n.a {\n  color: c.$primary;\n}\n",
+   "position": [
+    1,
+    12
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_use_forward__forward",
+   "language": "scss",
+   "text": "@use \"sass:math\";\n@use \"colors\" as c;\n@forward \"theme\";\n.a {\n  color: c.$primary;\n}\n",
+   "position": [
+    3,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_use_forward__module_member",
+   "language": "scss",
+   "text": "@use \"sass:math\";\n@use \"colors\" as c;\n@forward \"theme\";\n.a {\n  color: c.$primary;\n}\n",
+   "position": [
+    5,
+    12
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_use_forward__declaration",
+   "language": "scss",
+   "text": "@use \"sass:math\";\n@use \"colors\" as c;\n@forward \"theme\";\n.a {\n  color: c.$primary;\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_debug_warn_error__debug",
+   "language": "scss",
+   "text": "@debug \"x\";\n@warn \"y\";\n@error \"z\";\na {\n  color: red;\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_debug_warn_error__warn",
+   "language": "scss",
+   "text": "@debug \"x\";\n@warn \"y\";\n@error \"z\";\na {\n  color: red;\n}\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_debug_warn_error__error",
+   "language": "scss",
+   "text": "@debug \"x\";\n@warn \"y\";\n@error \"z\";\na {\n  color: red;\n}\n",
+   "position": [
+    3,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_debug_warn_error__decl",
+   "language": "scss",
+   "text": "@debug \"x\";\n@warn \"y\";\n@error \"z\";\na {\n  color: red;\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_line_comment__line_comment",
+   "language": "scss",
+   "text": "// $primary: red;\n/* color: blue */\na {\n  // color: green;\n  color: red;\n}\n",
+   "position": [
+    1,
+    4
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_line_comment__block_comment",
+   "language": "scss",
+   "text": "// $primary: red;\n/* color: blue */\na {\n  // color: green;\n  color: red;\n}\n",
+   "position": [
+    2,
+    4
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_line_comment__inner_line_comment",
+   "language": "scss",
+   "text": "// $primary: red;\n/* color: blue */\na {\n  // color: green;\n  color: red;\n}\n",
+   "position": [
+    4,
+    6
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_line_comment__decl",
+   "language": "scss",
+   "text": "// $primary: red;\n/* color: blue */\na {\n  // color: green;\n  color: red;\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_selectors__nested_descendant",
+   "language": "scss",
+   "text": ".a {\n  .b { color: red; }\n  > .c { color: blue; }\n  + .d { color: green; }\n  ~ .e { color: yellow; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">\n  …\n    <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     5
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_selectors__nested_child",
+   "language": "scss",
+   "text": ".a {\n  .b { color: red; }\n  > .c { color: blue; }\n  + .d { color: green; }\n  ~ .e { color: yellow; }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">\n  <element class=\"c\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     3,
+     3,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_selectors__nested_sibling",
+   "language": "scss",
+   "text": ".a {\n  .b { color: red; }\n  > .c { color: blue; }\n  + .d { color: green; }\n  ~ .e { color: yellow; }\n}\n",
+   "position": [
+    4,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">\n<element class=\"d\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     4,
+     3,
+     4,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_selectors__nested_general",
+   "language": "scss",
+   "text": ".a {\n  .b { color: red; }\n  > .c { color: blue; }\n  + .d { color: green; }\n  ~ .e { color: yellow; }\n}\n",
+   "position": [
+    5,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">\n⋮\n<element class=\"e\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     5,
+     3,
+     5,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_ampersand_forms__pseudo",
+   "language": "scss",
+   "text": ".block {\n  &:hover { color: red; }\n  &.is-active { color: blue; }\n  & > .child { color: green; }\n  & + .next { color: gray; }\n  .parent & { color: black; }\n  &__elem { color: white; }\n  &--modifier { color: pink; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"block\" :hover>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     10
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_ampersand_forms__class",
+   "language": "scss",
+   "text": ".block {\n  &:hover { color: red; }\n  &.is-active { color: blue; }\n  & > .child { color: green; }\n  & + .next { color: gray; }\n  .parent & { color: black; }\n  &__elem { color: white; }\n  &--modifier { color: pink; }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"block is-active\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     3,
+     3,
+     14
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_ampersand_forms__child",
+   "language": "scss",
+   "text": ".block {\n  &:hover { color: red; }\n  &.is-active { color: blue; }\n  & > .child { color: green; }\n  & + .next { color: gray; }\n  .parent & { color: black; }\n  &__elem { color: white; }\n  &--modifier { color: pink; }\n}\n",
+   "position": [
+    4,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"block\">\n  <element class=\"child\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     4,
+     3,
+     4,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_ampersand_forms__sibling",
+   "language": "scss",
+   "text": ".block {\n  &:hover { color: red; }\n  &.is-active { color: blue; }\n  & > .child { color: green; }\n  & + .next { color: gray; }\n  .parent & { color: black; }\n  &__elem { color: white; }\n  &--modifier { color: pink; }\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"block\">\n<element class=\"next\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     5,
+     3,
+     5,
+     12
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_ampersand_forms__parent_then_amp",
+   "language": "scss",
+   "text": ".block {\n  &:hover { color: red; }\n  &.is-active { color: blue; }\n  & > .child { color: green; }\n  & + .next { color: gray; }\n  .parent & { color: black; }\n  &__elem { color: white; }\n  &--modifier { color: pink; }\n}\n",
+   "position": [
+    6,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"parent\">\n  …\n    <element class=\"block\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     6,
+     3,
+     6,
+     12
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_ampersand_forms__suffix_elem",
+   "language": "scss",
+   "text": ".block {\n  &:hover { color: red; }\n  &.is-active { color: blue; }\n  & > .child { color: green; }\n  & + .next { color: gray; }\n  .parent & { color: black; }\n  &__elem { color: white; }\n  &--modifier { color: pink; }\n}\n",
+   "position": [
+    7,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"block__elem\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 0)"
+    ],
+    "range": [
+     7,
+     3,
+     7,
+     10
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_ampersand_forms__suffix_modifier",
+   "language": "scss",
+   "text": ".block {\n  &:hover { color: red; }\n  &.is-active { color: blue; }\n  & > .child { color: green; }\n  & + .next { color: gray; }\n  .parent & { color: black; }\n  &__elem { color: white; }\n  &--modifier { color: pink; }\n}\n",
+   "position": [
+    8,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"block--modifier\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 0)"
+    ],
+    "range": [
+     8,
+     3,
+     8,
+     14
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_deep_nested__outer",
+   "language": "scss",
+   "text": "a {\n  b {\n    & c {\n      color: red;\n    }\n  }\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 1)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     2
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_deep_nested__middle",
+   "language": "scss",
+   "text": "a {\n  b {\n    & c {\n      color: red;\n    }\n  }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a>\n  …\n    <b>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 1)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     4
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_deep_nested__inner",
+   "language": "scss",
+   "text": "a {\n  b {\n    & c {\n      color: red;\n    }\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a>\n  …\n    <b>\n      …\n        <c>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 1)"
+    ],
+    "range": [
+     3,
+     5,
+     3,
+     8
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_parent_list__parent",
+   "language": "scss",
+   "text": "a, b {\n  & c { color: red; }\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 1)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     2
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_parent_list__inner",
+   "language": "scss",
+   "text": "a, b {\n  & c { color: red; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a>\n  …\n    <c>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 1)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     6
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_placeholder__placeholder",
+   "language": "scss",
+   "text": "%ph {\n  color: red;\n}\n.a {\n  @extend %ph;\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<%ph>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     4
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_placeholder__placeholder_decl",
+   "language": "scss",
+   "text": "%ph {\n  color: red;\n}\n.a {\n  @extend %ph;\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_placeholder__extend_target",
+   "language": "scss",
+   "text": "%ph {\n  color: red;\n}\n.a {\n  @extend %ph;\n}\n",
+   "position": [
+    5,
+    11
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<%ph>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 0)"
+    ],
+    "range": [
+     5,
+     11,
+     5,
+     14
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_placeholder__extend_at",
+   "language": "scss",
+   "text": "%ph {\n  color: red;\n}\n.a {\n  @extend %ph;\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_selector_interpolation__class_interp",
+   "language": "scss",
+   "text": "$name: foo;\n.#{$name} {\n  color: red;\n}\n.#{$name}-suffix {\n  color: blue;\n}\n#{$name} {\n  color: green;\n}\n",
+   "position": [
+    2,
+    2
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"#{$name}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     10
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_selector_interpolation__class_interp_dot",
+   "language": "scss",
+   "text": "$name: foo;\n.#{$name} {\n  color: red;\n}\n.#{$name}-suffix {\n  color: blue;\n}\n#{$name} {\n  color: green;\n}\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"#{$name}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     10
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_selector_interpolation__class_interp_suffix",
+   "language": "scss",
+   "text": "$name: foo;\n.#{$name} {\n  color: red;\n}\n.#{$name}-suffix {\n  color: blue;\n}\n#{$name} {\n  color: green;\n}\n",
+   "position": [
+    5,
+    2
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"#{$name}-suffix\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     5,
+     1,
+     5,
+     17
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_selector_interpolation__tag_interp",
+   "language": "scss",
+   "text": "$name: foo;\n.#{$name} {\n  color: red;\n}\n.#{$name}-suffix {\n  color: blue;\n}\n#{$name} {\n  color: green;\n}\n",
+   "position": [
+    8,
+    2
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<#{$name}>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 1)"
+    ],
+    "range": [
+     8,
+     1,
+     8,
+     9
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_selector_interpolation__decl",
+   "language": "scss",
+   "text": "$name: foo;\n.#{$name} {\n  color: red;\n}\n.#{$name}-suffix {\n  color: blue;\n}\n#{$name} {\n  color: green;\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_selector_interpolation_list__two_interps",
+   "language": "scss",
+   "text": "$a: x;\n$b: y;\n.#{$a}-#{$b} {\n  color: red;\n}\n",
+   "position": [
+    3,
+    4
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"#{$a}-#{$b}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     1,
+     3,
+     13
+    ]
+   },
+   "covered": false,
+   "note": "SCSS selector interpolation splits at the first interpolation: the port selector node ends after `#{$a}` (`.#{$a}`, range 1..7) and the trailing `-#{$b}` is re-parsed as a ruleset, while upstream keeps one selector `.#{$a}-#{$b}` (same parser-shape deviation as the selection reference `scss_interp`); the second position falls outside any selector node."
+  },
+  {
+   "name": "scss_selector_interpolation_list__two_interps_second",
+   "language": "scss",
+   "text": "$a: x;\n$b: y;\n.#{$a}-#{$b} {\n  color: red;\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"#{$a}-#{$b}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     1,
+     3,
+     13
+    ]
+   },
+   "covered": false,
+   "note": "SCSS selector interpolation splits at the first interpolation: the port selector node ends after `#{$a}` (`.#{$a}`, range 1..7) and the trailing `-#{$b}` is re-parsed as a ruleset, while upstream keeps one selector `.#{$a}-#{$b}` (same parser-shape deviation as the selection reference `scss_interp`); the second position falls outside any selector node."
+  },
+  {
+   "name": "scss_attr_interpolation__attr",
+   "language": "scss",
+   "text": "$k: href;\n$a[#{$k}=\"x\"] {\n  color: red;\n}\n",
+   "position": [
+    2,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element #{$k}=\"x\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     14
+    ]
+   },
+   "covered": false,
+   "note": "`$a[#{$k}=\"x\"]` starts with a `$` variable: the port parser takes `$a` as a variable declaration and re-parses `[#{$k}` as a selector, while upstream parses `$a` as the element name and `[#{$k}=\"x\"]` as an attribute selector. The attribute-selector print rule itself is covered by `scss_attribute_*`."
+  },
+  {
+   "name": "scss_attr_interpolation__attr_name",
+   "language": "scss",
+   "text": "$k: href;\n$a[#{$k}=\"x\"] {\n  color: red;\n}\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_selector__at_root",
+   "language": "scss",
+   "text": ".foo {\n  @at-root .bar { color: red; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"foo\">\n  …\n    <element>\n      …\n        <element class=\"bar\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     16
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_selector__bar",
+   "language": "scss",
+   "text": ".foo {\n  @at-root .bar { color: red; }\n}\n",
+   "position": [
+    2,
+    12
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"foo\">\n  …\n    <element>\n      …\n        <element class=\"bar\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     16
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_selector__decl",
+   "language": "scss",
+   "text": ".foo {\n  @at-root .bar { color: red; }\n}\n",
+   "position": [
+    2,
+    19
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     2,
+     19,
+     2,
+     29
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_query__at_root",
+   "language": "scss",
+   "text": ".foo {\n  @at-root (without: media) {\n    .bar { color: red; }\n  }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"foo\">\n  …\n    <@at-root>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     28
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_query__query",
+   "language": "scss",
+   "text": ".foo {\n  @at-root (without: media) {\n    .bar { color: red; }\n  }\n}\n",
+   "position": [
+    2,
+    22
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"foo\">\n  …\n    <@at-root>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     28
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_query__bar",
+   "language": "scss",
+   "text": ".foo {\n  @at-root (without: media) {\n    .bar { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"foo\">\n  …\n    <@at-root>\n      …\n        <element class=\"bar\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     5,
+     3,
+     9
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_query__decl",
+   "language": "scss",
+   "text": ".foo {\n  @at-root (without: media) {\n    .bar { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    12
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     12,
+     3,
+     22
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_nested_rules__baz",
+   "language": "scss",
+   "text": ".foo {\n  .bar {\n    @at-root .baz { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    14
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"foo\">\n  …\n    <element class=\"bar\">\n      …\n        <element>\n          …\n            <element class=\"baz\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     5,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_media_interpolation__media_at",
+   "language": "scss",
+   "text": "$bp: 600px;\n@media (min-width: #{$bp}) {\n  .a { color: red; }\n}\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_media_interpolation__media_interp",
+   "language": "scss",
+   "text": "$bp: 600px;\n@media (min-width: #{$bp}) {\n  .a { color: red; }\n}\n",
+   "position": [
+    2,
+    22
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_media_interpolation__media_selector",
+   "language": "scss",
+   "text": "$bp: 600px;\n@media (min-width: #{$bp}) {\n  .a { color: red; }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "@media (min-width: #\n … <element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     3,
+     3,
+     5
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_media_interpolation__media_decl",
+   "language": "scss",
+   "text": "$bp: 600px;\n@media (min-width: #{$bp}) {\n  .a { color: red; }\n}\n",
+   "position": [
+    3,
+    8
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     8,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_media_nested_interp__media",
+   "language": "scss",
+   "text": "$q: screen;\n.a {\n  @media #{$q} {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_media_nested_interp__selector",
+   "language": "scss",
+   "text": "$q: screen;\n.a {\n  @media #{$q} {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    4,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "@media #\n … <element class=\"a\">\n  …\n    <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     4,
+     5,
+     4,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_media_nested_interp__decl",
+   "language": "scss",
+   "text": "$q: screen;\n.a {\n  @media #{$q} {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    4,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     4,
+     10,
+     4,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_supports__supports",
+   "language": "scss",
+   "text": "@supports (display: grid) {\n  .a {\n    display: grid;\n  }\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_supports__condition_prop",
+   "language": "scss",
+   "text": "@supports (display: grid) {\n  .a {\n    display: grid;\n  }\n}\n",
+   "position": [
+    1,
+    12
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "In combination with 'float' and 'position', determines the type of box or boxes that are generated for an element\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 7)\n\nSyntax: \\[ &lt;display\\-outside&gt; || &lt;display\\-inside&gt; \\] | &lt;display\\-listitem&gt; | &lt;display\\-internal&gt; | &lt;display\\-box&gt; | &lt;display\\-legacy&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/display)"
+    },
+    "range": [
+     1,
+     12,
+     1,
+     25
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_supports__selector",
+   "language": "scss",
+   "text": "@supports (display: grid) {\n  .a {\n    display: grid;\n  }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     5
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_supports__decl",
+   "language": "scss",
+   "text": "@supports (display: grid) {\n  .a {\n    display: grid;\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "In combination with 'float' and 'position', determines the type of box or boxes that are generated for an element\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 7)\n\nSyntax: \\[ &lt;display\\-outside&gt; || &lt;display\\-inside&gt; \\] | &lt;display\\-listitem&gt; | &lt;display\\-internal&gt; | &lt;display\\-box&gt; | &lt;display\\-legacy&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/display)"
+    },
+    "range": [
+     3,
+     5,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_font_face__font_face",
+   "language": "scss",
+   "text": "@font-face {\n  font-family: \"X\";\n  src: url(x.woff2);\n  font-display: swap;\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_font_face__family",
+   "language": "scss",
+   "text": "@font-face {\n  font-family: \"X\";\n  src: url(x.woff2);\n  font-display: swap;\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Specifies a prioritized list of font family names or generic family names\\. A user agent iterates through the list of family names until it matches an available font that contains a glyph for the character to be rendered\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;family\\-name&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/font-family)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     19
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_font_face__src",
+   "language": "scss",
+   "text": "@font-face {\n  font-family: \"X\";\n  src: url(x.woff2);\n  font-display: swap;\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "@font\\-face descriptor\\. Specifies the resource containing font data\\. It is required, whether the font is downloadable or locally installed\\.\n\nSyntax: \\[ &lt;url&gt; \\[ format\\( &lt;string&gt;\\# \\) \\]? | local\\( &lt;family\\-name&gt; \\) \\]\\#"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_font_face__display",
+   "language": "scss",
+   "text": "@font-face {\n  font-family: \"X\";\n  src: url(x.woff2);\n  font-display: swap;\n}\n",
+   "position": [
+    4,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "⚠️ Property is experimental. Be cautious when using it.️\n\nThe font\\-display descriptor determines how a font face is displayed based on whether and when it is downloaded and ready to use\\.\n\nSyntax: \\[ auto | block | swap | fallback | optional \\]"
+    },
+    "range": [
+     4,
+     3,
+     4,
+     21
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_keyframes__keyframes",
+   "language": "scss",
+   "text": "@keyframes fade {\n  from { opacity: 0; }\n  50% { opacity: .5; }\n  to { opacity: 1; }\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_keyframes__from",
+   "language": "scss",
+   "text": "@keyframes fade {\n  from { opacity: 0; }\n  50% { opacity: .5; }\n  to { opacity: 1; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_keyframes__half",
+   "language": "scss",
+   "text": "@keyframes fade {\n  from { opacity: 0; }\n  50% { opacity: .5; }\n  to { opacity: 1; }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_keyframes__decl",
+   "language": "scss",
+   "text": "@keyframes fade {\n  from { opacity: 0; }\n  50% { opacity: .5; }\n  to { opacity: 1; }\n}\n",
+   "position": [
+    2,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Opacity of an element's text, where 1 is opaque and 0 is entirely transparent\\.\n\n(Edge 12, Firefox 1, Safari 2, Chrome 1, IE 9, Opera 9)\n\nSyntax: &lt;alpha\\-value&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/opacity)"
+    },
+    "range": [
+     2,
+     10,
+     2,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_page_container__page",
+   "language": "scss",
+   "text": "@page :first {\n  margin: 1cm;\n}\n@container (min-width: 10px) {\n  .a { color: red; }\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_page_container__page_margin",
+   "language": "scss",
+   "text": "@page :first {\n  margin: 1cm;\n}\n@container (min-width: 10px) {\n  .a { color: red; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property to set values for the thickness of the margin area\\. If left is omitted, it is the same as right\\. If bottom is omitted it is the same as top, if right is omitted it is the same as top\\. Negative values for margin properties are allowed, but there may be implementation\\-specific limits\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ &lt;length&gt; | &lt;percentage&gt; | auto \\]\\{1,4\\}\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/margin)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     14
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_page_container__container",
+   "language": "scss",
+   "text": "@page :first {\n  margin: 1cm;\n}\n@container (min-width: 10px) {\n  .a { color: red; }\n}\n",
+   "position": [
+    4,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_page_container__container_selector",
+   "language": "scss",
+   "text": "@page :first {\n  margin: 1cm;\n}\n@container (min-width: 10px) {\n  .a { color: red; }\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     5,
+     3,
+     5,
+     5
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_import__import",
+   "language": "scss",
+   "text": "@import \"theme\";\n.a { color: red; }\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_import__import_path",
+   "language": "scss",
+   "text": "@import \"theme\";\n.a { color: red; }\n",
+   "position": [
+    1,
+    10
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_import__decl",
+   "language": "scss",
+   "text": "@import \"theme\";\n.a { color: red; }\n",
+   "position": [
+    2,
+    6
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     2,
+     6,
+     2,
+     16
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_interp_property__interp",
+   "language": "scss",
+   "text": "$p: color;\na {\n  #{$p}: red;\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_interp_property__prop",
+   "language": "scss",
+   "text": "$p: color;\na {\n  #{$p}: red;\n}\n",
+   "position": [
+    3,
+    4
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_interp_property__value",
+   "language": "scss",
+   "text": "$p: color;\na {\n  #{$p}: red;\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_builtin_function_value__calc",
+   "language": "scss",
+   "text": "a {\n  width: calc(100% - 10px);\n  color: rgba(0, 0, 0, .5);\n  background: linear-gradient(to right, red, blue);\n}\n",
+   "position": [
+    2,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Specifies the width of the content area, padding area or border area \\(depending on 'box\\-sizing'\\) of certain boxes\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: auto | &lt;length&gt; | &lt;percentage&gt; | min\\-content | max\\-content | fit\\-content | fit\\-content\\(&lt;length\\-percentage&gt;\\)\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/width)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     27
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_builtin_function_value__calc_number",
+   "language": "scss",
+   "text": "a {\n  width: calc(100% - 10px);\n  color: rgba(0, 0, 0, .5);\n  background: linear-gradient(to right, red, blue);\n}\n",
+   "position": [
+    2,
+    22
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Specifies the width of the content area, padding area or border area \\(depending on 'box\\-sizing'\\) of certain boxes\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: auto | &lt;length&gt; | &lt;percentage&gt; | min\\-content | max\\-content | fit\\-content | fit\\-content\\(&lt;length\\-percentage&gt;\\)\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/width)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     27
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_builtin_function_value__rgba",
+   "language": "scss",
+   "text": "a {\n  width: calc(100% - 10px);\n  color: rgba(0, 0, 0, .5);\n  background: linear-gradient(to right, red, blue);\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     27
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_builtin_function_value__rgba_arg",
+   "language": "scss",
+   "text": "a {\n  width: calc(100% - 10px);\n  color: rgba(0, 0, 0, .5);\n  background: linear-gradient(to right, red, blue);\n}\n",
+   "position": [
+    3,
+    24
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     27
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_builtin_function_value__gradient",
+   "language": "scss",
+   "text": "a {\n  width: calc(100% - 10px);\n  color: rgba(0, 0, 0, .5);\n  background: linear-gradient(to right, red, blue);\n}\n",
+   "position": [
+    4,
+    15
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting most background properties at the same place in the style sheet\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: \\[ &lt;bg\\-layer&gt; , \\]\\* &lt;final\\-bg\\-layer&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/background)"
+    },
+    "range": [
+     4,
+     3,
+     4,
+     51
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_builtin_function_value__gradient_color",
+   "language": "scss",
+   "text": "a {\n  width: calc(100% - 10px);\n  color: rgba(0, 0, 0, .5);\n  background: linear-gradient(to right, red, blue);\n}\n",
+   "position": [
+    4,
+    41
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting most background properties at the same place in the style sheet\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: \\[ &lt;bg\\-layer&gt; , \\]\\* &lt;final\\-bg\\-layer&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/background)"
+    },
+    "range": [
+     4,
+     3,
+     4,
+     51
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_extends_class__extend_target",
+   "language": "scss",
+   "text": ".base {\n  color: red;\n}\n.a {\n  @extend .base;\n}\n",
+   "position": [
+    5,
+    11
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"base\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     5,
+     11,
+     5,
+     16
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_extends_class__extend_at",
+   "language": "scss",
+   "text": ".base {\n  color: red;\n}\n.a {\n  @extend .base;\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_extends_class__base",
+   "language": "scss",
+   "text": ".base {\n  color: red;\n}\n.a {\n  @extend .base;\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"base\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     6
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_rule_decl_value_selectors__decl",
+   "language": "scss",
+   "text": ".a {\n  color: red;\n  &:hover {\n    background: rgb(1, 2, 3);\n  }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_rule_decl_value_selectors__hover",
+   "language": "scss",
+   "text": ".a {\n  color: red;\n  &:hover {\n    background: rgb(1, 2, 3);\n  }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\" :hover>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     3,
+     3,
+     10
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_rule_decl_value_selectors__nested_decl",
+   "language": "scss",
+   "text": ".a {\n  color: red;\n  &:hover {\n    background: rgb(1, 2, 3);\n  }\n}\n",
+   "position": [
+    4,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting most background properties at the same place in the style sheet\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: \\[ &lt;bg\\-layer&gt; , \\]\\* &lt;final\\-bg\\-layer&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/background)"
+    },
+    "range": [
+     4,
+     5,
+     4,
+     29
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_rule_decl_value_selectors__nested_value",
+   "language": "scss",
+   "text": ".a {\n  color: red;\n  &:hover {\n    background: rgb(1, 2, 3);\n  }\n}\n",
+   "position": [
+    4,
+    17
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting most background properties at the same place in the style sheet\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: \\[ &lt;bg\\-layer&gt; , \\]\\* &lt;final\\-bg\\-layer&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/background)"
+    },
+    "range": [
+     4,
+     5,
+     4,
+     29
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_variable__declaration",
+   "language": "less",
+   "text": "@primary: #336699;\na {\n  color: @primary;\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_variable__value",
+   "language": "less",
+   "text": "@primary: #336699;\na {\n  color: @primary;\n}\n",
+   "position": [
+    1,
+    12
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_variable__reference",
+   "language": "less",
+   "text": "@primary: #336699;\na {\n  color: @primary;\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_variable__reference_last_char",
+   "language": "less",
+   "text": "@primary: #336699;\na {\n  color: @primary;\n}\n",
+   "position": [
+    3,
+    17
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_variable__reference_end_semicolon",
+   "language": "less",
+   "text": "@primary: #336699;\na {\n  color: @primary;\n}\n",
+   "position": [
+    3,
+    18
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_variable__property",
+   "language": "less",
+   "text": "@primary: #336699;\na {\n  color: @primary;\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_variable_in_expression__first",
+   "language": "less",
+   "text": "@gap: 4px;\na {\n  margin: @gap * 2 @gap;\n}\n",
+   "position": [
+    3,
+    11
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property to set values for the thickness of the margin area\\. If left is omitted, it is the same as right\\. If bottom is omitted it is the same as top, if right is omitted it is the same as top\\. Negative values for margin properties are allowed, but there may be implementation\\-specific limits\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ &lt;length&gt; | &lt;percentage&gt; | auto \\]\\{1,4\\}\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/margin)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     24
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_variable_in_expression__second",
+   "language": "less",
+   "text": "@gap: 4px;\na {\n  margin: @gap * 2 @gap;\n}\n",
+   "position": [
+    3,
+    20
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property to set values for the thickness of the margin area\\. If left is omitted, it is the same as right\\. If bottom is omitted it is the same as top, if right is omitted it is the same as top\\. Negative values for margin properties are allowed, but there may be implementation\\-specific limits\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ &lt;length&gt; | &lt;percentage&gt; | auto \\]\\{1,4\\}\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/margin)"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     24
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_custom_property_var__custom_decl",
+   "language": "less",
+   "text": ":root {\n  --main-color: #336699;\n}\na {\n  color: var(--main-color);\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_custom_property_var__var_call",
+   "language": "less",
+   "text": ":root {\n  --main-color: #336699;\n}\na {\n  color: var(--main-color);\n}\n",
+   "position": [
+    5,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     27
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_mixin_declaration__mixin_name",
+   "language": "less",
+   "text": ".rounded(@r: 4px) {\n  border-radius: @r;\n}\n.card {\n  .rounded(8px);\n}\n",
+   "position": [
+    1,
+    2
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_mixin_declaration__mixin_param",
+   "language": "less",
+   "text": ".rounded(@r: 4px) {\n  border-radius: @r;\n}\n.card {\n  .rounded(8px);\n}\n",
+   "position": [
+    1,
+    10
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_mixin_declaration__mixin_body_decl",
+   "language": "less",
+   "text": ".rounded(@r: 4px) {\n  border-radius: @r;\n}\n.card {\n  .rounded(8px);\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Defines the radii of the outer border edge\\.\n\n(Edge 12, Firefox 4, Safari 5, Chrome 4, IE 9, Opera 10)\n\nSyntax: &lt;length\\-percentage&gt;\\{1,4\\} \\[ / &lt;length\\-percentage&gt;\\{1,4\\} \\]?\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/border-radius)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_mixin_declaration__mixin_body_var",
+   "language": "less",
+   "text": ".rounded(@r: 4px) {\n  border-radius: @r;\n}\n.card {\n  .rounded(8px);\n}\n",
+   "position": [
+    2,
+    18
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Defines the radii of the outer border edge\\.\n\n(Edge 12, Firefox 4, Safari 5, Chrome 4, IE 9, Opera 10)\n\nSyntax: &lt;length\\-percentage&gt;\\{1,4\\} \\[ / &lt;length\\-percentage&gt;\\{1,4\\} \\]?\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/border-radius)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_mixin_declaration__call_name",
+   "language": "less",
+   "text": ".rounded(@r: 4px) {\n  border-radius: @r;\n}\n.card {\n  .rounded(8px);\n}\n",
+   "position": [
+    5,
+    4
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_mixin_declaration__call_arg",
+   "language": "less",
+   "text": ".rounded(@r: 4px) {\n  border-radius: @r;\n}\n.card {\n  .rounded(8px);\n}\n",
+   "position": [
+    5,
+    12
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_mixin_call_in_rule__call",
+   "language": "less",
+   "text": ".m(@a: 1px) {\n  margin: @a;\n}\n.a {\n  .m(2px);\n  color: red;\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_mixin_call_in_rule__call_arg",
+   "language": "less",
+   "text": ".m(@a: 1px) {\n  margin: @a;\n}\n.a {\n  .m(2px);\n  color: red;\n}\n",
+   "position": [
+    5,
+    6
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_mixin_call_in_rule__decl",
+   "language": "less",
+   "text": ".m(@a: 1px) {\n  margin: @a;\n}\n.a {\n  .m(2px);\n  color: red;\n}\n",
+   "position": [
+    6,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     6,
+     3,
+     6,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_mixin_guard__guard_when",
+   "language": "less",
+   "text": ".m(@a) when (@a > 10px) {\n  width: @a;\n}\n.a {\n  .m(20px);\n}\n",
+   "position": [
+    1,
+    8
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_mixin_guard__guard_var",
+   "language": "less",
+   "text": ".m(@a) when (@a > 10px) {\n  width: @a;\n}\n.a {\n  .m(20px);\n}\n",
+   "position": [
+    1,
+    14
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_mixin_guard__guard_value",
+   "language": "less",
+   "text": ".m(@a) when (@a > 10px) {\n  width: @a;\n}\n.a {\n  .m(20px);\n}\n",
+   "position": [
+    1,
+    19
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_mixin_guard__body_decl",
+   "language": "less",
+   "text": ".m(@a) when (@a > 10px) {\n  width: @a;\n}\n.a {\n  .m(20px);\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Specifies the width of the content area, padding area or border area \\(depending on 'box\\-sizing'\\) of certain boxes\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 3)\n\nSyntax: auto | &lt;length&gt; | &lt;percentage&gt; | min\\-content | max\\-content | fit\\-content | fit\\-content\\(&lt;length\\-percentage&gt;\\)\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/width)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     12
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_mixin_guard__selector",
+   "language": "less",
+   "text": ".m(@a) when (@a > 10px) {\n  width: @a;\n}\n.a {\n  .m(20px);\n}\n",
+   "position": [
+    4,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     4,
+     1,
+     4,
+     3
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_namespace__namespace",
+   "language": "less",
+   "text": "#ns {\n  .mixin() {\n    color: red;\n  }\n}\n.a {\n  #ns > .mixin();\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element id=\"ns\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (1, 0, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     4
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_namespace__mixin",
+   "language": "less",
+   "text": "#ns {\n  .mixin() {\n    color: red;\n  }\n}\n.a {\n  #ns > .mixin();\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_namespace__mixin_decl",
+   "language": "less",
+   "text": "#ns {\n  .mixin() {\n    color: red;\n  }\n}\n.a {\n  #ns > .mixin();\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     5,
+     3,
+     15
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_namespace__call",
+   "language": "less",
+   "text": "#ns {\n  .mixin() {\n    color: red;\n  }\n}\n.a {\n  #ns > .mixin();\n}\n",
+   "position": [
+    7,
+    9
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_namespace__rule",
+   "language": "less",
+   "text": "#ns {\n  .mixin() {\n    color: red;\n  }\n}\n.a {\n  #ns > .mixin();\n}\n",
+   "position": [
+    6,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     6,
+     1,
+     6,
+     3
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_nested_selectors__nested",
+   "language": "less",
+   "text": ".a {\n  .b { color: red; }\n  &:hover { color: blue; }\n  &.active { color: green; }\n  & > .c { color: gray; }\n  .parent & { color: black; }\n  &-suffix { color: white; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">\n  …\n    <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     5
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_nested_selectors__hover",
+   "language": "less",
+   "text": ".a {\n  .b { color: red; }\n  &:hover { color: blue; }\n  &.active { color: green; }\n  & > .c { color: gray; }\n  .parent & { color: black; }\n  &-suffix { color: white; }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\" :hover>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     3,
+     3,
+     10
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_nested_selectors__active",
+   "language": "less",
+   "text": ".a {\n  .b { color: red; }\n  &:hover { color: blue; }\n  &.active { color: green; }\n  & > .c { color: gray; }\n  .parent & { color: black; }\n  &-suffix { color: white; }\n}\n",
+   "position": [
+    4,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a active\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     4,
+     3,
+     4,
+     11
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_nested_selectors__child",
+   "language": "less",
+   "text": ".a {\n  .b { color: red; }\n  &:hover { color: blue; }\n  &.active { color: green; }\n  & > .c { color: gray; }\n  .parent & { color: black; }\n  &-suffix { color: white; }\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">\n  <element class=\"c\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     5,
+     3,
+     5,
+     9
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_nested_selectors__parent_then_amp",
+   "language": "less",
+   "text": ".a {\n  .b { color: red; }\n  &:hover { color: blue; }\n  &.active { color: green; }\n  & > .c { color: gray; }\n  .parent & { color: black; }\n  &-suffix { color: white; }\n}\n",
+   "position": [
+    6,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"parent\">\n  …\n    <element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     6,
+     3,
+     6,
+     12
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_nested_selectors__suffix",
+   "language": "less",
+   "text": ".a {\n  .b { color: red; }\n  &:hover { color: blue; }\n  &.active { color: green; }\n  & > .c { color: gray; }\n  .parent & { color: black; }\n  &-suffix { color: white; }\n}\n",
+   "position": [
+    7,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a-suffix\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 0)"
+    ],
+    "range": [
+     7,
+     3,
+     7,
+     11
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_selector_interpolation__class_interp",
+   "language": "less",
+   "text": "@name: foo;\n.@{name} {\n  color: red;\n}\n.@{name}-suffix {\n  color: blue;\n}\n",
+   "position": [
+    2,
+    2
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"@{name}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     9
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_selector_interpolation__class_interp_dot",
+   "language": "less",
+   "text": "@name: foo;\n.@{name} {\n  color: red;\n}\n.@{name}-suffix {\n  color: blue;\n}\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"@{name}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     9
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_selector_interpolation__class_interp_suffix",
+   "language": "less",
+   "text": "@name: foo;\n.@{name} {\n  color: red;\n}\n.@{name}-suffix {\n  color: blue;\n}\n",
+   "position": [
+    5,
+    2
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"@{name}-suffix\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     5,
+     1,
+     5,
+     16
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_property_interpolation__interp",
+   "language": "less",
+   "text": "@p: color;\na {\n  @{p}: red;\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_property_interpolation__value",
+   "language": "less",
+   "text": "@p: color;\na {\n  @{p}: red;\n}\n",
+   "position": [
+    3,
+    9
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_nested_properties__outer",
+   "language": "less",
+   "text": "a {\n  font: {\n    family: serif;\n  }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Shorthand property for setting 'font\\-style', 'font\\-variant', 'font\\-weight', 'font\\-size', 'line\\-height', and 'font\\-family', at the same place in the style sheet\\. The syntax of this property is based on a traditional typographical shorthand notation to set multiple properties related to fonts\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: \\[ \\[ &lt;'font\\-style'&gt; || &lt;font\\-variant\\-css21&gt; || &lt;'font\\-weight'&gt; || &lt;'font\\-stretch'&gt; \\]? &lt;'font\\-size'&gt; \\[ / &lt;'line\\-height'&gt; \\]? &lt;'font\\-family'&gt; \\] | caption | icon | menu | message\\-box | small\\-caption | status\\-bar\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/font)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     8
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_nested_properties__nested",
+   "language": "less",
+   "text": "a {\n  font: {\n    family: serif;\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_nested_properties__nested_value",
+   "language": "less",
+   "text": "a {\n  font: {\n    family: serif;\n  }\n}\n",
+   "position": [
+    3,
+    13
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_media_variable__phone_decl",
+   "language": "less",
+   "text": "@phone: ~\"(max-width: 600px)\";\n@media @phone {\n  .a { color: red; }\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_media_variable__media",
+   "language": "less",
+   "text": "@phone: ~\"(max-width: 600px)\";\n@media @phone {\n  .a { color: red; }\n}\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_media_variable__phone_var",
+   "language": "less",
+   "text": "@phone: ~\"(max-width: 600px)\";\n@media @phone {\n  .a { color: red; }\n}\n",
+   "position": [
+    2,
+    8
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_media_variable__selector",
+   "language": "less",
+   "text": "@phone: ~\"(max-width: 600px)\";\n@media @phone {\n  .a { color: red; }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "@media @phone \n … <element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     3,
+     3,
+     5
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_media_variable__decl",
+   "language": "less",
+   "text": "@phone: ~\"(max-width: 600px)\";\n@media @phone {\n  .a { color: red; }\n}\n",
+   "position": [
+    3,
+    8
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     8,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_supports__supports",
+   "language": "less",
+   "text": "@supports (display: grid) {\n  .a {\n    display: grid;\n  }\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_supports__condition_prop",
+   "language": "less",
+   "text": "@supports (display: grid) {\n  .a {\n    display: grid;\n  }\n}\n",
+   "position": [
+    1,
+    12
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "In combination with 'float' and 'position', determines the type of box or boxes that are generated for an element\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 7)\n\nSyntax: \\[ &lt;display\\-outside&gt; || &lt;display\\-inside&gt; \\] | &lt;display\\-listitem&gt; | &lt;display\\-internal&gt; | &lt;display\\-box&gt; | &lt;display\\-legacy&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/display)"
+    },
+    "range": [
+     1,
+     12,
+     1,
+     25
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_supports__selector",
+   "language": "less",
+   "text": "@supports (display: grid) {\n  .a {\n    display: grid;\n  }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     5
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_supports__decl",
+   "language": "less",
+   "text": "@supports (display: grid) {\n  .a {\n    display: grid;\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "In combination with 'float' and 'position', determines the type of box or boxes that are generated for an element\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 7)\n\nSyntax: \\[ &lt;display\\-outside&gt; || &lt;display\\-inside&gt; \\] | &lt;display\\-listitem&gt; | &lt;display\\-internal&gt; | &lt;display\\-box&gt; | &lt;display\\-legacy&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/display)"
+    },
+    "range": [
+     3,
+     5,
+     3,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_font_face_keyframes__font_face",
+   "language": "less",
+   "text": "@font-face {\n  font-family: \"X\";\n  src: url(x.woff2);\n}\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_font_face_keyframes__family",
+   "language": "less",
+   "text": "@font-face {\n  font-family: \"X\";\n  src: url(x.woff2);\n}\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Specifies a prioritized list of font family names or generic family names\\. A user agent iterates through the list of family names until it matches an available font that contains a glyph for the character to be rendered\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;family\\-name&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/font-family)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     19
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_font_face_keyframes__src",
+   "language": "less",
+   "text": "@font-face {\n  font-family: \"X\";\n  src: url(x.woff2);\n}\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}\n",
+   "position": [
+    3,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "@font\\-face descriptor\\. Specifies the resource containing font data\\. It is required, whether the font is downloadable or locally installed\\.\n\nSyntax: \\[ &lt;url&gt; \\[ format\\( &lt;string&gt;\\# \\) \\]? | local\\( &lt;family\\-name&gt; \\) \\]\\#"
+    },
+    "range": [
+     3,
+     3,
+     3,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_font_face_keyframes__keyframes",
+   "language": "less",
+   "text": "@font-face {\n  font-family: \"X\";\n  src: url(x.woff2);\n}\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}\n",
+   "position": [
+    5,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_font_face_keyframes__from",
+   "language": "less",
+   "text": "@font-face {\n  font-family: \"X\";\n  src: url(x.woff2);\n}\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}\n",
+   "position": [
+    6,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_font_face_keyframes__decl",
+   "language": "less",
+   "text": "@font-face {\n  font-family: \"X\";\n  src: url(x.woff2);\n}\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}\n",
+   "position": [
+    6,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Opacity of an element's text, where 1 is opaque and 0 is entirely transparent\\.\n\n(Edge 12, Firefox 1, Safari 2, Chrome 1, IE 9, Opera 9)\n\nSyntax: &lt;alpha\\-value&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/opacity)"
+    },
+    "range": [
+     6,
+     10,
+     6,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_detached_ruleset__decl_name",
+   "language": "less",
+   "text": "@detached: {\n  color: red;\n};\n.a {\n  @detached();\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_detached_ruleset__body_decl",
+   "language": "less",
+   "text": "@detached: {\n  color: red;\n};\n.a {\n  @detached();\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_detached_ruleset__body_value",
+   "language": "less",
+   "text": "@detached: {\n  color: red;\n};\n.a {\n  @detached();\n}\n",
+   "position": [
+    2,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_detached_ruleset__call",
+   "language": "less",
+   "text": "@detached: {\n  color: red;\n};\n.a {\n  @detached();\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_detached_ruleset__rule",
+   "language": "less",
+   "text": "@detached: {\n  color: red;\n};\n.a {\n  @detached();\n}\n",
+   "position": [
+    4,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     4,
+     1,
+     4,
+     3
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_import_plugin__import",
+   "language": "less",
+   "text": "@import \"theme\";\n@plugin \"my-plugin\";\n.a { color: red; }\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_import_plugin__import_path",
+   "language": "less",
+   "text": "@import \"theme\";\n@plugin \"my-plugin\";\n.a { color: red; }\n",
+   "position": [
+    1,
+    10
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_import_plugin__plugin",
+   "language": "less",
+   "text": "@import \"theme\";\n@plugin \"my-plugin\";\n.a { color: red; }\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_import_plugin__decl",
+   "language": "less",
+   "text": "@import \"theme\";\n@plugin \"my-plugin\";\n.a { color: red; }\n",
+   "position": [
+    3,
+    6
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     6,
+     3,
+     16
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_extend__extend_rule",
+   "language": "less",
+   "text": ".base { color: red; }\n.a:extend(.base) { color: blue; }\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 2, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     17
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_extend__extend_target",
+   "language": "less",
+   "text": ".base { color: red; }\n.a:extend(.base) { color: blue; }\n",
+   "position": [
+    2,
+    11
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 2, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     17
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_lookup__map_decl",
+   "language": "less",
+   "text": "@map: {\n  primary: red;\n};\na {\n  color: @map[primary];\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_lookup__map_key",
+   "language": "less",
+   "text": "@map: {\n  primary: red;\n};\na {\n  color: @map[primary];\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_lookup__lookup_prop",
+   "language": "less",
+   "text": "@map: {\n  primary: red;\n};\na {\n  color: @map[primary];\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     23
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_lookup__lookup_key",
+   "language": "less",
+   "text": "@map: {\n  primary: red;\n};\na {\n  color: @map[primary];\n}\n",
+   "position": [
+    5,
+    15
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     23
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_guards_in_selector__selector",
+   "language": "less",
+   "text": ".a when (@mode = dark) {\n  color: white;\n}\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     23
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_guards_in_selector__guard",
+   "language": "less",
+   "text": ".a when (@mode = dark) {\n  color: white;\n}\n",
+   "position": [
+    1,
+    4
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     23
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_guards_in_selector__guard_var",
+   "language": "less",
+   "text": ".a when (@mode = dark) {\n  color: white;\n}\n",
+   "position": [
+    1,
+    10
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     23
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_guards_in_selector__decl",
+   "language": "less",
+   "text": ".a when (@mode = dark) {\n  color: white;\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     2,
+     3,
+     2,
+     15
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_comment__line_comment",
+   "language": "less",
+   "text": "// @primary: red;\n/* color: blue */\na {\n  // color: green;\n  color: red;\n}\n",
+   "position": [
+    1,
+    4
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_comment__block_comment",
+   "language": "less",
+   "text": "// @primary: red;\n/* color: blue */\na {\n  // color: green;\n  color: red;\n}\n",
+   "position": [
+    2,
+    4
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_comment__inner_line_comment",
+   "language": "less",
+   "text": "// @primary: red;\n/* color: blue */\na {\n  // color: green;\n  color: red;\n}\n",
+   "position": [
+    4,
+    6
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "less_comment__decl",
+   "language": "less",
+   "text": "// @primary: red;\n/* color: blue */\na {\n  // color: green;\n  color: red;\n}\n",
+   "position": [
+    5,
+    3
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     5,
+     3,
+     5,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_block__at_root",
+   "language": "scss",
+   "text": ".foo {\n  @at-root {\n    .bar { color: red; }\n  }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [],
+    "range": [
+     2,
+     3,
+     2,
+     11
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_block__bar",
+   "language": "scss",
+   "text": ".foo {\n  @at-root {\n    .bar { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"bar\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     5,
+     3,
+     9
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_at_root_block__decl",
+   "language": "scss",
+   "text": ".foo {\n  @at-root {\n    .bar { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    12
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     12,
+     3,
+     22
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_media_parent__selector",
+   "language": "scss",
+   "text": ".a {\n  @media screen {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "@media screen \n … <element class=\"a\">\n  …\n    <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     5,
+     3,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_media_parent__decl",
+   "language": "scss",
+   "text": ".a {\n  @media screen {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     10,
+     3,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_nested_media_parent__selector",
+   "language": "css",
+   "text": ".a {\n  @media screen {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "@media screen \n … <element class=\"a\">\n  …\n    <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     5,
+     3,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_nested_media_parent__decl",
+   "language": "css",
+   "text": ".a {\n  @media screen {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     10,
+     3,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_nested_supports_parent__selector",
+   "language": "css",
+   "text": ".a {\n  @supports (display: grid) {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">\n  …\n    <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     5,
+     3,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_nested_supports_parent__decl",
+   "language": "css",
+   "text": ".a {\n  @supports (display: grid) {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     10,
+     3,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_supports_parent__selector",
+   "language": "scss",
+   "text": ".a {\n  @supports (display: grid) {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">\n  …\n    <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     5,
+     3,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_nested_supports_parent__decl",
+   "language": "scss",
+   "text": ".a {\n  @supports (display: grid) {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     10,
+     3,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_nested_media_parent__selector",
+   "language": "less",
+   "text": ".foo {\n  @media screen {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    5
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "@media screen \n … <element class=\"foo\">\n  …\n    <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     5,
+     3,
+     7
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_nested_media_parent__decl",
+   "language": "less",
+   "text": ".foo {\n  @media screen {\n    .b { color: red; }\n  }\n}\n",
+   "position": [
+    3,
+    10
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     3,
+     10,
+     3,
+     20
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_supports_condition_declaration__display",
+   "language": "css",
+   "text": "@supports (display: grid) {}\n",
+   "position": [
+    1,
+    12
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "In combination with 'float' and 'position', determines the type of box or boxes that are generated for an element\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 7)\n\nSyntax: \\[ &lt;display\\-outside&gt; || &lt;display\\-inside&gt; \\] | &lt;display\\-listitem&gt; | &lt;display\\-internal&gt; | &lt;display\\-box&gt; | &lt;display\\-legacy&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/display)"
+    },
+    "range": [
+     1,
+     12,
+     1,
+     25
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "css_supports_condition_declaration__value",
+   "language": "css",
+   "text": "@supports (display: grid) {}\n",
+   "position": [
+    1,
+    21
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "In combination with 'float' and 'position', determines the type of box or boxes that are generated for an element\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 7)\n\nSyntax: \\[ &lt;display\\-outside&gt; || &lt;display\\-inside&gt; \\] | &lt;display\\-listitem&gt; | &lt;display\\-internal&gt; | &lt;display\\-box&gt; | &lt;display\\-legacy&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/display)"
+    },
+    "range": [
+     1,
+     12,
+     1,
+     25
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_supports_condition_not_and__display",
+   "language": "scss",
+   "text": "@supports not (display: grid) and (color: red) {}\n",
+   "position": [
+    1,
+    16
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "In combination with 'float' and 'position', determines the type of box or boxes that are generated for an element\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 7)\n\nSyntax: \\[ &lt;display\\-outside&gt; || &lt;display\\-inside&gt; \\] | &lt;display\\-listitem&gt; | &lt;display\\-internal&gt; | &lt;display\\-box&gt; | &lt;display\\-legacy&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/display)"
+    },
+    "range": [
+     1,
+     16,
+     1,
+     29
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_supports_condition_not_and__value",
+   "language": "scss",
+   "text": "@supports not (display: grid) and (color: red) {}\n",
+   "position": [
+    1,
+    25
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "In combination with 'float' and 'position', determines the type of box or boxes that are generated for an element\\.\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 4, Opera 7)\n\nSyntax: \\[ &lt;display\\-outside&gt; || &lt;display\\-inside&gt; \\] | &lt;display\\-listitem&gt; | &lt;display\\-internal&gt; | &lt;display\\-box&gt; | &lt;display\\-legacy&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/display)"
+    },
+    "range": [
+     1,
+     16,
+     1,
+     29
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_supports_condition_not_and__color",
+   "language": "scss",
+   "text": "@supports not (display: grid) and (color: red) {}\n",
+   "position": [
+    1,
+    36
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_supports_condition_not_and__color_value",
+   "language": "scss",
+   "text": "@supports not (display: grid) and (color: red) {}\n",
+   "position": [
+    1,
+    43
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_attribute_basic__selector",
+   "language": "scss",
+   "text": "a[href=\"x\"] { color: red; }\n",
+   "position": [
+    1,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a href=\"x\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 1)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     12
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_attribute_contains__selector",
+   "language": "scss",
+   "text": "a[href*=\"x\"] { color: red; }\n",
+   "position": [
+    1,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a href=\"…x…\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 1)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     13
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_attribute_no_value__selector",
+   "language": "scss",
+   "text": "a[disabled] { color: red; }\n",
+   "position": [
+    1,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a disabled>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 1)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     12
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_attribute_multiple__selector",
+   "language": "scss",
+   "text": "a[href=\"x\"][target=\"_blank\"] { color: red; }\n",
+   "position": [
+    1,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a href=\"x\" target=\"_blank\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 2, 1)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     29
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_attribute_basic__selector",
+   "language": "less",
+   "text": "a[href=\"x\"] { color: red; }\n",
+   "position": [
+    1,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<a href=\"x\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 1)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     12
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_extend_targets__compound",
+   "language": "scss",
+   "text": ".a { @extend .b.c:hover; }\n.a { @extend .b !optional; }\n.a { @extend div; }\n",
+   "position": [
+    1,
+    14
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"b c\" :hover>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 3, 0)"
+    ],
+    "range": [
+     1,
+     14,
+     1,
+     24
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_extend_targets__compound_pseudo",
+   "language": "scss",
+   "text": ".a { @extend .b.c:hover; }\n.a { @extend .b !optional; }\n.a { @extend div; }\n",
+   "position": [
+    1,
+    18
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"b c\" :hover>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 3, 0)"
+    ],
+    "range": [
+     1,
+     14,
+     1,
+     24
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_extend_targets__optional_target",
+   "language": "scss",
+   "text": ".a { @extend .b.c:hover; }\n.a { @extend .b !optional; }\n.a { @extend div; }\n",
+   "position": [
+    2,
+    14
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     14,
+     2,
+     16
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_extend_targets__optional_keyword",
+   "language": "scss",
+   "text": ".a { @extend .b.c:hover; }\n.a { @extend .b !optional; }\n.a { @extend div; }\n",
+   "position": [
+    2,
+    18
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_extend_targets__tag",
+   "language": "scss",
+   "text": ".a { @extend .b.c:hover; }\n.a { @extend .b !optional; }\n.a { @extend div; }\n",
+   "position": [
+    3,
+    14
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<div>"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 1)"
+    ],
+    "range": [
+     3,
+     14,
+     3,
+     17
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_keyframes_percentage__selector",
+   "language": "scss",
+   "text": "@keyframes f { 50% { opacity: 0; } }\n",
+   "position": [
+    1,
+    16
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_keyframes_percentage__decl",
+   "language": "scss",
+   "text": "@keyframes f { 50% { opacity: 0; } }\n",
+   "position": [
+    1,
+    22
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Opacity of an element's text, where 1 is opaque and 0 is entirely transparent\\.\n\n(Edge 12, Firefox 1, Safari 2, Chrome 1, IE 9, Opera 9)\n\nSyntax: &lt;alpha\\-value&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/opacity)"
+    },
+    "range": [
+     1,
+     22,
+     1,
+     32
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_keyframes_percentage__selector",
+   "language": "less",
+   "text": "@keyframes f { 50% { opacity: 0; } }\n",
+   "position": [
+    1,
+    16
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "scss_selector_interp_trailing__selector",
+   "language": "scss",
+   "text": "$x: a;\n.foo-#{$x}-bar { color: red; }\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"foo-#{$x}-bar\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     15
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_selector_interp_trailing__suffix",
+   "language": "scss",
+   "text": "$x: a;\n.foo-#{$x}-bar { color: red; }\n",
+   "position": [
+    2,
+    11
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"foo-#{$x}-bar\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     15
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_selector_interp_trailing__selector",
+   "language": "less",
+   "text": "@x: a;\n.foo-@{x}-bar { color: red; }\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"foo-@{x}-bar\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     14
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "less_selector_interp_trailing__suffix",
+   "language": "less",
+   "text": "@x: a;\n.foo-@{x}-bar { color: red; }\n",
+   "position": [
+    2,
+    10
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"foo-@{x}-bar\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     14
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "scss_ampersand_suffix_interpolation__suffix_interp",
+   "language": "scss",
+   "text": ".block {\n  &-#{$x} { color: red; }\n}\n",
+   "position": [
+    2,
+    3
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"block-#{$x}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 0, 0)"
+    ],
+    "range": [
+     2,
+     3,
+     2,
+     10
+    ]
+   },
+   "covered": false,
+   "note": "SCSS `&-#{$x}` suffix interpolation is not parsed: the port stops the `&` selector at `&-` (the `#{$x}` interpolation then opens a new at-rule/ruleset cascade), while upstream produces `<element class=\"block-#{$x}\">` with `&-` as a `SelectorCombinator` followed by nested interpolation. Plain `&__elem` / `&--modifier` suffixes and selector interpolation are covered separately."
+  }
+ ]
+}

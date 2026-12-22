@@ -1,0 +1,1708 @@
+{
+  "meta": {
+    "schema": "monaco-json-schema-concurrency-reference/v1",
+    "capturedWith": "vscode-json-languageservice@5.3.11 + vscode-uri@3.0.8 (from monaco-editor node_modules)",
+    "monacoCheckout": "MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)",
+    "monacoCommit": "85549d05",
+    "jsonLanguageServiceVersion": "5.3.11",
+    "captureScript": "test/monaco/languages/json/tools/capture_schema_concurrency.mjs",
+    "requestService": "Deferred: each requestService(uri) call synchronously records the URI and returns a promise settled only by a later step (completeRequest resolves with text, failRequest rejects with new Error(error)).",
+    "stepSemantics": [
+      "startValidate starts one doValidation call (not awaited yet), then flushes microtasks/timers; the step output is the list of host requests started since the previous step.",
+      "awaitValidate awaits that call, records its diagnostic messages, and flushes any remaining reactions.",
+      "completeRequest/failRequest settles the first still-pending request for the given URI on the given service (service defaults to 0).",
+      "resetSchema calls languageService.resetSchema(uri) (JSONSchemaService.onResourceChange) and records its boolean result.",
+      "clearSchemas calls languageService.configure(sameSettings) (JSONSchemaService.clearExternalSchemas + registerExternalSchema) and records no result.",
+      "configure calls languageService.configure(settings with the step schemas list) (JSONSchemaService.clearExternalSchemas + registerExternalSchema for the new settings, then JSONValidation.configure) and records the requests started after the reconfigure.",
+      "requests items are {service, uri}; for single-service scenarios service is always 0 and their order is the actual host-call order."
+    ],
+    "notes": [
+      "Each SchemaHandle memoizes getUnresolvedSchema() as its unresolvedSchema promise and getResolvedSchema() as its resolvedSchema promise; concurrent validations selecting the same remote URI share the handle and its pending promise, so the host is called once (post-completion calls reuse the resolved handle without a new request).",
+      "getUnresolvedSchema() sets unresolvedSchema to the loadSchema promise before it settles, so onResourceChange(uri) during a pending load clears a handle with content: resetSchema returns true once, then false until a new load starts.",
+      "onResourceChange sets resolvedSchema/unresolvedSchema to undefined and clears dependencies. The already-returned old promises still resolve their existing awaiters (the old caller sees the old schema/error), but a late completion is not stored back into the handle fields; the next getUnresolvedSchema() calls loadSchema again (fresh host request). A retry started while the old request is pending starts a second request immediately.",
+      "Only handles whose normalized uri equals the reset argument or whose dependencies transitively include it are cleared; an unrelated pending branch handle stays pending and is cached normally (combined reset_pending_branch_keeps_other_branch_and_retry_reloads_only_it).",
+      "clearExternalSchemas (configure) replaces schemasById with fresh handles and re-registers the configured associations; a pending promise on a replaced handle resolves its old caller but does not repopulate the new cache, so the next validation requests the schema again.",
+      "configure always calls clearExternalSchemas first (jsonLanguageService.js:53-57), so every external handle is replaced even when the new settings are identical: cached host loads, resolvedSchema memos, synthetic combined-schema handles, parentHandle.dependencies edges and inline association handles all disappear, the contribution handles are restored and only the new settings inline bodies are registered. A later validation therefore requests a cleared remote handle again and resolves any remote $schema whose $ref names a changed inline id against the re-registered body; an unrelated external handle is cleared too. The port additionally treats a changed inline body detected on per-call registration as this same configure with the supplied association list, while re-registering unchanged bodies stays incremental (no clear).",
+      "Independent JSONLanguageService instances own independent JSONSchemaService instances and caches; each requests the remote schema once, and a reset in one service only affects that service.",
+      "Combined fileMatch request order remains the LIFO/handle-promise order from upstream_json_schema_combined_reference.json: for the mixed inline/remote fixture the two concurrent validations produce [b root, a-nested, b-nested] once, and the second validation adds no request.",
+      "SchemaHandle.getResolvedSchema() memoizes the resolvedSchema promise per handle, so after a handle has resolved its fully $ref-resolved schema (including errors/warnings) a later resolution reuses it without re-running resolveSchemaContent or requesting any target again. cachedSchemaForResource caches the resolved-schema promise returned by getSchemaForResource for the last non-$schema document resource and is cleared by every onResourceChange call (even one that clears nothing), registerExternalSchema (a new inline handle) and clearExternalSchemas.",
+      "The nested-in-flight reset scenarios pin the late dependency edge: resolveExternalLink adds parentHandle.dependencies.add(target) only after the target handle unresolvedSchema promise resolves. Resetting the target while both the target load and the parent resolvedSchema are pending clears only the target (true once, then false) and leaves the parent pending; the old target completion resolves the parent with the old content and caches its resolvedSchema. The retry after that reset reuses the old parent resolved schema and issues no new target request (inline parent: single fileMatch and host-loaded $schema parent both captured). Once the parent settled, its dependency on the target exists: the next target reset clears the parent too (true), and the following resolution reloads the parent (inline content was dropped / remote parent handle cleared) and then the target (new content).",
+      "The combined nested-in-flight scenario pins the in-place mutation consequence: resolveSchemaContent mutates each handle unresolvedSchema.schema in place (shallow merge into the allOf branch entry shares the branch nested properties.x map). The first combined resolution replaces the inline branch properties.x $ref with the old target content and deletes $ref inside the branch raw content. After an in-flight target reset the retry recreates the synthetic combined handle (addSchemaHandle) and re-resolves its branches from the cached handles: the already-mutated inline branch has no $ref left, so the invalidated target is not requested and the old string content is still observed. The remote branch handle stays cached. A later target reset (now the dependency edge exists) clears the inline branch and combined handle; the next resolution loads the branch from the host and reloads the target with the new number content."
+    ]
+  },
+  "scenarios": [
+    {
+      "name": "concurrent_same_service_same_filematch_remote_one_request",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/remote.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "concurrent_same_service_dollar_schema_different_resources_one_request",
+      "services": [
+        []
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"$schema\":\"file:///work/project/remote.json\",\"a\":1}",
+          "uri": "file:///work/project/doc1.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"$schema\":\"file:///work/project/remote.json\",\"a\":1}",
+          "uri": "file:///work/project/doc2.json",
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"$schema\":\"file:///work/project/remote.json\",\"a\":1}",
+          "uri": "file:///work/project/doc3.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "concurrent_mixed_inline_remote_interleaving_preserved",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/a.json",
+            "fileMatch": [
+              "*.json"
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "$ref": "file:///work/project/a-nested.json"
+                }
+              }
+            }
+          },
+          {
+            "uri": "file:///work/project/b.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/b.json"
+            },
+            {
+              "service": 0,
+              "uri": "file:///work/project/a-nested.json"
+            }
+          ]
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/b.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/b-nested.json\"}}}",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/b-nested.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/a-nested.json",
+          "content": "{\"type\":\"string\"}",
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/b-nested.json",
+          "content": "{\"type\":\"number\"}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\".",
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\".",
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "concurrent_two_root_schemas_shared_nested_target_one_load",
+      "services": [
+        []
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"$schema\":\"file:///work/project/r1.json\",\"x\":1}",
+          "uri": "file:///work/project/doc1.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/r1.json"
+            }
+          ]
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"$schema\":\"file:///work/project/r2.json\",\"x\":\"y\"}",
+          "uri": "file:///work/project/doc2.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/r2.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/r1.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"file:///work/project/shared.json\"}}}",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/shared.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/r2.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"file:///work/project/shared.json\"}}}",
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/shared.json",
+          "content": "{\"type\":\"boolean\"}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"boolean\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"boolean\"."
+          ],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "reset_during_pending_old_completion_ignored_then_retry_reloads",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/remote.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/remote.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/remote.json",
+          "result": false,
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "reset_during_pending_retry_started_before_old_completion",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/remote.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/remote.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/remote.json",
+          "result": false,
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "reset_pending_branch_keeps_other_branch_and_retry_reloads_only_it",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/a.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          },
+          {
+            "uri": "file:///work/project/b.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"a\":1,\"b\":2}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/b.json"
+            },
+            {
+              "service": 0,
+              "uri": "file:///work/project/a.json"
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/a.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/a.json",
+          "result": false,
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/b.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"b\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/a.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\".",
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"a\":1,\"b\":2}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/a.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/a.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"a\":1,\"b\":2}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "error_in_flight_reset_then_retry_succeeds",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/remote.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/remote.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "failRequest",
+          "uri": "file:///work/project/remote.json",
+          "error": "HTTP 500",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Unable to load schema from '/work/project/remote.json': HTTP 500."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "clear_schemas_during_pending_old_completion_ignored_then_retry_reloads",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/remote.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "clearSchemas",
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "independent_services_have_independent_caches",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/remote.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ],
+        [
+          {
+            "uri": "file:///work/project/remote.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "service": 0,
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "service": 1,
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 1,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "service": 0,
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "service": 1,
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "service": 0,
+          "uri": "file:///work/project/remote.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "service": 0,
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "service": 0,
+          "uri": "file:///work/project/remote.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v4",
+          "service": 1,
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v4",
+          "diagnostics": [],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "nested_inflight_target_reset_inline_parent_reuses_old_resolved",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/parent.json",
+            "fileMatch": [
+              "*.json"
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "$ref": "file:///work/project/target.json"
+                }
+              }
+            }
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"x\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/target.json"
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": false,
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/target.json",
+          "content": "{\"type\":\"string\"}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"x\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"x\":\"s\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [],
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": false,
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v4",
+          "text": "{\"x\":\"s\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/parent.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/parent.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"file:///work/project/target.json\"}}}",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/target.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/target.json",
+          "content": "{\"type\":\"number\"}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v4",
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v5",
+          "text": "{\"x\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v5",
+          "diagnostics": [],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "nested_inflight_target_reset_remote_parent_reuses_old_resolved",
+      "services": [
+        []
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"$schema\":\"file:///work/project/parent.json\",\"x\":1}",
+          "uri": "file:///work/project/doc1.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/parent.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/parent.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"file:///work/project/target.json\"}}}",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/target.json"
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": false,
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/target.json",
+          "content": "{\"type\":\"string\"}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"$schema\":\"file:///work/project/parent.json\",\"x\":1}",
+          "uri": "file:///work/project/doc2.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": false,
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"$schema\":\"file:///work/project/parent.json\",\"x\":\"s\"}",
+          "uri": "file:///work/project/doc3.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/parent.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/parent.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"file:///work/project/target.json\"}}}",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/target.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/target.json",
+          "content": "{\"type\":\"number\"}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v4",
+          "text": "{\"$schema\":\"file:///work/project/parent.json\",\"x\":1}",
+          "uri": "file:///work/project/doc4.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v4",
+          "diagnostics": [],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "combined_nested_inflight_target_reset_reuses_mutated_inline_branch",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/a.json",
+            "fileMatch": [
+              "*.json"
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "$ref": "file:///work/project/target.json"
+                }
+              }
+            }
+          },
+          {
+            "uri": "file:///work/project/b.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"x\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/b.json"
+            },
+            {
+              "service": 0,
+              "uri": "file:///work/project/target.json"
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": false,
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/target.json",
+          "content": "{\"type\":\"string\"}",
+          "requests": []
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/b.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"b\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"x\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"x\":\"s\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [],
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": true,
+          "requests": []
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/target.json",
+          "result": false,
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v4",
+          "text": "{\"x\":\"s\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/a.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/a.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"file:///work/project/target.json\"}}}",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/target.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/target.json",
+          "content": "{\"type\":\"number\"}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v4",
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v5",
+          "text": "{\"x\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v5",
+          "diagnostics": [],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "configure_changed_inline_body_reloads_dependent_remote_dollar_schema",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/inline-a.json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"$schema\":\"file:///work/project/remote-dep.json\",\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote-dep.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote-dep.json",
+          "content": "{\"$ref\":\"file:///work/project/inline-a.json\"}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "configure",
+          "schemas": [
+            {
+              "uri": "file:///work/project/inline-a.json",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"$schema\":\"file:///work/project/remote-dep.json\",\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/remote-dep.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/remote-dep.json",
+          "content": "{\"$ref\":\"file:///work/project/inline-a.json\"}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"$schema\":\"file:///work/project/remote-dep.json\",\"a\":\"s\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "configure_clears_unrelated_external_filematch_handle",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/unrelated-x.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/unrelated-x.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/unrelated-x.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "configure",
+          "schemas": [
+            {
+              "uri": "file:///work/project/unrelated-x.json",
+              "fileMatch": [
+                "*.json"
+              ]
+            }
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/unrelated-x.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/unrelated-x.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"a\":1}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [],
+          "requests": []
+        }
+      ]
+    },
+    {
+      "name": "configure_clears_combined_filematch_handles_and_resolved_memo",
+      "services": [
+        [
+          {
+            "uri": "file:///work/project/combined-a.json",
+            "fileMatch": [
+              "*.json"
+            ]
+          },
+          {
+            "uri": "file:///work/project/combined-b.json",
+            "fileMatch": [
+              "*.json"
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "op": "startValidate",
+          "id": "v1",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/combined-a.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/combined-a.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v1",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v2",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v2",
+          "diagnostics": [
+            "Incorrect type. Expected \"string\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "configure",
+          "schemas": [
+            {
+              "uri": "file:///work/project/combined-a.json",
+              "fileMatch": [
+                "*.json"
+              ]
+            },
+            {
+              "uri": "file:///work/project/combined-b.json",
+              "fileMatch": [
+                "*.json"
+              ],
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v3",
+          "text": "{\"a\":\"s\",\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            {
+              "service": 0,
+              "uri": "file:///work/project/combined-a.json"
+            }
+          ]
+        },
+        {
+          "op": "completeRequest",
+          "uri": "file:///work/project/combined-a.json",
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}}}",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v3",
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ],
+          "requests": []
+        },
+        {
+          "op": "startValidate",
+          "id": "v4",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": []
+        },
+        {
+          "op": "awaitValidate",
+          "id": "v4",
+          "diagnostics": [],
+          "requests": []
+        }
+      ]
+    }
+  ]
+}

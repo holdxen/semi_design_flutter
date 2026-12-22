@@ -71,12 +71,30 @@
 // the same parser: upstream's shared `CSSValidation` pipeline (parse errors
 // first, then lint; `source` = `scss`/`less`) with the syntax errors captured
 // in `reference/upstream_scss_less_validation_reference.json` (see
-// `css_diagnostics.dart` for coverage and deviations). Formatting, symbols,
-// folding, selection, colors, hover and navigation remain CSS-only;
+// `css_diagnostics.dart` for coverage; wave139 closed the last 10 broad-probe
+// residuals and all 614 captured fixtures are `covered: true`, with the
+// remaining non-oracle gaps listed there). SCSS/LESS document symbols
+// (`findDocumentSymbols2` + flat `findDocumentSymbols`) and folding ranges
+// (`getFoldingRanges`) are ported in wave140 over the SCSS/LESS parser AST;
+// the oracle is `test/monaco/languages/css/reference/
+// upstream_scss_less_symbols_folding_reference.json` (43 symbol cases: 40
+// covered parity + 3 documented parser-level deviations; 30 folding cases all
+// covered). Wave141 ports SCSS/LESS document colors and a contained
+// selection-range slice (parameter-list `Nodelist` wrappers, LESS `.mixin`
+// inner identifiers; see `upstream_scss_less_selection_colors_reference.json`
+// for the 199/217 covered color cases and 23/56 covered selection cases).
+// Wave142 ports SCSS/LESS hover over the same parser AST (`css_hover.dart`,
+// `css_selector_printing.dart`; oracle
+// `upstream_scss_less_hover_reference.json`: 284 cases, 280 covered parity +
+// 4 documented parser-shape deviations). Wave143 ports SCSS/LESS navigation
+// (`css_navigation.dart` / `css_navigation_ast.dart`; oracle
+// `upstream_scss_less_navigation_reference.json`: 34 fixtures / 2,961
+// positions, 33 covered + 1 documented parser-shape deviation for LESS
+// block-level `&:extend(...)`). Formatting remains CSS-only;
 // `css_scss_less_parser.dart` is a completion-oriented parser, not a full
 // port. See `css_completion.dart` for the exact completion surface and
-// remaining gaps (LESS detached rulesets/lookups, SCSS `module.mixin`
-// namespaces, `@import` string paths, arbitrary identifier interpolation, ...).
+// remaining gaps (SCSS `module.mixin` namespaces, `@import` string paths,
+// arbitrary identifier interpolation, ...).
 // Navigation deviations (custom-property sets, grid-line names, unicode
 // ranges) are listed in `css_navigation.dart`.
 

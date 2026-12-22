@@ -23,10 +23,13 @@
 //     map + autoSurround).
 //
 // Token gate: `CharacterPair.notIn` (`string` / `comment` / `regex`) is
-// consumed from the scope-derived standard token type (the indentation
-// consumers' `inspectTokenTypeForScope` approximation, `:307-311` /
-// `languageConfiguration.ts:335-357`). Upstream's neutral-character
-// `getTokenTypeIfInsertingCharacter` probe (`:317-324`) is not modeled.
+// consumed from the standard token type at the caret
+// (`languageConfiguration.ts:335-357`), with upstream's neutral-character
+// `getTokenTypeIfInsertingCharacter` probe (`:317-324`). Wave133 replaced the
+// scope-prefix approximation and full-document `safeTokenize` with the bound
+// model tokenization / registry line walk; see
+// `auto_closing_token_type_test.dart` for the detailed upstream-derived
+// coverage (`isOK`, neutral probe offsets, cheap guard, invalidation, cost).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
@@ -60,10 +63,10 @@ MonacoEditorController _controller({
   return controller;
 }
 
-/// Scope tokenizer for the `notIn` tests: a line starting with `//` is a
-/// comment token and a line starting with `"` is a string token; everything
-/// else is plain text (`Other`). Like the indentation consumers, the port
-/// derives the standard token type from the token scope.
+/// Tokenizer for the `notIn` tests: a line starting with `//` is a comment
+/// token and a line starting with `"` is a string token; everything else is
+/// plain text (`Other`). The gate maps the scope with upstream's
+/// `toStandardTokenType` (`\b(comment|string|regex|regexp)\b`).
 class _ScopeTokenizer extends StatefulTokenizationSupport<TokenizerState> {
   const _ScopeTokenizer();
 
@@ -498,10 +501,10 @@ void main() {
     // `StandardAutoClosingPairConditional.shouldAutoClose`
     // (`languageConfiguration.ts:348-357`): a pair with `notIn` does not
     // auto-close when the token before the caret has one of the listed
-    // standard token types. The port derives that type from the token scope
-    // (`inspectTokenTypeForScope`), the same approximation the indentation
-    // consumers use; a language without a tokenizer behaves like upstream's
-    // null tokenization (everything `Other`).
+    // standard token types. Wave133 reads the token at `column - 2` and the
+    // inserted neutral character's token (`getTokenTypeIfInsertingCharacter`)
+    // from line tokenization; a language without a tokenizer behaves like
+    // upstream's null tokenization (everything `Other`).
     const LanguageConfiguration configuration = LanguageConfiguration(
       autoClosingPairs: <CharacterPair>[
         CharacterPair('"', '"', notIn: <String>['string', 'comment']),

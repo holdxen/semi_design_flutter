@@ -18,8 +18,10 @@
 //  * outline provider grouping (`OutlineModel.create` + `_compact`): one group
 //    per matching symbol provider (`root/provider_<index>` in
 //    `LanguageFeatureRegistry.ordered` order), legacy flat
-//    `SymbolInformation` groups, empty/failing providers dropped, single
-//    group compaction;
+//    `SymbolInformation` providers merged into the same single ordered list
+//    (priority descending, equal priorities later registration first),
+//    `OutlineGroup.label` from `provider.displayName ?? 'Unknown Outline
+//    Provider'`, empty/failing providers dropped, single group compaction;
 //  * outline group selection (`_stickyModelFromOutlineModel`): keeping the
 //    previous `outlineProviderId` (`preferredProvider`) while its group
 //    exists, otherwise the `_findSumOfRangesOfGroup` maximum (first wins ties),
@@ -107,10 +109,14 @@ StickyModelFromOutlineProvider _outlineProvider(
 ) => StickyModelFromOutlineProvider(service: service, controller: controller);
 
 class _MutableSymbolProvider implements DocumentSymbolProvider {
-  _MutableSymbolProvider(this.symbols);
+  _MutableSymbolProvider(this.symbols, {this.displayName});
 
   List<DocumentSymbol> symbols;
   int calls = 0;
+
+  /// Upstream `DocumentSymbolProvider.displayName?: string`, exposed
+  /// structurally (the port's provider interface does not declare it).
+  final String? displayName;
 
   @override
   Future<List<DocumentSymbol>?> provideDocumentSymbols(
@@ -159,9 +165,10 @@ class _ControlledSymbolProvider implements DocumentSymbolProvider {
 }
 
 class _LegacySymbolProvider implements SymbolInformationProvider {
-  _LegacySymbolProvider(this.infos);
+  _LegacySymbolProvider(this.infos, {this.displayName});
 
   final List<SymbolInformation> infos;
+  final String? displayName;
   int calls = 0;
 
   @override
@@ -349,6 +356,30 @@ void main() {
       expect(root.children, hasLength(1));
       expect(root.children.single.children, hasLength(1));
       expect(root.children.single.children.single.range!.startLineNumber, 2);
+    });
+
+    test('scopes use the folding half-open range convention', () {
+      final StickyElement root = stickyElementFromIndentationScopes(
+        const <StickyRange>[StickyRange(1, 10), StickyRange(2, 9)],
+      );
+      // `computeIndentationScopes` ends are inclusive (FoldingRegions
+      // convention); upstream `_fromFoldingRegions` stores `endLine + 1`.
+      expect(root.children.single.range!.endLineNumber, 11);
+      expect(root.children.single.children.single.range!.endLineNumber, 10);
+      // The candidate provider's `end - 1` is therefore the scope's last
+      // indented line and `findScrollWidgetState`'s `end + 1` is the line
+      // after the block, exactly like the folding model.
+      final StickyLineCandidateProvider provider = StickyLineCandidateProvider(
+        model: _modelWith(root),
+        lineCount: 20,
+        lineHeight: 19,
+      );
+      final List<StickyLineCandidate> candidates = provider
+          .getCandidateStickyLinesIntersecting(const StickyRange(5, 6));
+      expect(candidates, hasLength(2));
+      expect(candidates[0].endLineNumber, 10);
+      expect(candidates[1].endLineNumber, 9);
+      expect(candidates[1].top, 19);
     });
   });
 
@@ -1253,8 +1284,11 @@ void main() {
         );
         final List<StickyOutlineGroup> groups = await provider
             .computeOutlineGroups(_newToken());
-        // Hierarchical groups come first (the same order
-        // `DocumentSymbolService.provideSymbols` merges providers in).
+        // Both registries feed one upstream-ordered list. Equal priorities are
+        // ordered later-registration first (`_compareByScoreAndTime`), so the
+        // later-registered legacy provider is provider_0 and the hierarchical
+        // one is provider_1 — legacy providers are no longer concatenated
+        // after all hierarchical providers.
         expect(groups.map((StickyOutlineGroup g) => g.id), <String>[
           'root/provider_0',
           'root/provider_1',
@@ -1262,17 +1296,336 @@ void main() {
         expect(groups.map((StickyOutlineGroup g) => g.order), <int>[0, 1]);
         expect(
           groups.map((StickyOutlineGroup g) => g.symbols.single.name),
-          <String>['small', 'Widget'],
+          <String>['Widget', 'small'],
+        );
+        expect(
+          groups.map((StickyOutlineGroup g) => g.displayName),
+          everyElement(unknownOutlineProviderLabel),
         );
         expect(legacy.calls, 1);
         final StickyModel? model = await provider.computeStickyModel(
           _newToken(),
         );
-        expect(model!.outlineProviderId, 'root/provider_1');
+        // The legacy group sums 20 > 4 and keeps its merged-list index 0.
+        expect(model!.outlineProviderId, 'root/provider_0');
         expect(model.element!.children.single.range!.endLineNumber, 12);
         expect(legacy.calls, 2);
       },
     );
+
+    test('provider displayName labels the group; null or absent keeps the fallback', () async {
+      final DocumentSymbolService service = DocumentSymbolService();
+      // Registration order is named(0), emptyName(1), unnamed(2),
+      // legacy(3) with priorities 3, 2, 1, 0.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 3,
+        provider: _MutableSymbolProvider(
+          <DocumentSymbol>[_symbol('named', startLine: 1, endLine: 10)], // 9
+          displayName: 'Dart Outline',
+        ),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 2,
+        provider: _MutableSymbolProvider(
+          <DocumentSymbol>[_symbol('emptyName', startLine: 1, endLine: 6)], // 5
+          displayName: '',
+        ),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 1,
+        provider: _MutableSymbolProvider(
+          <DocumentSymbol>[_symbol('unnamed', startLine: 1, endLine: 20)], // 19
+        ),
+      );
+      // A provider class that does not expose `displayName` at all.
+      final _FixedSymbolProvider noGetter = _FixedSymbolProvider(
+        <DocumentSymbol>[_symbol('noGetter', startLine: 1, endLine: 4)],
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 0,
+        provider: noGetter,
+      );
+      service.symbolInformationRegistry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 4,
+        provider: _LegacySymbolProvider(<SymbolInformation>[
+          SymbolInformation(name: 'legacy', range: Range(1, 1, 8, 1)), // 7
+        ], displayName: 'Legacy Outline'),
+      );
+      final StickyModelFromOutlineProvider provider = _outlineProvider(
+        service,
+        _controller(),
+      );
+      final List<StickyOutlineGroup> groups = await provider
+          .computeOutlineGroups(_newToken());
+      // Order: legacy priority 4, named 3, emptyName 2, unnamed 1, noGetter 0.
+      expect(groups.map((StickyOutlineGroup g) => g.id), <String>[
+        'root/provider_0',
+        'root/provider_1',
+        'root/provider_2',
+        'root/provider_3',
+        'root/provider_4',
+      ]);
+      expect(groups.map((StickyOutlineGroup g) => g.order), <int>[
+        0,
+        1,
+        2,
+        3,
+        4,
+      ]);
+      // `provider.displayName ?? 'Unknown Outline Provider'`: an explicit
+      // empty string is kept (upstream only coalesces null/undefined), a
+      // null getter and a provider with no getter both use the fallback.
+      expect(groups.map((StickyOutlineGroup g) => g.displayName), <String>[
+        'Legacy Outline',
+        'Dart Outline',
+        '',
+        unknownOutlineProviderLabel,
+        unknownOutlineProviderLabel,
+      ]);
+      // Upstream `OutlineGroup.label` is the same value as `displayName`.
+      expect(
+        groups.map((StickyOutlineGroup g) => g.label),
+        groups.map((StickyOutlineGroup g) => g.displayName),
+      );
+      // Labels never influence coverage selection: the unnamed provider's
+      // group sums 19 and is selected by its merged-list id provider_3.
+      final StickyModel? model = await provider.computeStickyModel(_newToken());
+      expect(model!.outlineProviderId, 'root/provider_3');
+      expect(model.element!.children.single.range!.endLineNumber, 20);
+    });
+
+    test('legacy and hierarchical providers interleave by priority and later registration', () async {
+      final DocumentSymbolService service = DocumentSymbolService();
+      // Upstream `_compareByScoreAndTime`: score (priority) descending, then
+      // registration time descending. Registrations: hLow(p0, first),
+      // lHigh(p5, second), hHigh(p5, third), lLow(p0, fourth).
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 0,
+        provider: _MutableSymbolProvider(
+          <DocumentSymbol>[_symbol('hLow', startLine: 1, endLine: 9)], // 8
+        ),
+      );
+      service.symbolInformationRegistry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 5,
+        provider: _LegacySymbolProvider(<SymbolInformation>[
+          SymbolInformation(name: 'lHigh', range: Range(1, 1, 20, 1)), // 19
+        ]),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 5,
+        provider: _MutableSymbolProvider(
+          <DocumentSymbol>[_symbol('hHigh', startLine: 1, endLine: 4)], // 3
+        ),
+      );
+      service.symbolInformationRegistry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 0,
+        provider: _LegacySymbolProvider(<SymbolInformation>[
+          SymbolInformation(name: 'lLow', range: Range(1, 1, 6, 1)), // 5
+        ]),
+      );
+      final List<OutlineProviderEntry> ordered = service
+          .orderedOutlineProviders('dart');
+      // Priority 5: hHigh (registered third) then lHigh (second).
+      // Priority 0: lLow (fourth) then hLow (first).
+      expect(ordered.map((OutlineProviderEntry e) => e.index), <int>[
+        0,
+        1,
+        2,
+        3,
+      ]);
+      expect(ordered.map((OutlineProviderEntry e) => e.isLegacy), <bool>[
+        false,
+        true,
+        true,
+        false,
+      ]);
+      expect(ordered.map((OutlineProviderEntry e) => e.priority), <int>[
+        5,
+        5,
+        0,
+        0,
+      ]);
+      expect(
+        ordered[0].registrationOrder,
+        greaterThan(ordered[1].registrationOrder),
+      );
+      expect(
+        ordered[2].registrationOrder,
+        greaterThan(ordered[3].registrationOrder),
+      );
+
+      final StickyModelFromOutlineProvider provider = _outlineProvider(
+        service,
+        _controller(),
+      );
+      final List<StickyOutlineGroup> groups = await provider
+          .computeOutlineGroups(_newToken());
+      expect(groups.map((StickyOutlineGroup g) => g.id), <String>[
+        'root/provider_0',
+        'root/provider_1',
+        'root/provider_2',
+        'root/provider_3',
+      ]);
+      expect(groups.map((StickyOutlineGroup g) => g.order), <int>[0, 1, 2, 3]);
+      expect(
+        groups.map((StickyOutlineGroup g) => g.symbols.single.name),
+        <String>['hHigh', 'lHigh', 'lLow', 'hLow'],
+      );
+      // The legacy provider at merged index 1 covers the most lines (19)
+      // and wins; it is not pushed behind the hierarchical groups.
+      final StickyModel? model = await provider.computeStickyModel(_newToken());
+      expect(model!.outlineProviderId, 'root/provider_1');
+      expect(model.element!.children.single.range!.endLineNumber, 20);
+    });
+
+    test(
+      'an equal-sum tie favours the first group in the merged provider order',
+      () async {
+        final DocumentSymbolService service = DocumentSymbolService();
+        // `hier` is registered first, `legacy` second; both priority 0. The
+        // shared registration clock orders the later legacy provider first,
+        // so it is provider_0 and wins the coverage tie (`totalSumRanges >
+        // maxTotalSumOfRanges`, first wins).
+        service.registry.register(
+          selector: const LanguageSelector.language('dart'),
+          provider: _MutableSymbolProvider(
+            <DocumentSymbol>[_symbol('hier', startLine: 1, endLine: 7)], // 6
+          ),
+        );
+        service.symbolInformationRegistry.register(
+          selector: const LanguageSelector.language('dart'),
+          provider: _LegacySymbolProvider(<SymbolInformation>[
+            SymbolInformation(name: 'legacy', range: Range(1, 1, 7, 1)), // 6
+          ]),
+        );
+        final StickyModelFromOutlineProvider provider = _outlineProvider(
+          service,
+          _controller(),
+        );
+        final List<StickyOutlineGroup> groups = await provider
+            .computeOutlineGroups(_newToken());
+        expect(
+          groups.map((StickyOutlineGroup g) => g.symbols.single.name),
+          <String>['legacy', 'hier'],
+        );
+        final StickyModel? model = await provider.computeStickyModel(
+          _newToken(),
+        );
+        expect(model!.outlineProviderId, 'root/provider_0');
+        expect(model.element!.children.single.range!.endLineNumber, 7);
+      },
+    );
+
+    test('an empty legacy provider keeps its merged-list index gap', () async {
+      final DocumentSymbolService service = DocumentSymbolService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 10,
+        provider: _MutableSymbolProvider(
+          <DocumentSymbol>[_symbol('first', startLine: 1, endLine: 5)], // 4
+        ),
+      );
+      service.symbolInformationRegistry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 5,
+        provider: _LegacySymbolProvider(const <SymbolInformation>[]),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 0,
+        provider: _MutableSymbolProvider(
+          <DocumentSymbol>[_symbol('second', startLine: 1, endLine: 20)], // 19
+        ),
+      );
+      final StickyModelFromOutlineProvider provider = _outlineProvider(
+        service,
+        _controller(),
+      );
+      final List<StickyOutlineGroup> groups = await provider
+          .computeOutlineGroups(_newToken());
+      // The empty legacy group was index 1 of the merged list (first priority
+      // 10, legacy priority 5, second priority 0); after it is dropped the
+      // surviving groups keep ids provider_0 and provider_2.
+      expect(groups.map((StickyOutlineGroup g) => g.id), <String>[
+        'root/provider_0',
+        'root/provider_2',
+      ]);
+      expect(groups.map((StickyOutlineGroup g) => g.order), <int>[0, 2]);
+      final StickyModel? model = await provider.computeStickyModel(_newToken());
+      expect(model!.outlineProviderId, 'root/provider_2');
+      expect(model.element!.children.single.range!.endLineNumber, 20);
+    });
+
+    test('a higher-priority legacy provider registered mid-flight retries with '
+        'the merged list and takes index 0', () async {
+      final _ControlledSymbolProvider controlled = _ControlledSymbolProvider();
+      final DocumentSymbolService service = DocumentSymbolService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: controlled,
+      );
+      final StickyModelFromOutlineProvider provider = _outlineProvider(
+        service,
+        _controller(),
+      );
+      final Future<List<StickyOutlineGroup>> pending = provider
+          .computeOutlineGroups(_newToken());
+      await Future<void>.delayed(Duration.zero);
+      expect(controlled.pending, hasLength(1));
+
+      // The legacy provider has a higher priority (index 0 in the merged
+      // list) and a displayName, so the ordered list changes mid-flight and
+      // `OutlineModel.create`'s retry rule applies to the merged list too.
+      final _LegacySymbolProvider legacy = _LegacySymbolProvider(
+        <SymbolInformation>[
+          SymbolInformation(name: 'lateLegacy', range: Range(1, 1, 12, 1)),
+        ],
+        displayName: 'Late Legacy',
+      );
+      service.symbolInformationRegistry.register(
+        selector: const LanguageSelector.language('dart'),
+        priority: 10,
+        provider: legacy,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(legacy.calls, 0);
+      expect(controlled.pending, hasLength(1));
+
+      // The stale batch settles; its answer is discarded and the new list
+      // runs with legacy first.
+      controlled.pending[0].complete(<DocumentSymbol>[
+        _symbol('stale', startLine: 1, endLine: 20),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+      expect(legacy.calls, 1);
+      expect(controlled.pending, hasLength(2));
+      controlled.pending[1].complete(<DocumentSymbol>[
+        _symbol('controlled', startLine: 1, endLine: 5),
+      ]);
+
+      final List<StickyOutlineGroup> groups = await pending;
+      expect(groups.map((StickyOutlineGroup g) => g.id), <String>[
+        'root/provider_0',
+        'root/provider_1',
+      ]);
+      expect(
+        groups.map((StickyOutlineGroup g) => g.symbols.single.name),
+        <String>['lateLegacy', 'controlled'],
+      );
+      expect(groups.map((StickyOutlineGroup g) => g.displayName), <String>[
+        'Late Legacy',
+        unknownOutlineProviderLabel,
+      ]);
+    });
 
     test('the selected group resolves the upstream stickyScroll.test.ts candidates', () async {
       // `documentSymbolProviderForTestModel` from
@@ -1480,6 +1833,365 @@ void main() {
       preCancelled.cancel();
       expect(await provider.computeStickyModel(preCancelled.token), isNull);
       expect(provider.stickyModel, isNull);
+    });
+  });
+
+  // Wave141 edges. Upstream `StickyModelCandidateProvider.computeStickyModel`
+  // applies `isModelValid` to the *provider model*: the outline provider's
+  // model is valid only with children, while the folding and indentation
+  // providers only reject `null` (`StickyModelFromCandidateFoldingProvider
+  // .isModelValid` is `model !== null`). A valid source that yields zero
+  // ranges therefore produces a valid empty sticky model and stops the chain.
+  group('empty folding and indentation models', () {
+    test('a valid folding source with zero ranges returns a valid empty model '
+        'and stops the chain', () async {
+      bool indentationCalled = false;
+      final StickyModelProvider chain = StickyModelProvider(
+        defaultModel: 'outlineModel',
+        folding: StickyModelFromFoldingProvider(
+          regions: () => const <FoldingRegion>[],
+          versionId: () => 9,
+          languageId: () => 'dart',
+          isProviderValid: () => true,
+        ),
+        indentation: StickyModelFromIndentationProvider(
+          scopes: () {
+            indentationCalled = true;
+            return const <StickyRange>[StickyRange(1, 10)];
+          },
+          versionId: () => 9,
+          languageId: () => 'dart',
+        ),
+      );
+      final StickyModel? model = await chain.update(_newToken());
+      expect(model, isNotNull);
+      expect(model!.versionId, 9);
+      expect(model.element, isNotNull);
+      expect(model.element!.children, isEmpty);
+      expect(chain.model, same(model));
+      expect(
+        indentationCalled,
+        isFalse,
+        reason:
+            'an empty folding model is VALID upstream, so the chain '
+            'stops before the indentation provider',
+      );
+    });
+
+    test('an invalid folding source (no folding source) falls through to '
+        'indentation', () async {
+      final StickyModelProvider chain = StickyModelProvider(
+        defaultModel: 'outlineModel',
+        folding: StickyModelFromFoldingProvider(
+          regions: () => const <FoldingRegion>[],
+          versionId: () => 1,
+          languageId: () => 'dart',
+          isProviderValid: () => false,
+        ),
+        indentation: StickyModelFromIndentationProvider(
+          scopes: () => const <StickyRange>[StickyRange(1, 10)],
+          versionId: () => 4,
+          languageId: () => 'dart',
+        ),
+      );
+      final StickyModel? model = await chain.update(_newToken());
+      expect(model, isNotNull);
+      expect(model!.versionId, 4);
+      expect(model.element!.children.single.range!.endLineNumber, 11);
+    });
+
+    test(
+      'a valid folding provider with zero ranges builds an empty model',
+      () async {
+        final StickyModelFromFoldingProvider provider =
+            StickyModelFromFoldingProvider(
+              regions: () => const <FoldingRegion>[],
+              versionId: () => 5,
+              languageId: () => 'dart',
+              isProviderValid: () => true,
+            );
+        final StickyModel? model = await provider.computeStickyModel(
+          _newToken(),
+        );
+        expect(model, isNotNull);
+        expect(model!.element, isNotNull);
+        expect(model.element!.children, isEmpty);
+        expect(model.versionId, 5);
+        expect(provider.stickyModel, same(model));
+      },
+    );
+
+    test(
+      'the indentation provider yields a valid empty model for zero scopes',
+      () async {
+        final StickyModelFromIndentationProvider provider =
+            StickyModelFromIndentationProvider(
+              scopes: () => const <StickyRange>[],
+              versionId: () => 2,
+              languageId: () => 'dart',
+            );
+        final StickyModel? model = await provider.computeStickyModel(
+          _newToken(),
+        );
+        expect(model, isNotNull);
+        expect(model!.element, isNotNull);
+        expect(model.element!.children, isEmpty);
+        expect(model.versionId, 2);
+        expect(provider.stickyModel, same(model));
+      },
+    );
+  });
+
+  // Upstream `OutlineModel.create` cancels an internal token linked to the
+  // caller's when the ordered provider list changes while providers are still
+  // running, then retries with the new list once the running batch settles.
+  group('outline provider list change retry', () {
+    test('a provider list change while a request is pending retries with the '
+        'new list', () async {
+      final _ControlledSymbolProvider controlled = _ControlledSymbolProvider();
+      final DocumentSymbolService service = DocumentSymbolService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: controlled,
+      );
+      final StickyModelFromOutlineProvider provider = _outlineProvider(
+        service,
+        _controller(),
+      );
+      final Future<StickyModel?> pending = provider.computeStickyModel(
+        _newToken(),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controlled.pending, hasLength(1));
+
+      // The ordered provider list changes while the first provider is still
+      // running: the internal token is cancelled, but the running batch is
+      // awaited first (upstream `Promise.all(promises).then(...)`).
+      final _MutableSymbolProvider added = _MutableSymbolProvider(
+        <DocumentSymbol>[_symbol('added', startLine: 1, endLine: 10)],
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: added,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(added.calls, 0);
+      expect(controlled.pending, hasLength(1));
+
+      // The stale batch settles; its answer must not become the model.
+      controlled.pending[0].complete(<DocumentSymbol>[
+        _symbol('stale', startLine: 1, endLine: 20),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+      // The retry captures the new ordered list: `added` (later registration
+      // first, equal priority) then the controlled provider.
+      expect(added.calls, 1);
+      expect(controlled.pending, hasLength(2));
+
+      controlled.pending[1].complete(const <DocumentSymbol>[]);
+      final StickyModel? model = await pending;
+      expect(model, isNotNull);
+      // One non-empty group compacts into the root: no provider id is stamped,
+      // and the stale `stale` symbol (1..20) is not part of the model.
+      expect(model!.outlineProviderId, isNull);
+      expect(model.element!.children, hasLength(1));
+      expect(model.element!.children.single.range!.startLineNumber, 1);
+      expect(model.element!.children.single.range!.endLineNumber, 10);
+      expect(provider.stickyModel, same(model));
+    });
+
+    test('a registry change that leaves the ordered provider list unchanged '
+        'does not retry', () async {
+      final _ControlledSymbolProvider controlled = _ControlledSymbolProvider();
+      final DocumentSymbolService service = DocumentSymbolService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: controlled,
+      );
+      final StickyModelFromOutlineProvider provider = _outlineProvider(
+        service,
+        _controller(),
+      );
+      final Future<StickyModel?> pending = provider.computeStickyModel(
+        _newToken(),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controlled.pending, hasLength(1));
+
+      // A provider for another language fires the registry event, but
+      // `providersFor('dart')` is unchanged; upstream's `equals(newProvider,
+      // provider)` keeps the batch alive (no cancel, no retry).
+      service.registry.register(
+        selector: const LanguageSelector.language('javascript'),
+        provider: _MutableSymbolProvider(const <DocumentSymbol>[]),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controlled.pending, hasLength(1));
+
+      controlled.pending.single.complete(<DocumentSymbol>[
+        _symbol('only', startLine: 2, endLine: 12),
+      ]);
+      final StickyModel? model = await pending;
+      expect(model, isNotNull);
+      expect(model!.element!.children.single.range!.startLineNumber, 2);
+      expect(model.element!.children.single.range!.endLineNumber, 12);
+    });
+
+    test('a legacy provider registration also triggers the retry', () async {
+      final _ControlledSymbolProvider controlled = _ControlledSymbolProvider();
+      final DocumentSymbolService service = DocumentSymbolService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: controlled,
+      );
+      final StickyModelFromOutlineProvider provider = _outlineProvider(
+        service,
+        _controller(),
+      );
+      final Future<StickyModel?> pending = provider.computeStickyModel(
+        _newToken(),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controlled.pending, hasLength(1));
+
+      // The port merges the hierarchical and legacy registries into one
+      // upstream-ordered provider list; a legacy registration changes that
+      // list too.
+      final _LegacySymbolProvider legacy = _LegacySymbolProvider(
+        <SymbolInformation>[
+          SymbolInformation(name: 'legacy', range: Range(1, 1, 8, 1)),
+        ],
+      );
+      service.symbolInformationRegistry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: legacy,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(legacy.calls, 0);
+      expect(controlled.pending, hasLength(1));
+
+      controlled.pending[0].complete(const <DocumentSymbol>[]);
+      await Future<void>.delayed(Duration.zero);
+      expect(legacy.calls, 1);
+      expect(controlled.pending, hasLength(2));
+      controlled.pending[1].complete(const <DocumentSymbol>[]);
+
+      final StickyModel? model = await pending;
+      expect(model, isNotNull);
+      expect(model!.element!.children, hasLength(1));
+      expect(model.element!.children.single.range!.startLineNumber, 1);
+      expect(model.element!.children.single.range!.endLineNumber, 8);
+    });
+  });
+
+  // Upstream `StickyLineCandidateProvider.getCandidateStickyLinesIntersecting`
+  // ends with `filterHiddenRanges`, using the hidden areas of the editor's
+  // view model; the caller supplies those hidden ranges.
+  group('candidate hidden-range filtering', () {
+    /// root -> outer (1..20) -> [inside (3..9), after (10..15)].
+    StickyElement tree() {
+      final StickyElement inside = StickyElement(
+        range: const StickyRange(3, 9),
+      );
+      final StickyElement after = StickyElement(
+        range: const StickyRange(10, 15),
+      );
+      final StickyElement outer = StickyElement(
+        range: const StickyRange(1, 20),
+        children: <StickyElement>[inside, after],
+      );
+      return StickyElement(children: <StickyElement>[outer]);
+    }
+
+    StickyLineCandidateProvider providerFor(List<StickyRange> hiddenRanges) =>
+        StickyLineCandidateProvider(
+          model: _modelWith(tree()),
+          lineCount: 20,
+          lineHeight: 19,
+          hiddenRanges: hiddenRanges,
+        );
+
+    test(
+      'drops a candidate fully inside a hidden range and keeps the others',
+      () {
+        final List<StickyLineCandidate> candidates = providerFor(
+          const <StickyRange>[StickyRange(2, 8)],
+        ).getCandidateStickyLinesIntersecting(const StickyRange(1, 20));
+        // `inside` (3, 8) is hidden; outer (1, 19) starts before the hidden
+        // area and `after` (10, 14) spills past it.
+        expect(_candidateTuples(candidates), <(int, int, double, double)>[
+          (1, 19, 0, 19),
+          (10, 14, 19, 19),
+        ]);
+      },
+    );
+
+    test('the hidden range end + 1 allowance decides boundary candidates', () {
+      // `inside` candidate (3, 8) is hidden when `8 <= hiddenEnd + 1`.
+      final List<int> kept = <int>[
+        for (final StickyLineCandidate candidate in providerFor(
+          const <StickyRange>[StickyRange(2, 6)],
+        ).getCandidateStickyLinesIntersecting(const StickyRange(1, 20)))
+          candidate.startLineNumber,
+      ];
+      expect(kept, <int>[1, 3, 10]);
+      final List<int> dropped = <int>[
+        for (final StickyLineCandidate candidate in providerFor(
+          const <StickyRange>[StickyRange(2, 7)],
+        ).getCandidateStickyLinesIntersecting(const StickyRange(1, 20)))
+          candidate.startLineNumber,
+      ];
+      expect(dropped, <int>[1, 10]);
+    });
+  });
+
+  // Upstream recomputes the indentation provider from the current text model
+  // whenever the chain runs after a content change (`IndentRangeProvider
+  // .compute` -> `computeRanges(model, ...)`), so the port's provider must
+  // read the latest scope tree on every run rather than reuse a stale model.
+  group('indentation model refresh', () {
+    test('recomputes from the latest scope list on every chain run', () async {
+      List<StickyRange> scopes = const <StickyRange>[
+        StickyRange(1, 10),
+        StickyRange(2, 9),
+      ];
+      int version = 3;
+      final StickyModelProvider chain = StickyModelProvider(
+        defaultModel: 'indentationModel',
+        indentation: StickyModelFromIndentationProvider(
+          scopes: () => scopes,
+          versionId: () => version,
+          languageId: () => 'dart',
+        ),
+      );
+      final StickyModel? first = await chain.update(_newToken());
+      expect(first, isNotNull);
+      expect(first!.versionId, 3);
+      expect(first.element!.children.single.range!.endLineNumber, 11);
+      expect(
+        first.element!.children.single.children.single.range!.endLineNumber,
+        10,
+      );
+
+      // An edit replaces the scope tree and bumps the document version: the
+      // next update must read the new list, not the previous model.
+      scopes = const <StickyRange>[StickyRange(1, 14), StickyRange(3, 13)];
+      version = 4;
+      final StickyModel? second = await chain.update(_newToken());
+      expect(second, isNotNull);
+      expect(second, isNot(same(first)));
+      expect(second!.versionId, 4);
+      expect(second.element!.children.single.range!.endLineNumber, 15);
+      expect(
+        second.element!.children.single.children.single.range!.startLineNumber,
+        3,
+      );
+      expect(
+        second.element!.children.single.children.single.range!.endLineNumber,
+        14,
+      );
+      expect(chain.model, same(second));
+      expect(chain.providers.single.stickyModel, same(second));
     });
   });
 }

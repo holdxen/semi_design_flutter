@@ -1,5 +1,17 @@
 // Wave132: SemiCodeEditor host identity for the owned controller and the
 // asynchronous clipboard pre-read for snippet completion accept.
+// Wave136 (below, "editor.action.insertSnippet command ..." tests): the
+// command and active-session-merge pre-read. Upstream
+// `workbench/api/browser/mainThreadEditor.ts:512-550` awaits
+// `clipboardService.readText()` only when
+// `SnippetParser.guessNeedsClipboard(template)`, validates the captured
+// `EditorState(Value | Position)` and the model version, and hands the
+// snapshot to `SnippetController2.apply` / `merge`
+// (`snippetController2.ts:36,47,100-118,132-160`,
+// `snippetSession.ts:554-575,636-650`). The port routes that through
+// `MonacoEditorController.insertSnippetAsync`; a null/empty/read-error
+// snapshot shadows `readClipboardText`, and no read happens without the
+// `$CLIPBOARD` token.
 //
 // Reference: VS Code `src/vs/editor` (checkout bfbf12b35b9 = 1.148.0):
 //   * `contrib/suggest/browser/suggestModel.ts:600-602` — when
@@ -44,6 +56,8 @@ import 'package:semi_design_flutter/src/monaco/language/language_features.dart'
     show CancellationToken, LanguageSelector;
 import 'package:semi_design_flutter/src/monaco/language/snippet.dart'
     show MapSnippetVariableResolver, SnippetVariableResolver;
+import 'package:semi_design_flutter/src/monaco/language/snippet_session.dart'
+    show SnippetSession;
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
@@ -169,6 +183,22 @@ Future<void> _accept(WidgetTester tester) async {
   await tester.pump();
 }
 
+Future<FocusNode> _mountEditor(
+  WidgetTester tester, {
+  required MonacoEditorController controller,
+}) async {
+  final FocusNode focus = FocusNode();
+  addTearDown(focus.dispose);
+  addTearDown(controller.dispose);
+  await tester.pumpWidget(
+    _host(SemiCodeEditor(controller: controller, focusNode: focus)),
+  );
+  await tester.pump();
+  focus.requestFocus();
+  await tester.pump();
+  return focus;
+}
+
 SemiCodeEditorStateOf _state(WidgetTester tester) =>
     tester.state<SemiCodeEditorStateOf>(find.byType(SemiCodeEditor));
 
@@ -207,8 +237,10 @@ void main() {
     expect(controller.readClipboardText!(), 'owned-clip');
 
     // The same inputs drive the built-in snippet variables through the
-    // controller's synchronous insertion path (including the synchronous
-    // `readClipboardText` seam for `editor.action.insertSnippet`).
+    // controller's synchronous `insertSnippet` path (including the
+    // synchronous `readClipboardText` seam). The `editor.action.insertSnippet`
+    // command itself awaits the async clipboard service when present (see the
+    // wave136 command tests below).
     controller.insertSnippet(
       r'$TM_FILENAME|$TM_DIRECTORY|$WORKSPACE_NAME|$WORKSPACE_FOLDER|'
       r'$CLIPBOARD|$CURRENT_TIMEZONE_NAME',
@@ -438,6 +470,143 @@ void main() {
       await _accept(tester);
       expect(controller.value, '0');
       expect(clipboard.readCount, 0);
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // Wave136: `editor.action.insertSnippet` / active-session merge async
+  // pre-read (upstream `mainThreadEditor.ts:512-550`,
+  // `snippetController2.ts:36,47,100-118,132-160`,
+  // `snippetSession.ts:554-575,636-650`).
+  // -------------------------------------------------------------------------
+
+  testWidgets(
+    'editor.action.insertSnippet command awaits the async clipboard before '
+    'inserting the template and starts the session from that snapshot',
+    (WidgetTester tester) async {
+      final Completer<String?> gate = Completer<String?>();
+      final _TestClipboard clipboard = _TestClipboard(gate: gate);
+      final MonacoEditorController controller = MonacoEditorController(
+        clipboard: clipboard,
+        options: MonacoEditorOptions(readOnly: false),
+      );
+      await _mountEditor(tester, controller: controller);
+
+      expect(
+        controller.executeCommand(
+          'editor.action.insertSnippet',
+          <String, Object?>{'snippet': r'${1:$CLIPBOARD}'},
+        ),
+        isTrue,
+      );
+      // The read is in flight: no insertion yet, no session yet.
+      expect(clipboard.readCount, 1);
+      expect(controller.value, '');
+      expect(controller.activeSnippetSession, isNull);
+
+      gate.complete('from-clipboard');
+      await tester.pump();
+      await tester.pump();
+      expect(controller.value, 'from-clipboard');
+      final SnippetSession? session = controller.activeSnippetSession;
+      expect(session, isNotNull);
+      expect(session!.modeState.inSnippetMode, isTrue);
+      expect(controller.selections, <Selection>[Selection(1, 1, 1, 15)]);
+      expect(clipboard.readCount, 1);
+    },
+  );
+
+  testWidgets('editor.action.insertSnippet command pre-reads before merging '
+      '\$CLIPBOARD into the active snippet session', (
+    WidgetTester tester,
+  ) async {
+    final Completer<String?> gate = Completer<String?>();
+    final _TestClipboard clipboard = _TestClipboard(gate: gate);
+    final MonacoEditorController controller = MonacoEditorController(
+      clipboard: clipboard,
+      options: MonacoEditorOptions(readOnly: false),
+    );
+    await _mountEditor(tester, controller: controller);
+
+    expect(
+      controller.executeCommand(
+        'editor.action.insertSnippet',
+        <String, Object?>{'snippet': r'(${1:x})'},
+      ),
+      isTrue,
+    );
+    expect(controller.value, '(x)');
+    expect(clipboard.readCount, 0);
+    final SnippetSession? first = controller.activeSnippetSession;
+    expect(first, isNotNull);
+
+    expect(
+      controller.executeCommand(
+        'editor.action.insertSnippet',
+        <String, Object?>{'snippet': r'${1:$CLIPBOARD}'},
+      ),
+      isTrue,
+    );
+    // The nested template's read is in flight: the old snippet is intact.
+    expect(clipboard.readCount, 1);
+    expect(controller.value, '(x)');
+
+    gate.complete('merged');
+    await tester.pump();
+    await tester.pump();
+    expect(controller.value, '(merged)');
+    expect(controller.activeSnippetSession, same(first));
+    expect(first!.modeState.inSnippetMode, isTrue);
+    expect(clipboard.readCount, 1);
+  });
+
+  testWidgets('editor.action.insertSnippet command without \$CLIPBOARD inserts '
+      'synchronously and does not read the clipboard', (
+    WidgetTester tester,
+  ) async {
+    final _TestClipboard clipboard = _TestClipboard(text: 'unused');
+    final MonacoEditorController controller = MonacoEditorController(
+      clipboard: clipboard,
+      options: MonacoEditorOptions(readOnly: false),
+    );
+    await _mountEditor(tester, controller: controller);
+
+    expect(
+      controller.executeCommand(
+        'editor.action.insertSnippet',
+        <String, Object?>{'snippet': r'plain ${1:x}$0'},
+      ),
+      isTrue,
+    );
+    // No await point: the insertion is visible without pumping.
+    expect(clipboard.readCount, 0);
+    expect(controller.value, 'plain x');
+    expect(controller.activeSnippetSession, isNotNull);
+  });
+
+  testWidgets(
+    'a null awaited snapshot shadows the controller readClipboardText seam; '
+    'the default still applies to a command template',
+    (WidgetTester tester) async {
+      final _TestClipboard clipboard = _TestClipboard(text: null);
+      final MonacoEditorController controller = MonacoEditorController(
+        clipboard: clipboard,
+        readClipboardText: () => 'sync-seam',
+        options: MonacoEditorOptions(readOnly: false),
+      );
+      await _mountEditor(tester, controller: controller);
+
+      expect(
+        controller.executeCommand(
+          'editor.action.insertSnippet',
+          <String, Object?>{'snippet': r'A${CLIPBOARD:fallback}B$CLIPBOARD'},
+        ),
+        isTrue,
+      );
+      expect(clipboard.readCount, 1);
+      await tester.pump();
+      await tester.pump();
+      expect(controller.value, 'AfallbackB');
     },
   );
 }

@@ -32,9 +32,44 @@
 // slice over the same parser: upstream's shared `CSSValidation` pipeline with
 // language-aware lint (`source` = `scss`/`less`) plus the SCSS/LESS syntax
 // errors captured in `reference/upstream_scss_less_validation_reference.json`
-// (see `css_diagnostics.dart` for exact coverage and known deviations).
-// SCSS/LESS formatting, symbols, folding, selection, colors, hover and
-// navigation are NOT ported here (they still run the CSS surface / are not
+// (see `css_diagnostics.dart` for exact coverage; the SCSS/LESS validation
+// reference is 614/614 `covered: true` after wave139).
+// SCSS/LESS document symbols (`findDocumentSymbols2` / the flat
+// `findDocumentSymbols`) and folding ranges (`getFoldingRanges`) are ported
+// in wave140 over the same `css_scss_less_parser.dart` AST, matching the
+// SCSS/LESS symbol kinds, body hierarchy, parser-context rules and the
+// `// #region` line-comment folding markers; the oracle lives in
+// `reference/upstream_scss_less_symbols_folding_reference.json`
+// (43 symbol cases: 40 covered parity + 3 documented parser deviations;
+// 30 folding cases all covered). Wave141 adds SCSS/LESS document colors (full
+// parity for the captured fixtures: map keys, parameter defaults, named
+// arguments, guards, module `with`, `@content` args and `@media` /
+// `@container` / `@supports` preludes) and a contained selection-range slice
+// (parameter-list `Nodelist` wrappers, LESS `.mixin` inner identifiers,
+// mixin/function/`@include ... using` shapes); the oracle is
+// `reference/upstream_scss_less_selection_colors_reference.json` (217 color
+// cases: 199 covered + 18 documented deviations; 56 selection cases: 23
+// covered + 33 documented deviations). Wave142 ports SCSS/LESS hover over the
+// same parser AST: `CssHoverComputer` (`css_hover.dart`) and
+// `css_selector_printing.dart` now match upstream's shared `CSSHover` for
+// declarations (nested property full names), selector printing (nesting
+// suffixes, placeholders, interpolation, attribute selectors, LESS
+// `:extend`), SCSS `@at-root` selectors, `@extend` targets, `@supports`
+// condition declarations and keyframe-selector nulls; the oracle is
+// `reference/upstream_scss_less_hover_reference.json` (284 cases: 280 covered
+// parity + 4 documented parser-shape deviations), and the parser's at-rule
+// prelude scan now skips `#{...}`/`@{...}` interpolation braces. Wave143 ports
+// SCSS/LESS navigation (`css_navigation.dart` / `css_navigation_ast.dart`)
+// over the same parser AST: variables, mixins, functions, parameters, named
+// arguments, `@for`/`@each` bindings, placeholders/`@extend` targets,
+// interpolation, nested properties, `@at-root`, `@media`/`@supports`
+// preludes, `@import`/`@use`/`@forward` shapes and module namespaces for SCSS,
+// plus LESS variables/mixins/functions/imports, guards, namespace chains,
+// lookups and selector-level `:extend`; the oracle is
+// `reference/upstream_scss_less_navigation_reference.json` (34 fixtures /
+// 2,961 positions: 33 covered fixtures at exact parity + 1 documented
+// parser-shape deviation for LESS block-level `&:extend(...)`). SCSS/LESS
+// formatting remains CSS-only (it still runs the CSS surface / is not
 // claimed); see `css_completion.dart` for the completion surface and gaps.
 //
 // Not in this slice: code actions, links, on-type formatting, worker/isolate
@@ -130,9 +165,12 @@ class CssLanguageService {
 
   /// Validates [text], mirroring upstream `CSSWorker.doValidation`.
   ///
-  /// Returns lexical extensions (`css-unclosedstring`, `css-unclosedcomment`),
-  /// upstream-style parse errors and the implemented lint rules. See
-  /// `css_diagnostics.dart` for the exact coverage.
+  /// Returns upstream-style parse errors and the implemented lint rules. The
+  /// CSS language id additionally reports the `css-unclosedstring` /
+  /// `css-unclosedcomment` lexical extensions; SCSS/LESS follow upstream's
+  /// tolerant scanners instead (an unclosed string reports the declarations
+  /// loop's `css-semicolonexpected` at EOF, an unclosed block comment is
+  /// silent). See `css_diagnostics.dart` for the exact coverage.
   List<CssDiagnostic> validate(
     String text, {
     CssDiagnosticsOptions? options,
@@ -238,7 +276,13 @@ class CssLanguageService {
   /// Markdown documentation for declaration properties and `UnknownAtRule`
   /// at-rules; selector hovers return upstream marked strings (HTML skeleton +
   /// specificity) which [CssHover.toMarkdownString] renders as one markdown
-  /// string. See `css_hover.dart` for the documented deviations.
+  /// string. With `languageId: 'scss'` / `'less'` the same shared hover runs
+  /// on the SCSS/LESS parser AST: nested property full names, nesting
+  /// selector suffixes, placeholders, selector interpolation, attribute
+  /// selectors, SCSS `@at-root` selectors, `@extend` targets, `@supports`
+  /// condition declarations, LESS `:extend(...)`, and keyframe selectors
+  /// (null); see `css_hover.dart` for the coverage and the reference's
+  /// `covered:false` parser-shape deviations.
   CssHover? hover(
     String text,
     Position position, {
@@ -248,11 +292,20 @@ class CssLanguageService {
   }
 
   /// Hierarchical document symbols (`findDocumentSymbols2` upstream).
+  ///
+  /// CSS, SCSS and LESS use their language parser (`parse`): SCSS/LESS emit
+  /// variables (Variable), mixins (Method), functions (Function), rules and
+  /// `@at-root` (Class), keyframes/font-face (Class) and media (Module) with
+  /// the upstream body hierarchy and parser-context rules; see
+  /// `css_document_symbols.dart` and the wave140
+  /// `upstream_scss_less_symbols_folding_reference.json` capture.
   List<CssDocumentSymbol> documentSymbols(String text, {CssParseResult? parsed}) {
     return CssDocumentSymbols.find(parsed ?? parse(text));
   }
 
-  /// Flat symbol information (`findDocumentSymbols` upstream worker output).
+  /// Flat symbol information (`findDocumentSymbols` upstream worker output):
+  /// the same entries/order as [documentSymbols] without hierarchy, for CSS
+  /// and SCSS/LESS.
   List<CssSymbolInformation> symbolInformations(
     String text, {
     CssParseResult? parsed,
@@ -261,6 +314,11 @@ class CssLanguageService {
   }
 
   /// Folding ranges with 1-based inclusive lines.
+  ///
+  /// CSS, SCSS and LESS use their language scanner: braces (including the
+  /// SCSS `#{` interpolation token), block comments, `#region` markers, and
+  /// for SCSS/LESS `// #region` / `// #endregion` line comments; see
+  /// `css_folding.dart`.
   List<CssFoldingRange> foldingRanges(
     String text, {
     int? rangeLimit,
@@ -273,6 +331,15 @@ class CssLanguageService {
   }
 
   /// Selection-range chains, one per queried position (innermost first).
+  ///
+  /// With `languageId: 'scss'` / `'less'` this walks the SCSS/LESS parser
+  /// AST (`css_scss_less_parser.dart`); covered constructs are listed in
+  /// `reference/upstream_scss_less_selection_colors_reference.json` (rules,
+  /// selectors, declarations, values, variables, mixin/function parameter
+  /// lists, `@include` arguments, nested rules, comments, `@content` blocks;
+  /// parameter `Nodelist` wrappers and LESS `.mixin` inner identifiers were
+  /// added in wave141). Remaining parser-shape gaps are documented
+  /// `covered:false` deviations in that reference.
   List<CssSelectionRange> selectionRanges(
     String text,
     List<Position> positions, {
@@ -283,6 +350,15 @@ class CssLanguageService {
 
   /// Document colors found in declaration values (hex, rgb/rgba, hsl/hsla,
   /// hwb, named colors).
+  ///
+  /// For `languageId: 'scss'` / `'less'` this mirrors the language-specific
+  /// upstream parser: SCSS/LESS variable values, map entries (named map keys
+  /// are skipped, hex keys reported), parameter defaults, named arguments,
+  /// LESS guards, module `with (...)` config values, `@content(...)` args,
+  /// `@media` / `@container` / `@supports` prelude values and unquoted
+  /// attribute-selector values all report the same colors/ranges as
+  /// upstream `findDocumentColors`. See
+  /// `reference/upstream_scss_less_selection_colors_reference.json`.
   List<CssColorInformation> documentColors(
     String text, {
     CssParseResult? parsed,
@@ -296,13 +372,20 @@ class CssLanguageService {
 
   /// Go-to-definition at [position] (upstream `findDefinition`).
   ///
-  /// Resolves the symbol at the position through the upstream scope (rule
-  /// selectors, `@keyframes` names and `--custom-property` declarations) and
-  /// returns the declaring range. Upstream quirks apply: `.class` and
-  /// `#id` selectors resolve rule symbols only when the node under the cursor
-  /// is the selector node itself (not its name identifier); declarations and
-  /// values return null unless they reference a custom property, a keyframe
-  /// name or a rule. See `css_navigation.dart`.
+  /// Resolves the symbol at the position through the upstream scope and
+  /// returns the declaring range. For plain CSS this is rule selectors,
+  /// `@keyframes` names and `--custom-property` declarations; for `scss` /
+  /// `less` (parsed by `css_scss_less_parser.dart`) it also resolves
+  /// variables (`$name` / `@name`), `@mixin` / `.mixin` / `@function`
+  /// declarations, function/mixin parameters, `@for` / `@each` loop bindings,
+  /// placeholder and `@extend` targets, and mixin/function call identifiers
+  /// (including named function-call arguments redirected into the called
+  /// function's body scope). Upstream quirks apply: `.class` and `#id`
+  /// selectors resolve rule symbols only when the node under the cursor is
+  /// the selector node itself (not its name identifier); declarations and
+  /// values return null unless they reference a variable, custom property, a
+  /// keyframe name, a function, or a rule. `CssLocation.uri` is always null.
+  /// See `css_navigation.dart`.
   CssLocation? definition(
     String text,
     Position position, {
@@ -313,8 +396,8 @@ class CssLanguageService {
 
   /// References at [position] (upstream `findReferences`).
   ///
-  /// Upstream derives references from document highlights, so the declaring
-  /// occurrence is always included.
+  /// Upstream derives references from document highlights (CSS and SCSS/LESS
+  /// alike), so the declaring occurrence is always included.
   List<CssLocation> references(
     String text,
     Position position, {
@@ -324,6 +407,10 @@ class CssLanguageService {
   }
 
   /// Document highlights at [position] (upstream `findDocumentHighlights`).
+  ///
+  /// CSS, SCSS and LESS share the upstream highlight algorithm (resolved
+  /// symbol identity, else same node type + text) over the language-specific
+  /// parser AST.
   List<CssDocumentHighlight> documentHighlights(
     String text,
     Position position, {
@@ -354,7 +441,9 @@ class CssLanguageService {
     return CssNavigation(parsed ?? parse(text)).doRename(position, newName);
   }
 
-  /// Color presentations for a color/range pair (rgb, hex, hsl, hwb).
+  /// Color presentations for a color/range pair (rgb, hex, hsl, hwb); the
+  /// helper is language independent (upstream `CSSNavigation` serves all
+  /// three language services).
   List<CssColorPresentation> colorPresentations(
     CssColor color,
     Range range,

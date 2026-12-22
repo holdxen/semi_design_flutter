@@ -47,11 +47,63 @@
 // eager on-demand behavior; `getLineTokensWithoutTokenizing` is the read half
 // upstream `getLineTokens` performs, used by quickSuggestions after
 // `tokenizeIfCheap`.
+//
+// Encoded model store (wave139): upstream `textModelTokens.ts` stores encoded
+// `LineTokens` (`safeTokenize` -> `tokenizeEncoded` -> `convertToEndOffset`),
+// and `EncodedTokensProvider`s therefore drive editor model rendering. This
+// part keeps the classic `ModelLineTokens` store (typed `TokenizedToken`
+// streams read by the typed renderer) and adds the encoded store next to it
+// for every support that has an encoded projection ([EncodedTokenizationSupport]
+// directly, or a classic support wrapped by the registry's
+// `ClassicEncodedTokenizationSupport` when a token theme is installed):
+//
+//   * `_encodedLineCache` holds one [ModelLineEncodedTokens] per line:
+//     end-offset pairs `[endOffset, metadata, ...]` plus the tokenizer end
+//     state, exactly what upstream `ContiguousTokensStore` + the state store
+//     hold after `safeTokenize` (`textModelTokens.ts:426-443`);
+//   * `getLineEncodedTokens(line)` / `forceTokenization(line)` lazily fill the
+//     invalid suffix through `line`, carrying the state and applying the
+//     `safeTokenize` fallbacks (line limit, throwing provider, throwing
+//     `getInitialState` -> tokenizer absent for the model);
+//   * `getLineEncodedTokensWithoutTokenizing(line)` is the pure store read
+//     (`ContiguousTokensStore.getTokens`): a not-yet-tokenized line yields the
+//     default `[lineLength, defaultMetadata]` stream;
+//   * `setEncodedTokens(...)` is the encoded test seam;
+//   * edits (`handleContentChanged`), `resetTokenization()`, registry changes
+//     (support replaced/removed, `setColorMap`, line-limit option change),
+//     language switches and `dispose()` clear both stores;
+//   * `hasAccurateTokensForLine` / `isCheapToTokenize` / `tokenizeIfCheap`
+//     follow the encoded prefix when an encoded support is active.
+//
+// `Monaco.colorizeModelLine` reads `MonacoModel.tokenization` when that
+// model's language has encoded support (`forceTokenization` then
+// `getLineEncodedTokens`), so a repeated colorize reuses the cached prefix
+// instead of re-tokenizing it. Still unchanged: the classic `getLineTokens`
+// path of an encoded-only provider keeps its documented `nullTokenize`
+// fallback (the typed editor renderer reads `TokenizedToken` streams, not
+// metadata). Wave140 gives classic supports an encoded projection through
+// `registry.encodedSupportFor` (`ClassicEncodedTokenizationSupport` /
+// `_toBinaryTokens`) and ports the editor `LineTokens` helpers (`inflate`,
+// `sliceAndInflate`, ...). Wave141 wires that projection into this part:
+// `_usesEncodedStore` resolves `encodedSupportFor` for a classic support too
+// (when bound to a registry with a token theme), so `hasEncodedTokenStore`,
+// `forceTokenization`, `getLineEncodedTokens` and `colorizeModelLine` follow
+// the encoded store for classic supports, and the encoded pairs come from the
+// classic wrapper's `tokenizeEncoded` (`toBinaryTokens` + end offsets).
+// Because the Flutter editor renderer still reads the typed store, the same
+// classic `tokenizeLine` call also fills `_lineCache`
+// (`tokenizeEncodedWithClassicResult`): one provider call per line, the same
+// count as upstream's single `tokenizeEncoded`, and state/limit/throw
+// fallbacks stay identical in both projections. A classic support in a bare
+// registry without a token theme (or installed directly with
+// `setTokensProvider`, no registry) keeps the typed-only behavior.
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../language/language_configuration.dart';
 import '../language/language_features.dart' show MonacoDisposable;
+import '../language/tokenization/classic_encoded_adapter.dart';
+import '../language/tokenization/encoded_line_tokens.dart';
 import '../language/tokenization/line_limit.dart';
 import '../language/tokenization/null_tokenize.dart';
 import '../language/tokenization/tokenization_registry.dart';
@@ -128,6 +180,71 @@ int findLineTokenIndexAtOffset(List<TokenizedToken> tokens, int offset) {
   return low;
 }
 
+/// One line's encoded token stream in the model token store: the end-offset
+/// pairs `[endOffset, metadata, ...]` plus the tokenizer state at the end of
+/// the line (the next line's start state).
+///
+/// Upstream `ContiguousTokensStore` stores per line the `Uint32Array` of
+/// `(endOffset, metadata)` pairs and `TrackingTokenizationStateStore` stores
+/// the end state next to it. The pairs here are the ones upstream
+/// `safeTokenize` (`textModelTokens.ts:426-443`) produces after
+/// `LineTokens.convertToEndOffset`: the last offset is the line length.
+/// [toLineTokens] wraps them in the editor `LineTokens` representation
+/// (`language/tokenization/encoded_line_tokens.dart`) the way upstream
+/// `ContiguousTokensStore.getTokens` (`contiguousTokensStore.ts:36-52`) does.
+class ModelLineEncodedTokens {
+  const ModelLineEncodedTokens({required this.tokens, required this.endState});
+
+  /// Flat end-offset pairs `[endOffset, metadata, ...]`: token `i` covers
+  /// `[getStartOffset(i), getEndOffset(i))`.
+  final List<int> tokens;
+
+  /// State after the line (the next line's start state), or null for the
+  /// default stream of a line that has not been tokenized.
+  final TokenizerState? endState;
+
+  /// Number of tokens (`tokens.length >>> 1`).
+  int get count => tokens.length ~/ 2;
+
+  /// 1:1: `LineTokens.getStartOffset(tokenIndex)`.
+  int getStartOffset(int tokenIndex) =>
+      tokenIndex > 0 ? tokens[(tokenIndex - 1) << 1] : 0;
+
+  /// 1:1: `LineTokens.getEndOffset(tokenIndex)`.
+  int getEndOffset(int tokenIndex) => tokens[tokenIndex << 1];
+
+  /// 1:1: `LineTokens.getMetadata(tokenIndex)`.
+  int getMetadata(int tokenIndex) => tokens[(tokenIndex << 1) + 1];
+
+  /// 1:1: `LineTokens.findTokenIndexAtOffset(offset)` over the stored pairs
+  /// (see [findIndexInEncodedTokens]).
+  int findTokenIndexAtOffset(int offset) =>
+      findIndexInEncodedTokens(tokens, offset);
+
+  /// Wraps this stored stream in the editor `LineTokens` representation for
+  /// [text] (`new LineTokens(tokens, lineText, languageIdCodec)` upstream).
+  ///
+  /// The stored list is copied so a consumer holding the returned
+  /// [EncodedLineTokens] cannot mutate the cached pairs.
+  EncodedLineTokens toLineTokens(String text, LanguageIdDecoder decoder) =>
+      EncodedLineTokens(List<int>.of(tokens), text, decoder);
+
+  /// Value equality over the pairs and end state (port test/debug helper;
+  /// upstream `ContiguousTokensStore._equals` compares the pairs).
+  bool equals(ModelLineEncodedTokens other) {
+    if (endState != other.endState) return false;
+    if (tokens.length != other.tokens.length) return false;
+    for (int i = 0; i < tokens.length; i++) {
+      if (tokens[i] != other.tokens[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  String toString() =>
+      'ModelLineEncodedTokens(${tokens.length ~/ 2} tokens, endState: $endState)';
+}
+
 /// Upstream `Constants.CHEAP_TOKENIZATION_LENGTH_LIMIT`
 /// (`common/model/textModelTokens.ts:26-28`): only a line shorter than this may
 /// be tokenized synchronously on demand when it is the first invalid line.
@@ -138,10 +255,12 @@ int findLineTokenIndexAtOffset(List<TokenizedToken> tokens, int offset) {
 /// is tokenized at all gets the null-tokenization fallback.
 const int kCheapTokenizationLengthLimit = 2048;
 
-/// Tokenization part of a [TextModel].
+/// Tokenization part of a model (`ITokenizationTextModelPart`).
 ///
-/// The part is created by [TextModel] and exposed as `model.tokenization`; it
-/// never tokenizes unless a support is installed with [setTokensProvider], and
+/// The part is created by [TextModel] and exposed as `model.tokenization`; the
+/// standalone `MonacoModel` also owns one (`model.tokenization`, over a
+/// `TextModel.wrap(document)` view). It never tokenizes unless a support is
+/// installed with [setTokensProvider] or adopted from a bound registry, and
 /// falls back to "no tokens" when none is.
 class TextModelTokenization extends ChangeNotifier {
   TextModelTokenization(this.model);
@@ -154,6 +273,75 @@ class TextModelTokenization extends ChangeNotifier {
 
   /// The number of leading lines whose tokens are valid ([_lineCache] prefix).
   int _validLineCount = 0;
+
+  /// Encoded tokens per 1-based line index; null means "not computed yet".
+  ///
+  /// Populated when the active support has an encoded projection
+  /// (`_usesEncodedStore`: an [EncodedTokenizationSupport] or a classic
+  /// support wrapped by the registry's `ClassicEncodedTokenizationSupport`);
+  /// the classic [_lineCache] stays the typed store for classic supports.
+  final List<ModelLineEncodedTokens?> _encodedLineCache =
+      <ModelLineEncodedTokens?>[];
+
+  /// The number of leading lines whose encoded tokens and end states are
+  /// valid ([_encodedLineCache] prefix).
+  int _encodedValidLineCount = 0;
+
+  /// True once the active encoded support's `initialState` threw: upstream
+  /// `initializeTokenization` treats such a tokenizer as absent for the whole
+  /// model, so every line uses the null encoded fallback and the provider is
+  /// not called again.
+  bool _encodedInitialStateThrew = false;
+
+  /// Optional `encodeLanguageId` hook for hosts that own a language codec:
+  /// upstream `safeTokenize` passes
+  /// `languageIdCodec.encodeLanguageId(languageId)` to `nullTokenizeEncoded`.
+  /// [TextModel] has no codec (the editor widget does not inject one yet), so
+  /// its tokenization encodes to `LanguageId.nullId` (`0`); the standalone
+  /// `MonacoModel` injects `Monaco.languages.getEncodedLanguageId`.
+  int Function(String languageId)? encodedLanguageIdEncoder;
+
+  /// Whether the active support exposes the encoded metadata stream, i.e.
+  /// the encoded store is active alongside (or instead of) the typed store.
+  ///
+  /// Wave141: a classic support bound to a registry with a token theme
+  /// installed resolves through `registry.encodedSupportFor` to the cached
+  /// [ClassicEncodedTokenizationSupport] wrapper (upstream
+  /// `TokenizationSupportAdapter` implements both `tokenize` and
+  /// `tokenizeEncoded`), so classic supports get an encoded store too. A
+  /// classic support in a bare registry without a theme (or a support
+  /// installed directly with `setTokensProvider` and no registry) keeps the
+  /// typed store only, like before.
+  bool get _usesEncodedStore => _resolveEncodedSupport() != null;
+
+  /// The encoded support the active tokenizer resolves to: an
+  /// [EncodedTokenizationSupport] installed directly, or – for a classic
+  /// support bound to a registry that has a token theme installed – the
+  /// registry's [ClassicEncodedTokenizationSupport] wrapper.
+  EncodedTokenizationSupport? _resolveEncodedSupport() {
+    final TokenizationSupport? support = _support;
+    if (support == null) return null;
+    if (support is EncodedTokenizationSupport) return support;
+    final LanguageTokenizationRegistry? registry = _registry;
+    if (registry == null) return null;
+    if (!identical(registry.supportFor(model.languageId), support)) return null;
+    return registry.encodedSupportFor(model.languageId);
+  }
+
+  /// The classic -> encoded wrapper when a classic support is active and its
+  /// registry has a token theme (see [_resolveEncodedSupport]).
+  ClassicEncodedTokenizationSupport? _classicEncodedWrapper() {
+    final TokenizationSupport? support = _support;
+    if (support == null || support is EncodedTokenizationSupport) return null;
+    final EncodedTokenizationSupport? encoded = _resolveEncodedSupport();
+    return encoded is ClassicEncodedTokenizationSupport ? encoded : null;
+  }
+
+  int _encodedLanguageId() =>
+      encodedLanguageIdEncoder?.call(model.languageId) ?? 0;
+
+  /// Whether an encoded model store is active for this part.
+  bool get hasEncodedTokenStore => _usesEncodedStore;
 
   /// The registry this part is bound to, or null (see
   /// [bindTokenizationRegistry]).
@@ -198,7 +386,10 @@ class TextModelTokenization extends ChangeNotifier {
   /// Installing a support invalidates every cached line; passing null turns
   /// tokenization off (upstream's `nullTokenize` path returns no tokens).
   void setTokensProvider(TokenizationSupport? support) {
-    if (identical(_support, support) && _validLineCount > 0) return;
+    if (identical(_support, support) &&
+        (_validLineCount > 0 || _encodedValidLineCount > 0)) {
+      return;
+    }
     _support = support;
     resetTokenization();
   }
@@ -421,18 +612,26 @@ class TextModelTokenization extends ChangeNotifier {
   void _forceResetTokenization() {
     _lineCache.clear();
     _validLineCount = 0;
+    _encodedLineCache.clear();
+    _encodedValidLineCount = 0;
+    _encodedInitialStateThrew = false;
     _notify(ModelTokensChangedEvent(
       ranges: <Range>[_fullRange()],
       versionId: _versionId(),
     ));
   }
 
-  /// 1:1: `resetTokenization()` — drops every cached state.
+  /// 1:1: `resetTokenization()` — drops every cached state, classic and
+  /// encoded.
   void resetTokenization() {
     final int oldValid = _validLineCount;
+    final int oldEncodedValid = _encodedValidLineCount;
     _lineCache.clear();
     _validLineCount = 0;
-    if (oldValid > 0) {
+    _encodedLineCache.clear();
+    _encodedValidLineCount = 0;
+    _encodedInitialStateThrew = false;
+    if (oldValid > 0 || oldEncodedValid > 0) {
       _notify(ModelTokensChangedEvent(
         ranges: <Range>[_fullRange()],
         versionId: _versionId(),
@@ -468,14 +667,20 @@ class TextModelTokenization extends ChangeNotifier {
   /// return lineNumber < firstInvalidLineNumber;
   /// ```
   ///
-  /// The port's `_validLineCount` is the number of leading lines whose end
-  /// state is valid, so `firstInvalidLineNumber == _validLineCount + 1`. With
-  /// no tokenizer support every line reports accurate, like upstream's
-  /// `!this._tokenizer` branch. Out-of-range numbers are clamped, matching
-  /// [getLineTokens] (port deviation from upstream's `validateLineNumber`).
+  /// The port's `_validLineCount` (classic) / `_encodedValidLineCount`
+  /// (encoded) is the number of leading lines whose end state is valid, so
+  /// `firstInvalidLineNumber == validLineCount + 1`. When an encoded store is
+  /// active ([_usesEncodedStore]) this follows the encoded prefix; a classic
+  /// support in a bare registry without a theme follows the typed one. For a
+  /// classic support with the theme both prefixes are filled together from
+  /// the same classic `tokenizeLine` calls, so they agree. With no tokenizer
+  /// support every line reports accurate, like upstream's `!this._tokenizer`
+  /// branch. Out-of-range numbers are clamped, matching [getLineTokens] (port
+  /// deviation from upstream's `validateLineNumber`).
   bool hasAccurateTokensForLine(int lineNumber) {
     final int line = _clampedLine(lineNumber);
     if (_support == null) return true;
+    if (_usesEncodedStore) return line <= _encodedValidLineCount;
     return line <= _validLineCount;
   }
 
@@ -503,7 +708,9 @@ class TextModelTokenization extends ChangeNotifier {
   bool isCheapToTokenize(int lineNumber) {
     final int line = _clampedLine(lineNumber);
     if (_support == null) return true;
-    final int firstInvalidLineNumber = _validLineCount + 1;
+    final int validLineCount =
+        _usesEncodedStore ? _encodedValidLineCount : _validLineCount;
+    final int firstInvalidLineNumber = validLineCount + 1;
     if (line < firstInvalidLineNumber) return true;
     if (line == firstInvalidLineNumber &&
         _lineContent(line).length < kCheapTokenizationLengthLimit) {
@@ -543,10 +750,24 @@ class TextModelTokenization extends ChangeNotifier {
   /// The on-demand port does not emit a token-change event here, matching its
   /// existing `getLineTokens` deviation; the state and tokens are still the
   /// same values upstream would store. Out-of-range line numbers are clamped.
+  ///
+  /// For an active [EncodedTokenizationSupport] this fills the encoded store
+  /// (`_ensureEncodedValidThrough`), the store upstream `forceTokenization`
+  /// fills. For a classic support with a registry-injected token theme the
+  /// encoded store is filled through the [ClassicEncodedTokenizationSupport]
+  /// wrapper (`_ensureClassicProjectionThrough`); the same classic
+  /// `tokenizeLine` call also fills the typed store the editor renderer
+  /// reads, so provider call counts and state stay identical to upstream's
+  /// one `tokenizeEncoded` per line. A classic support without a theme fills
+  /// the typed store as before.
   void forceTokenization(int lineNumber) {
     final int line = _clampedLine(lineNumber);
     if (_support == null) return;
-    _ensureValidThrough(line);
+    if (_usesEncodedStore) {
+      _ensureEncodedValidThrough(line);
+    } else {
+      _ensureValidThrough(line);
+    }
   }
 
   /// The pure store read upstream `getLineTokens` performs (`getLineTokens`
@@ -618,6 +839,91 @@ class TextModelTokenization extends ChangeNotifier {
         const ModelLineTokens(tokens: <TokenizedToken>[], endState: null);
   }
 
+  /// Encoded counterpart of [getLineTokensWithoutTokenizing]: the pure store
+  /// read upstream `TokenizerSyntaxTokenBackend.getLineTokens`
+  /// (`tokenizerSyntaxTokenBackend.ts:277-293` ->
+  /// `contiguousTokensStore.ts:36-52`) performs for an encoded model.
+  ///
+  /// Only a support with an encoded projection has an encoded store (an
+  /// [EncodedTokenizationSupport], or a classic support wrapped by the
+  /// registry's `ClassicEncodedTokenizationSupport` when a theme is
+  /// installed); a classic support in a bare registry without a theme (or no
+  /// support) returns null. For a line in the valid prefix the cached
+  /// [ModelLineEncodedTokens] (pairs + end state) is
+  /// returned. A line that has not been tokenized yields upstream
+  /// `ContiguousTokensStore.getTokens`'s default stream:
+  /// `[lineLength, getDefaultMetadata(encodedLanguageId)]` — one `Other` token
+  /// covering the line, no font style, default foreground/background, the
+  /// model language's 8-bit slot and `BALANCED_BRACKETS_MASK` — with no end
+  /// state. This never calls the tokenizer and never extends
+  /// `_encodedValidLineCount`.
+  ModelLineEncodedTokens? getLineEncodedTokensWithoutTokenizing(
+    int lineNumber,
+  ) {
+    final int line = _clampedLine(lineNumber);
+    if (!_usesEncodedStore) return null;
+    if (line <= _encodedValidLineCount) {
+      final ModelLineEncodedTokens? cached = _encodedLineCache[line - 1];
+      if (cached != null) return cached;
+    }
+    return ModelLineEncodedTokens(
+      tokens: <int>[
+        _lineLength(line),
+        defaultEncodedTokenMetadata(_encodedLanguageId()),
+      ],
+      endState: null,
+    );
+  }
+
+  /// 1:1 (contained): `getLineTokens(lineNumber)` for an encoded model — the
+  /// encoded counterpart of [getLineTokens] and the model-level consumer the
+  /// upstream `tokenizationTextModelPart.getLineTokens` /
+  /// `Colorizer.colorizeModelLine` path reads.
+  ///
+  /// Returns null when the active support has no encoded projection
+  /// ([_usesEncodedStore] false: a classic support in a bare registry without
+  /// a theme, or no support). For a support with an encoded projection –
+  /// encoded provider or classic wrapper – the invalid suffix through
+  /// [lineNumber] is tokenized first (port deviation shared with
+  /// [getLineTokens]; upstream `getLineTokens` alone would only read), so the
+  /// returned
+  /// [ModelLineEncodedTokens.tokens] are the stored end-offset pairs
+  /// `[endOffset, metadata, ...]` and [ModelLineEncodedTokens.endState] the
+  /// state after the line. Out-of-range numbers are clamped.
+  ModelLineEncodedTokens? getLineEncodedTokens(int lineNumber) {
+    final int line = _clampedLine(lineNumber);
+    if (!_usesEncodedStore) return null;
+    _ensureEncodedValidThrough(line);
+    return _encodedLineCache[line - 1] ??
+        const ModelLineEncodedTokens(tokens: <int>[], endState: null);
+  }
+
+  /// Encoded `setTokens` test seam: stores the end-offset pairs
+  /// `[endOffset, metadata, ...]` and end state for [lineNumber], makes the
+  /// encoded prefix valid through it, and announces a change. The pairs are
+  /// copied so later caller mutations do not change the store.
+  void setEncodedTokens(
+    int lineNumber,
+    List<int> tokens, {
+    TokenizerState? endState,
+  }) {
+    final int lineCount = _lineCount();
+    final int line = lineNumber.clamp(1, lineCount);
+    _ensureEncodedCacheLength(line);
+    _encodedLineCache[line - 1] = ModelLineEncodedTokens(
+      tokens: List<int>.unmodifiable(tokens),
+      endState: endState,
+    );
+    _encodedValidLineCount = line;
+    _encodedInitialStateThrew = false;
+    _notify(ModelTokensChangedEvent(
+      ranges: <Range>[
+        Range(line, 1, lineCount, _lineMaxColumn(lineCount)),
+      ],
+      versionId: _versionId(),
+    ));
+  }
+
   /// 1:1: `setTokens` test seam.
   ///
   /// Replaces the cached tokens for one line (and marks every line from it
@@ -650,6 +956,12 @@ class TextModelTokenization extends ChangeNotifier {
       }
       _validLineCount = fromLine - 1;
     }
+    if (fromLine <= _encodedValidLineCount) {
+      if (_encodedLineCache.length > fromLine - 1) {
+        _encodedLineCache.removeRange(fromLine - 1, _encodedLineCache.length);
+      }
+      _encodedValidLineCount = fromLine - 1;
+    }
     _notify(ModelTokensChangedEvent(
       ranges: <Range>[
         Range(fromLine, 1, lineCount, _lineMaxColumn(lineCount)),
@@ -678,8 +990,23 @@ class TextModelTokenization extends ChangeNotifier {
     }
   }
 
+  void _ensureEncodedCacheLength(int line) {
+    while (_encodedLineCache.length < line) {
+      _encodedLineCache.add(null);
+    }
+  }
+
   /// Tokenizes lines `_validLineCount + 1 .. line`, carrying state across them.
   void _ensureValidThrough(int line) {
+    final ClassicEncodedTokenizationSupport? classic =
+        _classicEncodedWrapper();
+    if (classic != null) {
+      // The classic wrapper fills both projections from one classic
+      // `tokenizeLine` call (upstream's model only has the encoded store; the
+      // port's typed store backs the editor renderer).
+      _ensureClassicProjectionThrough(line, classic);
+      return;
+    }
     final TokenizationSupport support = _support!;
     if (line <= _validLineCount) return;
     _ensureCacheLength(line);
@@ -724,6 +1051,15 @@ class TextModelTokenization extends ChangeNotifier {
         // is reported (`onUnexpectedError`) and the line falls back to
         // `nullTokenizeEncoded`, which keeps the line's start state so the next
         // line resumes where this one began.
+        //
+        // Port note: this is the classic typed store (`ModelLineTokens`): it
+        // holds `TokenizedToken` streams, not encoded metadata, so the classic
+        // `nullTokenize` fallback is the faithful choice here. An encoded
+        // provider's model lines use the parallel encoded store
+        // (`_ensureEncodedValidThrough` -> `safeTokenizeEncodedLine` ->
+        // `ModelLineEncodedTokens`); the typed `getLineTokens` path deliberately
+        // keeps its documented null-tokenization fallback for encoded-only
+        // providers, and editor rendering reads the typed stream only.
         result = nullTokenize(model.languageId, state, content.length);
       }
       _lineCache[current - 1] =
@@ -732,6 +1068,256 @@ class TextModelTokenization extends ChangeNotifier {
     }
     _validLineCount = line;
   }
+
+  /// Tokenizes encoded lines `_encodedValidLineCount + 1 .. line` through the
+  /// upstream `safeTokenize` seam, carrying the tokenizer state across them
+  /// (`textModelTokens.ts:59-75,426-443`).
+  ///
+  /// * A throwing `initialState` makes the tokenizer absent for the whole
+  ///   model (`TokenizerSyntaxTokenBackend.initializeTokenization`), so every
+  ///   line stores `nullTokenizeEncoded(encodedLanguageId, state)` and the
+  ///   provider is never called.
+  /// * A registered encoded support goes through
+  ///   [LanguageTokenizationRegistry.safeTokenizeEncodedLine], which applies
+  ///   the registry's `editor.maxTokenizationLineLength` threshold
+  ///   (`isTokenizationLineTooLong`) and the `safeTokenize` catch fallback:
+  ///   an over-long line, or a `tokenizeEncoded` / state throw, stores
+  ///   `nullTokenizeEncoded(encodedLanguageId, state)` — one token at offset
+  ///   0 extended to the line length by `convertToEndOffset`, metadata `Other`
+  ///   / default colours / the 8-bit language slot — and keeps the incoming
+  ///   state so the next line resumes before the failed/skipped line.
+  /// * A support installed directly with `setTokensProvider` (not through the
+  ///   registry) is tokenized with the same catch fallback; if a registry is
+  ///   bound its per-language line limit still applies (same rule as the
+  ///   classic path above).
+  ///
+  /// Results are stored as [ModelLineEncodedTokens] over the end-offset pairs
+  /// the seam returns. [EncodedTokenizationResult.fontInfo] is not stored
+  /// (`LineTokens` / `ContiguousTokensStore` do not keep it either; font
+  /// decorations are a separate upstream store).
+  ///
+  /// Wave141: when the active support is a classic support resolved through
+  /// the registry's [ClassicEncodedTokenizationSupport] wrapper, the classic
+  /// wrapper drives this store (`_ensureClassicProjectionThrough`): its
+  /// `tokenizeEncoded` result fills the encoded cache and the classic result
+  /// from the same provider call fills the typed cache.
+  void _ensureEncodedValidThrough(int line) {
+    final ClassicEncodedTokenizationSupport? classic =
+        _classicEncodedWrapper();
+    if (classic != null) {
+      _ensureClassicProjectionThrough(line, classic);
+      return;
+    }
+    final EncodedTokenizationSupport support =
+        _support as EncodedTokenizationSupport;
+    if (line <= _encodedValidLineCount) return;
+    _ensureEncodedCacheLength(line);
+    final int encodedLanguageId = _encodedLanguageId();
+    TokenizerState state;
+    if (_encodedValidLineCount == 0) {
+      if (_encodedInitialStateThrew) {
+        state = const NullTokenizeState();
+      } else {
+        try {
+          state = support.initialState;
+        } catch (_) {
+          // Upstream `initializeTokenization`: a throwing `getInitialState()`
+          // is treated as "no tokenizer" for the whole model.
+          _encodedInitialStateThrew = true;
+          state = const NullTokenizeState();
+        }
+      }
+    } else {
+      state = _encodedLineCache[_encodedValidLineCount - 1]?.endState ??
+          const NullTokenizeState();
+    }
+    for (int current = _encodedValidLineCount + 1; current <= line; current++) {
+      final String content = _lineContent(current);
+      final EncodedTokenizationResult result = _encodedInitialStateThrew
+          ? _encodedEndOffsets(
+              nullTokenizeEncoded(encodedLanguageId, state),
+              content.length,
+            )
+          : _safeTokenizeEncodedLine(
+              support,
+              content,
+              state,
+              encodedLanguageId,
+            );
+      _encodedLineCache[current - 1] = ModelLineEncodedTokens(
+        tokens: List<int>.unmodifiable(result.tokens),
+        endState: result.endState,
+      );
+      state = result.endState;
+    }
+    _encodedValidLineCount = line;
+  }
+
+  /// Fills both model stores for a classic support that has a
+  /// [ClassicEncodedTokenizationSupport] wrapper (registry token theme
+  /// installed): upstream's model token store is encoded-only and every line
+  /// goes through `tokenizeEncoded`; the port keeps its typed store for the
+  /// editor renderer and fills it from the same classic `tokenizeLine` call
+  /// via [ClassicEncodedTokenizationSupport.tokenizeEncodedWithClassicResult].
+  ///
+  /// Safe-tokenization rules are the upstream `safeTokenize` /
+  /// `initializeTokenization` ones, now on both projections:
+  ///   * a throwing `initialState` makes the tokenizer absent for the whole
+  ///     model (the classic provider is never called; every line is the
+  ///     classic `nullTokenize` + encoded `nullTokenizeEncoded` fallback);
+  ///   * a line at or above `editor.maxTokenizationLineLength` is skipped and
+  ///     both stores keep the incoming state;
+  ///   * a throwing `tokenizeLine` falls back the same way and keeps the
+  ///     incoming state, so the next line resumes where this one began.
+  void _ensureClassicProjectionThrough(
+    int line,
+    ClassicEncodedTokenizationSupport classic,
+  ) {
+    if (line <= _validLineCount && line <= _encodedValidLineCount) return;
+    final int validCount = _validLineCount < _encodedValidLineCount
+        ? _validLineCount
+        : _encodedValidLineCount;
+    _ensureCacheLength(line);
+    _ensureEncodedCacheLength(line);
+    final int encodedLanguageId = _encodedLanguageId();
+    final LanguageTokenizationRegistry registry = _registry!;
+    final int maxTokenizationLineLength = registry.maxTokenizationLineLengthFor(
+      model.languageId,
+    );
+    TokenizerState state;
+    if (validCount == 0) {
+      if (_encodedInitialStateThrew) {
+        state = const NullTokenizeState();
+      } else {
+        try {
+          state = classic.initialState;
+        } catch (_) {
+          // Upstream `initializeTokenization`: a throwing `getInitialState()`
+          // is treated as "no tokenizer" for the whole model.
+          _encodedInitialStateThrew = true;
+          state = const NullTokenizeState();
+        }
+      }
+    } else {
+      state =
+          _encodedLineCache[validCount - 1]?.endState ??
+          _lineCache[validCount - 1]?.endState ??
+          const NullTokenizeState();
+    }
+    for (int current = validCount + 1; current <= line; current++) {
+      final String content = _lineContent(current);
+      ModelLineTokens typed;
+      ModelLineEncodedTokens encoded;
+      if (_encodedInitialStateThrew ||
+          isTokenizationLineTooLong(content, maxTokenizationLineLength)) {
+        typed = ModelLineTokens(
+          tokens: nullTokenize(model.languageId, state, content.length).tokens,
+          endState: state,
+        );
+        encoded = ModelLineEncodedTokens(
+          tokens: List<int>.unmodifiable(
+            EncodedLineTokens.endOffsetTokens(
+              nullTokenizeEncoded(encodedLanguageId, state).tokens,
+              content.length,
+            ),
+          ),
+          endState: state,
+        );
+      } else {
+        try {
+          final ({TokenizationLineResult classic, EncodedTokenizationResult encoded})
+          result = classic.tokenizeEncodedWithClassicResult(content, state);
+          typed = ModelLineTokens(
+            tokens: result.classic.tokens,
+            endState: result.classic.endState,
+          );
+          encoded = ModelLineEncodedTokens(
+            tokens: List<int>.unmodifiable(
+              EncodedLineTokens.endOffsetTokens(
+                result.encoded.tokens,
+                content.length,
+              ),
+            ),
+            endState: result.encoded.endState,
+          );
+        } catch (_) {
+          // Upstream `safeTokenize`'s catch branch: `onUnexpectedError(e)` then
+          // `nullTokenizeEncoded(codec.encodeLanguageId(languageId), state)`.
+          typed = ModelLineTokens(
+            tokens: nullTokenize(model.languageId, state, content.length).tokens,
+            endState: state,
+          );
+          encoded = ModelLineEncodedTokens(
+            tokens: List<int>.unmodifiable(
+              EncodedLineTokens.endOffsetTokens(
+                nullTokenizeEncoded(encodedLanguageId, state).tokens,
+                content.length,
+              ),
+            ),
+            endState: state,
+          );
+        }
+      }
+      _lineCache[current - 1] = typed;
+      _encodedLineCache[current - 1] = encoded;
+      state = encoded.endState ?? state;
+    }
+    _validLineCount = line;
+    _encodedValidLineCount = line;
+  }
+
+  /// One line through upstream `safeTokenize` for the encoded store.
+  ///
+  /// [state] is always the resolved line start state (the store pre-resolves
+  /// `initialState` so a throw means "tokenizer absent" for the model).
+  EncodedTokenizationResult _safeTokenizeEncodedLine(
+    EncodedTokenizationSupport support,
+    String content,
+    TokenizerState state,
+    int encodedLanguageId,
+  ) {
+    final LanguageTokenizationRegistry? registry = _registry;
+    if (registry != null &&
+        identical(registry.encodedSupportFor(model.languageId), support)) {
+      return registry.safeTokenizeEncodedLine(
+        content,
+        languageId: model.languageId,
+        encodedLanguageId: encodedLanguageId,
+        state: state,
+      );
+    }
+    EncodedTokenizationResult fallback() => _encodedEndOffsets(
+      nullTokenizeEncoded(encodedLanguageId, state),
+      content.length,
+    );
+    try {
+      if (registry != null &&
+          isTokenizationLineTooLong(
+            content,
+            registry.maxTokenizationLineLengthFor(model.languageId),
+          )) {
+        return fallback();
+      }
+      return _encodedEndOffsets(
+        support.tokenizeEncoded(content, state),
+        content.length,
+      );
+    } catch (_) {
+      // Upstream `safeTokenize`'s catch branch: `onUnexpectedError(e)` then
+      // `nullTokenizeEncoded(codec.encodeLanguageId(languageId), state)`.
+      return fallback();
+    }
+  }
+
+  /// `LineTokens.convertToEndOffset(r.tokens, text.length)` over a copy.
+  EncodedTokenizationResult _encodedEndOffsets(
+    EncodedTokenizationResult result,
+    int lineLength,
+  ) => EncodedTokenizationResult(
+    tokens: EncodedLineTokens.endOffsetTokens(result.tokens, lineLength),
+    fontInfo: result.fontInfo,
+    endState: result.endState,
+  );
 
   void _notify(ModelTokensChangedEvent event) {
     for (final void Function(ModelTokensChangedEvent) listener
@@ -761,6 +1347,9 @@ class TextModelTokenization extends ChangeNotifier {
     _languageConfigurationListeners.clear();
     _lineCache.clear();
     _validLineCount = 0;
+    _encodedLineCache.clear();
+    _encodedValidLineCount = 0;
+    _encodedInitialStateThrew = false;
     _support = null;
     super.dispose();
   }

@@ -1,4 +1,4 @@
-// CSS folding ranges.
+// CSS / SCSS / LESS folding ranges.
 //
 // Port of `vscode-css-languageservice`'s `services/cssFolding.js` (the
 // implementation Monaco's CSS worker calls through `getFoldingRanges`):
@@ -12,6 +12,14 @@
 //     end line is the `#endregion` comment's line. A malformed/multiline
 //     region marker that does not match the marker regex falls back to the
 //     normal comment folding rule.
+//   * SCSS/LESS additionally treat `// #region` / `// #endregion` line
+//     comments as region markers (upstream's `getCurrDelimiter` tries the
+//     `//` marker regex for `scss`/`less` only). CSS keeps `//` as ordinary
+//     tokens, not a comment.
+//   * The upstream scanner treats the SCSS interpolation opener `#{` as a
+//     brace start token; the port's `allTokens` represent it as `#` + `{`
+//     (same line, same offset line), so the brace-delimiter stack produces
+//     the same folding ranges for multiline interpolation.
 //   * Ranges are sorted by (startLine, endLine); ranges that intersect the
 //     previous range are dropped (`start < prevEnd && prevEnd < end`), then
 //     the list is truncated to `rangeLimit` when a positive limit is given
@@ -21,6 +29,7 @@
 // Pure Dart: `CssParseResult`, no Flutter/controller/`Document`.
 
 import 'css_parser.dart';
+import 'css_language_mode.dart';
 import 'css_scanner.dart';
 import 'css_text_document.dart';
 
@@ -57,8 +66,11 @@ class CssFoldingRange {
 class CssFoldingRangeComputer {
   const CssFoldingRangeComputer._();
 
-  static final RegExp _regionPattern = RegExp(
+  static final RegExp _blockRegionPattern = RegExp(
     r'^\s*\/\*\s*(#region|#endregion)\b\s*(.*?)\s*\*\/',
+  );
+  static final RegExp _lineRegionPattern = RegExp(
+    r'^\s*\/\/\s*(#region|#endregion)\b\s*(.*?)\s*',
   );
 
   /// Computes folding ranges for [text] using the already-parsed [parseResult]
@@ -104,7 +116,14 @@ class CssFoldingRangeComputer {
             }
           }
         case CssTokenType.comment:
-          final RegExpMatch? match = _regionPattern.firstMatch(token.text);
+          final bool lineCommentLanguage =
+              parseResult.language == CssLanguage.scss ||
+              parseResult.language == CssLanguage.less;
+          final RegExpMatch? match =
+              _blockRegionPattern.firstMatch(token.text) ??
+              (lineCommentLanguage
+                  ? _lineRegionPattern.firstMatch(token.text)
+                  : null);
           if (match != null) {
             final String marker = match.group(1)!;
             final bool isStart = marker == '#region';

@@ -680,6 +680,47 @@ const resolutionCases = [
     text: '{"a":"x"}',
     uri: 'HTTP://EXAMPLE.COM/item.json?v=1',
   },
+  {
+    name: 'filematch_combined_two_branches_validate_and_load',
+    schemas: [
+      { uri: `${P}/fm-schema-1.json`, fileMatch: ['*.json'] },
+      { uri: `${P}/fm-schema-2.json`, fileMatch: ['*.json'] },
+    ],
+    request: {
+      [`${P}/fm-schema-1.json`]: JSON.stringify({
+        type: 'object',
+        required: ['a'],
+        properties: { a: { type: 'string' } },
+      }),
+      [`${P}/fm-schema-2.json`]: JSON.stringify({
+        type: 'object',
+        properties: { b: { type: 'number' } },
+      }),
+    },
+    text: '{"a":1,"b":"x"}',
+    uri: itemUri,
+  },
+  {
+    name: 'filematch_combined_branches_with_external_refs',
+    schemas: [
+      { uri: `${P}/fm-ref-1.json`, fileMatch: ['*.json'] },
+      { uri: `${P}/fm-ref-2.json`, fileMatch: ['*.json'] },
+    ],
+    request: {
+      [`${P}/fm-ref-1.json`]: JSON.stringify({
+        type: 'object',
+        properties: { a: { $ref: 'shared-value.json' } },
+      }),
+      [`${P}/fm-ref-2.json`]: JSON.stringify({
+        type: 'object',
+        required: ['b'],
+        properties: { b: { type: 'number' } },
+      }),
+      [`${P}/shared-value.json`]: JSON.stringify({ type: 'string' }),
+    },
+    text: '{"a":1}',
+    uri: itemUri,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -846,6 +887,96 @@ sequenceCases.push({
   ],
 });
 
+// Failed loads without a request service still materialize the upstream
+// `SchemaHandle`: `loadSchema` resolves `new UnresolvedSchema({}, [error])`
+// into `handle.unresolvedSchema`, so `onResourceChange` reports `true` once
+// and the next validation loads again (still reporting the no-service error).
+// The same holds for a `$ref` target handle (`resolveExternalLink` calls
+// `getOrAddSchemaHandle(uri)` → `getUnresolvedSchema()` → `loadSchema`) and
+// the failed target clears the inline parent that depends on it.
+const fm1Uri = `${P}/fm-1.json`;
+const fm2Uri = `${P}/fm-2.json`;
+const inlineRootUri = `${P}/root.json`;
+const missingLeafUri = `${P}/missing-leaf.json`;
+sequenceCases.push(
+  {
+    name: 'no_request_service_root_failure_handle_reset',
+    schemas: [],
+    noRequestService: true,
+    request: {},
+    steps: [
+      { op: 'validate', text: '{"$schema":"./missing.json"}', uri: configUri },
+      { op: 'resetSchema', uri: `${P}/missing.json` },
+      { op: 'resetSchema', uri: `${P}/missing.json` },
+      { op: 'validate', text: '{"$schema":"./missing.json"}', uri: configUri },
+      { op: 'resetSchema', uri: `${P}/missing.json` },
+      { op: 'resetSchema', uri: `${P}/missing.json` },
+    ],
+  },
+  {
+    name: 'no_request_service_filematch_failure_handle_reset',
+    schemas: [{ uri: fm1Uri, fileMatch: ['*.json'] }],
+    noRequestService: true,
+    request: {},
+    steps: [
+      { op: 'validate', text: '{"a":1}', uri: itemUri },
+      { op: 'resetSchema', uri: fm1Uri },
+      { op: 'resetSchema', uri: fm1Uri },
+      { op: 'validate', text: '{"a":1}', uri: itemUri },
+      { op: 'resetSchema', uri: fm1Uri },
+    ],
+  },
+  {
+    name: 'no_request_service_multi_filematch_resets_branches',
+    schemas: [
+      { uri: fm1Uri, fileMatch: ['*.json'] },
+      { uri: fm2Uri, fileMatch: ['*.json'] },
+    ],
+    noRequestService: true,
+    request: {},
+    steps: [
+      { op: 'validate', text: '{"a":1}', uri: itemUri },
+      { op: 'resetSchema', uri: fm2Uri },
+      { op: 'resetSchema', uri: fm2Uri },
+      { op: 'resetSchema', uri: fm1Uri },
+      { op: 'resetSchema', uri: fm1Uri },
+      { op: 'validate', text: '{"a":1}', uri: itemUri },
+      { op: 'resetSchema', uri: fm1Uri },
+      { op: 'resetSchema', uri: fm2Uri },
+    ],
+  },
+  {
+    name: 'no_request_service_ref_failure_handle_reset',
+    schemas: [
+      {
+        uri: inlineRootUri,
+        schema: {
+          type: 'object',
+          properties: { x: { $ref: './missing-leaf.json' } },
+        },
+      },
+    ],
+    noRequestService: true,
+    request: {},
+    steps: [
+      {
+        op: 'validate',
+        text: '{"$schema":"./root.json","x":"s"}',
+        uri: configUri,
+      },
+      { op: 'resetSchema', uri: missingLeafUri },
+      { op: 'resetSchema', uri: missingLeafUri },
+      {
+        op: 'validate',
+        text: '{"$schema":"./root.json","x":"s"}',
+        uri: configUri,
+      },
+      { op: 'resetSchema', uri: inlineRootUri },
+      { op: 'resetSchema', uri: inlineRootUri },
+    ],
+  },
+);
+
 // ---------------------------------------------------------------------------
 // Capture.
 // ---------------------------------------------------------------------------
@@ -891,6 +1022,7 @@ async function captureSequenceCase(fixture) {
   }
   return {
     name: fixture.name,
+    noRequestService: fixture.noRequestService === true,
     schemas: freshSchemas(fixture.schemas),
     request: fixture.request ?? {},
     steps,

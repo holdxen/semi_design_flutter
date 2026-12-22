@@ -90,6 +90,14 @@ enum CssNodeType {
   extendsReference,
   stringLiteral,
   mixinContentDeclaration,
+  /// Upstream `Nodelist`: a transparent wrapper around the comma/semicolon
+  /// separated children of a parameter list, argument list or condition
+  /// list. Only the SCSS/LESS parser creates one (for mixin/function/content
+  /// parameters), so selection ranges can include the upstream parameter-list
+  /// step (`@mixin foo($a, $b)` -> `$a, $b`). It carries no completion
+  /// dispatch (upstream `NodeType.Undefined`), so the completion walk falls
+  /// through it like any other unhandled node.
+  nodelist,
 }
 
 /// Base class for all CSS AST nodes. Offsets are UTF-16, `end` exclusive.
@@ -101,6 +109,23 @@ class CssNode {
   int end;
   CssNode? parent;
   final List<CssNode> children = <CssNode>[];
+
+  /// Extra AST subtrees that are **not** part of [children]: they are walked
+  /// only by document-color discovery (`CssDocumentColors`). The SCSS/LESS
+  /// parser stores captured upstream-shaped expression trees here when the
+  /// completion/selection spine keeps a deliberately different shape:
+  ///
+  ///   * SCSS/LESS function/mixin parameter default expressions (upstream
+  ///     `FunctionParameter` children; the port keeps them on the side so
+  ///     selection ranges inside defaults stay as captured);
+  ///   * SCSS named mixin-reference argument values, LESS guard condition
+  ///     expressions, SCSS `@use`/`@forward ... with (...)` module config
+  ///     values, `@content(...)` arguments;
+  ///   * SCSS/LESS `@media` / `@container` prelude expressions (wrapped in a
+  ///     synthetic `mediaFeature` node) and `@supports` declaration values.
+  ///
+  /// Offsets are absolute document offsets exactly like [children].
+  final List<CssNode> colorOnlyChildren = <CssNode>[];
 
   void addChild(CssNode child) {
     child.parent = this;
@@ -186,6 +211,7 @@ class CssDeclaration extends CssNode {
     required this.property,
     this.value,
     this.priority,
+    this.nestedProperties,
     this.colonOffset,
     this.semicolonOffset,
   }) : super(CssNodeType.declaration, start, end);
@@ -193,6 +219,13 @@ class CssDeclaration extends CssNode {
   final CssProperty property;
   final CssValueExpression? value;
   final CssPriority? priority;
+
+  /// SCSS nested properties (`font: { family: serif; }`), upstream
+  /// `Declaration.nestedProperties` (`NestedProperties` node). When present
+  /// the declaration has no value; its nested declarations are attached as
+  /// children (and are not linted through the enclosing rule's property
+  /// table, matching upstream where they sit under `NestedProperties`).
+  final CssDeclarations? nestedProperties;
   final int? colonOffset;
   final int? semicolonOffset;
 
@@ -227,6 +260,19 @@ class CssTerm extends CssNode {
 
   final String value;
   final CssTermKind kind;
+
+  /// SCSS map key (`(red: 1)`): upstream resolves a named color only when
+  /// the `Identifier`'s `Term` is not the `ListEntry.key`; the port marks the
+  /// key's top-level identifier terms during the parenthesized SCSS value
+  /// parse. Hex key terms keep reporting (upstream `HexColorValue` has no
+  /// parent check).
+  bool isMapKey = false;
+
+  /// LESS lookup identifier (`@map[red]`): upstream parses `[red]` as an
+  /// `Identifier` under a plain `Node` (not a `Term`), so `getColorValue`
+  /// never treats it as a color. The port marks the identifier term while
+  /// parsing the lookup.
+  bool isLookupIdentifier = false;
 
   bool get isIdentifier => kind == CssTermKind.identifier;
   bool get isHash => kind == CssTermKind.hash;
@@ -383,8 +429,10 @@ const Map<String, String> cssParseErrorMessages = <String, String>{
   CssErrorCode.propertyValueExpected: 'property value expected',
   CssErrorCode.leftCurlyExpected: '{ expected',
   CssErrorCode.rightCurlyExpected: '} expected',
+  CssErrorCode.leftSquareBracketExpected: '[ expected',
   CssErrorCode.rightSquareBracketExpected: '] expected',
   CssErrorCode.rightParenthesisExpected: ') expected',
+  CssErrorCode.conditionExpected: 'condition expected',
   CssErrorCode.mediaQueryExpected: 'media query expected',
   CssErrorCode.selectorExpected: 'selector expected',
   CssErrorCode.unknownAtRule: 'at-rule unknown',
@@ -392,6 +440,13 @@ const Map<String, String> cssParseErrorMessages = <String, String>{
   CssErrorCode.variableNameExpected: 'variable name expected',
   CssErrorCode.variableValueExpected: 'variable value expected',
   CssErrorCode.expressionExpected: 'expression expected',
+  CssErrorCode.termExpected: 'term expected',
+  CssErrorCode.unknownKeyword: 'unknown keyword',
+  CssErrorCode.identifierOrWildcardExpected:
+      'identifier or wildcard expected',
+  CssErrorCode.identifierOrVariableExpected:
+      'identifier or variable expected',
+  CssErrorCode.wildcardExpected: 'wildcard expected',
   CssErrorCode.leftParentExpected: '( expected',
   CssErrorCode.stringLiteralExpected: 'string literal expected',
   CssErrorCode.uriOrStringExpected: 'uri or string expected',

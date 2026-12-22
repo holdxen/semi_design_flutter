@@ -17,9 +17,15 @@
 //  * Variables are resolved against the supplied `variables` map and/or a host
 //    [SnippetVariableResolver] (upstream `VariableResolver` +
 //    `TextmateSnippet.resolveVariables`). Explicit map entries win; a resolver
-//    is asked once per distinct variable name the map does not define, and its
-//    answers are snapshotted on the [Snippet] so `adjustSnippetWhitespace`
-//    replays the same values. An unresolvable variable keeps its default
+//    is asked per variable occurrence (upstream `VariableResolver.resolve`
+//    receives each `Variable` marker) and its answers are snapshotted on the
+//    [Snippet] so `adjustSnippetWhitespace` replays them. A resolver that only
+//    knows names keeps the once-per-distinct-name call count; one that needs
+//    the variable's template position (the controller's selection resolver
+//    for the multiline `$SELECTION` indentation adjustment,
+//    `snippetVariables.ts:107-137`) implements
+//    [SnippetVariableOccurrenceResolver], whose `resolveOccurrence` receives a
+//    [SnippetVariableInfo]. An unresolvable variable keeps its default
 //    children and renders empty when it has none. [CompositeSnippetVariableResolver]
 //    mirrors upstream's first-non-null delegate order and
 //    [MapSnippetVariableResolver] exposes a host environment map through it.
@@ -65,17 +71,20 @@
 //    patterns such as `[()]` are accepted where upstream would reject them).
 //  * `SnippetSession.adjustWhitespace` (multi-line indentation normalization,
 //    upstream `snippetSession.ts:427-478`) is ported as
-//    [adjustSnippetWhitespace], which `SnippetSession.start` calls before
-//    insertion. Upstream runs it between parsing and variable resolution, so
-//    [SnippetParser.parse] keeps the unresolved marker tree; the walk uses the
-//    port's model `normalizeIndentation` (`tabSize` / `insertSpaces`) and the
-//    insertion line's leading whitespace. `OneSnippet.move`'s re-indentation
+//    [adjustSnippetWhitespace] and, for the insertion paths,
+//    [SnippetWhitespaceAdjustment] passed to [SnippetParser.parse], which runs
+//    it between parsing and variable resolution exactly like upstream (so a
+//    variable resolver reads the adjusted template text; needed by the
+//    multiline `$SELECTION` indentation rule). The walk uses the port's model
+//    `normalizeIndentation` (`tabSize` / `insertSpaces`) and the insertion
+//    line's leading whitespace. `OneSnippet.move`'s re-indentation
 //    of multiline transform output (`snippetSession.ts:105-121`) is ported in
 //    `SnippetSession`: it splits the resolved text, normalizes every line
 //    after the first with the stored leading whitespace and joins with the
 //    model EOL, without calling `adjustWhitespace` again.
 
 import '../textbuffer/indentation.dart' show normalizeIndentation;
+import '../textbuffer/model_types.dart' show getLeadingWhitespace;
 
 /// A tab stop / placeholder occurrence in the expanded snippet text.
 class SnippetTabStop {
@@ -588,9 +597,10 @@ class SnippetTransform {
 /// Port of upstream `VariableResolver` (`snippetParser.ts:530-532`).
 ///
 /// Upstream passes the parsed `Variable` marker to `resolve(variable)` and
-/// treats `undefined` as "not resolved". The port passes the variable's name
-/// and represents the same result with `null`: an unresolved variable keeps
-/// its default children (upstream `Variable.resolve`).
+/// treats `undefined` as "not resolved". The port's basic seam passes the
+/// variable's name ([resolve]); resolvers that need the occurrence's template
+/// position implement [SnippetVariableOccurrenceResolver]. An unresolved
+/// variable keeps its default children (upstream `Variable.resolve`).
 abstract class SnippetVariableResolver {
   const SnippetVariableResolver();
 
@@ -599,10 +609,62 @@ abstract class SnippetVariableResolver {
   String? resolve(String name);
 }
 
+/// A [SnippetVariableResolver] that reads the parsed variable occurrence, like
+/// upstream `VariableResolver.resolve(variable)` which receives the `Variable`
+/// marker; `SelectionBasedVariableResolver` reads `variable.snippet` for the
+/// multiline `$SELECTION`/`$TM_SELECTED_TEXT` indentation adjustment
+/// (`snippetVariables.ts:107-137`).
+///
+/// The snippet walk asks an occurrence resolver once per variable occurrence
+/// (upstream calls the resolver for every `Variable` marker). Plain
+/// `implements SnippetVariableResolver` classes stay source-compatible and
+/// keep the port's once-per-distinct-name call count.
+abstract class SnippetVariableOccurrenceResolver
+    implements SnippetVariableResolver {
+  /// Upstream `VariableResolver.resolve(variable)`.
+  String? resolveOccurrence(SnippetVariableInfo variable);
+}
+
+/// The parsed variable occurrence a [SnippetVariableResolver] is resolving.
+///
+/// Upstream `VariableResolver.resolve(variable)` receives the `Variable` marker
+/// itself; `SelectionBasedVariableResolver` reads `variable.snippet`
+/// (`snippetVariables.ts:107-137`). The port passes the name and the leading
+/// whitespace of the last line of template text preceding the occurrence,
+/// computed with the same walk as upstream:
+///
+/// ```ts
+/// variable.snippet.walk(marker => {
+///   if (marker === variable) return false;
+///   if (marker instanceof Text) {
+///     varLeadingWhitespace = getLeadingWhitespace(splitLines(marker.value).pop()!);
+///   }
+///   return true;
+/// });
+/// ```
+///
+/// The snippet must have been whitespace-adjusted before this walk (upstream
+/// runs `adjustWhitespace` before `resolveVariables`), so
+/// [templateLeadingWhitespace] is the adjusted text's indentation.
+class SnippetVariableInfo {
+  const SnippetVariableInfo({
+    required this.name,
+    this.templateLeadingWhitespace = '',
+  });
+
+  /// The variable name (`SELECTION`, `TM_SELECTED_TEXT`, ...).
+  final String name;
+
+  /// Leading whitespace of the last line of the template text before this
+  /// variable occurrence; empty when no template text precedes it.
+  final String templateLeadingWhitespace;
+}
+
 /// Port of upstream `CompositeSnippetVariableResolver`
 /// (`snippetVariables.ts:62-77`): the first delegate that returns a non-null
 /// value wins, later delegates are not consulted.
-class CompositeSnippetVariableResolver implements SnippetVariableResolver {
+class CompositeSnippetVariableResolver
+    implements SnippetVariableResolver, SnippetVariableOccurrenceResolver {
   const CompositeSnippetVariableResolver(this.resolvers);
 
   final List<SnippetVariableResolver> resolvers;
@@ -611,6 +673,17 @@ class CompositeSnippetVariableResolver implements SnippetVariableResolver {
   String? resolve(String name) {
     for (final SnippetVariableResolver resolver in resolvers) {
       final String? value = resolver.resolve(name);
+      if (value != null) return value;
+    }
+    return null;
+  }
+
+  @override
+  String? resolveOccurrence(SnippetVariableInfo variable) {
+    for (final SnippetVariableResolver resolver in resolvers) {
+      final String? value = resolver is SnippetVariableOccurrenceResolver
+          ? resolver.resolveOccurrence(variable)
+          : resolver.resolve(variable.name);
       if (value != null) return value;
     }
     return null;
@@ -630,6 +703,44 @@ class MapSnippetVariableResolver implements SnippetVariableResolver {
   String? resolve(String name) => values[name];
 }
 
+/// The whitespace adjustment upstream `SnippetSession.adjustWhitespace`
+/// (`snippetSession.ts:427-478`) applies to a parsed template before variable
+/// resolution (called from `createEditsAndSnippetsFromSelections`
+/// `:561-565`, `createEditsAndSnippetsFromEdits` `:639-642` and `insert`
+/// `:704-705`).
+///
+/// Passing one to [SnippetParser.parse] runs the adjustment on the unresolved
+/// tree before the resolver is called, matching upstream's order
+/// (`parse -> adjustWhitespace -> resolveVariables`). That is what lets
+/// `SelectionBasedVariableResolver` read the adjusted template indentation
+/// before a `$SELECTION`/`$TM_SELECTED_TEXT` occurrence
+/// (`snippetVariables.ts:107-137`).
+class SnippetWhitespaceAdjustment {
+  const SnippetWhitespaceAdjustment({
+    required this.lineLeadingWhitespace,
+    required this.tabSize,
+    required this.insertSpaces,
+    this.eol = '\n',
+    this.adjustIndentation = true,
+  });
+
+  /// `getLeadingWhitespace(line, 0, position.column - 1)` of the insertion
+  /// line (upstream `SnippetSession.adjustWhitespace`'s local).
+  final String lineLeadingWhitespace;
+
+  /// Model indentation options used by `normalizeIndentation`.
+  final int tabSize;
+  final bool insertSpaces;
+
+  /// Model EOL; every line break inside a text marker is replaced with it.
+  final String eol;
+
+  /// `adjustIndentation` argument of upstream `adjustWhitespace`:
+  /// `!(insertTextRules & KeepWhitespace)` on the suggestion path. When false
+  /// only line endings are normalized.
+  final bool adjustIndentation;
+}
+
 /// Port of upstream `SnippetParser`.
 class SnippetParser {
   const SnippetParser();
@@ -640,25 +751,46 @@ class SnippetParser {
   /// define, from the optional host [resolver] (like upstream
   /// `TextmateSnippet.resolveVariables`); unresolved variables without a
   /// default render empty (upstream `Variable.resolve` returns false and the
-  /// variable keeps its children, which are empty). The resolver is queried
-  /// at most once per distinct variable name and the answers are snapshotted
-  /// on the returned [Snippet].
+  /// variable keeps its children, which are empty). The resolver is asked per
+  /// variable occurrence when it is a [SnippetVariableOccurrenceResolver]
+  /// (upstream `VariableResolver.resolve(variable)`), otherwise at most once
+  /// per distinct variable name; the answers are snapshotted on the returned
+  /// [Snippet].
   ///
   /// [insertFinalTabstop] matches upstream `SnippetParser.parse(..., true, ...)`
   /// and appends a final tab stop when the snippet uses placeholders but has
   /// none. [enforceFinalTabstop] appends one even without placeholders.
+  ///
+  /// [whitespaceAdjustment], when given, runs upstream
+  /// `SnippetSession.adjustWhitespace` on the parsed tree with the final tab
+  /// stops already ensured and **before** variable resolution, like upstream
+  /// (`snippetSession.ts:554-575,636-650,700-748`). The retained unresolved
+  /// tree is the adjusted tree, so [adjustSnippetWhitespace] replays from that
+  /// state without re-indenting.
   static Snippet parse(
     String source, {
     Map<String, String> variables = const <String, String>{},
     SnippetVariableResolver? resolver,
     bool insertFinalTabstop = false,
     bool enforceFinalTabstop = false,
+    SnippetWhitespaceAdjustment? whitespaceAdjustment,
   }) {
     final _SnippetTree tree = _SnippetParser().parseFragment(source);
     tree.ensureFinalTabstop(enforceFinalTabstop, insertFinalTabstop);
     // Upstream calls `SnippetSession.adjustWhitespace` after parsing (with
-    // final tab stops already ensured) and before variable resolution. Keep
-    // that tree so `adjustSnippetWhitespace` can replay the same order.
+    // final tab stops already ensured) and before variable resolution. When
+    // the caller supplies the adjustment, it runs here; otherwise the retained
+    // unresolved tree is the raw template for `adjustSnippetWhitespace` to
+    // adjust later from the resolved snapshot.
+    if (whitespaceAdjustment != null) {
+      tree.adjustWhitespace(
+        lineLeadingWhitespace: whitespaceAdjustment.lineLeadingWhitespace,
+        tabSize: whitespaceAdjustment.tabSize,
+        insertSpaces: whitespaceAdjustment.insertSpaces,
+        eol: whitespaceAdjustment.eol,
+        adjustIndentation: whitespaceAdjustment.adjustIndentation,
+      );
+    }
     final _SnippetTree unresolvedTree = tree.clone();
     final Map<String, String> resolved = tree.resolveVariables(
       variables,
@@ -674,6 +806,22 @@ class SnippetParser {
   /// Takes a snippet and returns the insertable string, without any tab stop,
   /// variable or transform (`SnippetParser.asInsertText`).
   static String asInsertText(String value) => parse(value).text;
+
+  /// Upstream `SnippetParser.guessNeedsClipboard` (`snippetParser.ts:662-664`):
+  /// `/\${?CLIPBOARD/.test(template)`.
+  ///
+  /// This is the exact upstream lexical test, not a parser pass: it matches
+  /// both `$CLIPBOARD` and `${CLIPBOARD...}`, is case-sensitive, and reports
+  /// true for any template containing that character sequence -- including
+  /// the escaped literal `\$CLIPBOARD` (the parser renders that as plain text
+  /// and never asks a resolver for it) and a longer variable name such as
+  /// `$CLIPBOARD_NOT`. Callers use it only to decide whether an asynchronous
+  /// `clipboardService.readText()` (upstream `MainThreadTextEditor.insertSnippet`
+  /// and `SuggestModel._onNewModel`) is worth awaiting.
+  static bool guessNeedsClipboard(String template) =>
+      _clipboardReferencePattern.hasMatch(template);
+
+  static final RegExp _clipboardReferencePattern = RegExp(r'\$\{?CLIPBOARD');
 
   /// Escapes `$`, `}` and `\` for snippet text (upstream `SnippetParser.escape`).
   static String escape(String value) =>
@@ -1215,9 +1363,12 @@ class _Variable extends _TransformableMarker {
 
   final String name;
 
-  /// Port of upstream `Variable.resolve`.
-  void resolve(Map<String, String> variables) {
-    String? value = variables[name];
+  /// Port of upstream `Variable.resolve`: resolve with [value], applying the
+  /// transform to `value ?? ''` even when the variable is unresolved (upstream
+  /// `value = this.transform.resolve(value || '')` before the `undefined`
+  /// check, `snippetParser.ts:496-506`). A null result keeps the default
+  /// children untouched.
+  void resolveValue(String? value) {
     final SnippetTransform? markerTransform = transform;
     if (markerTransform != null) {
       value = markerTransform.resolve(value ?? '');
@@ -1315,23 +1466,52 @@ class _SnippetTree extends _Marker {
   /// [variables] plus the non-null answers of the optional host [resolver].
   /// Like upstream, resolving a variable replaces its children before the
   /// walk descends, so variables inside a replaced default are not visited.
-  /// The port's map-shaped model asks [resolver] once per distinct unresolved
-  /// name (upstream's `VariableResolver` is called per `Variable` marker).
+  ///
+  /// A [SnippetVariableOccurrenceResolver] is asked once per variable
+  /// occurrence with a [SnippetVariableInfo] holding the leading whitespace of
+  /// the template text preceding it (the walk mirrors upstream
+  /// `variable.snippet.walk` in `snippetVariables.ts:119-131`, including the
+  /// resolved `Text` children visited after a resolved variable). A plain
+  /// name-based resolver keeps the port's once-per-distinct-name call count;
+  /// the answers are also stored in the effective map so a later
+  /// [adjustSnippetWhitespace] replay (which has no resolver) resolves from
+  /// the snapshot.
   Map<String, String> resolveVariables(
     Map<String, String> variables, [
     SnippetVariableResolver? resolver,
   ]) {
     final Map<String, String> effective = Map<String, String>.of(variables);
+    final SnippetVariableOccurrenceResolver? occurrenceResolver =
+        resolver is SnippetVariableOccurrenceResolver ? resolver : null;
     final Set<String> asked = <String>{};
+    String templateLeadingWhitespace = '';
     walk((_Marker marker) {
-      if (marker is _Variable) {
-        if (resolver != null &&
-            !effective.containsKey(marker.name) &&
-            asked.add(marker.name)) {
-          final String? value = resolver.resolve(marker.name);
-          if (value != null) effective[marker.name] = value;
+      if (marker is _Text) {
+        // Upstream resolver walk: `getLeadingWhitespace(splitLines(marker.value).pop()!)`.
+        templateLeadingWhitespace = getLeadingWhitespace(
+          marker.value.split(_lineBreakRegExp).last,
+        );
+      } else if (marker is _Variable) {
+        final String name = marker.name;
+        String? value;
+        if (variables.containsKey(name)) {
+          value = variables[name];
+        } else if (resolver != null &&
+            (occurrenceResolver != null || asked.add(name))) {
+          final SnippetVariableInfo info = SnippetVariableInfo(
+            name: name,
+            templateLeadingWhitespace: templateLeadingWhitespace,
+          );
+          value = occurrenceResolver != null
+              ? occurrenceResolver.resolveOccurrence(info)
+              : resolver.resolve(name);
+          if (value != null) effective[name] = value;
+        } else {
+          // Replay from the snapshot, or a later occurrence of a name a plain
+          // resolver already answered (the port's map-shaped model).
+          value = effective[name];
         }
-        marker.resolve(effective);
+        marker.resolveValue(value);
       }
       return true;
     });

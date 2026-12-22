@@ -89,10 +89,23 @@
 //    cancelled at the selection change. The `_modelVersionId`
 //    undo-to-before-to-the-insertion check (`snippetController2.ts:236-240`)
 //    and the `hasModel` guard are not ported.
-//  * The choice suggest widget and overtyping capture are not ported:
-//    `_handleChoice` / `InSnippetChoice` only surface through
-//    [SnippetSession.modeState]'s `inSnippetChoice` flag, which no snippet
-//    choice completion provider consumes.
+//  * The choice suggest widget is not ported: `_handleChoice` /
+//    `InSnippetChoice` only surface through [SnippetSession.modeState]'s
+//    `inSnippetChoice` flag, which no snippet choice completion provider
+//    consumes. Overtyping capture is ported as [SnippetOvertypingCapturer]
+//    (wave138): the will-type snapshot, 51200 limit, `lock`/`unlock` state and
+//    per-index `getLastOvertypedInfo` mirror upstream `OvertypingCapturer`;
+//    the controller owns it as `snippetOvertypingCapturer` and snapshots it
+//    from `applyTextInput`. The suggestion widget calls `lock()` when a
+//    suggest request triggers and `unlock()` when the session is hidden /
+//    cancelled (`semi_code_editor.dart` `_requestSuggestions` / `_hideSuggest`,
+//    wave139), and passes the capturer explicitly to its snippet accept
+//    resolver calls (`suggestController.ts:451`); manual `insertSnippet` and
+//    drop/paste do not pass it. The multiline `$SELECTION`/`$TM_SELECTED_TEXT`
+//    indentation adjustment (`snippetVariables.ts:107-137`) is ported in the
+//    controller's [SnippetContextVariableResolver]: the snippet parser runs
+//    `adjustWhitespace` before resolving variables and passes each variable
+//    occurrence's template leading whitespace ([SnippetVariableInfo]).
 //  * Three session holders replace upstream's single controller session: the
 //    widget completion session (`SemiCodeEditor._snippetSession`), the
 //    controller `insertSnippet` session
@@ -137,7 +150,9 @@
 //
 // Ported here: `SnippetSession.adjustWhitespace` (multi-line indentation
 // normalization, upstream `snippetSession.ts:427-478`) through the static
-// [SnippetSession.adjustWhitespace] and `start()`, and `OneSnippet.move`'s
+// [SnippetSession.adjustWhitespace], `SnippetParser.parse(whitespaceAdjustment:
+// ...)` (which runs it before variable resolution, like upstream) and
+// `start()`, and `OneSnippet.move`'s
 // re-indentation of multiline transform output (`snippetSession.ts:105-121`)
 // through the line leading whitespace stored on the session at insertion, and
 // `OneSnippet.move`'s stickiness for placeholders enclosing the active
@@ -160,6 +175,125 @@ export 'snippet.dart'
         MapSnippetVariableResolver,
         SnippetTimeVariableResolver,
         SnippetVariableResolver;
+
+/// One captured overtyped selection: upstream `OvertypingCapturer`'s
+/// `{ value: string; multiline: boolean }` (`suggestOvertypingCapturer.ts:15,51`).
+class SnippetOvertypedInfo {
+  const SnippetOvertypedInfo({required this.value, required this.multiline});
+
+  /// The text the selection held just before a keyboard type replaced it.
+  final String value;
+
+  /// Whether that selection spanned more than one line; upstream uses it for
+  /// the multiline `$SELECTION` indentation adjustment
+  /// (`snippetVariables.ts:95-104,107-136`), which the controller's
+  /// `SnippetContextVariableResolver` now applies before returning the value.
+  final bool multiline;
+}
+
+/// Port of upstream `OvertypingCapturer`
+/// (`contrib/suggest/browser/suggestOvertypingCapturer.ts:10-74`).
+///
+/// Upstream's SuggestController contribution owns one of these per editor and
+/// listens to `editor.onWillType` (`:20-53`): when a keyboard type is about to
+/// replace a non-empty selection, the selected text is saved per selection so
+/// a snippet suggestion accepted afterwards can resolve
+/// `$SELECTION`/`$TM_SELECTED_TEXT` from the *overtyped* text even though the
+/// typing made the selection empty (`SelectionBasedVariableResolver`,
+/// `snippetVariables.ts:95-106`). Note this is unrelated to
+/// `editor.inputMode == 'overtype'` (the `Overtype` toggle): any keyboard type
+/// that replaces a non-empty selection is captured, collapsed insertion mode
+/// included. The copied properties are:
+///
+///  * the capture is skipped while locked (`suggestModel.onDidTrigger` locks,
+///    `onDidCancel` unlocks; `:55-61`); the widget's suggest session owns
+///    those calls through [lock]/[unlock];
+///  * a will-type with no non-empty selection clears the previous snapshot
+///    (`:36-41`);
+///  * every selection is captured (multi-cursor) except that a selection
+///    longer than [maxSelectionLength] aborts the capture (`:48-49`);
+///  * [getLastOvertypedInfo] returns null for an out-of-range index (`:64-69`).
+///
+/// Port seams: the port has no `SuggestController` contribution on the
+/// controller, so the controller owns the capturer, exposed as
+/// `MonacoEditorController.snippetOvertypingCapturer`; the suggestion widget
+/// calls [lock] when a suggest request triggers (`onDidTrigger`) and [unlock]
+/// when the session is cancelled / hidden (`onDidCancel`). Only the suggestion
+/// accept path passes the capturer to its snippet resolver
+/// (`suggestController.ts:451`); manual `insertSnippet` and drop/paste omit
+/// it. The [Document] text
+/// model replaces upstream's `editor.getModel()`, and the list passed to
+/// [onWillType] is the port's current selection list
+/// (`editor.getSelections()`). Upstream invokes the capturer from
+/// `editor.onWillType` (`codeEditorWidget.ts:1188-1198`, keyboard `_type`
+/// only); the port controller calls [onWillType] from the platform text-input
+/// seam before applying a changed `applyTextInput`.
+class SnippetOvertypingCapturer {
+  /// Upstream `OvertypingCapturer._maxSelectionLength` (`:12`).
+  static const int maxSelectionLength = 51200;
+
+  final List<SnippetOvertypedInfo> _lastOvertyped =
+      <SnippetOvertypedInfo>[];
+  bool _locked = false;
+
+  /// Whether a suggest session currently suppresses captures
+  /// (`suggestModel.onDidTrigger` / `onDidCancel`).
+  bool get isLocked => _locked;
+
+  /// `suggestModel.onDidTrigger` (`:55-57`).
+  void lock() => _locked = true;
+
+  /// `suggestModel.onDidCancel` (`:59-61`).
+  void unlock() => _locked = false;
+
+  /// `editor.onWillType` (`:20-53`): snapshot the selections a keyboard type
+  /// is about to replace. Call this before the edit is applied; the capturer
+  /// keeps its own copy of the text.
+  void onWillType(Document model, List<Selection> selections) {
+    if (_locked) return;
+
+    // `if (!selections[i].isEmpty()) { willOvertype = true; break; }`.
+    bool willOvertype = false;
+    for (final Selection selection in selections) {
+      if (selection.startLineNumber != selection.endLineNumber ||
+          selection.startColumn != selection.endColumn) {
+        willOvertype = true;
+        break;
+      }
+    }
+    if (!willOvertype) {
+      // `:36-41`: a type that overtypes nothing clears the last snapshot.
+      _lastOvertyped.clear();
+      return;
+    }
+
+    // `this._lastOvertyped = []` (`:43`), then one entry per selection in
+    // selection order.
+    _lastOvertyped.clear();
+    for (final Selection selection in selections) {
+      final Range range = selection.getRange();
+      // `:48-49`: a selection over the limit aborts the whole capture, leaving
+      // the entries recorded for earlier selections in place (`return`).
+      if (model.getValueLengthInRange(range) > maxSelectionLength) return;
+      _lastOvertyped.add(
+        SnippetOvertypedInfo(
+          value: model.getValueInRange(range),
+          multiline: selection.startLineNumber != selection.endLineNumber,
+        ),
+      );
+    }
+  }
+
+  /// `getLastOvertypedInfo(idx)` (`:64-69`).
+  SnippetOvertypedInfo? getLastOvertypedInfo(int idx) {
+    if (idx >= 0 && idx < _lastOvertyped.length) return _lastOvertyped[idx];
+    return null;
+  }
+
+  /// Whether any snapshot is currently retained (port inspection helper;
+  /// upstream has no such API).
+  bool get hasCapturedInfo => _lastOvertyped.isNotEmpty;
+}
 
 /// Per-edit / per-selection variable resolution context passed to a
 /// [SnippetVariableResolverFactory].
@@ -324,15 +458,23 @@ class SnippetSession {
     SnippetVariableResolver? resolver,
     bool adjustWhitespace = true,
   }) {
-    return SnippetSession(
+    final SnippetSession session = SnippetSession(
       controller: controller,
+      // Variables are resolved in [start], after the template has gone through
+      // `SnippetSession.adjustWhitespace`, matching upstream's
+      // `parse -> adjustWhitespace -> resolveVariables` order
+      // (`snippetSession.ts:554-575`). The pre-start snippet keeps the raw
+      // template structure (explicit `variables` still expanded).
       snippet: SnippetParser.parse(
         source,
         variables: variables,
-        resolver: resolver,
       ),
       adjustWhitespace: adjustWhitespace,
     );
+    session._deferredSource = source;
+    session._deferredVariables = variables;
+    session._deferredResolver = resolver;
+    return session;
   }
 
   /// Applies [edits] as one snippet session, like upstream
@@ -455,21 +597,26 @@ class SnippetSession {
           edit.range.endColumn,
         ),
       );
+      final bool adjustIndentation = edit.keepWhitespace != null
+          ? !edit.keepWhitespace!
+          : adjustWhitespace;
+      // Upstream adjusts the fragment's whitespace before resolving its
+      // variables (`snippetSession.ts:639-647`); pass the adjustment into the
+      // parse so a multiline `$SELECTION` resolver reads the adjusted
+      // template indentation (`snippetVariables.ts:107-137`). The adjustment
+      // also normalizes line endings when `adjustIndentation` is false, like
+      // `SnippetSession.adjustWhitespace`.
       final Snippet parsed = SnippetParser.parse(
         edit.template,
         variables: variables,
         resolver: _variableResolverFor(resolver, resolverFactory, editContext),
-      );
-      final bool adjustIndentation = edit.keepWhitespace != null
-          ? !edit.keepWhitespace!
-          : adjustWhitespace;
-      final Snippet adjusted = adjustSnippetWhitespace(
-        parsed,
-        lineLeadingWhitespace: lineLeadingWhitespace,
-        tabSize: controller.tabSize,
-        insertSpaces: controller.insertSpaces,
-        eol: eol,
-        adjustIndentation: adjustIndentation,
+        whitespaceAdjustment: SnippetWhitespaceAdjustment(
+          lineLeadingWhitespace: lineLeadingWhitespace,
+          tabSize: controller.tabSize,
+          insertSpaces: controller.insertSpaces,
+          eol: eol,
+          adjustIndentation: adjustIndentation,
+        ),
       );
       // Upstream keeps the parsed markers of every fragment in one tree, so
       // all transform regexp flags survive and resolved variables are plain
@@ -478,7 +625,7 @@ class SnippetSession {
       // would only write i/g and would serialize a resolved variable as
       // `${NAME:value}`; use the applyEdits serialization that preserves every
       // flag and materializes variables to their resolved text.
-      templates.add(adjusted.toResolvedTemplateString());
+      templates.add(parsed.toResolvedTemplateString());
     }
 
     // Merge the fragments in range order like
@@ -597,6 +744,13 @@ class SnippetSession {
 
   final MonacoEditorController controller;
   Snippet snippet;
+
+  /// `fromSource` defers variable resolution to [start] so it runs on the
+  /// whitespace-adjusted template (upstream order). These hold its inputs
+  /// until then.
+  String? _deferredSource;
+  Map<String, String>? _deferredVariables;
+  SnippetVariableResolver? _deferredResolver;
 
   /// Upstream `ISnippetSessionInsertOptions.adjustWhitespace` (default true).
   final bool _adjustWhitespace;
@@ -830,10 +984,33 @@ class SnippetSession {
     );
 
     // Upstream parses, then calls `adjustWhitespace` before resolving
-    // variables and before the insertion edit. The snippet here was already
-    // parsed with its variables resolved; `adjustSnippetWhitespace` replays
-    // the normalization from the retained unresolved marker tree.
-    if (_adjustWhitespace) {
+    // variables and before the insertion edit
+    // (`snippetSession.ts:554-575,700-748`). `fromSource` defers variable
+    // resolution to here so the resolver sees the whitespace-adjusted
+    // template: pass the adjustment into `SnippetParser.parse`, which applies
+    // it before `resolveVariables`. A `SnippetSession` built directly with an
+    // already-resolved [Snippet] keeps the old replay from the retained marker
+    // tree.
+    final String? deferredSource = _deferredSource;
+    if (deferredSource != null) {
+      snippet = SnippetParser.parse(
+        deferredSource,
+        variables: _deferredVariables ?? const <String, String>{},
+        resolver: _deferredResolver,
+        whitespaceAdjustment: _adjustWhitespace
+            ? SnippetWhitespaceAdjustment(
+                lineLeadingWhitespace: _snippetLineLeadingWhitespace,
+                tabSize: controller.tabSize,
+                insertSpaces: controller.insertSpaces,
+                eol: controller.model.getEOL(),
+                adjustIndentation: true,
+              )
+            : null,
+      );
+      _deferredSource = null;
+      _deferredVariables = null;
+      _deferredResolver = null;
+    } else if (_adjustWhitespace) {
       snippet = SnippetSession.adjustWhitespace(
         controller,
         insertionPosition,
@@ -867,6 +1044,10 @@ class SnippetSession {
       selectionAnchorOffset: caretAfter,
       selectionExtentOffset: caretAfter,
       closeUndoGroup: true,
+      // The snippet edit is programmatic, not a keyboard `_type`: upstream
+      // `snippetController.insert` never fires `onWillType`, so it must not
+      // snapshot or clear the overtyping capturer.
+      captureOvertyping: false,
     );
 
     final Set<int> indices = <int>{};
@@ -1033,7 +1214,10 @@ class SnippetSession {
         template: template,
         selection: entry.selection,
       );
-      Snippet parsed = SnippetParser.parse(
+      // As in `applyEdits`, the whitespace adjustment runs before variable
+      // resolution (`snippetSession.ts:554-575`) so a multiline `$SELECTION`
+      // reads the adjusted template indentation.
+      final Snippet parsed = SnippetParser.parse(
         template,
         variables: variables,
         resolver: _variableResolverFor(
@@ -1043,17 +1227,16 @@ class SnippetSession {
         ),
         insertFinalTabstop: true,
         enforceFinalTabstop: true,
+        whitespaceAdjustment: adjustWhitespace
+            ? SnippetWhitespaceAdjustment(
+                lineLeadingWhitespace: lineLeadingWhitespace,
+                tabSize: controller.tabSize,
+                insertSpaces: controller.insertSpaces,
+                eol: controller.model.getEOL(),
+                adjustIndentation: true,
+              )
+            : null,
       );
-      if (adjustWhitespace) {
-        parsed = adjustSnippetWhitespace(
-          parsed,
-          lineLeadingWhitespace: lineLeadingWhitespace,
-          tabSize: controller.tabSize,
-          insertSpaces: controller.insertSpaces,
-          eol: controller.model.getEOL(),
-          adjustIndentation: true,
-        );
-      }
       final int base = entry.start + cumulativeDelta;
       cumulativeDelta += parsed.text.length - (entry.end - entry.start);
       nested.add((
@@ -1260,6 +1443,8 @@ class SnippetSession {
       selectionAnchorOffset: start + value.length,
       selectionExtentOffset: start + value.length,
       closeUndoGroup: true,
+      // A choice pick is a session edit, not keyboard typing.
+      captureOvertyping: false,
     );
     _selectCurrent();
     return true;
@@ -1319,6 +1504,8 @@ class SnippetSession {
         selectionAnchorOffset: caret,
         selectionExtentOffset: caret,
         closeUndoGroup: i == edits.length - 1,
+        // Transform re-indentation is a session edit, not keyboard typing.
+        captureOvertyping: false,
       );
     }
   }

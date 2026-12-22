@@ -21,6 +21,11 @@
 //     (upstream sets `inURL` while the parser rescans the URL literal). Line
 //     comments are emitted as `comment` tokens when `includeComments` is set
 //     and never produce a lexical issue.
+//   * with `lessEscapes: true` (LESS only, mirroring upstream
+//     `LESSScanner.escapedJavaScript`) a backtick literal runs to the next
+//     backtick (`escapedJavaScript`) or to EOF (`badEscapedJavaScript`); CSS
+//     and SCSS scanners never emit these token kinds. The SCSS/LESS parser
+//     passes `lessEscapes: _isLess`.
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
@@ -54,6 +59,12 @@ enum CssTokenType {
   dot,
   percent,
   delimiter,
+  // LESS-only escaped JavaScript literal (`` `...` ``): upstream
+  // `LESSScanner.escapedJavaScript` distinguishes a closed literal
+  // (`EscapedJavaScript`) from one running to the end of the input
+  // (`BadEscapedJavaScript`). CSS/SCSS scanners never emit these.
+  escapedJavaScript,
+  badEscapedJavaScript,
 }
 
 /// A lexical token with UTF-16 offsets (`end` exclusive).
@@ -101,12 +112,20 @@ class CssScanIssue {
 
 /// Whole-document CSS scanner.
 class CssScanner {
-  CssScanner(this.text, {this.lineComments = false});
+  CssScanner(
+    this.text, {
+    this.lineComments = false,
+    this.lessEscapes = false,
+  });
 
   final String text;
 
   /// Whether `// ...` to end of line is a comment (SCSS/LESS scanners).
   final bool lineComments;
+
+  /// Whether backtick `` `...` `` escaped JavaScript literals are scanned
+  /// (upstream `LESSScanner.escapedJavaScript`, LESS only).
+  final bool lessEscapes;
 
   final List<CssScanIssue> issues = <CssScanIssue>[];
 
@@ -219,6 +238,29 @@ class CssScanner {
           emit(CssTokenType.comment, start, end, ws: hadWhitespace);
         }
         hadWhitespace = true;
+        i = end;
+        continue;
+      }
+      // LESS escaped JavaScript literal (upstream `LESSScanner.
+      // escapedJavaScript`): a backtick runs to the next backtick or EOF; an
+      // unclosed one becomes `BadEscapedJavaScript`.
+      if (lessEscapes && code == 0x60 /* ` */) {
+        final int start = i;
+        int end = i + 1;
+        while (end < length && text.codeUnitAt(end) != 0x60) {
+          end++;
+        }
+        final bool closed = end < length;
+        if (closed) end++;
+        emit(
+          closed
+              ? CssTokenType.escapedJavaScript
+              : CssTokenType.badEscapedJavaScript,
+          start,
+          end,
+          ws: hadWhitespace,
+        );
+        hadWhitespace = false;
         i = end;
         continue;
       }

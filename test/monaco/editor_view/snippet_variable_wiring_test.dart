@@ -283,6 +283,56 @@ void main() {
   );
 
   test(
+    'a dropped {snippet} edit does not use the overtyping capturer: the '
+    'overtypingCapturer option is undefined on the drop/paste path',
+    () async {
+      // Upstream `EditorEditTask.apply` -> `SnippetController2.apply(edits)` ->
+      // `SnippetSession.createEditsAndSnippetsFromEdits` builds the selection
+      // resolver with `overtypingCapturer: undefined` (only
+      // `suggestController.ts:451` supplies one), so an empty edit range's
+      // `$SELECTION` stays unresolved even after a keyboard type captured a
+      // selection into the controller-owned capturer.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 4)]);
+      controller.applyTextInput(
+        'X',
+        selectionAnchorOffset: 1,
+        selectionExtentOffset: 1,
+      );
+      expect(controller.value, 'X');
+      expect(
+        controller.snippetOvertypingCapturer.getLastOvertypedInfo(0)?.value,
+        'foo',
+      );
+
+      final DropIntoEditorController drop = DropIntoEditorController(
+        includeDefaultProviders: false,
+      );
+      addTearDown(drop.dispose);
+      drop.registerDropProvider(
+        _StaticDropProvider(<DocumentDropEdit>[
+          const DocumentDropEdit(
+            insertText: DocumentDropEditSnippet(r'[$SELECTION]'),
+            title: 'Wrap with dropped snippet',
+            kind: HierarchicalKind('custom.snippet'),
+          ),
+        ]),
+      );
+      final DropOrPasteEditResult result = await drop.dropAt(
+        controller: controller,
+        position: const Position(1, 2),
+        dataTransfer: EditorDataTransfer.text('payload'),
+      );
+      expect(result.applied, isTrue);
+      // With the controller fallback this would be `X[foo]`.
+      expect(controller.value, 'X[]');
+    },
+  );
+
+  test(
     'paste applies a {snippet} edit with per-range \$CURSOR_INDEX, '
     '\$TM_LINE_NUMBER and \$TM_SELECTED_TEXT',
     () async {

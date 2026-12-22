@@ -16,7 +16,7 @@
 - 语言平台：`LanguageFeatureRegistry`、CancellationToken、hover、completion/suggest、signature help、snippet parser/session、definition/reference、document/workspace symbols、rename、formatDocument/formatSelection、code action、marker、semantic tokens、inlay hints、code lens、document links、document color、inline completion。
 - 语言平台渲染/交互：marker underline/overview、hover 浮层（多 provider 合并/上下翻转/可交互）、suggest 虚拟列表（滚动/详情侧栏/range/commitCharacters/filterText/Enter 策略/触发字符）、signature 浮层（Ctrl+Shift+Space、重载切换、参数文档）、inlay hints（注入行文本占宽）、code lens（resolve + 顶部 lens 条）、document colors（色块+下划线）、document links（tooltip/悬停高亮/Ctrl+点击）、semantic tokens、inline completion ghost text（range/filterText/部分接受）。
 - M5–M7 交互补齐：KeyChord/默认核心键位/`when` 上下文、列选矩形、Alt+点击/多光标、内部文本拖放、触摸滚动、按下即定位、滚轮灵敏度/Alt 快滚/缩放累计、minimap 重绘、overview ruler 坐标、find 419 布局/替换折叠/Ctrl+H/Alt+Enter/多选区范围/独立历史、picker 单结果直达/过滤/空态/符号名/工作区实时结果、Code Action 分组/disabled/preferred/command/空态、Rename 预填/校验/rejectReason/预览、右键菜单边缘避让/键位标签/Shift+F10、浮层语义与焦点环、gutter 折叠控件/颜色色块/链接 tooltip、EditableDiff hunk 导航滚动/F7。
-- 选项体系（M8）：180 个 upstream editor option key 注册表（`options_registry.dart` / `options.json` / `options_matrix.md`），58 项行为接入、122 项显式例外；值域 clamp、`detectIndentation`、`SemiCodeView` zoom、`domReadOnly`/`readOnlyMessage`/`ariaLabel`、`wordSeparators`/`multiCursorModifier`/cursor/folding/find/suggest/inlayHints/parameterHints/display/语言特性开关。
+- 选项体系（M8；选项计数按 2026-12-23 当前注册表同步）：180 个 upstream editor option key 注册表（`options_registry.dart` / `options.json` / `options_matrix.md`），82 implemented / 17 partial / 81 explicitException；另有 7 个模型/派生 key（4/1/2）与 2 个 standalone key（1/1/0），合计 189 spec：87/19/83；值域 clamp、`detectIndentation`、`SemiCodeView` zoom、`domReadOnly`/`readOnlyMessage`/`ariaLabel`、`wordSeparators`/`multiCursorModifier`/cursor/folding/find/suggest/inlayHints/parameterHints/display/语言特性开关。
 - 公开 API：`lib/monaco_editor.dart` 导出 controller/widgets/语言服务/diff/commands/keybindings/decoration/scroll/syntax/options registry；`Monaco` standalone facade 覆盖 38 个导出（模型/编辑器/diff/命令/键位/主题/markers/tokenize/colorize/openers/事件/销毁）；`MonacoEditorController.registerCommand`、`extraKeybindings`。
 - 示例：`codeEditor` 可编辑页、`codeEditorLanguage` 语言服务 demo、`diffEditor` 只读 diff。
 - 文档：计划 v4、API 规格、基线、parity status、发布检查清单、IME 手测清单。
@@ -27,4 +27,4 @@
 - 真实 macOS/Web IME 仍需按 `docs/monaco_editor_ime_checklist.md` 手动验证（macOS/Web 编译已分别通过）。
 - example Web 默认图标 tree-shaking 当前需 `--no-tree-shake-icons` 绕过（CupertinoIcons codepoint 10003，示例整体问题）。
 - `EditableDiffEditor` 的编辑模式尚未实现 spacer 行；提供只读“对齐预览”模式（复用 SemiDiffEditor 的 spacer/对齐）；隐藏未变更区域为基于折叠的简化实现，并支持工具栏切换。
-- 颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、触摸长按/选区手柄、EditableDiff 编辑态 spacer、LSP adapter、真实设备 IME 矩阵未完成；122 个选项为显式例外（见 `docs/monaco_parity/options_matrix.md`）。
+- 颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、触摸长按/选区手柄、EditableDiff 编辑态 spacer、LSP adapter、真实设备 IME 矩阵未完成；83 个选项为显式例外（189 = 180 editor + 7 model + 2 standalone；见 `docs/monaco_parity/options_matrix.md`）。

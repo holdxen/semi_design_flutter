@@ -384,34 +384,39 @@ void main() {
       );
     });
 
-    test('colorize treats mime types as unregistered (fallback spans)', () {
+    test('colorize treats mime types as unregistered (upstream _fakeColorize '
+        'mtk1 spans)', () {
+      // An unregistered language is upstream `Colorizer._fakeColorize`
+      // (`colorizer.ts:111-167`): default metadata renders as `mtk1` (verified
+      // with the `monaco-editor` 0.57 Node oracle), not a port fallback marker.
       expect(
         monaco.colorize('const x = 1;', languageId: 'text/javascript'),
-        '<span class="mtk-text mtk-fallback">const x = 1;</span>',
+        '<span class="mtk1">const x = 1;</span>',
       );
       expect(
         monaco.colorize('const x = 1;', languageId: 'application/json'),
-        '<span class="mtk-text mtk-fallback">const x = 1;</span>',
+        '<span class="mtk1">const x = 1;</span>',
       );
       expect(
         monaco.colorize('{"a": 1}', languageId: 'application/json'),
-        '<span class="mtk-text mtk-fallback">{&quot;a&quot;: 1}</span>',
+        '<span class="mtk1">{&quot;a&quot;: 1}</span>',
       );
       expect(
         monaco.colorize('{"a": 1}', languageId: 'text/css'),
-        '<span class="mtk-text mtk-fallback">{&quot;a&quot;: 1}</span>',
+        '<span class="mtk1">{&quot;a&quot;: 1}</span>',
       );
 
-      // Explicit ids keep the real colorizer output.
+      // Explicit ids keep the real encoded colorizer output: `vs` renders
+      // the TypeScript keyword `const` as `mtk6` and JSON keys as `mtk20`.
       final String javascript = monaco.colorize(
         'const x = 1;',
         languageId: 'javascript',
       );
-      expect(javascript, contains('mtk-keyword'));
-      expect(javascript, isNot(contains('mtk-fallback')));
+      expect(javascript, contains('<span class="mtk6">const</span>'));
+      expect(javascript, isNot(contains('mtk1">const')));
       expect(
         monaco.colorize('{"a": 1}', languageId: 'json'),
-        contains('mtk-string.key'),
+        contains('<span class="mtk20">&quot;a&quot;</span>'),
       );
     });
   });

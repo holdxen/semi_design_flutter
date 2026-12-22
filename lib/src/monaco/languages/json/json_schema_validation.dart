@@ -264,10 +264,12 @@ _JsonSchemaDraft _draftOf(Map<String, Object?> schema) {
 /// schemaDraft)` for a focused set of keywords.
 ///
 /// [schemas] are `$ref`-resolved schema roots as returned by
-/// [JsonSchemaResolver.resolve]. A single schema is validated directly (its
-/// root `$schema` selects the draft); several matching `fileMatch` schemas are
-/// combined as `{allOf: schemas}` like upstream `createCombinedSchema`, which
-/// also fixes the draft to the 2020-12 default. Problems are plain
+/// [JsonSchemaResolver.resolve]: for several matching `fileMatch` schemas,
+/// the resolved `allOf` entries of upstream `createCombinedSchema`'s content
+/// root. A single schema is validated directly (its root `$schema` selects
+/// the draft); several entries are combined as `{allOf: schemas}`, rebuilding
+/// the resolved combined root and fixing the draft to the 2020-12 default.
+/// Problems are plain
 /// [JsonDiagnostic]s with `source: null` (upstream's
 /// `JSONDocument.validate` creates them without a source), numeric codes where
 /// upstream assigns one (`1` enum/const mismatch, `2` deprecated) and `0`

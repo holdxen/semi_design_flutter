@@ -27,15 +27,35 @@
 // against upstream for `calc()`, `@supports ... or ...`, `@page :first`,
 // `:not(...)` and `:nth-child(...)`.
 //
-// Documented deviations:
+// Wave141 adds SCSS/LESS coverage over `css_scss_less_parser.dart`'s AST:
+//   * the SCSS/LESS parser now adds the upstream parameter-list `Nodelist`
+//     wrapper for mixin/function declarations and `@include ... using (...)`
+//     (`@mixin foo($a, $b: 2px)` -> `$a, $b: 2px`), and the LESS `.mixin`
+//     `Identifier` carries its nested name `Identifier`;
+//   * covered fixtures (rules, selectors, declarations, values, variables,
+//     mixin/function parameter lists, `@include` arguments incl. named
+//     arguments and `using (...)`, nested rules, comments, `@content` blocks)
+//     match upstream for *all* queried positions;
+//   * the remaining SCSS/LESS parser-shape gaps are captured as
+//     `covered:false` deviations in
+//     `test/monaco/languages/css/reference/
+//     upstream_scss_less_selection_colors_reference.json` (operators,
+//     `@import`/`@use` ends, control statements, map/list entries, `@extend`
+//     targets, keyframes, nested properties, interpolation, `@at-root`,
+//     media preludes, `@debug`/`@warn`/`@error`, LESS namespaces/guards/
+//     detached rulesets/lookups/plugins/escapes, attribute-selector values,
+//     ID selector inner nodes).
+//
+// Documented deviations (shared CSS + SCSS/LESS):
 //   * operator/expression nodes inside function and pseudo arguments are not
 //     modeled (e.g. the `-` in `calc(100% - 10px)` or the `+`/`1` in
 //     `:nth-child(2n + 1)`); the arguments node and its identifier/number
 //     terms are exposed instead;
-//   * SCSS/LESS-only nodes (variables, mixins, maps, nested properties) and
-//     upstream `SupportsCondition` wrapper nodes are not modeled in the shared
+//   * upstream `SupportsCondition` wrapper nodes are not in the shared CSS
 //     selection tree (completion uses a separate completion-only condition
-//     tree stored on `CssAtRule.supportsCondition`).
+//     tree stored on `CssAtRule.supportsCondition`);
+//   * CSS parser media preludes expose `and` as a `preludeTerm` while upstream
+//     has no node for it.
 //
 // Pure Dart: `CssParseResult`, `Position`, `Range`; no Flutter/controller.
 
@@ -71,6 +91,10 @@ class CssSelectionRanges {
   const CssSelectionRanges._();
 
   /// Returns one chain per position in [positions], in the same order.
+  ///
+  /// `parseResult.language` selects the AST (CSS parser for `css`, the
+  /// SCSS/LESS completion parser for `scss`/`less`); the algorithm itself is
+  /// upstream's language-independent `cssSelectionRange.js` walk.
   static List<CssSelectionRange> find(
     CssParseResult parseResult,
     List<Position> positions,

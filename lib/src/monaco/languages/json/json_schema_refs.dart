@@ -17,6 +17,27 @@
 // This port performs the same transformation on deep copies so caller-owned
 // schema maps stay untouched.
 //
+// Upstream's `SchemaHandle.getResolvedSchema()` memoizes that resolved schema
+// as a promise per handle and `getSchemaForResource` caches it in
+// `cachedSchemaForResource`; `JsonSchemaResolver.resolveAsync` mirrors both on
+// `JsonSchemaCache` (see `json_schema.dart`). This resolver stays stateless per
+// run (it clones every supplied map and never mutates its arguments): nested
+// `resolveExternalLink` targets start from the handle content supplied through
+// `registry`/`availableSchema`/`loadSchema` (cloned), and
+// `parentHandle.dependencies.add(target)` is recorded only after the target's
+// `unresolvedSchema` promise resolves (upstream `resolveExternalLink`'s
+// `.then`) — so resetting an in-flight target while a parent's resolved schema
+// is pending does not clear the parent.
+//
+// Upstream also mutates each touched handle's `unresolvedSchema.schema` in
+// place (shallow merges share nested maps, so resolving the combined root's
+// allOf entry rewrites the branch handle's `properties.x`); wave140 models that
+// without mutating caller input: the cache-backed `JsonSchemaResolver` supplies
+// cache-owned working copies and an `onResolvedHandle` recorder, and this
+// resolver reports every touched handle's final mutated working copy
+// (`_handlesByUri`/`_asyncHandlesByKey`) after `resolveAsync` completes so the
+// cache can keep it as that handle's mutated content for later resolutions.
+//
 // Supported:
 //   * local JSON pointers: `#`, `#/definitions/person`, `#/$defs/tags`,
 //     `~0`/`~1` escapes and `%xx` percent decoding (`decodeURIComponent`);
@@ -39,7 +60,16 @@
 //     subtree is traversed (a `B#/definitions/used` reference never loads the
 //     remote schemas referenced by other sections of B), nested loads are
 //     started in traversal (LIFO) order, and every external link records a
-//     direct `parentHandle -> target` dependency. `$id` is only used for
+//     direct `parentHandle -> target` dependency. Link continuations follow
+//     upstream's promise reactions: a target whose handle content is already
+//     resolved (registered inline/bundled handle, a cached host load, or the
+//     port's combined handle) queues its continuation during traversal, while
+//     a host load's continuation runs one microtask turn after the loader
+//     returns (upstream `resolveExternalLink`'s `.then` on `loadSchema`'s
+//     `requestService(url).then(...)`). That keeps the mixed-branch request
+//     order `[remote root, earlier-inline nested, later-remote nested]` instead
+//     of letting Dart's synchronous await propagation pull the remote branch's
+//     nested load ahead of the inline branch's. `$id` is only used for
 //     anchors (`$id: '#foo'`), never as a relative-ref base: upstream 5.3.11
 //     resolves relative `$ref`s against the handle URI (the URL the schema was
 //     requested/registered under), so this port does the same.
@@ -118,11 +148,34 @@ typedef JsonSchemaRefLoadService = Future<JsonSchemaRefLoad> Function(
   String uri,
 );
 
+/// Synchronous lookup for an external `$ref` target whose handle content is
+/// already available without a host request: upstream
+/// `getOrAddSchemaHandle(uri)` returns a handle whose `unresolvedSchema`
+/// promise is already resolved (a registered inline/bundled handle, a cached
+/// host load, or the port's combined handle). Returning it lets
+/// [JsonSchemaRefResolver.resolveAsync] queue the link continuation during
+/// traversal, like upstream's `Promise.resolve(...).then(...)`; `null` means
+/// the target has to be loaded through [JsonSchemaRefLoadService].
+typedef JsonSchemaRefAvailableSchema = JsonSchemaRefLoad? Function(String uri);
+
 /// Records one upstream `parentHandle.dependencies.add(targetUri)` edge; used
 /// by `JsonSchemaCache.resetSchema` to invalidate dependent cached loads.
 typedef JsonSchemaRefDependencyRecorder = void Function(
   String parentUri,
   String targetUri,
+);
+
+/// Receives the private, resolution-mutated schema of every handle a
+/// [JsonSchemaRefResolver.resolveAsync] run touched, once the run has finished
+/// (upstream `resolveSchemaContent` mutates each handle's
+/// `unresolvedSchema.schema` in place, so later resolutions see that mutated
+/// content). `uri` is the normalized handle URI and `schema` is the session's
+/// working copy of the handle content; the map is shared with any merged
+/// nested maps in the returned resolved root, so the observer may keep the map
+/// as the handle's new raw (mutated) content without copying.
+typedef JsonSchemaRefResolvedHandleRecorder = void Function(
+  String uri,
+  Map<String, Object?> schema,
 );
 
 /// Result of resolving `$ref`s in one schema root.
@@ -196,20 +249,38 @@ class JsonSchemaRefResolver {
   /// `resolveSchemaContent` starts with `schemaToResolve.errors`): they are
   /// attached to the root handle so a `$ref` back to the root reports the
   /// same `Problems loading reference` wrapper upstream would.
+  ///
+  /// [availableSchema] optionally answers targets whose handle content is
+  /// already resolved without a host request (upstream `schemasById` handle
+  /// with a resolved `unresolvedSchema` promise). Those links continue in the
+  /// microtask turn queued during traversal; a [loadSchema] target continues
+  /// one turn after its load settles, mirroring upstream's `loadSchema`
+  /// `.then` chain and preserving request interleaving with inline branches.
+  ///
+  /// [onResolvedHandle] is called once per handle the run touched after
+  /// resolution finishes (root handle plus every registry/available/loaded
+  /// target), with the normalized handle URI and the session's private mutated
+  /// working schema. `JsonSchemaResolver.resolveAsync` uses it to persist the
+  /// upstream in-place mutation of each handle's `unresolvedSchema.schema`
+  /// (wave140); the map is shared with the returned resolved root's nested maps.
   static Future<JsonSchemaRefResolution> resolveAsync(
     Map<String, Object?> schema, {
     required String schemaUri,
     List<JsonSchemaSource> registry = const <JsonSchemaSource>[],
     JsonSchemaRelativePathResolver? relativePathResolver,
     required JsonSchemaRefLoadService loadSchema,
+    JsonSchemaRefAvailableSchema? availableSchema,
     JsonSchemaRefDependencyRecorder? onDependency,
+    JsonSchemaRefResolvedHandleRecorder? onResolvedHandle,
     List<String> rootErrors = const <String>[],
   }) {
     final _RefResolutionSession session = _RefResolutionSession(
       registry,
       relativePathResolver ?? resolveJsonSchemaRelativePath,
       asyncLoader: loadSchema,
+      availableSchema: availableSchema,
       onDependency: onDependency,
+      onResolvedHandle: onResolvedHandle,
     );
     return session.resolveAsync(schema, schemaUri, rootErrors: rootErrors);
   }
@@ -222,17 +293,28 @@ class _RefResolutionSession {
     List<JsonSchemaSource> sources,
     this._relativePathResolver, {
     this._asyncLoader,
+    this._availableSchema,
     this._onDependency,
+    this._onResolvedHandle,
   }) : _sources = sources;
 
   final List<JsonSchemaSource> _sources;
   final JsonSchemaRelativePathResolver _relativePathResolver;
   final JsonSchemaRefLoadService? _asyncLoader;
+  final JsonSchemaRefAvailableSchema? _availableSchema;
   final JsonSchemaRefDependencyRecorder? _onDependency;
+  final JsonSchemaRefResolvedHandleRecorder? _onResolvedHandle;
   final Map<String, _SchemaHandle> _handlesByUri = <String, _SchemaHandle>{};
   final Map<int, _SchemaHandle> _handlesBySource = <int, _SchemaHandle>{};
   final Map<String, _SchemaHandle> _asyncHandlesByKey =
       <String, _SchemaHandle>{};
+  // In-flight loads for this resolution session only. Upstream shares one
+  // handle/promise across *all* callers through `schemasById`; cross-call /
+  // cross-session dedupe for `JsonSchemaResolver.resolveAsync` (and
+  // `JsonLanguageService.*Async`) is the request-level in-flight map on
+  // `JsonSchemaCache`, which the supplied loader awaits. This session map still
+  // keeps concurrent refs inside one resolution run from loading one target
+  // twice (raw `JsonSchemaRefResolver.resolveAsync` callers have no cache).
   final Map<String, Future<_SchemaHandle>> _pendingAsyncHandles =
       <String, Future<_SchemaHandle>>{};
   final List<String> _errors = <String>[];
@@ -277,6 +359,22 @@ class _RefResolutionSession {
     _handlesByUri[rootUri] = rootHandle;
     _asyncHandlesByKey[_handleKey(rootUri)] = rootHandle;
     await _resolveRefsAsync(root, root, rootHandle, 0);
+    // Upstream `resolveSchemaContent` mutated each touched handle's
+    // `unresolvedSchema.schema` in place. Publish the final mutated working
+    // copy of every handle this run touched so a cache-backed caller can keep
+    // it as the handle's raw content (a later resolution then sees the
+    // already-merged nested maps, e.g. the recreated combined handle reusing
+    // an inline branch whose `$ref` was already replaced).
+    final JsonSchemaRefResolvedHandleRecorder? recorder = _onResolvedHandle;
+    if (recorder != null) {
+      final Set<_SchemaHandle> observed = Set<_SchemaHandle>.identity();
+      for (final _SchemaHandle handle in _handlesByUri.values) {
+        if (observed.add(handle)) recorder(handle.uri, handle.schema);
+      }
+      for (final _SchemaHandle handle in _asyncHandlesByKey.values) {
+        if (observed.add(handle)) recorder(handle.uri, handle.schema);
+      }
+    }
     return JsonSchemaRefResolution(
       schema: root,
       errors: List<String>.unmodifiable(_errors),
@@ -357,7 +455,10 @@ class _RefResolutionSession {
   /// in that order), then awaits all of them. Local refs are resolved inline
   /// exactly like the synchronous path. Each external link recursively
   /// resolves the merged subtree with the referenced handle as its parent
-  /// context before its own future completes.
+  /// context before its own future completes. Link continuations keep
+  /// upstream's promise-reaction order: a registered/available handle resumes
+  /// in the microtask queued during traversal, a host-loaded handle one turn
+  /// after its loader returns (see `_asyncHandleFor`/`_loadAsyncHandle`).
   Future<void> _resolveRefsAsync(
     Map<String, Object?> root,
     Map<String, Object?> parentRoot,
@@ -462,10 +563,20 @@ class _RefResolutionSession {
   }
 
   /// Returns the handle for an external target in the async path: an existing
-  /// root/registered/loaded handle first, then the shared in-flight load for
-  /// the same canonical target (upstream `getOrAddSchemaHandle` returns the
-  /// same handle while its `unresolvedSchema` promise is pending), then a new
-  /// load through the async loader.
+  /// root/registered/loaded handle first, then a target whose content is
+  /// synchronously available without a host request (`availableSchema`:
+  /// upstream `schemasById` handle with a resolved `unresolvedSchema` promise,
+  /// e.g. a cached load), then the shared in-flight load for the same
+  /// canonical target *within this resolution session* (upstream
+  /// `getOrAddSchemaHandle` returns the same handle while its
+  /// `unresolvedSchema` promise is pending; cross-session/cross-call sharing
+  /// happens in the loader's `JsonSchemaCache`, see `_pendingAsyncHandles`),
+  /// then a new load through the async loader.
+  ///
+  /// Returning an already-available handle from this `async` function still
+  /// completes its future in the microtask queued at the traversal call, like
+  /// upstream's `.then` on an already-resolved promise; only the host-load
+  /// path pays the extra `_loadAsyncHandle` turn.
   Future<_SchemaHandle?> _asyncHandleFor(String target) async {
     final _SchemaHandle? rooted = _handlesByUri[target];
     if (rooted != null) return rooted;
@@ -477,6 +588,8 @@ class _RefResolutionSession {
     final String key = _handleKey(target);
     final _SchemaHandle? loaded = _asyncHandlesByKey[key];
     if (loaded != null) return loaded;
+    final JsonSchemaRefLoad? available = _availableSchema?.call(target);
+    if (available != null) return _handleFromLoad(target, key, available);
     final JsonSchemaRefLoadService? loader = _asyncLoader;
     if (loader == null) return null;
     final Future<_SchemaHandle>? pending = _pendingAsyncHandles[key];
@@ -492,6 +605,30 @@ class _RefResolutionSession {
     JsonSchemaRefLoadService loader,
   ) async {
     final JsonSchemaRefLoad loaded = await loader(target);
+    // Upstream `loadSchema` is `requestService(url).then(...)` and
+    // `resolveExternalLink` chains its own `.then` on that returned promise:
+    // the link continuation runs one microtask turn after the host response,
+    // not in the same reaction. Dart resumes all awaiters synchronously inside
+    // the microtask that completes the future, so without this turn a loading
+    // remote branch would resume before an inline branch whose continuation
+    // was queued during traversal (upstream `[f2, a-nested, b-nested]`, port
+    // `[f2, b-nested, a-nested]`). One explicit turn restores the upstream
+    // interleaving; every link waiting on the same pending load keeps sharing
+    // this one load future (concurrent request dedupe within the session; the
+    // loader's `JsonSchemaCache` shares the host request across calls).
+    await Future<void>.microtask(() {});
+    return _handleFromLoad(target, key, loaded);
+  }
+
+  /// Materializes the handle for one [loaded] schema result: clones the
+  /// content (an unavailable load merges `{}` like upstream's
+  /// `UnresolvedSchema({}, errors)`) and stores it under both its normalized
+  /// target and handle key so later references reuse it without a request.
+  _SchemaHandle _handleFromLoad(
+    String target,
+    String key,
+    JsonSchemaRefLoad loaded,
+  ) {
     final Map<String, Object?> raw = loaded.schema == null
         ? <String, Object?>{}
         : _cloneSchema(loaded.schema!);

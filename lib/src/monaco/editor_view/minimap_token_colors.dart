@@ -22,29 +22,67 @@
 // Port adaptation. The port's `TokenizedToken` carries textual `type`/`scope`
 // (`keyword` + `keyword.ts`) instead of packed `EncodedTokenAttributes`, so
 // there is no `tokens.getForeground(tokenIndex)` to read. This helper recovers
-// the colour id the way a painted token gets its colour: it matches the token
+// that colour id the way a painted token gets its colour: it matches the token
 // scope against the token-theme trie (`textmate/theme.dart` `Theme.match`, the
-// same rules `SyntaxHighlighter` paints with), takes that theme's foreground
-// colour, and maps it to the id of the same colour in the tracker's colour
-// table (`TokenizationRegistry.getColorMap()`), because the minimap paints
-// with `MinimapTokensColorTracker.getColor(id)`.
+// same rules `SyntaxHighlighter` paints with) and takes the theme rule's
+// `foregroundId`. The minimap then paints with
+// `MinimapTokensColorTracker.getColor(id)`.
 //
-// For the built-in/global themes this is exact: `Theme.getColorMap()` is the
-// table the editor mirrors into the registry
-// (`SemiCodeEditor._syncHighlighterTokenColorMap`), so the looked-up id is the
-// id the TextMate tokenizer would have packed. For a caller-owned highlighter
-// whose colour table differs, the colour is matched by hex value; if that
-// colour is not in the tracker's table the token falls back to the table's
-// DefaultForeground entry. Scope matching is a port-only derivation; the real
-// remaining gap is that `ModelLineTokens`/`TokenizedToken` does not carry
-// encoded token metadata (recorded under MON-F-59).
+// That id is exactly the id the TextMate tokenizer would have packed into the
+// token metadata, and it indexes the registry's colour table directly. The
+// registry table is `Theme.getColorMap()` or a colour-map override
+// (`standaloneThemeService.ts:404,415`). An override replaces the table at the
+// *same ids* — it does not renumber tokens — so the theme's `foregroundId`
+// must be used as-is, not looked up by colour value: after
+// `monaco.languages.setColorMap` / `MonacoThemeService.setColorMapOverride`,
+// `tracker.getColor(themeId)` returns the override colour for that id, exactly
+// like upstream `colorTracker.getColor(tokens.getForeground(tokenIndex))`
+// (`minimap.ts:2359-2360`). A colour-hex lookup would miss changed colours and
+// paint the wrong token when the override's DefaultForeground differs.
+//
+// The colour-hex search below is only a port fallback for a tracker table that
+// is *not* indexed by this theme's ids (a shorter/foreign table, e.g. a
+// caller-supplied `tokenTheme` that does not belong to the registry table):
+// if the id does not index [MinimapTokenColorResolver.colorMap], the theme's
+// hex is searched for elsewhere in the table; if it is absent the token falls
+// back to the table's DefaultForeground entry. Scope matching is a port-only
+// derivation; the real remaining gap is that
+// `ModelLineTokens`/`TokenizedToken` does not carry encoded token metadata
+// (recorded under MON-F-59).
+//
+// The theme matched against a token scope need not be the global theme:
+// `SemiCodeEditor` passes the highlighter's compiled theme provider
+// (`SyntaxHighlighter.tokenThemeProvider`, the grammar's resolved `Theme`
+// behind `Grammar.themeProvider`) and its theme colour table through
+// `MinimapTokenColorResolver.forThemeProvider` / `forTracker(
+// tokenThemeProvider: ...)`, so a custom `TextMateCodeTheme`'s token rules
+// (and the ids it assigns to its own colour table) drive the minimap exactly
+// as they drive the painted code. `tokenTheme` / the global
+// `MonacoThemes.currentTheme.tokenTheme` remain the fallback when no custom
+// highlighter is supplied.
 
 import '../language/tokenization/tokenization_types.dart';
 import '../textmate/textmate.dart'
-    show RawTheme, ScopeStack, Theme, ThemeStyleAttributes;
+    show IThemeProvider, RawTheme, ScopeStack, Theme, ThemeStyleAttributes;
 import 'minimap_tokens_color_tracker.dart'
     show ColorId, MinimapTokensColorTracker;
 import 'monaco_builtin_themes.dart' show MonacoThemes;
+
+/// Adapts a parsed [Theme] to [IThemeProvider] so the resolver can share one
+/// scope-matching path for a re-parsed `RawTheme` and a highlighter's compiled
+/// token theme.
+class _ThemeScopeProvider implements IThemeProvider {
+  _ThemeScopeProvider(this._theme);
+
+  final Theme _theme;
+
+  @override
+  ThemeStyleAttributes? themeMatch(ScopeStack scopePath) =>
+      _theme.match(scopePath);
+
+  @override
+  ThemeStyleAttributes getDefaults() => _theme.getDefaults();
+}
 
 /// Resolves a port [TokenizedToken]'s foreground colour to an id in a
 /// [MinimapTokensColorTracker]'s colour table.
@@ -54,12 +92,33 @@ import 'monaco_builtin_themes.dart' show MonacoThemes;
 /// the token scope through the TextMate theme (see the file header).
 class MinimapTokenColorResolver {
   MinimapTokenColorResolver({
-    required this.theme,
+    required Theme theme,
     required List<String?>? colorMap,
-  }) : colorMap = colorMap ?? const <String?>[];
+  }) : _scopeProvider = _ThemeScopeProvider(theme),
+       themeColorMap = theme.getColorMap(),
+       colorMap = colorMap ?? const <String?>[];
+
+  /// Resolver using an already-compiled token theme provider (the grammar's
+  /// `themeProvider`, `IThemeProvider.themeMatch` /
+  /// `IThemeProvider.getDefaults`) instead of re-parsing a [RawTheme].
+  ///
+  /// `SemiCodeEditor` passes its caller-owned highlighter's parsed token theme
+  /// this way, so the minimap resolves scopes against the *custom*
+  /// `TextMateCodeTheme` the code is painted with, not only the global
+  /// `MonacoThemes.currentTheme.tokenTheme` (the port's `RawTheme` is not
+  /// retained by `TextMateCodeTheme`; the highlighter's grammar keeps the
+  /// parsed theme provider). [themeColorMap] is the highlighter's own colour
+  /// table, used only by the foreign-table hex fallback below.
+  MinimapTokenColorResolver.forThemeProvider({
+    required IThemeProvider themeProvider,
+    required List<String?>? colorMap,
+    this.themeColorMap,
+  }) : _scopeProvider = themeProvider,
+       colorMap = colorMap ?? const <String?>[];
 
   /// Resolver for [tracker], using [tokenTheme] (the global theme's token
-  /// rules when omitted).
+  /// rules when omitted), or [tokenThemeProvider] when the caller has an
+  /// already-compiled token theme (e.g. a custom highlighter's grammar).
   ///
   /// The parsed [Theme] is cached per [RawTheme] identity, because the theme
   /// trie is rebuilt from the raw rules only when the theme itself changes
@@ -67,7 +126,16 @@ class MinimapTokenColorResolver {
   factory MinimapTokenColorResolver.forTracker(
     MinimapTokensColorTracker tracker, {
     RawTheme? tokenTheme,
+    IThemeProvider? tokenThemeProvider,
+    List<String?>? themeColorMap,
   }) {
+    if (tokenThemeProvider != null) {
+      return MinimapTokenColorResolver.forThemeProvider(
+        themeProvider: tokenThemeProvider,
+        colorMap: tracker.colorMap,
+        themeColorMap: themeColorMap,
+      );
+    }
     final RawTheme raw = tokenTheme ?? MonacoThemes.currentTheme.tokenTheme;
     return MinimapTokenColorResolver(
       theme: themeFor(raw),
@@ -81,8 +149,12 @@ class MinimapTokenColorResolver {
 
   static final Expando<Theme> _themes = Expando<Theme>('minimapTokenTheme');
 
-  /// The theme matched against a token's scope.
-  final Theme theme;
+  /// The token theme matched against a token's scope.
+  final IThemeProvider _scopeProvider;
+
+  /// The theme's own colour table for the foreign-table hex fallback, or null
+  /// when the resolver was built from a highlighter without its theme table.
+  final List<String?>? themeColorMap;
 
   /// The tracker colour table (`MinimapTokensColorTracker.colorMap`) the
   /// returned ids index; empty when the tracker has no table.
@@ -93,11 +165,14 @@ class MinimapTokenColorResolver {
   /// Uses [TokenizedToken.scope] when present (`keyword.ts`,
   /// `string.key.json`, ...); a token constructed only with `type` falls back
   /// to `type`, and unscoped text (`type: 'text'`, empty scope) resolves
-  /// through the theme defaults (`Theme.match(null)`), like upstream's
-  /// initial scope stack.
+  /// through the theme defaults (`IThemeProvider.getDefaults()`; the parsed
+  /// `Theme.match(null)` path), like upstream's initial scope stack.
   ///
-  /// Never returns `null`: when the theme has no usable foreground colour (no
-  /// matching rule and no default foreground) the tracker's
+  /// The returned id is the TextMate token theme's foreground id
+  /// (`EncodedTokenAttributes.getForeground`'s value upstream), so it indexes
+  /// the registry table — the theme table or the active colour-map override —
+  /// directly. Never returns `null`: when the theme has no usable foreground
+  /// colour (no matching rule and no default foreground) the tracker's
   /// [ColorId.defaultForeground] slot is returned.
   int colorIdForToken(TokenizedToken token) {
     final String scope = token.scope.isNotEmpty
@@ -110,19 +185,32 @@ class MinimapTokenColorResolver {
   /// [scope] is empty.
   int colorIdForScope(String scope) {
     final ThemeStyleAttributes? matched = scope.isEmpty
-        ? theme.match(null)
-        : theme.match(ScopeStack.pushList(null, <String>[scope]));
+        ? _scopeProvider.getDefaults()
+        : _scopeProvider.themeMatch(
+            ScopeStack.pushList(null, <String>[scope])!,
+          );
     int foregroundId = matched?.foregroundId ?? 0;
     if (foregroundId == 0) {
       // A rule that sets no foreground (or no matching rule at all) inherits
       // the parent scope's foreground; at the top of the stack that is the
       // theme's default foreground
       // (`AttributedScopeStack.acceptOverwrite` skips colour id 0).
-      foregroundId = theme.getDefaults().foregroundId;
+      foregroundId = _scopeProvider.getDefaults().foregroundId;
     }
     if (foregroundId > 0) {
-      final List<String?> themeColors = theme.getColorMap();
-      if (foregroundId < themeColors.length) {
+      // Upstream `tokens.getForeground(tokenIndex)` is the token theme's colour
+      // id; `TokenizationRegistry.getColorMap()` (theme table, or the override
+      // installed by `standaloneThemeService.ts:404,415`) is indexed by it.
+      // Use the id directly whenever the tracker table has that slot: an
+      // override replaces the table at the same ids while keeping the token
+      // metadata unchanged, so colour lookups follow the override.
+      if (foregroundId < colorMap.length) return foregroundId;
+
+      // Port fallback for a tracker table whose ids are not this theme's:
+      // locate the same colour by hex value. (Not reached for a normal
+      // theme/override table at this id.)
+      final List<String?>? themeColors = themeColorMap;
+      if (themeColors != null && foregroundId < themeColors.length) {
         final String? hex = themeColors[foregroundId];
         if (hex != null) {
           for (int id = 1; id < colorMap.length; id++) {

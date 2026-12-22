@@ -25,8 +25,12 @@
 import 'dart:async' show Future, unawaited;
 
 import '../../support/disposable_store.dart' show DisposableLike;
+import '../../textmate/encoded_token_attributes.dart' show LanguageId;
+import 'classic_encoded_adapter.dart';
+import 'encoded_line_tokens.dart';
 import 'line_limit.dart';
 import 'null_tokenize.dart';
+import 'token_theme.dart';
 import 'tokenization_types.dart';
 
 /// 1:1: `ITokenizationSupportChangedEvent`.
@@ -145,6 +149,57 @@ class LanguageTokenizationRegistry {
 
   final Map<String, TokenizationSupport> _supports =
       <String, TokenizationSupport>{};
+
+  /// Cached classic -> encoded wrappers, one per registered language id whose
+  /// support is a classic [TokenizationSupport] (see [encodedSupportFor]).
+  ///
+  /// Upstream's `TokenizationSupportAdapter` is both the classic and the
+  /// encoded support; the port keeps the classic support object registered
+  /// (`supportFor` returns it and the typed store keeps using it) and exposes
+  /// the encoded projection through this wrapper. Cleared for a language when
+  /// its support is registered, unregistered or replaced.
+  final Map<String, ClassicEncodedTokenizationSupport>
+      _classicEncodedAdapters =
+      <String, ClassicEncodedTokenizationSupport>{};
+
+  /// The editor token theme (`TokenTheme`, upstream
+  /// `StandaloneThemeService.getColorTheme().tokenTheme`) used to encode
+  /// classic token streams through `_toBinaryTokens`.
+  ///
+  /// Null until a theme is installed (a `Monaco` facade installs the current
+  /// standalone theme in its constructor and on every theme change /
+  /// colour-map override); a registry without a theme keeps answering null
+  /// from [encodedSupportFor] for classic supports.
+  TokenThemeResolver? get tokenTheme => _tokenTheme;
+  TokenThemeResolver? _tokenTheme;
+
+  /// Installs [theme] as the classic -> encoded theme resolver. Does not fire
+  /// a change event by itself: the theme switch's colour-map update
+  /// (`setColorMap`) is what tells token stores to drop their cached lines
+  /// (`_applyThemeTokenColorMap` calls this before [setColorMap] so listeners
+  /// observe the new theme when the colour-map event runs).
+  void setTokenTheme(TokenThemeResolver? theme) {
+    _tokenTheme = theme;
+  }
+
+  /// The `languageId -> encoded language id` hook used by the classic ->
+  /// encoded adapter (`languageIdCodec.encodeLanguageId(this._languageId)` in
+  /// `_toBinaryTokens`).
+  ///
+  /// [Monaco] installs its facade codec's `getEncodedLanguageId`. A registry
+  /// without an encoder encodes the language slot as
+  /// [LanguageId.nullId] (`0`).
+  int Function(String languageId)? get encodedLanguageIdEncoder =>
+      _encodedLanguageIdEncoder;
+  int Function(String languageId)? _encodedLanguageIdEncoder;
+
+  /// Installs the encoder used by the classic -> encoded adapter; see
+  /// [encodedLanguageIdEncoder].
+  void setEncodedLanguageIdEncoder(
+    int Function(String languageId)? encoder,
+  ) {
+    _encodedLanguageIdEncoder = encoder;
+  }
 
   /// Pending or resolved lazy factories (`tokenizationRegistry.ts:19`
   /// `_factories`). A factory stays here after it resolves; its resolved
@@ -289,11 +344,15 @@ class LanguageTokenizationRegistry {
     if (languageId.isEmpty) {
       throw ArgumentError.value(languageId, 'languageId', 'must not be empty');
     }
+    // A cached classic -> encoded wrapper belongs to the previous support;
+    // the next `encodedSupportFor` builds one for the new support (if classic).
+    _classicEncodedAdapters.remove(languageId);
     _supports[languageId] = support;
     handleChange(<String>[languageId]);
     return TokenizationRegistration(() {
       if (!identical(_supports[languageId], support)) return;
       _supports.remove(languageId);
+      _classicEncodedAdapters.remove(languageId);
       handleChange(<String>[languageId]);
     });
   }
@@ -305,6 +364,7 @@ class LanguageTokenizationRegistry {
   /// something was removed, like upstream's registration disposable.
   TokenizationSupport? unregister(String languageId) {
     final TokenizationSupport? removed = _supports.remove(languageId);
+    _classicEncodedAdapters.remove(languageId);
     if (removed != null) handleChange(<String>[languageId]);
     return removed;
   }
@@ -525,6 +585,52 @@ class LanguageTokenizationRegistry {
   /// The support registered for [languageId], or null.
   TokenizationSupport? supportFor(String languageId) => _supports[languageId];
 
+  /// The registered support for [languageId] on its encoded metadata path
+  /// (`ITokenizationSupport.tokenizeEncoded`), else null.
+  ///
+  /// * A registered `MonacoEncodedTokensProvider` is adapted by
+  ///   `EncodedTokensProviderTokenizationSupport` (an
+  ///   [EncodedTokenizationSupport]) and returned as-is.
+  /// * A classic support (the port's typed built-in tokenizers and the classic
+  ///   manual-provider adapter, which emit scopes only) is wrapped in a
+  ///   [ClassicEncodedTokenizationSupport] when a token theme is installed on
+  ///   this registry (`setTokenTheme`, which `Monaco` calls with the current
+  ///   standalone theme's `TokenTheme`): upstream `TokenizationSupportAdapter`
+  ///   implements both `tokenize` and `tokenizeEncoded`, encoding the classic
+  ///   scopes through `_toBinaryTokens`. The wrapper is cached per language id
+  ///   and dropped when the support is replaced/unregistered; the wrapped
+  ///   support itself stays what [supportFor] returns.
+  /// * An unregistered language, or a classic support in a bare registry with
+  ///   no token theme installed, returns null (upstream's standalone theme
+  ///   service always has a theme, so `Monaco` always enables the classic
+  ///   wrapper).
+  ///
+  /// Call the result's `tokenizeEncoded` for upstream
+  /// `ITokenizationSupport.tokenizeEncoded`, or use [tokenizeEncodedLine] /
+  /// [safeTokenizeEncodedLine] for the registry-seam rules (line limit, state
+  /// defaulting, error fallback).
+  EncodedTokenizationSupport? encodedSupportFor(String languageId) {
+    final TokenizationSupport? support = _supports[languageId];
+    if (support == null) return null;
+    if (support is EncodedTokenizationSupport) return support;
+    if (_tokenTheme == null) return null;
+    final ClassicEncodedTokenizationSupport? cached =
+        _classicEncodedAdapters[languageId];
+    if (cached != null && identical(cached.classicSupport, support)) {
+      return cached;
+    }
+    final ClassicEncodedTokenizationSupport adapter =
+        ClassicEncodedTokenizationSupport(
+          languageId: languageId,
+          classicSupport: support,
+          tokenThemeProvider: () => _tokenTheme,
+          encodeLanguageId: (String id) =>
+              _encodedLanguageIdEncoder?.call(id) ?? LanguageId.nullId,
+        );
+    _classicEncodedAdapters[languageId] = adapter;
+    return adapter;
+  }
+
   /// 1:1: upstream `getSafeTokenizationSupport(languageId)`.
   ///
   /// The registered support, or a [NullTokenizationSupport] for [languageId]
@@ -587,6 +693,152 @@ class LanguageTokenizationRegistry {
       // Upstream `safeTokenize`'s catch branch: `onUnexpectedError(e)` then
       // `nullTokenizeEncoded(languageId, state)`.
       return nullTokenize(languageId, startState, line.length);
+    }
+  }
+
+  /// Tokenizes one [line] on the encoded metadata path
+  /// (`ITokenizationSupport.tokenizeEncoded`, `common/languages.ts:116-127`,
+  /// plus the port's registry seam).
+  ///
+  /// Returns null when [languageId] has no encoded support: an unregistered
+  /// language, or a classic support in a bare registry with no token theme
+  /// installed. With a theme installed (`Monaco` always installs the current
+  /// standalone theme's `TokenTheme`), a classic support — typed built-in
+  /// tokenizer or classic manual provider — is wrapped by
+  /// [ClassicEncodedTokenizationSupport], which is upstream
+  /// `TokenizationSupportAdapter.tokenizeEncoded` / `_toBinaryTokens`: the
+  /// classic scopes are matched by the theme and packed into
+  /// `[startIndex, metadata, ...]` pairs with the theme colour ids, standard
+  /// token type bits, the encoded language id of this registry's encoder and
+  /// the balanced-brackets bit.
+  ///
+  /// For a registered encoded provider the returned [EncodedTokenizationResult]
+  /// carries the provider's `[startIndex, metadata, ...]` pairs unchanged
+  /// (start-offset based; the provider owns the encoded language-id / font /
+  /// colour bits), an empty `fontInfo`, and the provider's `endState` as-is
+  /// (upstream's `EncodedTokenizationSupportAdapter.tokenizeEncoded` does not
+  /// reuse the incoming state either). [state] defaults to the support's
+  /// [TokenizationSupport.initialState].
+  ///
+  /// The port's registry-wide `editor.maxTokenizationLineLength` threshold is
+  /// applied at this seam like on the classic paths: a line with
+  /// `line.length >= maxTokenizationLineLengthFor(languageId)` is not handed to
+  /// the provider and yields `nullTokenizeEncoded(encodedLanguageId, state)` —
+  /// `[0, 0x02008000 | encodedLanguageId]`, the incoming state unchanged.
+  /// Upstream's manual encoded adapter is not wrapped in
+  /// `TokenizationSupportWithLineLimit`, so the raw adapter's
+  /// `tokenizeEncoded` does not check the threshold; only this registry seam
+  /// applies the port-wide rule (the same documented deviation as for the
+  /// classic manual adapter). [encodedLanguageId] is used only for that
+  /// fallback's language slot; pass `Monaco.getEncodedLanguageId(languageId)`
+  /// (or `LanguageId.nullId` when there is no codec value).
+  ///
+  /// A throwing provider propagates, like [tokenizeLine]; use
+  /// [safeTokenizeEncodedLine] for the upstream `safeTokenize` fallback.
+  ///
+  /// Port adaptation: like the raw provider adapter (upstream
+  /// `EncodedTokenizationSupportAdapter.tokenizeEncoded` /
+  /// `ITokenizationSupport.tokenizeEncoded`), the returned pairs stay
+  /// start-offset based. Upstream's consumers wrap the result in editor
+  /// `LineTokens` after running `LineTokens.convertToEndOffset`; use
+  /// `EncodedLineTokens.fromStartOffsets` / `fromEncodedResult` for that.
+  /// [safeTokenizeEncodedLine] is the `safeTokenize` seam and therefore
+  /// already returns end-offset pairs.
+  EncodedTokenizationResult? tokenizeEncodedLine(
+    String line, {
+    required String languageId,
+    TokenizerState? state,
+    int encodedLanguageId = LanguageId.nullId,
+  }) {
+    final EncodedTokenizationSupport? support = encodedSupportFor(languageId);
+    if (support == null) return null;
+    final TokenizerState startState = state ?? support.initialState;
+    if (isTokenizationLineTooLong(
+      line,
+      maxTokenizationLineLengthFor(languageId),
+    )) {
+      return nullTokenizeEncoded(encodedLanguageId, startState);
+    }
+    return support.tokenizeEncoded(line, startState);
+  }
+
+  /// `safeTokenize`'s catch/fallback branch on the encoded provider path
+  /// (`textModelTokens.ts:426-443`): never null and never throws.
+  ///
+  /// Uses the encoded support registered for [languageId] when there is one
+  /// (an encoded provider, or a classic support wrapped in
+  /// [ClassicEncodedTokenizationSupport] once a token theme is installed) and
+  /// [line] is under the limit; when there is no encoded support (an
+  /// unregistered language, or a classic support in a bare registry with no
+  /// theme), when the line is over-long, or when the provider's
+  /// `tokenizeEncoded` / `getInitialState` throws, returns
+  /// `nullTokenizeEncoded(encodedLanguageId, startState)` — one token and the
+  /// start state unchanged, so the next line resumes from the state before the
+  /// skipped/failed line.
+  ///
+  /// [state] defaults to the support's [TokenizationSupport.initialState]
+  /// (or [NullTokenizeState] when there is no encoded support / it throws),
+  /// like [safeTokenizeLine]. A throwing `getInitialState` is caught the same
+  /// way upstream's `initializeTokenization` treats such a tokenizer as absent.
+  ///
+  /// 1:1 `safeTokenize` tail: after the success / fallback result it runs
+  /// `LineTokens.convertToEndOffset(r.tokens, text.length)`. This accessor
+  /// therefore returns **end-offset** pairs: `[endOffset, metadata, ...]`
+  /// where the last offset is always `line.length` (a token starting at
+  /// [line]'s length extends to the line end; `nullTokenizeEncoded`'s
+  /// `[0, metadata]` becomes `[line.length, metadata]`). The provider's own
+  /// token list is not mutated (the port copies before converting; upstream
+  /// adapters share the provider's `Uint32Array` and mutate it in place).
+  /// Wrap the result with `EncodedLineTokens.fromEncodedResult(result, line,
+  /// decoder)` — or use [EncodedLineTokens.fromStartOffsets] with
+  /// [tokenizeEncodedLine], which deliberately stays start-offset based.
+  EncodedTokenizationResult safeTokenizeEncodedLine(
+    String line, {
+    required String languageId,
+    int encodedLanguageId = LanguageId.nullId,
+    TokenizerState? state,
+  }) {
+    final EncodedTokenizationSupport? encoded = encodedSupportFor(languageId);
+    EncodedTokenizationResult toEndOffsets(EncodedTokenizationResult result) =>
+        EncodedTokenizationResult(
+          tokens: EncodedLineTokens.endOffsetTokens(result.tokens, line.length),
+          fontInfo: result.fontInfo,
+          endState: result.endState,
+        );
+    TokenizerState startState;
+    if (state != null) {
+      startState = state;
+    } else if (encoded == null) {
+      startState = const NullTokenizeState();
+    } else {
+      try {
+        startState = encoded.initialState;
+      } catch (_) {
+        // Upstream treats a tokenizer whose `getInitialState()` throws as
+        // absent (`initializeTokenization` returns `[null, null]`).
+        return toEndOffsets(
+          nullTokenizeEncoded(encodedLanguageId, const NullTokenizeState()),
+        );
+      }
+    }
+    if (encoded == null) {
+      return toEndOffsets(nullTokenizeEncoded(encodedLanguageId, startState));
+    }
+    try {
+      if (isTokenizationLineTooLong(
+        line,
+        maxTokenizationLineLengthFor(languageId),
+      )) {
+        return toEndOffsets(
+          nullTokenizeEncoded(encodedLanguageId, startState),
+        );
+      }
+      return toEndOffsets(encoded.tokenizeEncoded(line, startState));
+    } catch (_) {
+      // Upstream `safeTokenize`'s catch branch: `onUnexpectedError(e)` then
+      // `nullTokenizeEncoded(languageIdCodec.encodeLanguageId(languageId),
+      // state)`.
+      return toEndOffsets(nullTokenizeEncoded(encodedLanguageId, startState));
     }
   }
 

@@ -1406,4 +1406,83 @@ void main() {
       expect(result.schema['type'], 'number');
     });
   });
+
+  group('onResolvedHandle recorder (wave140)', () {
+    test(
+      'reports every touched handle with its mutated working copy',
+      () async {
+        final Map<String, Map<String, Object?>> observed =
+            <String, Map<String, Object?>>{};
+        final Map<String, Object?> branchSchema = <String, Object?>{
+          'type': 'object',
+          'properties': <String, Object?>{
+            'x': <String, Object?>{r'$ref': _thirdUri},
+          },
+        };
+        final Map<String, Object?> root = <String, Object?>{
+          'allOf': <Object?>[
+            <String, Object?>{r'$ref': _sharedUri},
+          ],
+        };
+        Future<JsonSchemaRefLoad> load(String uri) async {
+          if (uri == _thirdUri) {
+            return const JsonSchemaRefLoad(
+              schema: <String, Object?>{'type': 'string'},
+            );
+          }
+          throw StateError('unexpected load $uri');
+        }
+
+        final JsonSchemaRefResolution result =
+            await JsonSchemaRefResolver.resolveAsync(
+              root,
+              schemaUri: _mainUri,
+              registry: <JsonSchemaSource>[
+                JsonSchemaSource(uri: _sharedUri, schema: branchSchema),
+              ],
+              loadSchema: load,
+              onResolvedHandle: (String uri, Map<String, Object?> schema) {
+                observed[uri] = schema;
+              },
+            );
+        expect(result.errors, isEmpty);
+
+        // Caller-owned maps stay untouched: the resolver works on clones.
+        expect(
+          ((branchSchema['properties']! as Map<Object?, Object?>)['x']!
+              as Map<Object?, Object?>)[r'$ref'],
+          _thirdUri,
+        );
+        expect(
+          ((root['allOf']! as List<Object?>)[0]!
+              as Map<Object?, Object?>)[r'$ref'],
+          _sharedUri,
+        );
+
+        // The recorder observed the root, the inline branch and the loaded target.
+        expect(
+          observed.keys,
+          containsAll(<String>[_mainUri, _sharedUri, _thirdUri]),
+        );
+        // The branch working copy was mutated in place: its properties.x holds
+        // the merged target content with no $ref left.
+        final Map<Object?, Object?> x =
+            (observed[_sharedUri]!['properties']!
+                    as Map<Object?, Object?>)['x']!
+                as Map<Object?, Object?>;
+        expect(x.containsKey(r'$ref'), isFalse);
+        expect(x['type'], 'string');
+        // The recorded working copy shares its nested maps with the resolved root.
+        final Map<Object?, Object?> entry =
+            (result.schema['allOf']! as List<Object?>)[0]!
+                as Map<Object?, Object?>;
+        expect(
+          identical(entry['properties'], observed[_sharedUri]!['properties']),
+          isTrue,
+        );
+        // The loaded target handle's working copy is its raw loaded content.
+        expect(observed[_thirdUri]!['type'], 'string');
+      },
+    );
+  });
 }

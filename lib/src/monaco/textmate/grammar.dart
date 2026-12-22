@@ -193,6 +193,18 @@ class Grammar implements IRuleFactoryHelper, IScopeMetadataProvider {
 
   /// 1:1: `Grammar._rootScopeName` — the scope this grammar was compiled for.
   String get scopeName => _rootScopeName;
+
+  /// Port-only accessor for the encoded id passed to `createGrammar` as
+  /// `initialLanguage` (vscode-textmate `loadGrammarWithConfiguration`).
+  ///
+  /// Upstream's `TokenizationSupportWithLineLimit` keeps this number itself to
+  /// build `nullTokenizeEncoded(encodedLanguageId, state)` for an over-long
+  /// line; the port's `SyntaxHighlighter` holds only the grammar, so exposing
+  /// the same number here lets its fallback reuse the grammar's language slot
+  /// without a second constructor parameter.
+  int get initialLanguageId =>
+      _basicScopeAttributesProvider.getDefaultAttributes().languageId;
+
   final BalancedBracketSelectors? balancedBracketSelectors;
   final GrammarRepositoryAndThemeProvider _grammarRepository;
   final IOnigLib _onigLib;

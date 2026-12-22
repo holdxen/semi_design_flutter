@@ -6,17 +6,49 @@
 // `css_diagnostics.dart`; the important details:
 //
 //   * lexical errors (unclosed `/*` comment, unterminated string) are this
-//     slice's extensions — upstream silently tolerates them. Parse errors at
-//     or after an unclosed token are suppressed so the lexical error does not
-//     cascade;
-//   * parse errors keep upstream codes/messages/token ranges; missing
-//     semicolons between declarations are reported at the next property
-//     (`css-semicolonexpected`) as a documented extension over upstream's
-//     error recovery (CSS parser only; the SCSS/LESS completion parser does
-//     not report missing-semicolon recovery — documented in
-//     `css_diagnostics.dart`);
-//   * invalid hex-color values are reported as `css-invalidvalue` at the token
-//     (upstream reports `css-propertyvalueexpected` plus recovery errors);
+//     slice's CSS-only extensions (`CssParser`) — upstream silently tolerates
+//     them. Parse errors at or after an unclosed token are suppressed so the
+//     lexical error does not cascade. The SCSS/LESS parser reports no scan
+//     issues: upstream scanners treat an unclosed string as a `BadString`
+//     token (so `a { content: "hi; }` reports only the declarations-loop
+//     `css-semicolonexpected` at EOF) and skip an unclosed trailing comment;
+//   * parse errors keep upstream codes/messages/token ranges; in the CSS
+//     parser missing semicolons between declarations are reported at the next
+//     property (`css-semicolonexpected`) as a documented extension over
+//     upstream's error recovery. The SCSS/LESS parser mirrors upstream's
+//     declarations-loop `_needsSemicolonAfter` + `resync([SemiColon, CurlyR])`
+//     recovery (a declaration, variable declaration or `@include`/`@extend`
+//     without `;` reports at the current token and consumes the next `;` or
+//     `}`), plus top-level variable declarations, the missing-variable-value
+//     resync to EOF and the LESS interpolation resync. A missing semicolon at
+//     EOF reports only `css-semicolonexpected`; in LESS top-level recovery the
+//     trailing `@c` of `@c: red\na { color: @c; }` stays a variable reference
+//     inside the recovery ruleset (no `unknownAtRules` lint). Wave136 closed
+//     the last recorded SCSS/LESS validation deviations (missing `@include`
+//     names, unclosed function parentheses, declarations in `@function`
+//     bodies, SCSS nested properties, `@use`/`@forward` preludes and the
+//     SCSS/LESS lexical extensions); wave137 closed the non-term
+//     value-continuation residual (next-line nested selectors / SCSS
+//     at-keywords, the upstream value-term grammar, `!important` /
+//     `!default` / `!global`, missing-value resync, LESS `@plugin` and
+//     invalid-hash mixin references); wave138 closed malformed interpolation
+//     error cascades (SCSS property names, LESS property/selector names),
+//     statements starting at `!`, `!default` / `!global` in parameter
+//     defaults and `@include` argument priority, and comma-selector
+//     `css-selectorexpected` recovery; wave139 closed the last 10 broad-probe
+//     residuals plus LESS detached rulesets/lookups/guards, the mixin
+//     `!default` fallback, unknown-at-rule delimiter scans, SCSS
+//     `@if`/`@for`/`@each`/`@while` prelude recovery (`@else` chains), unary
+//     `not`, `@content(...)` argument markers and LESS backtick escapes. The
+//     captured reference is 614/614 `covered: true`. Remaining non-oracle
+//     gaps are documented in `css_diagnostics.dart`;
+//   * invalid hex-color values in the CSS parser are reported as
+//     `css-invalidvalue` at the token (upstream reports
+//     `css-propertyvalueexpected` plus recovery errors); the SCSS/LESS parser
+//     follows upstream's `_parseHexColor` regexp: SCSS reports
+//     `css-propertyvalueexpected` at an invalid hash (`#12`) and the
+//     declarations-loop recovery, while LESS tolerates `#12` as a
+//     mixin-reference term;
 //   * implemented lint rules: `emptyRules`, `duplicateProperties`,
 //     `unknownProperties`, `unknownAtRules`,
 //     `unknownVendorSpecificProperties` (default ignore);

@@ -2914,12 +2914,12 @@ class DropIntoEditorController {
     // raw too.
     final bool needsClipboard =
         (snippetText != null &&
-            _snippetTemplateNeedsClipboard(snippetText)) ||
+            SnippetParser.guessNeedsClipboard(snippetText)) ||
         (additionalEdit?.edits ?? const <WorkspaceEditOperation>[]).any(
           (WorkspaceEditOperation operation) =>
               operation is WorkspaceTextEdit &&
               (operation.insertAsSnippet ?? false) &&
-              _snippetTemplateNeedsClipboard(operation.textEdit.newText),
+              SnippetParser.guessNeedsClipboard(operation.textEdit.newText),
         );
     final String? Function()? readClipboardText;
     final MonacoClipboard? clipboard = controller.clipboard;
@@ -3296,12 +3296,6 @@ class DropIntoEditorController {
   static DropOrPasteEditResult _failure(String reason) =>
       DropOrPasteEditResult(applied: false, reason: reason);
 }
-
-/// Upstream `SnippetParser.guessNeedsClipboard` (`snippetParser.ts:662-664`):
-/// `/\${?CLIPBOARD/`. Used to decide whether the asynchronous clipboard
-/// service has to be read before a synchronous snippet edit is applied.
-bool _snippetTemplateNeedsClipboard(String template) =>
-    RegExp(r'\$\{?CLIPBOARD').hasMatch(template);
 
 /// Races [future] against [cancelFuture]; resolves to null when cancelled.
 ///

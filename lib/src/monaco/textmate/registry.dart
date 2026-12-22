@@ -13,6 +13,7 @@
 // instances would assign different ids to the same rules.
 
 import 'grammar.dart';
+import 'language_id_configuration.dart';
 import 'line_tokens.dart' show BalancedBracketSelectors;
 import 'onig_lib.dart';
 import 'raw_grammar.dart';
@@ -108,5 +109,54 @@ class SyncRegistry
     );
     _grammars[scopeName] = grammar;
     return grammar;
+  }
+
+  /// 1:1: upstream `TMGrammarFactory.createGrammar(languageId, encodedLanguageId)`
+  /// (`workbench/services/textMate/common/TMGrammarFactory.ts:114-150`), as
+  /// driven by `TextMateTokenizationFeature._createTokenizationSupport`
+  /// (`workbench/services/textMate/browser/textMateTokenizationFeatureImpl.ts:300-301`):
+  /// compiles the grammar with its metadata language slot seeded from the
+  /// standalone language-id table instead of a hard-coded
+  /// `LanguageId.PlainText` (`1`).
+  ///
+  /// [encodeLanguageId] is `LanguageIdCodec.encodeLanguageId` (or its
+  /// tear-off): the host tokens get `encodeLanguageId(languageId)`, so an
+  /// unknown or empty language id becomes `0` (`LanguageId.Null`), never a
+  /// plaintext fallback. [embeddedLanguages] is the grammar contribution's
+  /// `{scopeName: languageId}` map; every target language is encoded through
+  /// the same table and, for a matching scope, `BasicScopeAttributesProvider`
+  /// writes that id into the token metadata's 8-bit language slot — so
+  /// `LineTokens` binary metadata reports the embedded language's id for the
+  /// scope (`EncodedTokenAttributes.getLanguageId(metadata)`). Pass
+  /// [isRegisteredLanguageId] (`monaco.languages.isRegisteredLanguageId`) to
+  /// reproduce upstream `_validateGrammarDefinition`'s filtering of
+  /// unregistered embedded targets
+  /// (`textMateTokenizationFeatureImpl.ts:153-166`).
+  ///
+  /// Like [grammarForScopeName], a grammar already compiled for [scopeName] is
+  /// returned as-is: vscode-textmate's `SyncRegistry` caches by scope name and
+  /// the first load's initial language wins. Callers that need a different
+  /// initial language need a fresh registry (the port's `TextMateCodeTheme`
+  /// builds one per theme).
+  Grammar? grammarForLanguage({
+    required String scopeName,
+    required String languageId,
+    required LanguageIdEncoder encodeLanguageId,
+    Map<String, String> embeddedLanguages = const <String, String>{},
+    bool Function(String languageId)? isRegisteredLanguageId,
+    Map<String, int>? tokenTypes,
+    BalancedBracketSelectors? balancedBracketSelectors,
+  }) {
+    return grammarForScopeName(
+      scopeName,
+      encodeLanguageId(languageId),
+      embeddedLanguages: encodeTextMateEmbeddedLanguages(
+        embeddedLanguages,
+        encodeLanguageId: encodeLanguageId,
+        isRegisteredLanguageId: isRegisteredLanguageId ?? (_) => true,
+      ),
+      tokenTypes: tokenTypes,
+      balancedBracketSelectors: balancedBracketSelectors,
+    );
   }
 }

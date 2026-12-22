@@ -41,6 +41,7 @@
 //   * `StandardTokenType.Other` is what `inspectTokenTypeForScope('text', '')`
 //     derives, and no bracket/balanced-bracket information is attached.
 
+import '../../textmate/encoded_token_attributes.dart';
 import 'tokenization_types.dart';
 
 /// Canonical token type recorded for upstream's empty (`''`) token type.
@@ -99,6 +100,74 @@ TokenizationLineResult nullTokenize(
   tokens: <TokenizedToken>[nullTokenizeToken(lineLength)],
   endState: state,
 );
+
+/// 1:1: upstream `nullTokenizeEncoded(languageId, state)`
+/// (`common/languages/nullTokenize.ts:29-41`).
+///
+/// Returns the flat token array `[0, metadata]` — one token at offset 0 and
+/// no end offset; callers extend it to the line end with
+/// `LineTokens.convertToEndOffset` — and the incoming state unchanged (or
+/// [NullTokenizeState] when [state] is null). [encodedLanguageId] is the
+/// numeric id from `LanguageIdCodec.encodeLanguageId`; unknown/empty language
+/// ids encode to `0` (`LanguageId.Null`). The metadata word is standard token
+/// type `Other`, font style `None`, `ColorId.DefaultForeground` (1) and
+/// `ColorId.DefaultBackground` (2) plus the 8-bit language slot:
+/// `EncodedTokenAttributes.getLanguageId(result.tokens[1])` equals
+/// [encodedLanguageId]. Unlike the port's classic [nullTokenize], this does
+/// not know the line length.
+EncodedTokenizationResult nullTokenizeEncoded(
+  int encodedLanguageId,
+  TokenizerState? state,
+) => EncodedTokenizationResult(
+  tokens: <int>[0, nullTokenizeEncodedMetadata(encodedLanguageId)],
+  endState: state ?? const NullTokenizeState(),
+);
+
+/// The packed metadata word upstream `nullTokenizeEncoded` writes:
+///
+/// ```ts
+/// (languageId << LanguageIdOffset)
+/// | (StandardTokenType.Other << TokenTypeOffset)
+/// | (FontStyle.None << FontStyleOffset)
+/// | (ColorId.DefaultForeground << ForegroundOffset)
+/// | (ColorId.DefaultBackground << BackgroundOffset)
+/// ```
+///
+/// Exposed so the TextMate over-long-line fallback
+/// (`TokenizationSupportWithLineLimit.tokenizeEncoded` upstream) can build the
+/// same `[0, metadata]` token without duplicating the colour ids. `0` for
+/// [encodedLanguageId] yields `0x02008000` (the null-language default token).
+int nullTokenizeEncodedMetadata(int encodedLanguageId) =>
+    EncodedTokenAttributes.set(
+      0,
+      languageId: encodedLanguageId,
+      tokenType: OptionalStandardTokenType.other,
+      fontStyle: FontStyle.none,
+      foreground: _defaultForegroundColorId,
+      background: _defaultBackgroundColorId,
+    );
+
+/// `ColorId.DefaultForeground` (`encodedTokenAttributes.ts:29-33`).
+const int _defaultForegroundColorId = 1;
+
+/// `ColorId.DefaultBackground` (`encodedTokenAttributes.ts:29-33`).
+const int _defaultBackgroundColorId = 2;
+
+/// 1:1: upstream `getDefaultMetadata(topLevelLanguageId)`
+/// (`common/tokens/contiguousTokensStore.ts:247-257`).
+///
+/// The default stream `ContiguousTokensStore.getTokens` returns for a line
+/// that is not in the token store yet: one `Other` token with no font style,
+/// the default foreground/background ids, the model language's 8-bit slot and
+/// `MetadataConsts.BALANCED_BRACKETS_MASK` (the "if there is no grammar, we
+/// just take a guess and try to match brackets" bit). Unlike
+/// [nullTokenizeEncodedMetadata] this word carries the balanced-brackets bit;
+/// both are `0x02008000` plus the language slot otherwise. The model token
+/// store uses it for its "not tokenized yet" read
+/// (`TextModelTokenization.getLineEncodedTokensWithoutTokenizing`).
+int defaultEncodedTokenMetadata(int encodedLanguageId) =>
+    nullTokenizeEncodedMetadata(encodedLanguageId) |
+    EncodedTokenAttributes.balancedBracketsMask;
 
 /// 1:1: the fallback object upstream `getSafeTokenizationSupport` returns for
 /// a language without a registered tokenization support.

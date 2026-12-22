@@ -145,6 +145,9 @@ class _Fixture {
     lineHeights: dynamic ? lineHeights : null,
     viewZoneController: dynamic ? (zoneController ?? zones) : null,
     viewModel: dynamic ? viewModel : null,
+    // These tests pin the solid-bar map; the glyph renderer covers the same
+    // dynamic row mapping in `minimap_character_rendering_test.dart`.
+    renderCharacters: false,
   );
 
   void dispose() {

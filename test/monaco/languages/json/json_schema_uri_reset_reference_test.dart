@@ -26,7 +26,17 @@
 //     count, clearing an inline handle removes its content so the next
 //     validation loads it from the host, clearing a dependency clears the
 //     inline root and transitive loaded dependents, bundled draft contribution
-//     handles and unknown/empty URIs.
+//     handles and unknown/empty URIs;
+//   * failed no-request-service loads: a root `$schema`, a `fileMatch` branch
+//     and an external `$ref` target materialize upstream `UnresolvedSchema`
+//     error handles (`loadSchema` resolves the error into the handle), so
+//     `resetSchema` returns `true` then `false` and the next validation
+//     reloads; resetting a failed `$ref` target clears the inline parent;
+//   * multi-`fileMatch` documents: combined `{allOf: [...]}` validation and
+//     external `$ref` loads match upstream (requests in LIFO branch order).
+//     Deeper combined-root resolution (merged branch nodes, failed-branch `{}`
+//     entries, duplicate/fragment ids, completion/hover and reset sequences)
+//     is pinned by `json_schema_combined_reference_test.dart`.
 
 import 'dart:convert';
 import 'dart:io';
@@ -94,10 +104,14 @@ JsonLanguageService _serviceFor(
     fixture['request'] as Map<String, dynamic>? ?? <String, dynamic>{},
     calls,
   );
+  // `noRequestService` fixtures configure a service without a
+  // schemaRequestService, like upstream `getLanguageService({...})` without
+  // one; the failed load still materializes a handle.
+  final bool noRequestService = fixture['noRequestService'] == true;
   return JsonLanguageService(
     languageId: 'json',
     diagnostics: JsonDiagnosticsOptions.json.copyWith(
-      schemaRequestService: host.call,
+      schemaRequestService: noRequestService ? null : host.call,
     ),
     schemas: _associationsFromJson(
       fixture['schemas'] as List<dynamic>? ?? <dynamic>[],

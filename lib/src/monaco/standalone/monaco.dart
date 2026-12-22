@@ -71,6 +71,9 @@ import '../editor_view/monaco_builtin_themes.dart'
 import '../editor_view/editor_scroll_state.dart' show EditorScrollState;
 import '../editor_view/semi_code_editor.dart'
     show MonacoEditorViewState, MonacoRevealType, SemiCodeEditorHandle;
+import '../editor_view/text_model.dart' show TextModel;
+import '../editor_view/text_model_tokens.dart'
+    show ModelLineEncodedTokens, TextModelTokenization;
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
 import '../language/marker_service.dart';
@@ -292,12 +295,53 @@ class _OpenerRegistration<T> {
 //     decode entry in place. Each [Monaco] facade owns its table (upstream's
 //     `StandaloneServices` is global).
 //   * `monaco.languages.setTokensProvider` / `registerTokensProviderFactory`
-//     cover the typed manual `TokensProvider` adapter only (plus thenable
-//     providers and `onLanguage`/rich-feature-triggered lazy factories).
-//     `EncodedTokensProvider` (binary metadata), `setMonarchTokensProvider`
+//     cover both upstream manual provider kinds: the typed `TokensProvider`
+//     (`MonacoTokensProvider` -> `TokensProviderTokenizationSupport`) and the
+//     binary-metadata `EncodedTokensProvider` (`MonacoEncodedTokensProvider` ->
+//     `EncodedTokensProviderTokenizationSupport`, wave137), plus thenable
+//     providers and `onLanguage`/rich-feature-triggered lazy factories. The
+//     encoded metadata stream is reachable through
+//     `monaco.tokenizers.encodedSupportFor` / `tokenizeEncodedLine` /
+//     `safeTokenizeEncodedLine` and the editor `LineTokens` representation
+//     (`EncodedLineTokens` with `convertToEndOffset`). Since wave141
+//     `Monaco.colorize` / `colorizeModelLine` use the encoded path for every
+//     registered support (`tokenizeEncoded` -> `convertToEndOffset` ->
+//     `mtk<foreground>` + font classes): an `EncodedTokenizationSupport`
+//     directly, or a classic support through the registry's
+//     `ClassicEncodedTokenizationSupport` wrapper (upstream
+//     `Colorizer._actualColorize` calls `tokenizeEncoded` for every support).
+//     An unregistered language takes upstream `Colorizer._fakeColorize`
+//     (`mtk1` default metadata; no port fallback class). `Monaco.tokenize` /
+//     `tokenizeResult` stay the classic scoped path (`Monaco.tokenize` on an
+//     encoded-only provider throws `UnsupportedError('Not supported!')`, like
+//     upstream `monaco.editor.tokenize`). Since wave139 the model-level token
+//     store (`TextModelTokenization`) also keeps an encoded store
+//     (`ModelLineEncodedTokens`, end-offset pairs + end state) for encoded
+//     supports; `MonacoModel.tokenization` owns one and
+//     `Monaco.colorizeModelLine` reads it (`forceTokenization` then
+//     `getLineEncodedTokens`) instead of re-tokenizing the prefix. Editor
+//     rendering still consumes the typed `tokenizeLine` path only (the
+//     classic `getLineTokens` stream). Wave140 ports the editor `TokenTheme`
+//     (`token_theme.dart`), `_toBinaryTokens` and
+//     `ClassicEncodedTokenizationSupport` (`classic_encoded_adapter.dart`):
+//     with the theme installed (`_applyThemeTokenColorMap`) `encodedSupportFor`
+//     wraps every classic support (typed builtins and classic manual
+//     providers), and `tokenizeEncodedLine` / `safeTokenizeEncodedLine` emit
+//     the themable metadata stream for them. Wave141 feeds that wrapper into
+//     `TextModelTokenization` too: for a classic support with the registry
+//     theme `hasEncodedTokenStore` is true, `forceTokenization` /
+//     `getLineEncodedTokens` fill the encoded store through the wrapper, and
+//     the same classic `tokenizeLine` call
+//     (`tokenizeEncodedWithClassicResult`) fills the typed store the editor
+//     renderer reads (one provider call per line, like upstream's single
+//     `tokenizeEncoded`). The `LineTokens` helpers
+//     (`inflate`, `sliceAndInflate`, `sliceZeroCopy`, `withInserted`,
+//     `getTokensInRange`, `getPresentation`, `getInlineStyle`) are ported on
+//     `EncodedLineTokens`. Feeding encoded metadata into the typed editor
+//     renderer remains a recorded gap; `setMonarchTokensProvider`
 //     (explicit `UnsupportedError` stub: no Monarch compiler/lexer in the
-//     port) and the Monarch branch of a `TokensProviderFactory` are recorded
-//     remaining MON-CORE-01 gaps.
+//     port) and the Monarch branch of a `TokensProviderFactory` remain
+//     recorded gaps.
 //   * Explicit language ids are not validated: upstream `createById` turns an
 //     unregistered id into plaintext, while the port keeps it verbatim (e.g.
 //     `languageId: 'dart'`) so custom tokenizer languages keep working, which
@@ -1027,7 +1071,7 @@ final List<MonacoLanguageMetadata> builtinLanguageMetadata =
 /// * The table is append-only, exactly like upstream: there is no
 ///   unregister. A dynamic language keeps its number and decode entry after
 ///   its registration is disposed, and re-registering it reuses that number.
-class LanguageIdCodec {
+class LanguageIdCodec implements LanguageIdDecoder {
   LanguageIdCodec() {
     _register(nullLanguageId, nullEncodedLanguageId);
     _register(plaintextLanguageId, plaintextEncodedLanguageId);
@@ -1079,6 +1123,11 @@ class LanguageIdCodec {
   /// and an unknown or out-of-range number (including a negative one, which
   /// Dart would otherwise index from the end of the list) decodes to
   /// [nullLanguageId] too.
+  ///
+  /// Implements [LanguageIdDecoder], the decoder half of upstream
+  /// `ILanguageIdCodec` that editor `LineTokens` uses for
+  /// [EncodedLineTokens.getLanguageId].
+  @override
   String decodeLanguageId(int languageId) {
     if (languageId < 0 || languageId >= _languageIdToLanguage.length) {
       return nullLanguageId;
@@ -1807,11 +1856,15 @@ class MonacoLanguageRegistry {
   ///   (`standaloneLanguages.ts:434-436`), so the provider is resolved
   ///   lazily/memoized just like a factory and a future resolving to null
   ///   leaves the language on the null-tokenization fallback.
-  /// * A direct [MonacoTokensProvider] is adapted with
-  ///   [TokensProviderTokenizationSupport] and registered synchronously via
+  /// * A direct manual provider is adapted and registered synchronously via
   ///   `TokenizationRegistry.register(languageId, adapter)`
   ///   (`standaloneLanguages.ts:437`), which fires the registry change event
-  ///   and makes bound models re-tokenize. A direct `null` is rejected with
+  ///   and makes bound models re-tokenize. A [MonacoTokensProvider] uses
+  ///   [TokensProviderTokenizationSupport]; a [MonacoEncodedTokensProvider]
+  ///   uses [EncodedTokensProviderTokenizationSupport] (the port of
+  ///   `EncodedTokenizationSupportAdapter`, `standaloneLanguages.ts:115-139`),
+  ///   selected exactly like upstream's `isEncodedTokensProvider`
+  ///   (`'tokenizeEncoded' in provider`). A direct `null` is rejected with
   ///   [ArgumentError] (upstream would fail in its adapter).
   /// * Disposal mirrors upstream `TokenizationRegistry.register`'s disposable:
   ///   the support is removed only if it is still the current one, then the
@@ -1822,16 +1875,52 @@ class MonacoLanguageRegistry {
   ///   the same language is not touched by `register`/its disposal, exactly
   ///   like upstream.)
   /// * Upstream accepts a manual `TokensProvider` or an
-  ///   `EncodedTokensProvider` (and a thenable of either). The port models the
-  ///   typed manual [MonacoTokensProvider] only; the binary encoded provider
-  ///   is a recorded remaining gap (passing one fails the parameter type).
+  ///   `EncodedTokensProvider` (and a thenable of either); both are accepted
+  ///   here as [MonacoTokensProvider] / [MonacoEncodedTokensProvider]
+  ///   ([MonacoTokenizationProvider] is their shared supertype).
+  /// * An encoded provider's `tokenizeEncoded` result is exposed through the
+  ///   registered [EncodedTokensProviderTokenizationSupport] (reachable via
+  ///   `monaco.tokenizers.encodedSupportFor(languageId)`,
+  ///   `monaco.tokenizers.tokenizeEncodedLine` and
+  ///   `safeTokenizeEncodedLine`). `Monaco.colorize` /
+  ///   `Monaco.colorizeModelLine` consume that encoded stream for encoded
+  ///   supports exactly where upstream `Colorizer` calls `tokenizeEncoded`,
+  ///   even when the provider also overrides the optional classic `tokenize`.
+  ///   The classic path (`Monaco.tokenize`, `tokenizeResult`, the typed model
+  ///   stream) uses the provider's optional classic `tokenize` when it
+  ///   overrides it; an encoded-only provider makes that path throw
+  ///   `UnsupportedError('Not supported!')` — the port of upstream's
+  ///   `EncodedTokenizationSupportAdapter.tokenize` error — and the `safe*`
+  ///   classic paths fall back to null tokenization. An encoded provider's
+  ///   model lines live in the model's encoded token store
+  ///   (`TextModelTokenization`: `ModelLineEncodedTokens`, filled through
+  ///   `safeTokenizeEncodedLine`; `MonacoModel.tokenization` owns one and
+  ///   `Monaco.colorizeModelLine` consumes it), while the typed
+  ///   `getLineTokens` stream and editor rendering still read the classic
+  ///   `ModelLineTokens` store (null-tokenization fallback for encoded-only
+  ///   providers) — that residual is recorded in the audit.
+  /// * Wave140: a classic manual provider (like every typed builtin) also has
+  ///   an encoded stream. `monaco.tokenizers.encodedSupportFor(languageId)`
+  ///   returns a cached [ClassicEncodedTokenizationSupport] wrapper around the
+  ///   registered support when the registry has a token theme (`Monaco`
+  ///   installs the current standalone theme's `TokenTheme`); its
+  ///   `tokenizeEncoded` is upstream
+  ///   `TokenizationSupportAdapter.tokenizeEncoded` / `_toBinaryTokens`:
+  ///   theme scope match -> foreground/background/font-style ids, standard
+  ///   token type bits, the encoded language id and the balanced-brackets
+  ///   bit, start-offset pairs with equal adjacent metadata collapsed.
+  ///   `supportFor` still returns the classic adapter used by the typed
+  ///   `Monaco.tokenize` path, while wave141 makes `Monaco.colorize` /
+  ///   `colorizeModelLine` and the classic model encoded store use the
+  ///   wrapper too (upstream `Colorizer._actualColorize` calls
+  ///   `tokenizeEncoded` for every support).
   ///
   /// `monaco.languages` IS this [MonacoLanguageRegistry], so this method is
   /// the `Monaco.languages.setTokensProvider` entry point; [Monaco] also
   /// documents it as its token-provider API.
   MonacoSubscription setTokensProvider(
     String languageId,
-    FutureOr<MonacoTokensProvider?> providerOrFuture,
+    FutureOr<MonacoTokenizationProvider?> providerOrFuture,
   ) {
     if (!isRegisteredLanguageId(languageId)) {
       throw StateError(
@@ -1839,24 +1928,24 @@ class MonacoLanguageRegistry {
       );
     }
     if (providerOrFuture is Future) {
-      final Future<MonacoTokensProvider?> future =
-          providerOrFuture as Future<MonacoTokensProvider?>;
+      final Future<MonacoTokenizationProvider?> future =
+          providerOrFuture as Future<MonacoTokenizationProvider?>;
       return registerTokensProviderFactory(languageId, () => future);
     }
-    final MonacoTokensProvider? provider = providerOrFuture;
+    final MonacoTokenizationProvider? provider = providerOrFuture;
     if (provider == null) {
       throw ArgumentError.value(
         providerOrFuture,
         'providerOrFuture',
-        'expected a MonacoTokensProvider or a Future resolving to one',
+        'expected a MonacoTokensProvider, a MonacoEncodedTokensProvider or '
+        'a Future resolving to one',
       );
     }
-    final TokensProviderTokenizationSupport support =
-        TokensProviderTokenizationSupport(
-          languageId: languageId,
-          provider: provider,
-          tokenPostfix: _tokensProviderPostfix(languageId),
-        );
+    final TokenizationSupport support = _createTokenizationSupportAdapter(
+      languageId,
+      provider,
+      _tokensProviderPostfix(languageId),
+    );
     final TokenizationRegistration registration = _tokenizers.register(
       languageId,
       support,
@@ -1901,12 +1990,15 @@ class MonacoLanguageRegistry {
   ///   later does not register its support (`TokenizationSupportFactoryData
   ///   ._isDisposed`). Disposing twice is harmless.
   /// * The factory's resolved provider is wrapped in
-  ///   [TokensProviderTokenizationSupport] with the language's token postfix
-  ///   (see [setTokensProvider] / [TokensProviderTokenizationSupport]). The
-  ///   upstream branch where the factory resolves to a Monarch language
-  ///   definition (`MonarchTokenizer`, `standaloneLanguages.ts:417-419`) is
-  ///   not ported; the factory's typed return only admits a
-  ///   [MonacoTokensProvider].
+  ///   [TokensProviderTokenizationSupport] (classic) or
+  ///   [EncodedTokensProviderTokenizationSupport] (encoded) with the
+  ///   language's token postfix (see [setTokensProvider] and
+  ///   `createTokenizationSupportAdapter`, `standaloneLanguages.ts:390-406`),
+  ///   picked from the resolved provider type. The upstream branch where the
+  ///   factory resolves to a Monarch language definition (`MonarchTokenizer`,
+  ///   `standaloneLanguages.ts:417-419`) is not ported; the factory may
+  ///   resolve to a [MonacoTokensProvider] or a
+  ///   [MonacoEncodedTokensProvider].
   MonacoSubscription registerTokensProviderFactory(
     String languageId,
     MonacoTokensProviderFactory factory,
@@ -1918,13 +2010,13 @@ class MonacoLanguageRegistry {
       () async {
         // `const result = await Promise.resolve(factory.create()); if (!result)
         // return null;` (`standaloneLanguages.ts:410-412`).
-        final MonacoTokensProvider? provider = await factory();
+        final MonacoTokenizationProvider? provider = await factory();
         if (provider == null) return null;
         // `return createTokenizationSupportAdapter(languageId, result);`
-        return TokensProviderTokenizationSupport(
-          languageId: languageId,
-          provider: provider,
-          tokenPostfix: tokenPostfix,
+        return _createTokenizationSupportAdapter(
+          languageId,
+          provider,
+          tokenPostfix,
         );
       },
     );
@@ -1933,6 +2025,28 @@ class MonacoLanguageRegistry {
       lazyFactory,
     );
     return MonacoSubscription(registration.dispose);
+  }
+
+  /// `createTokenizationSupportAdapter` (`standaloneLanguages.ts:390-406`):
+  /// picks the encoded adapter for a [MonacoEncodedTokensProvider] and the
+  /// classic adapter otherwise.
+  TokenizationSupport _createTokenizationSupportAdapter(
+    String languageId,
+    MonacoTokenizationProvider provider,
+    String tokenPostfix,
+  ) {
+    if (provider is MonacoEncodedTokensProvider) {
+      return EncodedTokensProviderTokenizationSupport(
+        languageId: languageId,
+        provider: provider,
+        tokenPostfix: tokenPostfix,
+      );
+    }
+    return TokensProviderTokenizationSupport(
+      languageId: languageId,
+      provider: provider as MonacoTokensProvider,
+      tokenPostfix: tokenPostfix,
+    );
   }
 
   /// Upstream `monaco.languages.setMonarchTokensProvider`
@@ -1946,7 +2060,8 @@ class MonacoLanguageRegistry {
   /// [languageDef] is typed `Object` because the port has no
   /// `IMonarchLanguage` value type. A thenable/definition is never inspected
   /// or registered. Use [setTokensProvider] or
-  /// [registerTokensProviderFactory] with a [MonacoTokensProvider] instead.
+  /// [registerTokensProviderFactory] with a [MonacoTokensProvider] or a
+  /// [MonacoEncodedTokensProvider] instead.
   MonacoSubscription setMonarchTokensProvider(
     String languageId,
     Object languageDef,
@@ -1956,7 +2071,8 @@ class MonacoLanguageRegistry {
       'Flutter port: the Monarch compiler/lexer is not ported. Use '
       'Monaco.languages.setTokensProvider or '
       'Monaco.languages.registerTokensProviderFactory with a '
-      'MonacoTokensProvider for "$languageId".',
+      'MonacoTokensProvider or MonacoEncodedTokensProvider for '
+      '"$languageId".',
     );
   }
 
@@ -2185,6 +2301,11 @@ String _basename(String path) {
 ///   * [languageId] behaves like `ITextModel.setLanguage`: writing the same id
 ///     is a no-op, a change notifies the owning service and therefore
 ///     `Monaco.onDidChangeModelLanguage`;
+///   * [tokenization] is the model-level tokenization part
+///     (`ITextModel.tokenization`): it holds the classic and encoded token
+///     stores, is reset by content edits and language switches, and is bound
+///     to the facade's tokenization registry on first encoded use (see
+///     [Monaco.colorizeModelLine]);
 ///   * [dispose] removes the model from its service, fires
 ///     `onWillDisposeModel` once and releases an owned [Document]. This works
 ///     even when the model was not destroyed through the service, like
@@ -2195,6 +2316,7 @@ class MonacoModel implements DiffTextModel {
     required this.document,
     required String languageId,
     bool ownsDocument = false,
+    this.encodedLanguageIdEncoder,
     void Function(MonacoModel model)? onDispose,
     void Function(
       MonacoModel model,
@@ -2205,7 +2327,10 @@ class MonacoModel implements DiffTextModel {
   }) : _ownsDocument = ownsDocument,
        _onDispose = onDispose,
        _onLanguageChanged = onLanguageChanged,
-       _languageId = languageId;
+       _languageId = languageId {
+    // Upstream `TextModel._onDidChangeContent` -> `_invalidateLineTokens`.
+    document.addContentListener(_handleDocumentContentChanged);
+  }
 
   @override
   final String id;
@@ -2213,6 +2338,13 @@ class MonacoModel implements DiffTextModel {
   @override
   final Document document;
   final bool _ownsDocument;
+
+  /// Upstream `ILanguageService.languageIdCodec.encodeLanguageId`: the 8-bit
+  /// language slot the encoded store's null-tokenization fallback uses.
+  /// [Monaco.createModel] passes the facade's codec; a model built directly
+  /// through [MonacoModelService] has none and encodes to
+  /// `LanguageId.nullId` (`0`).
+  final int Function(String languageId)? encodedLanguageIdEncoder;
   final void Function(MonacoModel model)? _onDispose;
   final void Function(
     MonacoModel model,
@@ -2222,6 +2354,39 @@ class MonacoModel implements DiffTextModel {
   _onLanguageChanged;
   String _languageId;
   bool _disposed = false;
+
+  TextModelTokenization? _tokenization;
+  TextModel? _tokenizationModel;
+
+  /// 1:1: `ITextModel.tokenization` — the model-level tokenization part
+  /// (`common/model/tokens/tokenizationTextModelPart.ts`).
+  ///
+  /// Created lazily on first use over a `TextModel.wrap(document)` view (the
+  /// standalone model predates this part; the view is not attached/disposed so
+  /// the document stays owned by [MonacoModel]). It owns the classic
+  /// `ModelLineTokens` store and the encoded [ModelLineEncodedTokens] store;
+  /// [Monaco.colorizeModelLine] reads it for encoded languages, and content
+  /// edits, language switches and registry changes invalidate it. The encoded
+  /// store's `nullTokenizeEncoded` fallback gets the facade's language codec
+  /// through [encodedLanguageIdEncoder].
+  TextModelTokenization get tokenization {
+    TextModelTokenization? tokenization = _tokenization;
+    if (tokenization == null) {
+      // Preserve the document's auto-whitespace flag: `TextModel.wrap`
+      // assigns its option back onto the shared document.
+      final TextModel view = TextModel.wrap(
+        document,
+        languageId: _languageId,
+        trimAutoWhitespace: document.trimAutoWhitespace,
+      );
+      _tokenizationModel = view;
+      tokenization =
+          TextModelTokenization(view)
+            ..encodedLanguageIdEncoder = encodedLanguageIdEncoder;
+      _tokenization = tokenization;
+    }
+    return tokenization;
+  }
 
   @override
   bool get isDisposed => _disposed;
@@ -2236,7 +2401,17 @@ class MonacoModel implements DiffTextModel {
     if (_languageId == value) return;
     final String oldLanguageId = _languageId;
     _languageId = value;
+    // `TextModel.setLanguage`: reset the token store before notifying, so the
+    // bound tokenization part drops both cached prefixes and then adopts the
+    // new language's support.
+    _tokenization?.resetTokenization();
+    final TextModel? view = _tokenizationModel;
+    if (view != null && view.languageId != value) view.setLanguage(value);
     _onLanguageChanged?.call(this, oldLanguageId, value);
+  }
+
+  void _handleDocumentContentChanged(DocumentContentChangedEvent event) {
+    _tokenization?.handleContentChanged(event);
   }
 
   void dispose() {
@@ -2253,7 +2428,12 @@ class MonacoModel implements DiffTextModel {
   }
 
   void _markDisposed() {
+    if (_disposed) return;
     _disposed = true;
+    document.removeContentListener(_handleDocumentContentChanged);
+    // Keep the part reachable (like `TextModel.dispose` keeps its
+    // `tokenization`), but release its support, caches and registry binding.
+    _tokenization?.dispose();
   }
 
   void _disposeOwnedDocument() {
@@ -2289,11 +2469,19 @@ class MonacoModelService {
   /// line language inference before delegating here. Calling this service
   /// method directly therefore keeps the explicit default `'plaintext'` and
   /// does not infer a language.
+  ///
+  /// [encodedLanguageIdEncoder] is the upstream
+  /// `ILanguageService.languageIdCodec.encodeLanguageId` hook the model's
+  /// [MonacoModel.tokenization] encoded store uses for `nullTokenizeEncoded`
+  /// fallback metadata; [Monaco.createModel] passes
+  /// `Monaco.languages.getEncodedLanguageId`. Without it the model has no
+  /// codec and encodes to `LanguageId.nullId` (`0`).
   MonacoModel createModel({
     required String id,
     String text = '',
     String languageId = 'plaintext',
     Document? document,
+    int Function(String languageId)? encodedLanguageIdEncoder,
   }) {
     if (_models.containsKey(id)) {
       throw StateError(
@@ -2305,6 +2493,7 @@ class MonacoModelService {
       document: document ?? Document.create(text),
       languageId: languageId,
       ownsDocument: document == null,
+      encodedLanguageIdEncoder: encodedLanguageIdEncoder,
       onDispose: _handleModelDisposed,
       onLanguageChanged: _handleLanguageChanged,
     );
@@ -4036,8 +4225,23 @@ class Monaco {
   /// While an override is active (`MonacoThemeService.colorMapFor`) every
   /// theme switch keeps pushing the override table, exactly like upstream.
   void _applyThemeTokenColorMap() {
+    final MonacoTheme theme = MonacoThemes.currentTheme;
+    // The classic -> encoded adapter (`_toBinaryTokens`) matches classic
+    // scopes against the standalone theme's editor `TokenTheme`
+    // (`standaloneLanguages.ts:211-212` reads
+    // `standaloneThemeService.getColorTheme().tokenTheme`). Install it, and
+    // the facade's language-id codec (`languageIdCodec.encodeLanguageId`),
+    // BEFORE the colour-map update: `setColorMap` synchronously fires the
+    // `changedColorMap` event whose listeners may re-tokenize, and they must
+    // already see the new theme. The theme's colour ids are seeded from the
+    // same TextMate colour table `MonacoThemeService.themeColorMapFor`
+    // produces, so metadata ids and the registry's colour table agree.
+    tokenizers.setTokenTheme(TokenTheme.fromRawTheme(theme.tokenTheme));
+    tokenizers.setEncodedLanguageIdEncoder(
+      (String languageId) => languages.getEncodedLanguageId(languageId),
+    );
     tokenizers.setColorMap(
-      MonacoThemeService.colorMapFor(MonacoThemes.currentTheme),
+      MonacoThemeService.colorMapFor(theme),
     );
   }
 
@@ -4297,6 +4501,7 @@ class Monaco {
       text: text,
       languageId: resolvedLanguageId,
       document: document,
+      encodedLanguageIdEncoder: languages.getEncodedLanguageId,
     );
   }
 
@@ -4542,19 +4747,37 @@ class Monaco {
 
   /// Escaped HTML view of a line/string, useful for non-widget hosts.
   ///
-  /// Every token becomes `<span class="mtk-<type>">...</span>`, where `<type>`
-  /// is the canonical token class ([MonacoToken.type]): real tokenizer classes
-  /// such as `keyword`, `delimiter.parenthesis`, `string.key`, `tag`,
-  /// `attribute.value.hex`, or `text` for the null-tokenization fallback of
-  /// an unregistered language. Un-tokenized gaps (line breaks in real
-  /// tokenizer output) are emitted as escaped plain text, so the returned HTML
-  /// reproduces the input text when stripped, except that tabs are expanded to
-  /// spaces at [tabSize] tab stops (see below).
+  /// Every registered support is rendered through upstream's encoded colorizer
+  /// path (see [_colorizeEncoded]): `tokenizeEncoded` ->
+  /// `LineTokens.convertToEndOffset` -> metadata class names
+  /// (`mtk<foreground>` plus `mtki`/`mtkb`/`mtku`/`mtks`), matching
+  /// `Colorizer._actualColorize` (`colorizer.ts:182-222`) and
+  /// `TokenMetadata.getClassNameFromMetadata` (`encodedTokenAttributes.ts:
+  /// 125-144`). This covers encoded providers, classic built-in tokenizers and
+  /// classic manual providers alike: `encodedSupportFor` wraps a classic
+  /// support in `ClassicEncodedTokenizationSupport` (`_toBinaryTokens` with the
+  /// theme's `TokenTheme`) whenever the facade theme is installed, like
+  /// upstream's `TokenizationSupportAdapter` implementing both `tokenize` and
+  /// `tokenizeEncoded`. A hybrid provider's encoded stream takes precedence
+  /// over its optional classic `tokenize`.
   ///
-  /// Null-tokenization fallback tokens (no language tokenizer registered, and
-  /// `allowFallback` left true) additionally carry the `mtk-fallback` class,
-  /// so consumers can tell the upstream null fallback from a real language
-  /// token.
+  /// An unregistered language takes upstream `_fakeColorize`
+  /// (`colorizer.ts:111-167`): every non-empty line is one token with the
+  /// default metadata (`FontStyle.None`, `ColorId.DefaultForeground` 1,
+  /// `ColorId.DefaultBackground` 2) and renders as
+  /// `<span class="mtk1">...</span>`; an empty line emits no span. The
+  /// `monaco-editor` 0.57 Node oracle confirms `mtk1` for an unknown language;
+  /// there is no port `mtk-fallback` marker. The port-only
+  /// `allowFallback: false` strict guard still throws a `StateError` for an
+  /// unregistered language before rendering.
+  ///
+  /// The HTML stays the port's simplified shape (spans + escaped gaps + `\n`
+  /// between lines; upstream wraps lines in nested spans and `<br/>`).
+  ///
+  /// A classic support in a bare registry with no token theme installed has no
+  /// encoded wrapper; the colorizer then keeps the typed `mtk-<type>` fallback
+  /// (the standalone theme service always installs a theme, so `Monaco`
+  /// normally never takes this path).
   ///
   /// Tabs are expanded to spaces at [tabSize] column tab stops before the
   /// spans are emitted, the way upstream `Colorizer.colorize` renders through
@@ -4588,8 +4811,8 @@ class Monaco {
   /// tokenization registry (`colorizer.ts:52-73`). The `getLanguageIdByMimeType`
   /// lookup exists only in `Colorizer.colorizeElement` (`colorizer.ts:39`), a
   /// DOM-only entry point that is UnsupportedError in the port. A mime type
-  /// such as `application/json` is therefore unregistered here and takes the
-  /// null-tokenization fallback, matching upstream.
+  /// such as `application/json` is therefore unregistered here and takes
+  /// upstream `_fakeColorize` (`mtk1` spans), matching upstream.
   String colorize(
     String text, {
     String languageId = 'plaintext',
@@ -4597,6 +4820,38 @@ class Monaco {
     int tabSize = 4,
   }) {
     final String source = startsWithUTF8BOM(text) ? text.substring(1) : text;
+    // Upstream `Colorizer.colorize` (`colorizer.ts:52-73`): an unregistered
+    // language (or a registered language with no tokenizer) takes
+    // `_fakeColorize`; otherwise the colorizer calls `tokenizeEncoded` on the
+    // support (`_actualColorize`) – for classic supports that is the
+    // `ClassicEncodedTokenizationSupport` wrapper `encodedSupportFor` builds
+    // from the registry's token theme (`TokenizationSupportAdapter` upstream
+    // implements `tokenize` and `tokenizeEncoded`), rendering
+    // `mtk<foreground>` + font style classes.
+    final bool registered = tokenizers.isRegistered(languageId);
+    final EncodedTokenizationSupport? encoded =
+        tokenizers.encodedSupportFor(languageId);
+    if (encoded == null && !registered) {
+      // `_fakeColorize`: default metadata (`FontStyle.None`,
+      // `ColorId.DefaultForeground` 1, `ColorId.DefaultBackground` 2) renders
+      // as `mtk1`. `allowFallback: false` is the port-only strict guard: it
+      // throws the same StateError as `tokenizeResult` before rendering.
+      if (!allowFallback) {
+        tokenizeResult(source, languageId: languageId, allowFallback: false);
+      }
+      return _colorizeFakeText(source, tabSize);
+    }
+    if (encoded != null) {
+      return _colorizeEncoded(
+        source,
+        languageId: languageId,
+        tabSize: tabSize,
+      );
+    }
+    // A registered classic support in a bare registry with no token theme
+    // installed has no encoded wrapper (`encodedSupportFor` is null; the
+    // standalone theme service always has a theme, so this only happens when
+    // a host clears the registry theme). Keep the typed fallback there.
     final List<MonacoToken> tokens = tokenizeResult(
       source,
       languageId: languageId,
@@ -4605,11 +4860,41 @@ class Monaco {
     return _renderColorizedText(source, tokens, tabSize);
   }
 
+  /// Upstream `_fakeColorize` (`standalone/browser/colorizer.ts:111-167`) for
+  /// an unregistered language: every line is one token with the default
+  /// metadata (`FontStyle.None`, `ColorId.DefaultForeground` 1,
+  /// `ColorId.DefaultBackground` 2), so `TokenMetadata.getClassNameFromMetadata`
+  /// yields `mtk1`. Verified against `monaco-editor` 0.57 Node oracle: an
+  /// unknown language renders `mtk1` spans (no port-invented `mtk-fallback`
+  /// marker), an empty line has no span, and tabs expand at [tabSize] stops.
+  /// The port keeps its simplified HTML shape (`<span class="mtk1">` for
+  /// non-empty lines, escaped gaps, plain `\n` between lines).
+  String _colorizeFakeText(String text, int tabSize) {
+    final List<String> lines = text.split('\n');
+    final StringBuffer out = StringBuffer();
+    final _TabExpandWriter writer = _TabExpandWriter(tabSize);
+    for (int i = 0; i < lines.length; i++) {
+      final String line = lines[i];
+      if (line.isNotEmpty) {
+        out.write('<span class="mtk1">');
+        writer.writeHtml(out, line, 0, line.length);
+        out.write('</span>');
+      }
+      if (i != lines.length - 1) {
+        writer.writeHtml(out, '\n', 0, 1);
+      }
+    }
+    return out.toString();
+  }
+
   /// Renders [tokens] (document-relative ranges over [text]) as escaped HTML
   /// with tabs expanded at [tabSize] column tab stops.
   ///
-  /// Shared by [colorize] and [colorizeModelLine] so both use the same
-  /// token-class mapping, escaping and tab-column state.
+  /// Used only by [colorize]'s typed fallback for a classic support in a bare
+  /// registry with no token theme installed (`encodedSupportFor` is null).
+  /// Normal `Monaco` instances always have a theme, so every registered
+  /// support and the unregistered `_fakeColorize` path go through
+  /// [_colorizeEncoded] / [_colorizeFakeText] instead.
   String _renderColorizedText(
     String text,
     List<MonacoToken> tokens,
@@ -4622,10 +4907,7 @@ class Monaco {
       if (token.startIndex > cursor) {
         writer.writeHtml(out, text, cursor, token.startIndex);
       }
-      final String classes = token.isFallback
-          ? 'mtk-${token.type} mtk-fallback'
-          : 'mtk-${token.type}';
-      out.write('<span class="$classes">');
+      out.write('<span class="mtk-${token.type}">');
       writer.writeHtml(out, text, token.startIndex, token.endIndex);
       out.write('</span>');
       cursor = token.endIndex;
@@ -4634,6 +4916,100 @@ class Monaco {
       writer.writeHtml(out, text, cursor, text.length);
     }
     return out.toString();
+  }
+
+  /// Encoded counterpart of the [colorize] loop: upstream
+  /// `Colorizer._actualColorize` (`standalone/browser/colorizer.ts:182-222`).
+  ///
+  /// For every registered support this mirrors upstream even for hybrid
+  /// providers that also implement the classic `tokenize`: an encoded
+  /// [EncodedTokenizationSupport], or a classic support wrapped by the
+  /// registry's [ClassicEncodedTokenizationSupport] (`encodedSupportFor`,
+  /// upstream `TokenizationSupportAdapter.tokenizeEncoded`). The colorizer
+  /// asks for `tokenizeEncoded`, runs `LineTokens.convertToEndOffset` on each
+  /// line's pairs with `line.length`, and renders the encoded `LineTokens`
+  /// (metadata class names `mtk<foreground>` + `mtki`/`mtkb`/`mtku`/`mtks`
+  /// through `TokenMetadata.getClassNameFromMetadata`,
+  /// `encodedTokenAttributes.ts:125-144`). State flows from line to line
+  /// (`tokenizeEncoded`'s `endState`); a provider throw propagates like
+  /// upstream `_actualColorize` (which has no try/catch around
+  /// `tokenizeEncoded`).
+  ///
+  /// The port's HTML stays simplified: spans are separated by escaped plain
+  /// gaps and a plain `\n` between lines (upstream emits nested spans and
+  /// `&lt;br/&gt;`), tabs expand at [tabSize] column stops, and lines are split
+  /// on `\n` only. The registry line limit
+  /// (`editor.maxTokenizationLineLength`) applies through
+  /// [tokenizers].tokenizeEncodedLine, whose over-long-line fallback is
+  /// `nullTokenizeEncoded(encodedLanguageId, state)` -> one
+  /// `[line.length, defaultMetadata]` token rendered as `mtk1`.
+  String _colorizeEncoded(
+    String source, {
+    required String languageId,
+    required int tabSize,
+  }) {
+    final List<String> lines = source.split('\n');
+    final StringBuffer out = StringBuffer();
+    final _TabExpandWriter writer = _TabExpandWriter(tabSize);
+    final int encodedLanguageId = languages.getEncodedLanguageId(languageId);
+    TokenizerState? state;
+    for (int i = 0; i < lines.length; i++) {
+      final String line = lines[i];
+      final EncodedTokenizationResult result = tokenizers
+          .tokenizeEncodedLine(
+            line,
+            languageId: languageId,
+            state: state,
+            encodedLanguageId: encodedLanguageId,
+          )!;
+      final EncodedLineTokens lineTokens = EncodedLineTokens.fromStartOffsets(
+        result.tokens,
+        line,
+        languages.languageIdCodec,
+      );
+      _writeEncodedLineHtml(out, writer, line, lineTokens);
+      if (i != lines.length - 1) {
+        // The separator holds no token; writing it through the tab writer
+        // resets the visible column for the next line (`\n` is not escaped by
+        // `HtmlEscape`).
+        writer.writeHtml(out, '\n', 0, 1);
+      }
+      state = result.endState;
+    }
+    return out.toString();
+  }
+
+  /// Renders one line of encoded [tokens] as the port's simplified HTML:
+  /// each token becomes `<span class="<getClassName>">`, uncovered text is
+  /// escaped plain text, tabs expand at the writer's tab stops.
+  ///
+  /// The walk mirrors upstream `transformAndRemoveOverflowing`
+  /// (`viewLineRenderer.ts:585-616`): tokens ending at or before the current
+  /// offset are skipped (zero-length tokens produce no span), and a token
+  /// ending at/after the line end is clamped to the line length and ends the
+  /// walk. Malformed decreasing end offsets are skipped instead of rendering
+  /// backwards (port robustness; `EncodedLineTokens.convertToEndOffset`
+  /// itself stays upstream-faithful and does not normalize).
+  void _writeEncodedLineHtml(
+    StringBuffer out,
+    _TabExpandWriter writer,
+    String line,
+    EncodedLineTokens tokens,
+  ) {
+    int cursor = 0;
+    for (int i = 0; i < tokens.getCount(); i++) {
+      final int end = tokens.getEndOffset(i);
+      if (end <= cursor) continue;
+      final int clampedEnd = end > line.length ? line.length : end;
+      out.write('<span class="${tokens.getClassName(i)}">');
+      writer.writeHtml(out, line, cursor, clampedEnd);
+      out.write('</span>');
+      cursor = clampedEnd;
+      if (end >= line.length) break;
+    }
+    if (cursor < line.length) {
+      writer.writeHtml(out, line, cursor, line.length);
+    }
   }
 
   /// Colorizes line [lineNumber] (1-based; clamped to the model's line count)
@@ -4653,14 +5029,37 @@ class Monaco {
   /// a throwing tokenizer falls back to null tokenization and keeps the
   /// incoming state).
   ///
-  /// [tabSize] is forwarded to [colorize] so tabs expand at the requested tab
-  /// stops (upstream `Colorizer.colorizeModelLine` passes its `tabSize`
-  /// argument, default 4, to `colorizeLine`;
+  /// [tabSize] is forwarded to the renderer so tabs expand at the requested
+  /// tab stops (the classic path forwards it to [colorize]; the encoded path
+  /// uses the same `_TabExpandWriter`) (upstream `Colorizer.colorizeModelLine`
+  /// passes its `tabSize` argument, default 4, to `colorizeLine`;
   /// `standalone/browser/colorizer.ts:101-108`, `standaloneEditor.ts:363-366`).
   /// Unlike [colorize], the line is not BOM-stripped: upstream
   /// `colorizeModelLine` renders `model.getLineContent(lineNumber)` directly,
   /// and model content excludes the BOM (the piece tree captures it separately
   /// at creation), so a BOM never shifts tab columns in a model line.
+  ///
+  /// Every registered support — encoded providers and classic supports wrapped
+  /// by the registry's `ClassicEncodedTokenizationSupport` alike — renders
+  /// from the model's encoded token store ([_colorizeEncodedModelLine]). The
+  /// store is `model.tokenization` (upstream `ITextModel.tokenization`): on
+  /// first use it is bound to [tokenizers], then `forceTokenization(lineNumber)`
+  /// fills the invalid suffix through the requested line via the upstream
+  /// `safeTokenize` seam (state carry, `editor.maxTokenizationLineLength`
+  /// fallback, throwing tokenizer / `getInitialState` fallback) and
+  /// `getLineEncodedTokens(line)` returns the cached end-offset pairs
+  /// (`ModelLineEncodedTokens`); they are wrapped as `EncodedLineTokens`
+  /// (`LineTokens`) and rendered with metadata class names
+  /// (`mtk<foreground>` + font-style classes), matching upstream's model
+  /// `Colorizer.colorizeModelLine` path. For a classic support the wrapper
+  /// fills the encoded store and the typed store from the same classic
+  /// `tokenizeLine` call, so the editor renderer's `getLineTokens` stream
+  /// keeps working. Repeated calls reuse the cached prefix (only invalid lines
+  /// are tokenized); edits, language switches,
+  /// registry/provider/colour-map/line-limit changes and `resetTokenization`
+  /// invalidate it. A model without a tokenizer renders upstream's default
+  /// encoded metadata (`mtk1`, no fallback class); a classic support in a bare
+  /// registry with no theme keeps the typed fallback.
   String colorizeModelLine(
     MonacoModel model,
     int lineNumber, {
@@ -4669,6 +5068,29 @@ class Monaco {
     final int line = lineNumber.clamp(1, model.document.getLineCount());
     final String content = model.document.getLineContent(line);
     final String languageId = model.languageId;
+    // Upstream `Colorizer.colorizeModelLine` (`colorizer.ts:104-109`) reads
+    // the model's token store, which is encoded for every support
+    // (`safeTokenize` -> `tokenizeEncoded`). Classic supports therefore use
+    // the registry's `ClassicEncodedTokenizationSupport` wrapper too; a model
+    // without a tokenizer renders the store's default/null encoded stream
+    // (`mtk1`), not the typed fallback marker.
+    final EncodedTokenizationSupport? encoded =
+        tokenizers.encodedSupportFor(languageId);
+    if (encoded != null) {
+      return _colorizeEncodedModelLine(
+        model,
+        line,
+        content,
+        tabSize: tabSize,
+      );
+    }
+    if (!tokenizers.isRegistered(languageId)) {
+      // Upstream's model store for a language without a tokenizer yields the
+      // null encoded token (`nullTokenizeEncoded`), rendered as `mtk1`.
+      return _colorizeFakeText(content, tabSize);
+    }
+    // A registered classic support without a registry token theme keeps the
+    // typed path (see [colorize]).
     // Rebuild the token state from line 1 up to the requested line, exactly
     // like `updateTokensUntilLine(builder, lineNumber)`: lines are tokenized
     // in order without their EOL and each line's end state feeds the next.
@@ -4696,6 +5118,68 @@ class Monaco {
         ),
     ];
     return _renderColorizedText(content, tokens, tabSize);
+  }
+
+  /// Encoded counterpart of [colorizeModelLine], reading the model's encoded
+  /// token store. Used for encoded providers and, since wave141, for classic
+  /// supports through the registry's `ClassicEncodedTokenizationSupport`.
+  ///
+  /// Upstream `Colorizer.colorizeModelLine` (`colorizer.ts:104-109`) calls
+  /// `model.tokenization.forceTokenization(lineNumber)` and then renders
+  /// `model.tokenization.getLineTokens(lineNumber)` — the encoded
+  /// `LineTokens` filled by `safeTokenize` (`textModelTokens.ts:426-443`).
+  /// The port's counterpart is [MonacoModel.tokenization] (a
+  /// [TextModelTokenization] over a `TextModel.wrap(document)` view):
+  ///
+  ///   * the part is bound to [tokenizers] on first use
+  ///     (`bindTokenizationRegistry`), which subscribes to registry changes
+  ///     (provider replaced/removed, colour-map/theme switch, line-limit
+  ///     change) and adopts the model language's support;
+  ///   * [TextModelTokenization.forceTokenization] fills the encoded store
+  ///     (`ModelLineEncodedTokens`: end-offset pairs + end state) through
+  ///     `safeTokenizeEncodedLine`: state is carried from line 1, an over-long
+  ///     line or a throwing `tokenizeEncoded` stores the
+  ///     `nullTokenizeEncoded(encodedLanguageId, state)` fallback keeping the
+  ///     incoming state, and a throwing `getInitialState` makes the tokenizer
+  ///     absent for the whole model (provider never called; every line is the
+  ///     null encoded fallback);
+  ///   * [TextModelTokenization.getLineEncodedTokens] returns the requested
+  ///     line's cached pairs, wrapped as `EncodedLineTokens` with the facade's
+  ///     `languages.languageIdCodec` (`ContiguousTokensStore.getTokens` ->
+  ///     `new LineTokens(tokens, lineText, codec)`).
+  ///
+  /// The store's `nullTokenizeEncoded` fallback language slot uses this
+  /// facade's codec (`languages.getEncodedLanguageId`), including for a model
+  /// built through [MonacoModelService.createModel] without a codec.
+  ///
+  /// The rendering itself is [_writeEncodedLineHtml] (metadata class names,
+  /// simplified HTML). A second call for the same or an earlier line does not
+  /// call the tokenizer again; only lines beyond the cached prefix are
+  /// tokenized. Unlike [colorize], a provider throw inside `tokenizeEncoded`
+  /// is swallowed by the safe seam, matching upstream's model path.
+  String _colorizeEncodedModelLine(
+    MonacoModel model,
+    int line,
+    String content, {
+    required int tabSize,
+  }) {
+    final TextModelTokenization tokenization = model.tokenization;
+    if (!identical(tokenization.tokenizationRegistry, tokenizers)) {
+      tokenization.bindTokenizationRegistry(tokenizers);
+    }
+    tokenization.encodedLanguageIdEncoder = languages.getEncodedLanguageId;
+    tokenization.forceTokenization(line);
+    final ModelLineEncodedTokens stored =
+        tokenization.getLineEncodedTokens(line) ??
+        const ModelLineEncodedTokens(tokens: <int>[], endState: null);
+    final EncodedLineTokens lineTokens = stored.toLineTokens(
+      content,
+      languages.languageIdCodec,
+    );
+    final StringBuffer out = StringBuffer();
+    final _TabExpandWriter writer = _TabExpandWriter(tabSize);
+    _writeEncodedLineHtml(out, writer, content, lineTokens);
+    return out.toString();
   }
 
   /// Registers a real language tokenizer for [languageId] (or replaces the
@@ -4769,6 +5253,38 @@ class Monaco {
   /// `Monaco.colorizeModelLine` go through this/tokenizers, so they follow the
   /// same rule (the port's colorize is synchronous; upstream
   /// `Colorizer.colorize` awaits `getOrCreate`).
+  ///
+  /// Encoded providers: `Monaco.tokenize` / `tokenizeResult` are the classic
+  /// typed path, exactly like upstream `monaco.editor.tokenize`
+  /// (`standaloneEditor.ts:386-390`, which calls
+  /// `ITokenizationSupport.tokenize`, never `tokenizeEncoded`). A
+  /// [MonacoEncodedTokensProvider] that also overrides the optional classic
+  /// `tokenize` works here through
+  /// [TokensProviderTokenizationSupport.adaptClassicLine]; an encoded-only
+  /// provider throws [UnsupportedError] with message `Not supported!`
+  /// (upstream's `EncodedTokenizationSupportAdapter.tokenize` error). The
+  /// metadata stream is available through
+  /// `tokenizers.encodedSupportFor(languageId)` /
+  /// `tokenizers.tokenizeEncodedLine` / `safeTokenizeEncodedLine` and
+  /// `EncodedLineTokens`; **colorize and the model token store behind
+  /// colorizeModelLine are the paths that consume the encoded stream** for
+  /// every registered support (upstream `Colorizer._actualColorize` calls
+  /// `tokenizeEncoded`; `colorizeModelLine` reads the model's encoded store,
+  /// which now covers classic supports through the registry wrapper too).
+  /// `tokenizers.safeTokenize` and `safeTokenizeLine` fall back to
+  /// `nullTokenize` when the classic path throws.
+  ///
+  /// `tokenizeResult` therefore has no encoded-provider branch: returning
+  /// metadata tokens here would require a `MonacoToken` shape upstream does
+  /// not have, and turning metadata back into scopes is impossible: the
+  /// editor token theme now exists and wave140 ports `_toBinaryTokens`
+  /// (scopes -> metadata), but there is no reverse metadata -> scopes mapping.
+  /// Note that `encodedSupportFor` also returns an encoded wrapper for a
+  /// classic support when the registry has a token theme; `tokenize` /
+  /// `tokenizeResult` still deliberately use the classic `tokenizeLine` path
+  /// (upstream `monaco.editor.tokenize` calls `ITokenizationSupport.tokenize`),
+  /// while `colorize` / `colorizeModelLine` use the encoded wrapper for classic
+  /// supports too (wave141).
   MonacoTokenizationResult tokenizeResult(
     String text, {
     String languageId = 'plaintext',

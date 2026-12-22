@@ -86,8 +86,12 @@
 //       manual adapter is not wrapped in `TokenizationSupportWithLineLimit`
 //       and would still be called for an over-long line. Pinned as a port
 //       deviation in the line-limit test below.
-//   * Encoded providers and Monarch language definitions are not accepted;
-//       `setMonarchTokensProvider` throws UnsupportedError (tested).
+//   * Wave137 adds `MonacoEncodedTokensProvider` and
+//       `EncodedTokensProviderTokenizationSupport`; their acceptance through
+//       these same APIs is covered by
+//       `encoded_tokens_provider_upstream_test.dart`. Monarch language
+//       definitions are still not accepted; `setMonarchTokensProvider`
+//       throws UnsupportedError (tested below).
 import 'dart:async' show Completer;
 
 import 'package:flutter/widgets.dart';
@@ -367,11 +371,14 @@ void main() {
         ],
       );
 
-      // `monaco.colorize` renders the provider token classes as mtk-* spans.
+      // `monaco.colorize` (wave141: encoded path for classic supports too)
+      // runs the provider's scopes through `ClassicEncodedTokenizationSupport`:
+      // in `vs` the `keyword` scope is `mtk6` and `string` is `mtk20`
+      // (`monaco-editor` 0.57 Node oracle: keyword/string foreground ids).
       expect(
         monaco.colorize('let abc', languageId: 'wave128', allowFallback: false),
-        '<span class="mtk-keyword">let </span>'
-        '<span class="mtk-string">abc</span>',
+        '<span class="mtk6">let </span>'
+        '<span class="mtk20">abc</span>',
       );
 
       registration.dispose();

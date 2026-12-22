@@ -13,8 +13,15 @@ void main() {
         final Map<String, Object?> upstream = loadReference('defaults.json');
         final MonacoEditorOptions local = MonacoEditorOptions.defaults;
 
-        // Defaults that are still tracked as open gaps (autoIndent /
-        // autoClosingBrackets, G-3.9) are intentionally not asserted here yet.
+        // `editor.api.js:14` overrides the VS Code desktop autoIndent default
+        // (`full`, 4) with `advanced` (3) for the Monaco standalone API this
+        // port follows; the captured snapshot and the local enum both say 3.
+        expect(
+          local.autoIndent.index,
+          referenceValue(upstream, 'autoIndent'),
+        );
+        // autoClosingBrackets is tracked separately (G-3.9) and is not
+        // asserted here yet.
         expect(local.readOnly, referenceValue(upstream, 'readOnly'));
         expect(local.lineHeight, referenceValue(upstream, 'lineHeight'));
         expect(local.letterSpacing, referenceValue(upstream, 'letterSpacing'));

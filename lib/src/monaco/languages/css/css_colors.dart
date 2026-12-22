@@ -14,6 +14,35 @@
 //     `transparent` and `currentColor` are not reported (matching upstream:
 //     `getColorValue` does not consult the color-keyword table).
 //
+// Language-specific contexts (wave141) follow the upstream AST for
+// CSS/SCSS/LESS:
+//   * SCSS map keys: named identifiers are `ListEntry.key` terms upstream and
+//     are *not* colors; hex keys still are (`(red: 1, #fff: 2)` -> only
+//     `#fff`); identifiers inside parenthesized keys/functions still are;
+//   * LESS lookup identifiers (`@map[red]`) are `Identifier` under a plain
+//     `Node`, not a `Term`, so they are not colors;
+//   * SCSS/LESS parameter defaults (`$a: red`), named mixin/function argument
+//     values (`@include foo($a: green)`), LESS guard conditions
+//     (`when (@a = red)`), SCSS module `with ($x: red)` config values and
+//     `@content(red)` arguments are walked from color-only subtrees
+//     (`CssNode.colorOnlyChildren`) that mirror upstream's value nodes;
+//   * `@media` / `@container` feature values: direct feature value
+//     identifiers are `MediaFeature` children upstream (not colors), while
+//     hex values, color functions, parenthesized values (`(color: (red))`)
+//     and function arguments (`rgb(red, 0, 0)`) are colors;
+//   * `@supports (color: red)` parses a real `Declaration` -> `Expression`
+//     upstream, so named colors are reported; nested conditions like
+//     `((color: red))` are discarded upstream and report nothing;
+//   * unquoted attribute-selector values (`[href=red]`, `[href=#fff]`,
+//     `[href=rgb(1, 2, 3)]`) are `Term` values upstream and are colors;
+//     quoted strings are not, and the attribute name is not.
+//
+// The shared parser flattens upstream's `Function` / nested-parenthesis /
+// `ListEntry` shapes in media features and attribute selectors, so those
+// value regions are scanned from source text (`_scanTextColors`) with the
+// upstream identifier boundaries, comment/string/`url()` skipping and
+// media-feature identifier rule.
+//
 // Documented deviations / limits:
 //   * Relative color syntax (`rgb(from ...)`) and non-sRGB color functions
 //     (`lab`, `lch`, `oklab`, `oklch`, `color()`) are not recognized — the
@@ -23,6 +52,13 @@
 //     matching upstream `getNumericValue` throwing on values outside `[0,1]`.
 //   * Function names are matched case-sensitively (`RgB(...)` is not a color),
 //     matching upstream's `name === 'rgb'` checks.
+//   * CSS parser shape gaps recorded as `covered:false` in
+//     `upstream_scss_less_selection_colors_reference.json`: media-feature
+//     range forms (`(color = #fff)`), nested media conditions
+//     (`((color: #fff))`, `(not (color: #fff))`), `@container` preludes
+//     (flat prelude terms in the CSS parser), and malformed-value recovery
+//     (`color: (red: 1); background: (blue)` / invalid attribute hash
+//     `[href=#GGG]`) where the port's recovery differs from upstream's.
 //
 // Color presentations return the same four entries as upstream, in order:
 // `rgb()`/`rgba()`, hex, `hsl()`/`hsla()`, `hwb()`; each replaces the color
@@ -33,6 +69,7 @@
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
+import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'css_data.dart';
 import 'css_formatter.dart' show CssTextEdit;
@@ -102,76 +139,135 @@ class CssDocumentColors {
   const CssDocumentColors._();
 
   /// Finds colors in [parseResult]'s AST in source (pre-order) order.
+  ///
+  /// Walks the shared AST (`stylesheet.children`) plus the SCSS/LESS
+  /// color-only subtrees (`CssNode.colorOnlyChildren`: parameter defaults,
+  /// named arguments, LESS guards, module config values, `@content(...)`
+  /// arguments and `@media`/`@container`/`@supports` prelude values).
+  /// Candidates are collected with their absolute offsets and ordered by
+  /// start offset, which reproduces upstream `stylesheet.accept` pre-order
+  /// for every modeled node (upstream wrappers such as `Expression`,
+  /// `BinaryExpression` or `Term` never produce a color candidate at a later
+  /// offset than their first leaf).
+  ///
+  /// Upstream `getColorValue` rules reproduced here:
+  ///   * `HexColorValue` always resolves (valid `#RGB`/`#RGBA`/`#RRGGBB`/
+  ///     `#RRGGBBAA` only);
+  ///   * `Function` resolves `rgb`/`rgba`/`hsl`/`hsla`/`hwb` (case-sensitive
+  ///     names) from its argument text;
+  ///   * `Identifier` resolves a named color only when its parent is a
+  ///     `Term` — so selectors, property names and media-feature value
+  ///     identifiers are not colors, while unquoted attribute-selector
+  ///     values, guard conditions and `@supports` declaration values are —
+  ///     and not when the `Term` is the key of a map entry
+  ///     (`(red: 1)`, SCSS maps) or a LESS lookup identifier
+  ///     (`@map[red]`);
+  ///   * media/container feature values: direct identifiers are
+  ///     `MediaFeature` children upstream (not colors), while hex values,
+  ///     color functions, parenthesized values (`(color: (red))`) and
+  ///     function arguments (`rgb(red, 0, 0)`) are colors. Those values are
+  ///     scanned from source text because the shared parser flattens the
+  ///     upstream `MediaFeature` / `Function` shapes there.
   static List<CssColorInformation> find(CssParseResult parseResult) {
     final CssTextDocument document = parseResult.document;
-    final List<CssColorInformation> result = <CssColorInformation>[];
+    final String text = parseResult.text;
+    final List<({int start, int end, CssColor color})> found =
+        <({int start, int end, CssColor color})>[];
 
-    Range rangeOf(int start, int end) {
-      final startPosition = document.positionAt(start);
-      final endPosition = document.positionAt(end);
-      return Range(
-        startPosition.lineNumber,
-        startPosition.column,
-        endPosition.lineNumber,
-        endPosition.column,
-      );
+    void add(int start, int end, CssColor color) {
+      if (start < 0 || end > text.length || start >= end) return;
+      found.add((start: start, end: end, color: color));
     }
 
-    parseResult.stylesheet.walk((CssNode node) {
-      if (node is CssFunction) {
-        final CssColor? color = _colorFromFunction(node, parseResult.text);
-        if (color != null) {
-          result.add(
-            CssColorInformation(
-              range: rangeOf(node.start, node.end),
-              color: color,
-            ),
+    void visit(CssNode node) {
+      if (node is CssValueExpression) {
+        final int scanMode = _preludeValueScanMode(node);
+        if (scanMode != 0) {
+          // `@media` / `@container` feature value (scanMode 1: upstream
+          // direct feature identifiers are not colors) or `@supports`
+          // declaration value (scanMode 2: named colors are reported). The
+          // shared CSS parser flattens the upstream `Function` / nested
+          // parenthesis shape in these preludes, so scan the value text.
+          _scanTextColors(
+            text,
+            node.start,
+            node.end,
+            mediaFeature: scanMode == 1,
+            depth: 0,
+            add: add,
           );
+          return;
         }
-        return;
+      }
+      if (node is CssFunction) {
+        final CssColor? color = _colorFromFunction(node, text);
+        if (color != null) {
+          add(node.start, node.end, color);
+        }
+        // Function arguments may contain named / hex / nested colors too.
       }
       if (node is CssTerm) {
-        // Upstream only resolves colors for terms that are part of a
-        // declaration value (`getColorValue` requires a Term parent); named
-        // colors in selectors (`:not(red)`), media preludes and keyframe
-        // selectors are not colors.
+        // Upstream only resolves named colors for Identifiers whose parent is
+        // a Term; the shared parser only creates value terms in value-like
+        // contexts (declaration values, expression trees, media/attribute
+        // values handled separately), so require a value ancestor.
         if (!_hasValueAncestor(node)) return;
-        // Function-name identifiers are not values (upstream's parent check).
-        if (node.parent is CssFunction) {
-          final CssFunction fn = node.parent! as CssFunction;
-          if (node.start == fn.start && node.end == fn.nameEnd) return;
-        }
         if (node.isHash) {
           final CssColor? color = _colorFromHexTerm(node.value);
-          if (color != null) {
-            result.add(
-              CssColorInformation(
-                range: rangeOf(node.start, node.end),
-                color: color,
-              ),
-            );
-          }
+          if (color != null) add(node.start, node.end, color);
           return;
         }
         if (node.isIdentifier) {
+          // Upstream `ListEntry.key` map keys and LESS lookup identifiers are
+          // not color candidates (see `CssTerm.isMapKey` /
+          // `CssTerm.isLookupIdentifier`).
+          if (node.isMapKey || node.isLookupIdentifier) return;
+          // Function-name identifiers are not values (upstream's parent check).
+          if (node.parent is CssFunction) {
+            final CssFunction fn = node.parent! as CssFunction;
+            if (node.start == fn.start && node.end == fn.nameEnd) return;
+          }
           final String candidate = node.value.toLowerCase();
           if (candidate == 'none') return;
           final String? hex = cssNamedColors[candidate];
           if (hex != null) {
             final CssColor? color = colorFromHex(hex);
-            if (color != null) {
-              result.add(
-                CssColorInformation(
-                  range: rangeOf(node.start, node.end),
-                  color: color,
-                ),
-              );
-            }
+            if (color != null) add(node.start, node.end, color);
           }
         }
+        return;
       }
-    });
-    return result;
+      if (node.type == CssNodeType.attributeSelector) {
+        _scanAttributeSelector(node, text, add);
+      }
+      for (final CssNode child in node.children) {
+        visit(child);
+      }
+      for (final CssNode extra in node.colorOnlyChildren) {
+        visit(extra);
+      }
+    }
+
+    visit(parseResult.stylesheet);
+    found.sort((a, b) => a.start.compareTo(b.start));
+    return <CssColorInformation>[
+      for (final ({int start, int end, CssColor color}) c in found)
+        CssColorInformation(
+          range: _rangeOf(document, c.start, c.end),
+          color: c.color,
+        ),
+    ];
+  }
+
+  static Range _rangeOf(CssTextDocument document, int start, int end) {
+    final Position startPosition = document.positionAt(start);
+    final Position endPosition = document.positionAt(end);
+    return Range(
+      startPosition.lineNumber,
+      startPosition.column,
+      endPosition.lineNumber,
+      endPosition.column,
+    );
   }
 
   static bool _hasValueAncestor(CssNode node) {
@@ -181,6 +277,237 @@ class CssDocumentColors {
       current = current.parent;
     }
     return false;
+  }
+
+  /// Classifies a value expression that belongs to an at-rule prelude:
+  ///
+  ///   * `0` — ordinary declaration/expression value;
+  ///   * `1` — `@media` / `@container` feature value: the SCSS/LESS parser
+  ///     stores captured prelude expressions under a synthetic `mediaFeature`
+  ///     node (`expr.parent` = wrapper, wrapper has no parent); the CSS parser
+  ///     nests `value` under `declaration` under `mediaFeature`. Upstream
+  ///     direct feature value identifiers are `MediaFeature` children (not
+  ///     colors);
+  ///   * `2` — `@supports` declaration value (CSS parser uses the same
+  ///     `mediaFeature` node shape, but upstream parses a real `Declaration`
+  ///     -> `Expression`, so named colors are reported).
+  static int _preludeValueScanMode(CssValueExpression expr) {
+    final CssNode? parent = expr.parent;
+    if (parent == null) return 0;
+    if (parent.type == CssNodeType.mediaFeature) {
+      return parent.parent == null ? 1 : 0;
+    }
+    if (parent.type != CssNodeType.declaration) return 0;
+    final CssNode? feature = parent.parent;
+    if (feature == null || feature.type != CssNodeType.mediaFeature) {
+      return 0;
+    }
+    CssNode? ancestor = feature.parent;
+    while (ancestor != null) {
+      if (ancestor is CssAtRule) {
+        return ancestor.kind == CssAtRuleKind.supports ? 2 : 1;
+      }
+      ancestor = ancestor.parent;
+    }
+    return 1;
+  }
+
+  /// Scans an attribute selector's value (`[href=red]`, `[href="red"]`,
+  /// `[href=#fff]`, `[href=rgb(1, 2, 3)]`) for colors. Upstream parses the
+  /// unquoted value as a `BinaryExpression` -> `Term` -> expression, so named
+  /// colors, hex values and color functions are reported while quoted strings
+  /// are not; the attribute *name* is an `Identifier` (not a `Term`).
+  static void _scanAttributeSelector(
+    CssNode node,
+    String text,
+    void Function(int start, int end, CssColor color) add,
+  ) {
+    final int start = node.start;
+    final int end = node.end;
+    if (end <= start + 2 || text.codeUnitAt(start) != 0x5B) return;
+    int opEnd = -1;
+    for (int i = start + 1; i < end - 1; i++) {
+      if (text.codeUnitAt(i) == 0x3D /* = */) {
+        opEnd = i + 1;
+        break;
+      }
+    }
+    if (opEnd < 0) return;
+    _scanTextColors(
+      text,
+      opEnd,
+      end - 1,
+      mediaFeature: false,
+      depth: 0,
+      add: add,
+    );
+  }
+
+  static bool _isIdentChar(int c) {
+    return (c >= 0x30 && c <= 0x39) ||
+        (c >= 0x41 && c <= 0x5A) ||
+        (c >= 0x61 && c <= 0x7A) ||
+        c == 0x5F ||
+        c == 0x2D ||
+        c == 0x5C ||
+        c >= 0x80;
+  }
+
+  /// Index after the closing quote of the string starting at [i], or [limit]
+  /// when unterminated.
+  static int _skipString(String text, int i, int limit) {
+    final int quote = text.codeUnitAt(i);
+    i++;
+    while (i < limit) {
+      final int c = text.codeUnitAt(i);
+      if (c == 0x5C /* \ */) {
+        i += 2;
+        continue;
+      }
+      if (c == quote) return i + 1;
+      i++;
+    }
+    return limit;
+  }
+
+  /// Index of the `)` matching the `(` at [openIndex], or -1.
+  static int _findMatchingParen(String text, int openIndex, int limit) {
+    int depth = 0;
+    int i = openIndex;
+    while (i < limit) {
+      final int c = text.codeUnitAt(i);
+      if (c == 0x22 || c == 0x27) {
+        i = _skipString(text, i, limit);
+        continue;
+      }
+      if (c == 0x2F && i + 1 < limit && text.codeUnitAt(i + 1) == 0x2A) {
+        final int close = text.indexOf('*/', i + 2);
+        i = close < 0 || close + 2 > limit ? limit : close + 2;
+        continue;
+      }
+      if (c == 0x2F && i + 1 < limit && text.codeUnitAt(i + 1) == 0x2F) {
+        final int nl = text.indexOf('\n', i + 2);
+        i = nl < 0 || nl > limit ? limit : nl + 1;
+        continue;
+      }
+      if (c == 0x28) depth++;
+      if (c == 0x29) {
+        depth--;
+        if (depth == 0) return i;
+      }
+      i++;
+    }
+    return -1;
+  }
+
+  /// Scans `text[start..end)` for color candidates, mirroring upstream
+  /// `getColorValue` on the flat text shapes the port keeps for media /
+  /// container feature values and attribute-selector values.
+  ///
+  ///   * strings and comments are skipped (`url(...)` arguments are skipped
+  ///     too: upstream parses them as URI literals, not values);
+  ///   * color functions are recognized only when the name is adjacent to
+  ///     `(` (upstream `_parseFunction` rejects whitespace), and their
+  ///     arguments are scanned recursively for nested colors;
+  ///   * hex tokens must be exactly `#RGB`/`#RGBA`/`#RRGGBB`/`#RRGGBBAA`;
+  ///   * named colors follow the upstream identifier boundary and the
+  ///     `mediaFeature` rule: in a media/container feature value a named
+  ///     identifier is a color only inside parentheses or function arguments
+  ///     (`(color: (red))`, `rgb(red, 0, 0)`), never at the feature value's
+  ///     top level (`(color: red)`).
+  static void _scanTextColors(
+    String text,
+    int start,
+    int end, {
+    required bool mediaFeature,
+    required int depth,
+    required void Function(int start, int end, CssColor color) add,
+  }) {
+    int i = start;
+    final int limit = text.length < end ? text.length : end;
+    while (i < limit) {
+      final int c = text.codeUnitAt(i);
+      if (c == 0x2F && i + 1 < limit && text.codeUnitAt(i + 1) == 0x2A) {
+        final int close = text.indexOf('*/', i + 2);
+        i = close < 0 || close + 2 > limit ? limit : close + 2;
+        continue;
+      }
+      if (c == 0x2F && i + 1 < limit && text.codeUnitAt(i + 1) == 0x2F) {
+        final int nl = text.indexOf('\n', i + 2);
+        i = nl < 0 || nl > limit ? limit : nl + 1;
+        continue;
+      }
+      if (c == 0x22 || c == 0x27) {
+        i = _skipString(text, i, limit);
+        continue;
+      }
+      if (c == 0x28) {
+        depth++;
+        i++;
+        continue;
+      }
+      if (c == 0x29) {
+        if (depth > 0) depth--;
+        i++;
+        continue;
+      }
+      if (c == 0x23) {
+        int j = i + 1;
+        while (j < limit && _isIdentChar(text.codeUnitAt(j))) {
+          j++;
+        }
+        final String token = text.substring(i, j);
+        final CssColor? color = _colorFromHexTerm(token);
+        if (color != null) add(i, j, color);
+        i = j > i + 1 ? j : i + 1;
+        continue;
+      }
+      if (_isIdentChar(c)) {
+        int j = i + 1;
+        while (j < limit && _isIdentChar(text.codeUnitAt(j))) {
+          j++;
+        }
+        final String token = text.substring(i, j);
+        if (j < limit && text.codeUnitAt(j) == 0x28 /* ( */) {
+          final int close = _findMatchingParen(text, j, limit);
+          if (close < 0) {
+            i = j;
+            continue;
+          }
+          final String lower = token.toLowerCase();
+          final bool isUrl = lower == 'url' || lower == 'url-prefix';
+          if (!isUrl) {
+            final CssColor? color = _colorFromFunctionName(
+              token,
+              text.substring(j + 1, close),
+            );
+            if (color != null) add(i, close + 1, color);
+            _scanTextColors(
+              text,
+              j + 1,
+              close,
+              mediaFeature: mediaFeature,
+              depth: depth + 1,
+              add: add,
+            );
+          }
+          i = close + 1;
+          continue;
+        }
+        final String candidate = token.toLowerCase();
+        if (candidate != 'none' &&
+            (!mediaFeature || depth > 0)) {
+          final String? hex = cssNamedColors[candidate];
+          if (hex != null) {
+            final CssColor? color = colorFromHex(hex);
+            if (color != null) add(i, j, color);
+          }
+        }
+        i = j;
+        continue;
+      }
+      i++;
+    }
   }
 
   /// Color presentations for [color] replacing [range], in upstream order.
@@ -334,7 +661,19 @@ class CssDocumentColors {
   static final RegExp _commentPattern = RegExp(r'/\*[\s\S]*?\*/');
 
   static CssColor? _colorFromFunction(CssFunction node, String text) {
-    final String name = node.name;
+    final CssArguments? args = node.arguments;
+    if (args == null) return null;
+    return _colorFromFunctionName(
+      node.name,
+      text.substring(args.start, args.end),
+    );
+  }
+
+  /// Upstream `getColorValue` for a `Function` node: only the exact
+  /// (case-sensitive) rgb/rgba/hsl/hsla/hwb names resolve; [rawArgs] is the
+  /// text between the parentheses (comments are stripped, matching the
+  /// upstream AST where comments are not children).
+  static CssColor? _colorFromFunctionName(String name, String rawArgs) {
     if (name != 'rgb' &&
         name != 'rgba' &&
         name != 'hsl' &&
@@ -342,11 +681,7 @@ class CssDocumentColors {
         name != 'hwb') {
       return null;
     }
-    final CssArguments? args = node.arguments;
-    if (args == null) return null;
-    final String raw = text
-        .substring(args.start, args.end)
-        .replaceAll(_commentPattern, ' ');
+    final String raw = rawArgs.replaceAll(_commentPattern, ' ');
     final List<String> values = raw
         .split(RegExp(r'[\s,/]+'))
         .where((String part) => part.isNotEmpty)

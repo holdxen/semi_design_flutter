@@ -28,12 +28,21 @@ import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/rename.dart';
 import '../language/selection_range.dart';
+import '../language/snippet.dart'
+    show
+        SnippetParser,
+        SnippetVariableInfo,
+        SnippetVariableOccurrenceResolver;
 import '../language/snippet_session.dart';
 import '../find/find_controller.dart';
 import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
+import '../language/tokenization/null_tokenize.dart'
+    show NullTokenizeState, nullTokenize;
 import '../editor_view/bracket_matcher.dart';
 import '../editor_view/monaco_builtin_themes.dart' show MonacoThemes;
+import '../editor_view/text_model_tokens.dart'
+    show ModelLineTokens, TextModelTokenization;
 import '../editor_view/view_model.dart';
 import '../textbuffer/decorations.dart' show DecorationSpec;
 import '../textbuffer/document.dart';
@@ -52,6 +61,7 @@ import '../textbuffer/word_character_classifier.dart'
         WordCharacterClassifier,
         getMapForWordSeparators,
         usualWordSeparators;
+import 'auto_closing_token_type.dart' show AutoClosingTokenTypeGate;
 import 'clipboard.dart';
 import 'caret_operations.dart';
 import 'cursor_collection.dart';
@@ -160,8 +170,16 @@ typedef MonacoEditorCommandHandler = void Function(Object? argument);
 ///    synchronous host snapshot, including `multiCursorPaste == spread` line
 ///    distribution;
 ///  * `CommentBasedVariableResolver` (`:245-269`): `LINE_COMMENT`,
-///    `BLOCK_COMMENT_START`, `BLOCK_COMMENT_END` from the resolved language
-///    configuration's comment rule (`cursorConfiguration.comments`);
+///    `BLOCK_COMMENT_START`, `BLOCK_COMMENT_END` from the language
+///    configuration of the language *at the selection's anchor position*
+///    (`controller.getLanguageIdAtPosition(selection.selectionStartLineNumber,
+///    selection.selectionStartColumn)`, upstream
+///    `ITextModel.getLanguageIdAtPosition` →
+///    `languageConfigurationService.getLanguageConfiguration(langId).comments`);
+///    an embedded language token (for example HTML `<style>`/`<script>`
+///    content) therefore uses that embedded language's comment rule, and a
+///    position without embedded-language information falls back to
+///    [MonacoEditorController.languageId];
 ///  * `TimeBasedVariableResolver` (`:270-327`): every `CURRENT_*` variable
 ///    from one clock snapshot per resolver (see
 ///    [SnippetTimeVariableResolver]);
@@ -173,22 +191,39 @@ typedef MonacoEditorCommandHandler = void Function(Object? argument);
 ///    (version-4 UUID, variant bits set), drawn from the injected random
 ///    source (`Random.secure()` by default).
 ///
-/// Port difference: upstream `CommentBasedVariableResolver` reads the
-/// language id at the selection's start position; the port's model carries a
-/// single language (`controller.languageId`), so the comment tokens come from
-/// that language's configuration.
+/// Upstream's `CommentBasedVariableResolver` reads the language id at the
+/// selection's anchor position from the model's token metadata. The port's
+/// [Document] carries a single language, so the controller reconstructs the
+/// language at a position from its token stream
+/// ([MonacoEditorController.getLanguageIdAtPosition]): a token produced by an
+/// embedded tokenizer (whose `TokenizedToken.language` is the embedded
+/// support's postfix) maps back to the registered embedded language id; any
+/// other token (or no registry/tokenizer) uses `controller.languageId`. The
+/// comment rule is then read from [MonacoEditorController.languageConfigurationService]
+/// for that language id, exactly like upstream (an embedded language without a
+/// registered comment rule leaves the variables unresolved; there is no
+/// fallback to the host language's tokens).
 ///
 /// Wave124's `SnippetSession.applyEdits` / `SnippetSession.merge` build one
 /// context per edit / selection and call the factory with it, so the
 /// caller-supplied input order (`index`, `count`) and the edit/selection
 /// `selection` (its `position*` is the active end, like upstream) drive the
-/// selection and clipboard values. State this port does not own (the
-/// overtyping capturer, a synchronous clipboard snapshot, the IANA timezone
-/// name, the workspace root, the document URI and a test clock/RNG) is
-/// injected through the controller constructor or the resolver/factory
-/// parameters; when it is absent the variable stays unresolved, so the
-/// optional host resolver or a default can still supply it.
-class SnippetContextVariableResolver implements SnippetVariableResolver {
+/// selection and clipboard values. The overtyping capturer is only the
+/// explicit `overtypingCapturer` passed to the resolver/factory: upstream
+/// passes one only from the suggestion accept path
+/// (`suggestController.ts:451` `overtypingCapturer: this._overtypingCapturer.value`
+/// into `snippetController.insert`); manual `insertSnippet` and drop/paste
+/// edits leave `ISnippetSessionInsertOptions.overtypingCapturer` undefined.
+/// The editor widget therefore passes the controller-owned
+/// [MonacoEditorController.snippetOvertypingCapturer] to the suggestion
+/// accept resolver calls only. Other state this port does not own (a synchronous
+/// clipboard snapshot, the IANA timezone name, the workspace root, the
+/// document URI and a test clock/RNG) is injected through the controller
+/// constructor or the resolver/factory parameters; when it is absent the
+/// variable stays unresolved, so the optional host resolver or a default can
+/// still supply it.
+class SnippetContextVariableResolver
+    implements SnippetVariableResolver, SnippetVariableOccurrenceResolver {
   SnippetContextVariableResolver(
     this.context, {
     DateTime? now,
@@ -196,13 +231,16 @@ class SnippetContextVariableResolver implements SnippetVariableResolver {
     math.Random? random,
     String? timezoneName,
     String? Function()? readClipboardText,
+    SnippetOvertypingCapturer? overtypingCapturer,
   }) : _time = SnippetTimeVariableResolver(
          now ?? (clock ?? context.controller.clock ?? DateTime.now)(),
          timezoneName: timezoneName ?? context.controller.timezoneName,
        ),
        _random = random ?? context.controller.random ?? math.Random.secure(),
        _readClipboardText =
-           readClipboardText ?? context.controller.readClipboardText;
+           readClipboardText ?? context.controller.readClipboardText,
+       // ignore: prefer_initializing_formals
+       _overtypingCapturer = overtypingCapturer;
 
   /// The context the session built for the edit or selection being resolved.
   final SnippetVariableContext context;
@@ -219,19 +257,88 @@ class SnippetContextVariableResolver implements SnippetVariableResolver {
 
   /// Synchronous `CLIPBOARD` snapshot (upstream `readClipboardText`, the
   /// already-awaited `clipboardText` of `ISnippetSessionInsertOptions`).
+  /// [readClipboardText] on the constructor wins over the controller's own
+  /// [MonacoEditorController.readClipboardText] seam; a callback that returns
+  /// null/empty still shadows the seam, so the built-in `CLIPBOARD` resolver
+  /// stays unresolved and only the default or a host resolver can fill it.
   final String? Function()? _readClipboardText;
 
+  /// `SelectionBasedVariableResolver._overtypingCapturer`
+  /// (`snippetVariables.ts:85,95-106`): the text a keyboard type just
+  /// replaced, used as the `$SELECTION`/`$TM_SELECTED_TEXT` value when the
+  /// current selection is empty. Only the suggestion accept path supplies it
+  /// (upstream `suggestController.ts:451`); manual `insertSnippet` and
+  /// drop/paste pass none, so an empty selection stays unresolved there. The
+  /// capturer is read at resolve time, so the snapshot the suggestion session
+  /// retained is observed.
+  final SnippetOvertypingCapturer? _overtypingCapturer;
+
   @override
-  String? resolve(String name) {
+  String? resolve(String name) =>
+      resolveOccurrence(SnippetVariableInfo(name: name));
+
+  /// The selection resolver reads the variable occurrence's template position
+  /// (`variable.snippet`) for the multiline `$SELECTION`/`$TM_SELECTED_TEXT`
+  /// indentation adjustment (`snippetVariables.ts:107-137`); other variables
+  /// do not depend on the occurrence.
+  @override
+  String? resolveOccurrence(SnippetVariableInfo variable) {
+    final String name = variable.name;
     final SnippetVariableContext ctx = context;
     final Selection selection = ctx.selection;
     switch (name) {
       case 'SELECTION':
       case 'TM_SELECTED_TEXT':
-        // Upstream `SelectionBasedVariableResolver`: an empty selection is
-        // undefined (so the variable keeps its default / renders empty).
-        final String value = ctx.model.getValueInRange(ctx.range);
-        return value.isEmpty ? null : value;
+        // Upstream `SelectionBasedVariableResolver` (`snippetVariables.ts:95-106`):
+        // an empty selection is undefined unless the overtyping capturer saved
+        // the text that the selection held right before the keyboard type that
+        // emptied it. The snapshot is indexed by the caller-supplied selection
+        // order (`ctx.index`), like upstream `getLastOvertypedInfo(idx)`.
+        final String selected = ctx.model.getValueInRange(ctx.range);
+        String? value = selected.isEmpty ? null : selected;
+        bool isMultiline =
+            selection.startLineNumber != selection.endLineNumber;
+        if (value == null && _overtypingCapturer != null) {
+          final SnippetOvertypedInfo? info = _overtypingCapturer
+              .getLastOvertypedInfo(ctx.index);
+          if (info != null) {
+            value = info.value;
+            isMultiline = info.multiline;
+          }
+        }
+        if (value == null) return null;
+        if (value.isNotEmpty && isMultiline) {
+          // Upstream `snippetVariables.ts:107-137`: a multiline selection
+          // value is already indented for its original position, so add the
+          // template's extra indentation to lines after the first. Compare the
+          // template text's leading whitespace before this variable occurrence
+          // (`variable.snippet.walk(...)`) with the editor line's leading
+          // whitespace up to the selection start, and append the unmatched
+          // suffix to every newline that does not start the first line.
+          final String line = ctx.model.getLineContent(
+            selection.startLineNumber,
+          );
+          final String lineLeadingWhitespace = getLeadingWhitespace(
+            line,
+            0,
+            selection.startColumn - 1,
+          );
+          final String varLeadingWhitespace =
+              variable.templateLeadingWhitespace;
+          final int whitespaceCommonLength = _snippetCommonPrefixLength(
+            varLeadingWhitespace,
+            lineLeadingWhitespace,
+          );
+          final String extra = whitespaceCommonLength >=
+                  varLeadingWhitespace.length
+              ? ''
+              : varLeadingWhitespace.substring(whitespaceCommonLength);
+          value = value.replaceAllMapped(
+            RegExp(r'(\r\n|\r|\n)(.*)'),
+            (Match match) => '${match[1]}$extra${match[2]}',
+          );
+        }
+        return value;
       case 'TM_CURRENT_LINE':
         return ctx.model.getLineContent(selection.positionLineNumber);
       case 'TM_CURRENT_WORD':
@@ -293,13 +400,27 @@ class SnippetContextVariableResolver implements SnippetVariableResolver {
       case 'LINE_COMMENT':
       case 'BLOCK_COMMENT_START':
       case 'BLOCK_COMMENT_END':
-        // Upstream `CommentBasedVariableResolver` reads
-        // `getLanguageConfiguration(langId).comments`; the port's cached
-        // cursor configuration carries the same resolved `CommentRule`.
-        // An empty token is falsy upstream (`|| undefined`), so it stays
+        // Upstream `CommentBasedVariableResolver` (`snippetVariables.ts:245-269`):
+        // `const langId = model.getLanguageIdAtPosition(
+        //      selection.selectionStartLineNumber, selection.selectionStartColumn)`
+        // (the anchor, not the normalized start or the active end), then
+        // `languageConfigurationService.getLanguageConfiguration(langId).comments`.
+        // The port derives that language id from the token stream (embedded
+        // tokenizer tokens map back to their language id, otherwise
+        // `controller.languageId`) and reads the service directly, so a
+        // configuration registered after the controller was built is seen. An
+        // empty token is falsy upstream (`|| undefined`), so it stays
         // unresolved.
+        final String commentsLanguageId = ctx.controller
+            .getLanguageIdAtPosition(
+              selection.selectionStartLineNumber,
+              selection.selectionStartColumn,
+            );
         final CommentRule? comments =
-            ctx.controller.cursorConfiguration.comments;
+            ctx.controller.languageConfigurationService
+                .getLanguageConfiguration(commentsLanguageId)
+                .underlyingConfig
+                .comments;
         if (comments == null) return null;
         final String? token = switch (name) {
           'LINE_COMMENT' => comments.lineComment,
@@ -401,7 +522,17 @@ class SnippetContextVariableResolver implements SnippetVariableResolver {
 /// must override a built-in value passes it in the `variables` map; the host
 /// resolver still fills a built-in the controller cannot derive (for example
 /// `CLIPBOARD` without a synchronous snapshot, or `CURRENT_TIMEZONE_NAME`
-/// without a host IANA zone).
+/// without a host IANA zone). For `CLIPBOARD` the precedence is: [variables]
+/// entry > the `readClipboardText` override passed here (a pre-read async
+/// snapshot; null/empty shadows the seam) > the controller's synchronous
+/// [MonacoEditorController.readClipboardText] seam > [hostResolver].
+///
+/// [overtypingCapturer] is the `SelectionBasedVariableResolver._overtypingCapturer`
+/// argument upstream passes into a selection/edit composite. Upstream supplies
+/// it only from the suggestion accept path (`suggestController.ts:451`); the
+/// widget passes `controller.snippetOvertypingCapturer` there explicitly.
+/// Manual `insertSnippet` and drop/paste resolvers omit it, so their empty
+/// `$SELECTION` stays unresolved like upstream (`overtypingCapturer: undefined`).
 SnippetVariableResolver snippetVariableResolverForContext(
   SnippetVariableContext context, {
   SnippetVariableResolver? hostResolver,
@@ -410,6 +541,7 @@ SnippetVariableResolver snippetVariableResolverForContext(
   math.Random? random,
   String? timezoneName,
   String? Function()? readClipboardText,
+  SnippetOvertypingCapturer? overtypingCapturer,
 }) {
   final SnippetVariableResolver builtIn = SnippetContextVariableResolver(
     context,
@@ -418,6 +550,7 @@ SnippetVariableResolver snippetVariableResolverForContext(
     random: random,
     timezoneName: timezoneName,
     readClipboardText: readClipboardText,
+    overtypingCapturer: overtypingCapturer,
   );
   if (hostResolver == null) return builtIn;
   return CompositeSnippetVariableResolver(<SnippetVariableResolver>[
@@ -437,13 +570,25 @@ SnippetVariableResolver snippetVariableResolverForContext(
 /// `createEditsAndSnippetsFromEdits` sharing one `TimeBasedVariableResolver`
 /// across the edits of a batch (`snippetSession.ts:602`), the clock is read
 /// once, on the first context, so every edit/selection of the factory sees
-/// the same `CURRENT_*` instant.
+/// the same `CURRENT_*` instant. A non-null [readClipboardText] is the
+/// already-awaited `$CLIPBOARD` snapshot for the whole batch (upstream
+/// `readClipboardText` passed into every `ClipboardBasedVariableResolver`);
+/// returning null/empty shadows the controller seam so the variable stays
+/// unresolved by built-ins.
+///
+/// [overtypingCapturer], when given, is the capturer every per-edit /
+/// per-selection resolver of this batch receives (upstream passes one
+/// `overtypingCapturer` in `ISnippetSessionInsertOptions` to every
+/// `SelectionBasedVariableResolver`). Only the suggestion accept path passes
+/// it (upstream `suggestController.ts:451`); manual `insertSnippet` and
+/// drop/paste omit it so their resolvers get no overtyping fallback.
 SnippetVariableResolverFactory snippetVariableResolverFactory({
   SnippetVariableResolver? hostResolver,
   DateTime Function()? clock,
   math.Random? random,
   String? timezoneName,
   String? Function()? readClipboardText,
+  SnippetOvertypingCapturer? overtypingCapturer,
 }) {
   DateTime? capturedNow;
   math.Random? capturedRandom;
@@ -463,6 +608,7 @@ SnippetVariableResolverFactory snippetVariableResolverFactory({
       random: rng,
       timezoneName: timezoneName,
       readClipboardText: readClipboardText,
+      overtypingCapturer: overtypingCapturer,
     );
   };
 }
@@ -532,6 +678,18 @@ String _snippetTrimTrailingSeparators(String path) {
     end--;
   }
   return path.substring(0, end);
+}
+
+/// Upstream `commonPrefixLength` (`base/common/strings.ts:469-478`), used by
+/// `SelectionBasedVariableResolver`'s multiline indentation adjustment
+/// (`snippetVariables.ts:132`).
+int _snippetCommonPrefixLength(String a, String b) {
+  final int len = a.length < b.length ? a.length : b.length;
+  int i = 0;
+  while (i < len && a.codeUnitAt(i) == b.codeUnitAt(i)) {
+    i++;
+  }
+  return i;
 }
 
 /// Upstream `path.basename` for either separator: `a/b/` -> `b`, `/` -> ``,
@@ -794,18 +952,26 @@ abstract interface class MonacoEditorController {
   /// `CLIPBOARD`.
   ///
   /// Upstream captures `clipboardText` through an `await
-  /// clipboardService.readText()` before the snippet session resolves
-  /// variables; the port's snippet pipeline is synchronous, so the host
-  /// supplies an already-read snapshot here. Without it `CLIPBOARD` stays
-  /// unresolved and a host resolver or explicit `variables` entry can still
-  /// supply it. (A host holding only the asynchronous [MonacoClipboard] can
-  /// read it ahead of the insertion and expose the cached string here.)
+  /// clipboardService.readText()` before a snippet session resolves variables.
+  /// The port's snippet session itself is synchronous, so the asynchronous
+  /// paths (`insertSnippetAsync` / the `editor.action.insertSnippet` command,
+  /// snippet completion accept, drop/paste edits) await
+  /// [MonacoClipboard.readText] when `SnippetParser.guessNeedsClipboard` says
+  /// the template needs `$CLIPBOARD`, and pass that snapshot as a per-call
+  /// `readClipboardText` override. This controller-level callback covers
+  /// callers of the synchronous `insertSnippet` / `SnippetSession` paths and
+  /// runs when no per-call snapshot override was supplied (precedence:
+  /// per-call snapshot > this seam > host resolver). Without any snapshot
+  /// `CLIPBOARD` stays unresolved and `${CLIPBOARD:fallback}`, a host resolver
+  /// or an explicit `variables` entry can still supply it.
   String? Function()? get readClipboardText;
 
   /// The host-injected clipboard service ([MonacoClipboard]) passed to the
   /// controller, or null when the controller owns the default handling.
-  /// Widget/snippet callers use it to pre-read clipboard text ahead of a
-  /// synchronous insertion (upstream `IClipboardService` injection).
+  /// Snippet callers await [MonacoClipboard.readText] before a synchronous
+  /// insertion when the template references `$CLIPBOARD` (upstream
+  /// `IClipboardService` injection; `MainThreadTextEditor.insertSnippet`,
+  /// `SuggestModel._onNewModel`).
   MonacoClipboard? get clipboard;
 
   /// Effective language configuration for [languageId], if any (M3).
@@ -894,6 +1060,31 @@ abstract interface class MonacoEditorController {
   /// (`hideInspectTokens`).
   LanguageTokenizationRegistry? get tokenizationRegistry;
   set tokenizationRegistry(LanguageTokenizationRegistry? value);
+
+  /// The language id the model reports at ([lineNumber], [column]) — a port of
+  /// upstream `ITextModel.getLanguageIdAtPosition`
+  /// (`common/model/textModel.ts:2104-2106` →
+  /// `tokens/tokenizationTextModelPart.ts:362-366`).
+  ///
+  /// Upstream reads the language slot of the token metadata covering the
+  /// position: an embedded-language token yields the embedded language id,
+  /// otherwise the model's language id. The port's [Document] carries one
+  /// language and its token stream records the tokenizer's postfix rather
+  /// than an encoded language id, so the token covering the position is
+  /// tokenized (from the bound model's token store when a view is attached,
+  /// else from [tokenizationRegistry]) and a token whose postfix differs from
+  /// the current language support's postfix maps back to the registered
+  /// language id that owns that postfix (for example HTML `<style>` tokens
+  /// with postfix `css` → `css`, `<script>` tokens with postfix `js` →
+  /// `javascript`). A position on an unscoped/text token, an unregistered
+  /// language, no registry, or a tokenizer failure falls back to
+  /// [languageId]. Out-of-range coordinates are clamped to the document.
+  ///
+  /// This is the per-position language lookup upstream's
+  /// `CommentBasedVariableResolver` uses for `$LINE_COMMENT`,
+  /// `$BLOCK_COMMENT_START` and `$BLOCK_COMMENT_END`
+  /// (`snippetVariables.ts:250-254`).
+  String getLanguageIdAtPosition(int lineNumber, int column);
 
   /// The view-owned `FindController` (`CommonFindController.get(editor)`
   /// upstream), or null before the view creates it. Hosts drive find
@@ -1437,11 +1628,19 @@ abstract interface class MonacoEditorController {
   /// [newText]. Only the changed middle is applied to the model, and the edit
   /// is marked user-initiated. Consecutive calls append to the open undo group
   /// unless [closeUndoGroup] is true. Returns whether the document changed.
+  ///
+  /// [captureOvertyping], default true, feeds the selections the edit replaces
+  /// to `SnippetOvertypingCapturer.onWillType` (upstream
+  /// `editor.onWillType` fires for keyboard `_type` input only,
+  /// `suggestOvertypingCapturer.ts:20-53`). Programmatic snippet insertion
+  /// (`SnippetSession.start`) passes false so it neither snapshots nor clears
+  /// an overtyped snapshot, like upstream `snippetController.insert`.
   bool applyTextInput(
     String newText, {
     required int selectionAnchorOffset,
     required int selectionExtentOffset,
     bool closeUndoGroup = false,
+    bool captureOvertyping = true,
   });
 
   /// `editor.edit(textEdit)` for inline suggestion acceptance
@@ -1457,9 +1656,11 @@ abstract interface class MonacoEditorController {
     List<Selection>? resultingSelections,
   });
 
-  /// Port of `CursorTypeOperations.shouldAutoClosePair` (without the token
-  /// guards): whether typing [pair.open] at [caretOffset] should insert the
-  /// closing token as well.
+  /// Port of `AutoClosingOpenCharTypeOperation.getAutoClosingPair`
+  /// (`cursorTypeEditOperations.ts:215-330`): whether typing the last
+  /// character of [pair.open] at [caretOffset] should insert the closing token
+  /// as well, including the token-type guards (`isCheapToTokenize` →
+  /// `forceTokenization` → token before the caret → neutral-character probe).
   bool canAutoClosePair(CharacterPair pair, int caretOffset);
 
   /// The cached auto-closing pairs from the current `CursorConfiguration`
@@ -1560,18 +1761,74 @@ abstract interface class MonacoEditorController {
   /// `$TM_CURRENT_WORD`, `$TM_LINE_INDEX`, `$TM_LINE_NUMBER`), the model/path
   /// variables (`$TM_FILENAME`, `$TM_FILENAME_BASE`, `$TM_DIRECTORY`,
   /// `$TM_DIRECTORY_BASE`, `$TM_FILEPATH`, `$RELATIVE_FILEPATH`), the comment
-  /// tokens (`$LINE_COMMENT`, `$BLOCK_COMMENT_START`, `$BLOCK_COMMENT_END`),
-  /// `$CLIPBOARD` (from a synchronous snapshot supplied by the host), all
+  /// tokens (`$LINE_COMMENT`, `$BLOCK_COMMENT_START`, `$BLOCK_COMMENT_END`)
+  /// for the language at the selection's anchor position
+  /// ([getLanguageIdAtPosition]; an embedded-language token such as HTML
+  /// `<style>`/`<script>` content uses that embedded language's comment
+  /// rule), `$SELECTION`/`$TM_SELECTED_TEXT` (manual `insertSnippet` passes no
+  /// overtyping capturer, like upstream's default `overtypingCapturer:
+  /// undefined`; only the suggestion accept path passes
+  /// [snippetOvertypingCapturer]), `$CLIPBOARD` (from [readClipboardText]
+  /// here, else the controller's
+  /// synchronous [MonacoEditorController.readClipboardText] seam), all
   /// `$CURRENT_*` time variables, `$WORKSPACE_NAME`/`$WORKSPACE_FOLDER`, and
   /// `$RANDOM`/`$RANDOM_HEX`/`$UUID`. [variables] entries (the
   /// `editor.action.insertSnippet` argument's `variables`) win over every
   /// resolver; [resolver], when given, is consulted after the built-in
   /// resolver for the other host-defined variables and for built-ins the
   /// controller has no host input for.
+  ///
+  /// [readClipboardText] is a per-call synchronous `CLIPBOARD` snapshot
+  /// override (an already-awaited async read, upstream
+  /// `ISnippetSessionInsertOptions.clipboardText`). When non-null it wins over
+  /// the controller's [MonacoEditorController.readClipboardText] seam for
+  /// both a fresh session and an active-session merge; returning null/empty
+  /// leaves `$CLIPBOARD` unresolved by the built-ins, so `${CLIPBOARD:fallback}`
+  /// and the optional host [resolver] can still supply it. Pass `() => null`
+  /// to shadow the controller seam when an async clipboard read returned null.
+  /// This method itself never awaits; use [insertSnippetAsync] (or the
+  /// `editor.action.insertSnippet` command) to have the controller await
+  /// [MonacoEditorController.clipboard] first.
   SnippetSession insertSnippet(
     String source, {
     Map<String, String> variables = const <String, String>{},
     SnippetVariableResolver? resolver,
+    String? Function()? readClipboardText,
+  });
+
+  /// Asynchronous counterpart of [insertSnippet], mirroring upstream
+  /// `MainThreadTextEditor.insertSnippet` (`mainThreadEditor.ts:512-550`).
+  ///
+  /// When [SnippetParser.guessNeedsClipboard] reports that [source] references
+  /// `$CLIPBOARD`, the controller has a [MonacoEditorController.clipboard]
+  /// service, and no explicit [readClipboardText] override was supplied, this
+  /// captures the document version and primary caret position, awaits
+  /// `clipboard.readText()`, then re-validates that state (upstream
+  /// `EditorState(Value | Position).validate` plus the model version check):
+  /// if the controller was disposed or the value/primary caret changed while
+  /// the read was pending, it returns null without inserting. Otherwise it
+  /// inserts with the awaited text as the synchronous `readClipboardText`
+  /// override, so the snapshot beats the controller's
+  /// [MonacoEditorController.readClipboardText] seam and the host [resolver].
+  /// A read error, null or empty text leaves `$CLIPBOARD` unresolved by the
+  /// built-ins (defaults and the host resolver still apply).
+  ///
+  /// Templates without `$CLIPBOARD`, and controllers without an async
+  /// clipboard service, insert synchronously before the returned future
+  /// completes; no clipboard read happens in either case. When
+  /// [readClipboardText] is non-null it is the already-read snapshot and no
+  /// async read is performed (upstream `suggestModel.ts:600-602` only reads
+  /// when no `clipboardText` was supplied).
+  ///
+  /// The built-in `editor.action.insertSnippet` command handler calls this
+  /// method, so widget keybindings and the command palette get the async
+  /// pre-read too; direct callers of the synchronous [insertSnippet] keep
+  /// using the synchronous seam or their own snapshot override.
+  Future<SnippetSession?> insertSnippetAsync(
+    String source, {
+    Map<String, String> variables = const <String, String>{},
+    SnippetVariableResolver? resolver,
+    String? Function()? readClipboardText,
   });
 
   /// The snippet session started by [insertSnippet] while snippet mode is
@@ -1579,6 +1836,31 @@ abstract interface class MonacoEditorController {
   /// session and the drop/paste controller's `activeSnippetSession`, to drive
   /// interactive snippet keys.
   SnippetSession? get activeSnippetSession;
+
+  /// The controller-owned overtyping capturer (port of upstream
+  /// `OvertypingCapturer`, `suggestOvertypingCapturer.ts:10-74`).
+  ///
+  /// Upstream `SuggestController` owns this contribution and passes it only to
+  /// the snippet-suggestion accept path; the port has no suggest contribution
+  /// on the controller, so the controller owns it, snapshots it from the
+  /// platform text-input seam (`applyTextInput`) and exposes it here so the
+  /// suggestion UI can call [SnippetOvertypingCapturer.lock] when a suggestion
+  /// session triggers (`suggestModel.onDidTrigger`) and
+  /// [SnippetOvertypingCapturer.unlock] when it is cancelled
+  /// (`suggestModel.onDidCancel`). The built-in snippet variable resolver
+  /// consults it for an empty `$SELECTION`/`$TM_SELECTED_TEXT` (the text the
+  /// selection held before a keyboard type replaced it) when the suggestion
+  /// accept path passes it explicitly (`suggestController.ts:451`).
+  ///
+  /// Port deviation: the capture runs for every changed `applyTextInput`
+  /// (keyboard typing and IME composition alike; the widget's plain-text
+  /// suggestion accept reuses that call), not only `codeEditorWidget._type`
+  /// keyboard input. The widget's snippet-accept paths pass this capturer as
+  /// the explicit `overtypingCapturer` (`semi_code_editor.dart`
+  /// `_acceptSuggestion`), and its suggest lifecycle calls [lock]/[unlock]
+  /// (`_requestSuggestions` / `_hideSuggest`); manual `insertSnippet` and
+  /// drop/paste do not pass it, matching upstream.
+  SnippetOvertypingCapturer get snippetOvertypingCapturer;
 
   /// Cancels and disposes the snippet session started by [insertSnippet], like
   /// upstream `SnippetController2.cancel`. Returns whether a session was
@@ -1884,6 +2166,10 @@ class _MonacoEditorController implements MonacoEditorController {
   final List<void Function()> _attemptReadOnlyEditListeners =
       <void Function()>[];
   SnippetSession? _snippetSession;
+  /// Controller-owned port of upstream's `SuggestController`-owned
+  /// `OvertypingCapturer`; see [snippetOvertypingCapturer].
+  final SnippetOvertypingCapturer _snippetOvertypingCapturer =
+      SnippetOvertypingCapturer();
   String? _activeCommandId;
   String? _editGroupType;
   ViewModel? _viewModel;
@@ -2004,6 +2290,89 @@ class _MonacoEditorController implements MonacoEditorController {
   @override
   LanguageTokenizationRegistry? get tokenizationRegistry =>
       _tokenizationRegistry;
+
+  @override
+  String getLanguageIdAtPosition(int lineNumber, int column) {
+    final int lineCount = _document.getLineCount();
+    final int line = lineNumber.clamp(1, lineCount);
+    final int clampedColumn = column.clamp(1, _document.getLineMaxColumn(line));
+    final int offset = clampedColumn - 1;
+    final LanguageTokenizationRegistry? registry = _tokenizationRegistry;
+    final TokenizationSupport? support = registry?.supportFor(_languageId);
+    if (registry == null || support == null) return _languageId;
+    List<TokenizedToken>? tokens;
+    // Bound `ITextModel.tokenization` (`TextModelTokenization`), the port's
+    // equivalent of upstream's token store read (`getLineTokens` after
+    // `forceTokenization`). Only the requested line is forced/read, like
+    // `_reindentLineTokensProvider`.
+    final TextModelTokenization? model = _viewModel?.model.tokenization;
+    if (model != null && model.tokenizationSupport != null) {
+      try {
+        model.forceTokenization(line);
+        tokens = model.getLineTokensWithoutTokenizing(line).tokens;
+      } catch (_) {
+        return _languageId;
+      }
+    } else {
+      // Headless fallback: walk lines `1..line` with the registry's safe line
+      // tokenizer (`safeTokenizeLine` catches tokenizer failures, applies the
+      // line limit and the null-tokenizer fallback).
+      TokenizerState? state;
+      for (int current = 1; current <= line; current++) {
+        final TokenizationLineResult result = registry.safeTokenizeLine(
+          _document.getLineContent(current),
+          languageId: _languageId,
+          state: state,
+        );
+        if (current == line) tokens = result.tokens;
+        state = result.endState;
+      }
+    }
+    if (tokens != null) {
+      for (final TokenizedToken token in tokens) {
+        if (offset >= token.startIndex && offset < token.endIndex) {
+          return _languageIdForTokenPostfix(token.language);
+        }
+      }
+      // `LineTokens.findIndexInTokensArray` (`lineTokens.ts:64-86`): an offset
+      // at (or past) the last token's end — the line-end column,
+      // `getLineMaxColumn` — resolves to the last token, so upstream's
+      // `getLanguageIdAtPosition` reports that token's language there too.
+      if (tokens.isNotEmpty && offset >= tokens.last.endIndex) {
+        return _languageIdForTokenPostfix(tokens.last.language);
+      }
+    }
+    return _languageId;
+  }
+
+  /// Maps the port's [TokenizedToken.language] postfix back to an embedded
+  /// language id for [getLanguageIdAtPosition].
+  ///
+  /// The port's classic token stream records the tokenizer's postfix
+  /// (`TokenizationSupport.tokenPostfix`, for example `css`, `js`, `ts`)
+  /// instead of upstream's encoded `LanguageId` in the token metadata. The
+  /// current language's own postfix (including the empty plaintext postfix)
+  /// means the token belongs to the top-level language. Otherwise an exact
+  /// registered language-id match wins, then the registered language whose
+  /// support owns that postfix (this is how HTML's embedded `js` tokens map
+  /// to `javascript`); when nothing matches, the token is treated as the
+  /// top-level language.
+  String _languageIdForTokenPostfix(String postfix) {
+    if (postfix.isEmpty) return _languageId;
+    final LanguageTokenizationRegistry? registry = _tokenizationRegistry;
+    if (registry == null) return _languageId;
+    final TokenizationSupport? own = registry.supportFor(_languageId);
+    if (own == null || postfix == own.tokenPostfix) return _languageId;
+    if (registry.isRegistered(postfix) &&
+        registry.supportFor(postfix)?.tokenPostfix == postfix) {
+      return postfix;
+    }
+    for (final String id in registry.registeredLanguageIds) {
+      if (id == _languageId) continue;
+      if (registry.supportFor(id)?.tokenPostfix == postfix) return id;
+    }
+    return _languageId;
+  }
 
   @override
   FindController? get findController => _findController;
@@ -3393,6 +3762,7 @@ class _MonacoEditorController implements MonacoEditorController {
     required int selectionAnchorOffset,
     required int selectionExtentOffset,
     bool closeUndoGroup = false,
+    bool captureOvertyping = true,
   }) {
     _checkNotDisposed();
     final String oldValue = _document.getValue();
@@ -3401,6 +3771,19 @@ class _MonacoEditorController implements MonacoEditorController {
       // from `type`/`paste`/`executeEdits` on a read-only model.
       _notifyAttemptReadOnlyEdit();
       return false;
+    }
+    // Upstream `OvertypingCapturer` listens to `editor.onWillType`
+    // (`suggestOvertypingCapturer.ts:20-53`), fired by `codeEditorWidget._type`
+    // for keyboard text before `viewModel.type` applies it. `applyTextInput`
+    // is the port's platform text-input seam, so the changed input snapshots
+    // the selections it is about to replace before the edit runs. The capturer
+    // skips this while locked (suggestion session open) and clears its
+    // snapshot when no selection is non-empty, like upstream. Programmatic
+    // snippet insertion (`SnippetSession.start`) passes `captureOvertyping:
+    // false` because upstream's `snippetController.insert` is not a keyboard
+    // `_type` and therefore never fires `onWillType`.
+    if (newText != oldValue && captureOvertyping) {
+      _snippetOvertypingCapturer.onWillType(_document, _cursors.selections);
     }
     final bool textChanged = newText != oldValue;
     final List<Selection> before = _cursors.selections;
@@ -3555,12 +3938,16 @@ class _MonacoEditorController implements MonacoEditorController {
         }
         // Simple character overtype: replace the next grapheme on this line
         // when nothing was auto-closed/skipped and no selection is present.
+        // `SimpleCharacterTypeOperation` picks `ReplaceOvertypeCommand` from
+        // `config.inputMode === 'overtype' && !isDoingComposition`
+        // (`cursorTypeEditOperations.ts:561`); the cached snapshot's
+        // `inputMode` is refreshed by `editor.action.toggleOvertypeInsertMode`.
         final bool alreadyAdjusted =
             text != inserted ||
             editStart != offsets.start ||
             editEnd != offsets.end;
         if (!alreadyAdjusted &&
-            _options.overtype &&
+            cursorConfiguration.inputMode == 'overtype' &&
             offsets.start == offsets.end &&
             inserted.isNotEmpty &&
             !inserted.contains('\n') &&
@@ -4705,6 +5092,16 @@ class _MonacoEditorController implements MonacoEditorController {
     }, allowReadOnly: false);
     _register('editor.action.toggleOvertypeInsertMode', (Object? _) {
       _options = _options.copyWith(overtype: !_options.overtype);
+      // Upstream `InputMode.setInputMode` fires `onDidChangeInputMode`, which
+      // recomputes the editor configuration (`editorConfiguration.ts:100,132`)
+      // and therefore refreshes `CursorConfiguration.inputMode`
+      // (`cursorCommon.ts:183-185`). Keep the cached snapshot in sync while
+      // preserving the effective (detected/overridden) model options.
+      _cursorConfiguration?.update(
+        options: _options,
+        tabSize: tabSize,
+        insertSpaces: insertSpaces,
+      );
       _emit(options: true, userInitiated: true);
     }, allowReadOnly: true);
     _register(
@@ -4915,6 +5312,80 @@ class _MonacoEditorController implements MonacoEditorController {
     return anchor <= extent
         ? (start: anchor, end: extent)
         : (start: extent, end: anchor);
+  }
+
+  /// `ReplaceOvertypeCommand.getEditOperations`
+  /// (`common/commands/replaceCommand.ts:56-68`): in overtype mode a paste
+  /// replaces the selection (or the caret line position) plus
+  /// `text.length - 1` characters after the selection's end — `text.length`
+  /// after an empty selection. `addPositiveOffsetToModelPosition`
+  /// (`replaceCommand.ts:214-238`) may walk past the initial end line, but the
+  /// result is clamped to that line's max column, so only characters on the
+  /// line where the selection ends are overwritten.
+  ///
+  /// Returns the pre-edit offset at which the replaced range ends; the cursor
+  /// lands at `start + text.length` in the post-edit document
+  /// (`computeCursorState` reads the inverse edit range's end).
+  int _overtypeReplaceEndOffset(Selection selection, String text) {
+    final ({int start, int end}) offsets = _selectionOffsets(selection);
+    final int initialEndLineNumber = selection.endLineNumber;
+    final Position initialEndPosition = _document.getPositionAt(offsets.end);
+    final int offsetDelta =
+        text.length + (offsets.start == offsets.end ? 0 : -1);
+    if (offsetDelta < 0) {
+      // Upstream's `addPositiveOffsetToModelPosition` throws on a negative
+      // delta (an empty paste over a non-empty selection). Keep the plain
+      // replace range instead of surfacing the exception from a paste.
+      return offsets.end;
+    }
+    Position endPosition = _addPositiveOffsetToModelPosition(
+      initialEndPosition,
+      offsetDelta,
+    );
+    if (endPosition.lineNumber > initialEndLineNumber) {
+      endPosition = Position(
+        initialEndLineNumber,
+        _document.getLineMaxColumn(initialEndLineNumber),
+      );
+    }
+    return _document.getOffsetAt(endPosition.lineNumber, endPosition.column);
+  }
+
+  /// 1:1: `addPositiveOffsetToModelPosition` (`replaceCommand.ts:214-238`).
+  Position _addPositiveOffsetToModelPosition(Position position, int offset) {
+    final int lineCount = _document.getLineCount();
+    Position endPosition = Position(
+      lineCount,
+      _document.getLineMaxColumn(lineCount),
+    );
+    for (
+      int lineNumber = position.lineNumber;
+      lineNumber <= lineCount;
+      lineNumber++
+    ) {
+      if (lineNumber == position.lineNumber) {
+        final int futureOffset =
+            offset -
+            _document.getLineMaxColumn(position.lineNumber) +
+            position.column;
+        if (futureOffset <= 0) {
+          endPosition = Position(
+            position.lineNumber,
+            position.column + offset,
+          );
+          break;
+        }
+        offset = futureOffset;
+      } else {
+        final int futureOffset = offset - _document.getLineMaxColumn(lineNumber);
+        if (futureOffset <= 0) {
+          endPosition = Position(lineNumber, offset);
+          break;
+        }
+        offset = futureOffset;
+      }
+    }
+    return endPosition;
   }
 
   /// Ranges and metadata copied/cut for the current selection set. An empty
@@ -5156,6 +5627,18 @@ class _MonacoEditorController implements MonacoEditorController {
             final List<Selection> selections = List<Selection>.of(
               _cursors.selections,
             );
+            // `PasteOperation._distributedPaste` / `_simplePaste`
+            // (`cursorTypeEditOperations.ts:763-768,790-795`): in overtype
+            // input mode with `editor.overtypeOnPaste` on, paste replaces with
+            // `ReplaceOvertypeCommand` instead of `ReplaceCommand`
+            // (`replaceCommand.ts:35-77`). `overtypeOnPaste` and the
+            // insert/overtype mode both come from the cached cursor snapshot;
+            // the value is refreshed by the options setter and by
+            // `editor.action.toggleOvertypeInsertMode`.
+            final CursorConfiguration pasteConfig = cursorConfiguration;
+            final bool shouldOvertypeOnPaste =
+                pasteConfig.overtypeOnPaste &&
+                pasteConfig.inputMode == 'overtype';
 
             List<String>? distributed;
             if (selections.length > 1 &&
@@ -5191,12 +5674,15 @@ class _MonacoEditorController implements MonacoEditorController {
                 final ({int start, int end}) offsets = _selectionOffsets(
                   selections[i],
                 );
+                final String pastedPart = distributed[i];
                 plans.add(
                   _EditPlan(
                     start: offsets.start,
-                    end: offsets.end,
-                    text: distributed[i],
-                    caretBase: offsets.start + distributed[i].length,
+                    end: shouldOvertypeOnPaste
+                        ? _overtypeReplaceEndOffset(selections[i], pastedPart)
+                        : offsets.end,
+                    text: pastedPart,
+                    caretBase: offsets.start + pastedPart.length,
                   ),
                 );
               }
@@ -5230,7 +5716,9 @@ class _MonacoEditorController implements MonacoEditorController {
                   plans.add(
                     _EditPlan(
                       start: offsets.start,
-                      end: offsets.end,
+                      end: shouldOvertypeOnPaste
+                          ? _overtypeReplaceEndOffset(selection, normalized)
+                          : offsets.end,
                       text: normalized,
                       caretBase: offsets.start + normalized.length,
                     ),
@@ -5443,9 +5931,9 @@ class _MonacoEditorController implements MonacoEditorController {
   List<CharacterPair> _autoClosingPairs() =>
       autoClosingPairs;
 
-  /// Port of `CursorTypeOperations.shouldAutoClosePair` (without the token
-  /// guards): whether typing the last character of [pair.open] at [caretOffset]
-  /// should insert pair.
+  /// Port of `AutoClosingOpenCharTypeOperation.getAutoClosingPair`
+  /// (`cursorTypeEditOperations.ts:215-330`): whether typing the last
+  /// character of [pair.open] at [caretOffset] should insert pair.
   ///
   /// Reads the cached [cursorConfiguration] snapshot only: the quote / bracket
   /// / comment strategy selects the mode and the matching
@@ -5455,6 +5943,18 @@ class _MonacoEditorController implements MonacoEditorController {
   /// `autoCloseBefore` set and `autoClosingPairs` (including `beforeText`) come
   /// from the same cached resolution. The `wordSeparators` quote guard uses
   /// the snapshot's option value.
+  ///
+  /// The token guards run after the non-token guards (upstream's order):
+  /// [AutoClosingTokenTypeGate] applies the cheap tokenization limit (a caret
+  /// line at/above 2048 is refused without forcing; shorter invalid lines are
+  /// caught up through the caret line because the port has no background
+  /// tokenizer), checks the standard token type at `column - 2` against
+  /// `pair.notIn`, then probes the token type of
+  /// `pair.findNeutralCharacter()` inserted at the caret
+  /// (`getTokenTypeIfInsertingCharacter`). It uses the attached model's
+  /// `ITextModel.tokenization` when available, else the controller's
+  /// [tokenizationRegistry] line walk (only lines 1..caretLine, never
+  /// full-document tokenization); without a tokenizer every token is `Other`.
   @override
   bool canAutoClosePair(CharacterPair pair, int caretOffset) {
     final CursorConfiguration config = cursorConfiguration;
@@ -5484,40 +5984,7 @@ class _MonacoEditorController implements MonacoEditorController {
         : isQuotePair
         ? config.shouldAutoCloseBefore.quote
         : config.shouldAutoCloseBefore.bracket;
-    // `pair.shouldAutoClose(scopedLineTokens, column)`
-    // (`cursorTypeEditOperations.ts:307-311`): a pair with `notIn` must not
-    // close inside a token of a listed type. The port derives the standard
-    // token type from the token scope, the same approximation the indentation
-    // consumers use (`inspectTokenTypeForScope` -> `_reindentTokenType`);
-    // without a tokenizer the line is `Other` and every pair is allowed, like
-    // upstream's null tokenization.
-    if (pair.notIn != null && pair.notIn!.isNotEmpty) {
-      final List<ReindentLineToken>? lineTokens = _reindentLineTokensProvider()
-          ?.call(position.lineNumber);
-      if (lineTokens != null && lineTokens.isNotEmpty) {
-        // `StandardAutoClosingPairConditional.shouldAutoClose` inspects the
-        // token at `column - 2` (the character before the caret); negative
-        // offsets resolve to the first token, like upstream's binary search.
-        final int beforeCaretIndex = position.column - 2;
-        final int tokenType = tokenTypeAt(
-          lineTokens,
-          beforeCaretIndex < 0 ? 0 : beforeCaretIndex,
-        );
-        final String standardTokenType = switch (tokenType) {
-          ReindentTokenType.string => 'string',
-          ReindentTokenType.comment => 'comment',
-          ReindentTokenType.regex => 'regex',
-          _ => 'other',
-        };
-        if (!auto_closing.isAutoCloseAllowedInTokenType(
-          pair,
-          standardTokenType,
-        )) {
-          return false;
-        }
-      }
-    }
-    return auto_closing.shouldAutoClosePair(
+    final bool pairAllowed = auto_closing.shouldAutoClosePair(
       pair: pair,
       lineContent: line,
       caretOffsetInLine: position.column - 1,
@@ -5528,6 +5995,16 @@ class _MonacoEditorController implements MonacoEditorController {
       textAfterCaret: textAfterCaret,
       checkBracketBalance: !isQuotePair && !isCommentPair,
     );
+    if (!pairAllowed) return false;
+    // Upstream token guards (`cursorTypeEditOperations.ts:301-324`): cheap
+    // tokenization, token before the caret (`pair.shouldAutoClose`), neutral
+    // character probe (`getTokenTypeIfInsertingCharacter`).
+    return AutoClosingTokenTypeGate(
+      document: _document,
+      languageId: _languageId,
+      modelTokenization: _viewModel?.model.tokenization,
+      registry: _tokenizationRegistry,
+    ).allows(pair, position);
   }
 
   /// 1:1-ish `CursorTypeEditOperations._findAutoClosingPairOpen`
@@ -6031,6 +6508,8 @@ class _MonacoEditorController implements MonacoEditorController {
       selectionAnchorOffset: caret,
       selectionExtentOffset: caret,
       closeUndoGroup: true,
+      // Drop/paste text insertion is programmatic, not keyboard `_type`.
+      captureOvertyping: false,
     );
   }
 
@@ -6049,6 +6528,7 @@ class _MonacoEditorController implements MonacoEditorController {
     String source, {
     Map<String, String> variables = const <String, String>{},
     SnippetVariableResolver? resolver,
+    String? Function()? readClipboardText,
   }) {
     _checkNotDisposed();
     final SnippetSession? active = _snippetSession;
@@ -6064,9 +6544,14 @@ class _MonacoEditorController implements MonacoEditorController {
         // `merge` builds one `SnippetVariableContext` per selection
         // (upstream `createEditsAndSnippetsFromSelections`,
         // `snippetSession.ts:554-575`), so `$CURSOR_INDEX`/`$TM_*` vary per
-        // cursor like upstream's per-selection composite resolver.
+        // cursor like upstream's per-selection composite resolver. The
+        // caller's snapshot override must reach that per-selection factory so
+        // a nested `$CLIPBOARD` resolves from the awaited text too (upstream
+        // `merge` builds its `ClipboardBasedVariableResolver` with the same
+        // `readClipboardText` as a fresh insert, `snippetSession.ts:554-575`).
         resolverFactory: snippetVariableResolverFactory(
           hostResolver: resolver,
+          readClipboardText: readClipboardText,
         ),
       );
       if (!active.modeState.inSnippetMode) {
@@ -6095,6 +6580,7 @@ class _MonacoEditorController implements MonacoEditorController {
       resolver: snippetVariableResolverForContext(
         context,
         hostResolver: resolver,
+        readClipboardText: readClipboardText,
       ),
     );
     _snippetSession = session;
@@ -6110,6 +6596,59 @@ class _MonacoEditorController implements MonacoEditorController {
     return session;
   }
 
+  @override
+  Future<SnippetSession?> insertSnippetAsync(
+    String source, {
+    Map<String, String> variables = const <String, String>{},
+    SnippetVariableResolver? resolver,
+    String? Function()? readClipboardText,
+  }) async {
+    _checkNotDisposed();
+    final MonacoClipboard? clipboard = _clipboard;
+    if (clipboard == null ||
+        readClipboardText != null ||
+        !SnippetParser.guessNeedsClipboard(source)) {
+      // No async read needed: insert synchronously, before this async method
+      // returns its (already completed) future (`suggestModel.ts:600-602`
+      // and `MainThreadTextEditor.insertSnippet` only read when the template
+      // needs the clipboard and no pre-read snapshot exists).
+      return insertSnippet(
+        source,
+        variables: variables,
+        resolver: resolver,
+        readClipboardText: readClipboardText,
+      );
+    }
+    // Upstream `MainThreadTextEditor.insertSnippet` (`mainThreadEditor.ts:522-529`):
+    // capture `EditorState(Value | Position)` before awaiting the clipboard.
+    final int modelVersionId = _document.getVersionId();
+    final Position position = primarySelection.getPosition();
+    String? snapshot;
+    try {
+      snapshot = await clipboard.readText();
+    } catch (_) {
+      // A read failure is an unavailable clipboard: `$CLIPBOARD` stays
+      // unresolved by the built-ins (defaults and the host resolver apply).
+      snapshot = null;
+    }
+    if (_disposed) return null;
+    // `state.validate` + `getVersionId() !== modelVersionId`: abort if the
+    // document value or primary caret moved during the await.
+    if (_document.getVersionId() != modelVersionId ||
+        primarySelection.getPosition() != position) {
+      return null;
+    }
+    return insertSnippet(
+      source,
+      variables: variables,
+      resolver: resolver,
+      // The awaited snapshot wins over the controller's synchronous seam even
+      // when null/empty; a host resolver or `${CLIPBOARD:default}` can still
+      // supply the value.
+      readClipboardText: () => snapshot,
+    );
+  }
+
   /// The snippet session started by [insertSnippet] while snippet mode is
   /// active, else null. Upstream `SnippetController2` is the editor's single
   /// snippet controller (`snippetController2.ts:70`); the widget reads this
@@ -6119,6 +6658,10 @@ class _MonacoEditorController implements MonacoEditorController {
   /// [SnippetSession.modeState]).
   @override
   SnippetSession? get activeSnippetSession => _snippetSession;
+
+  @override
+  SnippetOvertypingCapturer get snippetOvertypingCapturer =>
+      _snippetOvertypingCapturer;
 
   /// Cancels and disposes the snippet session started by [insertSnippet], like
   /// upstream `SnippetController2.cancel` (`snippetController2.ts:296-315`).
@@ -6148,13 +6691,35 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _insertSnippetCommand(Object? argument) {
-    if (argument is String) {
-      insertSnippet(argument);
+    final ({String source, Map<String, String> variables})? parsed =
+        _parseInsertSnippetCommandArgument(argument);
+    if (parsed == null) return;
+    // Upstream `MainThreadTextEditor.insertSnippet` (`mainThreadEditor.ts:512-535`)
+    // pre-reads the clipboard asynchronously only when
+    // `SnippetParser.guessNeedsClipboard(template)` and the controller has a
+    // clipboard service; `insertSnippetAsync` performs that read. Every other
+    // invocation takes the synchronous `insertSnippet` path here unchanged:
+    // no await, no read, and the same synchronous effect and exception
+    // semantics as before. A `$CLIPBOARD` invocation with an async clipboard
+    // service completes after the read (and is aborted if the value/primary
+    // caret changed meanwhile).
+    final MonacoClipboard? clipboard = _clipboard;
+    if (clipboard == null ||
+        !SnippetParser.guessNeedsClipboard(parsed.source)) {
+      insertSnippet(parsed.source, variables: parsed.variables);
       return;
+    }
+    unawaited(insertSnippetAsync(parsed.source, variables: parsed.variables));
+  }
+
+  ({String source, Map<String, String> variables})?
+  _parseInsertSnippetCommandArgument(Object? argument) {
+    if (argument is String) {
+      return (source: argument, variables: const <String, String>{});
     }
     if (argument is Map<Object?, Object?>) {
       final Object? source = argument['snippet'] ?? argument['template'];
-      if (source is! String) return;
+      if (source is! String) return null;
       final Object? rawVariables = argument['variables'];
       final Map<String, String> variables = <String, String>{};
       if (rawVariables is Map) {
@@ -6165,8 +6730,9 @@ class _MonacoEditorController implements MonacoEditorController {
           }
         }
       }
-      insertSnippet(source, variables: variables);
+      return (source: source, variables: variables);
     }
+    return null;
   }
 
   void _insertTab() {
@@ -6540,13 +7106,17 @@ class _MonacoEditorController implements MonacoEditorController {
   /// Port of the `decreaseIndentPattern` branch of `getIndentActionForType`
   /// (`autoIndent.ts:360-420`): typing a character that makes the line match
   /// `decreaseIndentPattern` outdents the line to its inherited indentation.
+  ///
+  /// Reads the cached [cursorConfiguration] snapshot (`config.autoIndent`,
+  /// `cursorTypeEditOperations.ts:50`), refreshed on option and
+  /// language-configuration changes.
   ({int start, int end, String text, int caretDelta})? _typingAutoIndentEdit({
     required String oldValue,
     required int prefix,
     required int oldEndOffset,
     required String inserted,
   }) {
-    if (_options.autoIndent != MonacoAutoIndent.full) return null;
+    if (cursorConfiguration.autoIndent != MonacoAutoIndent.full) return null;
     if (inserted.length != 1 || oldEndOffset != prefix) return null;
     final LanguageConfiguration? config = languageConfiguration;
     final IndentationRules? rules = config?.indentationRules;
@@ -6912,7 +7482,9 @@ class _MonacoEditorController implements MonacoEditorController {
     final int tabSize = this.tabSize;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     final List<_EditPlan> plans = <_EditPlan>[];
-    final MonacoAutoIndent autoIndent = _options.autoIndent;
+    // `EnterOperation._enter`: `config.autoIndent`
+    // (`cursorTypeEditOperations.ts:590-628`).
+    final MonacoAutoIndent autoIndent = cursorConfiguration.autoIndent;
     final bool advancedOrFull =
         autoIndent == MonacoAutoIndent.advanced ||
         autoIndent == MonacoAutoIndent.full;
@@ -9333,7 +9905,7 @@ class _MonacoEditorController implements MonacoEditorController {
     final List<Selection> selections = _cursors.selections;
     final MoveLinesIndentSupport indentSupport = MoveLinesIndentSupport(
       configuration: languageConfiguration,
-      autoIndent: _options.autoIndent,
+      autoIndent: cursorConfiguration.autoIndent,
       tabSize: tabSize,
       insertSpaces: insertSpaces,
       lineCount: lineCount,
@@ -10384,26 +10956,83 @@ class _MonacoEditorController implements MonacoEditorController {
   /// the language has no tokenizer, which behaves like upstream's
   /// `nullTokenize` fallback (everything `Other`).
   ///
-  /// Uses the **safe** document tokenization API (`safeTokenize`, upstream's
-  /// `safeTokenizeLine` catch-on-throw behaviour): a throwing tokenizer falls
-  /// back to `nullTokenize` per line instead of escaping into the command.
+  /// Upstream reads `model.tokenization.getLineTokens(lineNumber)` (a model
+  /// token store read). Two paths reproduce that without tokenizing the rest
+  /// of the document:
+  ///  * Bound model (`_viewModel?.model.tokenization` with a real support):
+  ///    `forceTokenization(lineNumber)` extends the model's cached valid
+  ///    prefix only through the requested line (the port has no background
+  ///    tokenizer, so it catches up like `AutoClosingTokenTypeGate`), then
+  ///    `getLineTokensWithoutTokenizing` is the pure store read. Repeated
+  ///    reads are cache hits.
+  ///  * Headless registry fallback: lazily tokenizes lines `1..lineNumber`
+  ///    once (carrying the tokenizer state) via `safeTokenizeLine`
+  ///    (upstream's `safeTokenizeLine` catch-on-throw behaviour, line limit
+  ///    and `nullTokenize` fallback). A throwing tokenizer falls back to
+  ///    `nullTokenize` per line instead of escaping into the command, and
+  ///    lines past the largest requested line are never tokenized.
+  ///
+  /// The factory itself returns null when the language is unregistered; every
+  /// registered language yields a provider (also when the bound model has no
+  /// support).
   ReindentLineTokensProvider? _reindentLineTokensProvider() {
     final LanguageTokenizationRegistry? registry = tokenizationRegistry;
     if (registry == null || !registry.isRegistered(_languageId)) return null;
-    TokenizedDocument? tokenized;
+    final int lineCount = _document.getLineCount();
+    // Bound `ITextModel.tokenization`: force/read only the requested line.
+    final TextModelTokenization? model = _viewModel?.model.tokenization;
+    if (model != null && model.tokenizationSupport != null) {
+      return (int lineNumber) {
+        if (lineNumber < 1 || lineNumber > lineCount) return null;
+        try {
+          model.forceTokenization(lineNumber);
+          final ModelLineTokens lineTokens = model
+              .getLineTokensWithoutTokenizing(lineNumber);
+          return <ReindentLineToken>[
+            for (final TokenizedToken token in lineTokens.tokens)
+              ReindentLineToken(token.startIndex, _reindentTokenType(token)),
+          ];
+        } catch (_) {
+          // A throwing `initialState`/tokenizer: upstream's safe tokenization
+          // falls back to one whole-line `Other` token; an empty token list is
+          // `Other` everywhere (see [tokenTypeAt]).
+          return const <ReindentLineToken>[];
+        }
+      };
+    }
+    // Headless fallback: incremental, memoized prefix walk over the registry.
+    final TokenizationSupport? support = registry.supportFor(_languageId);
+    TokenizerState state = const NullTokenizeState();
+    bool useSupport = support != null;
+    if (support != null) {
+      try {
+        state = support.initialState;
+      } catch (_) {
+        // Upstream treats a throwing `getInitialState()` as no tokenizer.
+        useSupport = false;
+      }
+    }
+    final List<List<ReindentLineToken>> tokenizedLines =
+        <List<ReindentLineToken>>[];
     return (int lineNumber) {
-      tokenized ??= registry.safeTokenize(
-        _document.getValue(),
-        languageId: _languageId,
-      );
-      final TokenizedDocument? document = tokenized;
-      if (document == null) return null;
-      if (lineNumber < 1 || lineNumber > document.lines.length) return null;
-      final TokenizedLine line = document.lines[lineNumber - 1];
-      return <ReindentLineToken>[
-        for (final TokenizedToken token in line.tokens)
-          ReindentLineToken(token.startIndex, _reindentTokenType(token)),
-      ];
+      if (lineNumber < 1 || lineNumber > lineCount) return null;
+      while (tokenizedLines.length < lineNumber) {
+        final int currentLine = tokenizedLines.length + 1;
+        final String lineText = _document.getLineContent(currentLine);
+        final TokenizationLineResult result = useSupport
+            ? registry.safeTokenizeLine(
+                lineText,
+                languageId: _languageId,
+                state: state,
+              )
+            : nullTokenize(_languageId, state, lineText.length);
+        tokenizedLines.add(<ReindentLineToken>[
+          for (final TokenizedToken token in result.tokens)
+            ReindentLineToken(token.startIndex, _reindentTokenType(token)),
+        ]);
+        state = result.endState;
+      }
+      return tokenizedLines[lineNumber - 1];
     };
   }
 
@@ -10616,27 +11245,34 @@ class _MonacoEditorController implements MonacoEditorController {
     // `AutoIndentOnPaste.update`: disabled when the option is off or
     // `autoIndent` is not `Full`.
     if (_options.optionValue('autoIndentOnPaste') != true) return;
-    if (_options.autoIndent.index < MonacoAutoIndent.full.index) return;
+    // `AutoIndentOnPaste.update` / `trigger` read the editor option through
+    // the cursor configuration (`indentation.ts:391,415`).
+    final MonacoAutoIndent autoIndent = cursorConfiguration.autoIndent;
+    if (autoIndent.index < MonacoAutoIndent.full.index) return;
     final LanguageConfiguration? configuration = languageConfiguration;
     final IndentationRules? indentationRules = configuration?.indentationRules;
     if (indentationRules == null) return;
     if (_rangeContainsOnlyWhitespaceCharacters(range)) return;
+    // One provider per trigger: the `isStartOrEndInString` probe and the
+    // indentation walk share the memoized line tokens of this paste.
+    final ReindentLineTokensProvider? lineTokens = _reindentLineTokensProvider();
     // `if (!autoIndentOnPasteWithinString && isStartOrEndInString(model,
     // range)) return;`
     if (_options.optionValue('autoIndentOnPasteWithinString') != true &&
-        _isStartOrEndInString(range)) {
+        _isStartOrEndInString(range, lineTokens)) {
       return;
     }
-    // Upstream also checks `model.tokenization.isCheapToTokenize`; this port
-    // tokenizes the document synchronously, so that check has no counterpart.
+    // Upstream also checks `model.tokenization.isCheapToTokenize`; the port
+    // has no background tokenizer and its provider only forces the requested
+    // line prefix, so that check has no counterpart.
     final _PasteIndentContext context = _PasteIndentContext(
       model: _document,
       configuration: configuration,
       rules: indentationRules,
-      autoIndent: _options.autoIndent,
+      autoIndent: autoIndent,
       tabSize: tabSize,
       insertSpaces: insertSpaces,
-      lineTokens: _reindentLineTokensProvider(),
+      lineTokens: lineTokens,
       firstLineNumber: range.startLineNumber,
       firstLineText: _document.getLineContent(range.startLineNumber),
     );
@@ -10755,8 +11391,10 @@ class _MonacoEditorController implements MonacoEditorController {
   /// `isStartOrEndInString(model, range)`:
   /// `getStandardTokenTypeAtPosition(...) === StandardTokenType.String` at
   /// either end of the pasted range.
-  bool _isStartOrEndInString(Range range) {
-    final ReindentLineTokensProvider? provider = _reindentLineTokensProvider();
+  bool _isStartOrEndInString(
+    Range range,
+    ReindentLineTokensProvider? provider,
+  ) {
     if (provider == null) return false;
     bool positionInString(Position position) {
       final List<ReindentLineToken>? tokens = provider(position.lineNumber);

@@ -15,10 +15,18 @@
 //     selectors/property names, `.mixin()`/`#mixin()` declarations and
 //     references, LESS built-in/color functions.
 //
-// Completion and a contained validation slice are claimed for SCSS/LESS (see
-// `css_scss_less_parser.dart`, `css_completion.dart` and
-// `css_diagnostics.dart`); formatting, symbols, folding, selection, colors,
-// hover and navigation remain CSS-only in this slice.
+// Completion, a contained validation slice, document symbols (hierarchical
+// and flat), folding ranges, document colors and a contained slice of
+// selection ranges are claimed for SCSS/LESS (see `css_scss_less_parser.dart`,
+// `css_completion.dart`, `css_diagnostics.dart`, `css_document_symbols.dart`,
+// `css_folding.dart`, `css_colors.dart`, `css_selection_ranges.dart`; wave140
+// oracle: `upstream_scss_less_symbols_folding_reference.json`; wave141 oracle:
+// `upstream_scss_less_selection_colors_reference.json`). Hover is claimed for
+// SCSS/LESS since wave142 (`upstream_scss_less_hover_reference.json`);
+// navigation is claimed for SCSS/LESS since wave143
+// (`upstream_scss_less_navigation_reference.json`: 33 covered fixtures + 1
+// documented parser-shape deviation). Formatting remains CSS-only in this
+// slice.
 
 /// The language flavour of a [CssParseResult] / completion request.
 enum CssLanguage { css, scss, less }

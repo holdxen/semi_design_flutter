@@ -20,10 +20,38 @@
 //     upstream's safe accessors (`safeSupportFor` / `safeTokenize`), which fall
 //     back to `nullTokenize` for an unregistered language instead of pretending
 //     a generic tokenizer is the language tokenizer.
+//   * manual token providers (`MonacoTokensProvider`,
+//     `MonacoEncodedTokensProvider` and their adapters) and the encoded
+//     `[startIndex, metadata, ...]` path ([EncodedTokenizationResult]) live in
+//     `tokens_provider.dart` / `encoded_tokens_provider.dart`; see
+//     `encodedSupportFor` / `tokenizeEncodedLine` / `safeTokenizeEncodedLine`
+//     on the registry. `safeTokenizeEncodedLine` is the upstream `safeTokenize`
+//     seam and returns end-offset pairs; the editor `LineTokens`
+//     representation over them (`EncodedLineTokens`, with
+//     `convertToEndOffset`, metadata getters and `getClassName`) lives in
+//     `encoded_line_tokens.dart` and feeds `Monaco.colorize` /
+//     `Monaco.colorizeModelLine` for every registered support. The model-level
+//     encoded store (`ModelLineEncodedTokens` in
+//     `editor_view/text_model_tokens.dart`) wraps those pairs together with
+//     the tokenizer end state and is what `Monaco.colorizeModelLine` caches
+//     per model.
+//   * classic supports (typed builtins and the classic manual-provider
+//     adapter) get their encoded projection from
+//     `ClassicEncodedTokenizationSupport` in `classic_encoded_adapter.dart`:
+//     `encodedSupportFor` returns that `EncodedTokenizationSupport` wrapper
+//     when the registry has a `TokenTheme` (installed by `Monaco` from the
+//     current standalone theme), and `tokenizeEncodedLine` /
+//     `safeTokenizeEncodedLine` route through it. Wave141 switches
+//     `Monaco.colorize` / `Monaco.colorizeModelLine` to that encoded wrapper
+//     for classic supports too (upstream `Colorizer._actualColorize` calls
+//     `tokenizeEncoded` for every support) and feeds it into
+//     `TextModelTokenization`'s encoded store.
 //
 // Built-in language definitions live under `lib/src/monaco/languages/`.
 
 import 'dart:collection';
+
+import '../../textmate/line_tokens.dart' show FontInfo;
 
 /// Immutable tokenizer state carried from one line to the next.
 ///
@@ -92,6 +120,38 @@ class TokenizationLineResult {
   final TokenizerState endState;
 }
 
+/// 1:1: upstream `EncodedTokenizationResult` (`common/languages.ts:82-97`).
+///
+/// The encoded counterpart of [TokenizationLineResult]: [tokens] is a flat
+/// `[startIndex, metadata, ...]` list where each metadata int packs the 8-bit
+/// language-id slot, standard token type, balanced-bracket bit, font style and
+/// colour ids (see `textmate/encoded_token_attributes.dart`), [fontInfo] the
+/// theme's font overrides and [endState] the state for the next line.
+/// `nullTokenizeEncoded` (`null_tokenize.dart`) produces this shape with one
+/// `Other` token at offset 0; the TextMate `Grammar.tokenizeLine2` metadata
+/// stream is the same `[start, metadata]` layout.
+class EncodedTokenizationResult {
+  const EncodedTokenizationResult({
+    required this.tokens,
+    required this.endState,
+    this.fontInfo = const <FontInfo>[],
+  });
+
+  /// Flat pairs `[startIndex, metadata, ...]` on the provider / raw
+  /// `tokenizeEncoded` path. `safeTokenizeEncodedLine` runs
+  /// `LineTokens.convertToEndOffset`, so ITS result carries
+  /// `[endOffset, metadata, ...]` pairs instead (last offset == line length);
+  /// see `EncodedLineTokens.fromEncodedResult` for wrapping either into the
+  /// editor `LineTokens` representation.
+  final List<int> tokens;
+
+  /// Font overrides for the line (`IFontToken[]` upstream), empty for the null
+  /// tokenization.
+  final List<FontInfo> fontInfo;
+
+  final TokenizerState endState;
+}
+
 /// A language tokenizer: `languageId -> tokenization support`.
 ///
 /// Implementations are registered in a [LanguageTokenizationRegistry]. The
@@ -124,6 +184,33 @@ abstract class TokenizationSupport {
   /// no-op default. The typed supports and the manual-provider adapter have
   /// nothing to release.
   void dispose() {}
+}
+
+/// A [TokenizationSupport] that can also emit upstream's encoded token stream
+/// (`ITokenizationSupport.tokenizeEncoded`, `common/languages.ts:116-127`).
+///
+/// In the port the encoded manual-provider adapter
+/// (`EncodedTokensProviderTokenizationSupport`, adapting a
+/// `MonacoEncodedTokensProvider`) implements this directly. A classic support
+/// (typed builtin tokenizer or classic manual-provider adapter) only emits
+/// scopes (`tokenizeLine`); `LanguageTokenizationRegistry.encodedSupportFor`
+/// wraps it in `ClassicEncodedTokenizationSupport` — upstream
+/// `TokenizationSupportAdapter.tokenizeEncoded` / `_toBinaryTokens` with the
+/// token theme's colour ids — once a token theme is installed (`Monaco`
+/// installs the current standalone theme's `TokenTheme`), so the registry's
+/// encoded accessors expose an [EncodedTokenizationSupport] for it too.
+/// `Monaco.colorize` / `colorizeModelLine` and the model token store
+/// (`TextModelTokenization`'s encoded cache) consume this encoded path for
+/// every registered support: an [EncodedTokenizationSupport] directly, or a
+/// classic support through this wrapper (wave141 switched the colorizer and
+/// the classic model store from the typed path to the encoded stream).
+abstract class EncodedTokenizationSupport extends TokenizationSupport {
+  const EncodedTokenizationSupport();
+
+  /// Upstream `ITokenizationSupport.tokenizeEncoded(line, hasEOL, state)`:
+  /// the `[startIndex, metadata, ...]` pairs (start-offset based, metadata
+  /// packed via `EncodedTokenAttributes`) and the state for the next line.
+  EncodedTokenizationResult tokenizeEncoded(String line, TokenizerState state);
 }
 
 /// Base class for supports whose state type is [S].

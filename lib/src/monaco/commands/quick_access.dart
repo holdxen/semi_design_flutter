@@ -51,6 +51,77 @@
 
 import 'context_key_service.dart';
 
+/// Upstream `workbench.commandPalette.preserveInput` setting key
+/// (`workbench/browser/workbench.contribution.ts`: type boolean, default
+/// false).
+const String commandPalettePreserveInputKey =
+    'workbench.commandPalette.preserveInput';
+
+/// Short port alias accepted alongside [commandPalettePreserveInputKey].
+const String shortCommandPalettePreserveInputKey =
+    'commandPalette.preserveInput';
+
+/// Resolves the workbench command palette's `preserveInput` switch from the
+/// configuration values carried in `MonacoEditorOptions.extraOptions`.
+///
+/// Upstream `CommandsQuickAccessProvider.defaultFilterValue`
+/// (`workbench/contrib/quickaccess/browser/commandsQuickAccess.ts`) returns
+/// `DefaultQuickAccessFilterValue.LAST` when `workbench.commandPalette.
+/// preserveInput` is true and `undefined` otherwise. `QuickAccessController`
+/// then restores `lastAcceptedPickerValues.get(descriptor)` when the provider
+/// opens with its exact prefix (and the showing did not pass
+/// `preserveValue: true`). The standalone editor has no configuration service,
+/// so the port reads the same workbench key from
+/// `MonacoEditorOptions.extraOptions` (the seam `experimental.
+/// suggestCommands` already uses); the short `commandPalette.preserveInput`
+/// alias is accepted too. Returns null when no boolean key is configured.
+bool? configuredPreserveInput(Map<String, Object?> extraOptions) {
+  for (final String key in const <String>[
+    shortCommandPalettePreserveInputKey,
+    commandPalettePreserveInputKey,
+  ]) {
+    final Object? value = extraOptions[key];
+    if (value is bool) return value;
+  }
+  return null;
+}
+
+/// Upstream `workbench.quickOpen.preserveInput` setting key
+/// (`workbench/browser/workbench.contribution.ts`: type boolean, default
+/// false). It is the Quick Open (default provider, prefix `''`) counterpart of
+/// [commandPalettePreserveInputKey]: upstream `AnythingQuickAccessProvider`
+/// (`workbench/contrib/search/browser/anythingQuickAccess.ts`) returns
+/// `DefaultQuickAccessFilterValue.LAST` from its `defaultFilterValue` when
+/// `IWorkbenchQuickAccessConfiguration.workbench.quickOpen.preserveInput` is
+/// true (`configuration` reads `configurationService.getValue().workbench?.
+/// quickOpen`), and `QuickAccessController` then restores
+/// `lastAcceptedPickerValues.get(descriptor)` for the default provider. The
+/// command provider's LAST gate stays `workbench.commandPalette.preserveInput`;
+/// the two settings are independent. Goto line/offset, help and goto symbol
+/// providers expose no `defaultFilterValue`, so neither switch affects them.
+const String quickOpenPreserveInputKey = 'workbench.quickOpen.preserveInput';
+
+/// Short port alias accepted alongside [quickOpenPreserveInputKey].
+const String shortQuickOpenPreserveInputKey = 'quickOpen.preserveInput';
+
+/// Resolves the workbench Quick Open `preserveInput` switch from the
+/// configuration values carried in `MonacoEditorOptions.extraOptions`.
+///
+/// Mirrors [configuredPreserveInput] for the separate Quick Open setting
+/// (`workbench.quickOpen.preserveInput`, default false). Returns null when no
+/// boolean key is configured; a non-bool short alias falls through to the full
+/// upstream key.
+bool? configuredQuickOpenPreserveInput(Map<String, Object?> extraOptions) {
+  for (final String key in const <String>[
+    shortQuickOpenPreserveInputKey,
+    quickOpenPreserveInputKey,
+  ]) {
+    final Object? value = extraOptions[key];
+    if (value is bool) return value;
+  }
+  return null;
+}
+
 /// `String.prototype.localeCompare` (`a.localeCompare(b) < 0` ⇒ `a` first),
 /// ported to pure Dart because the SDK has no locale collation and this
 /// package deliberately has no `intl` dependency.

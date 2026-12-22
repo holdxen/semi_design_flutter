@@ -118,7 +118,7 @@ TextInput 差异。这部分必须在 M2 开始前用真实 `flutter run` 手测
 | `flutter test test/monaco` | **1123 passed / 118 skipped / 0 failed** |
 | `flutter analyze lib/src/monaco test/monaco` | **0 errors / 0 warnings**（158 infos，均为历史风格 info） |
 | `bash tool/monaco_ci.sh` | exit 0（test / options report / analyze / benchmark / example analyze / gaps） |
-| `flutter test tool/monaco_parity/options_report.dart` | 180/180 keys，默认值 0 diff（43 implemented / 15 partial / 122 explicit exceptions；另有 7 个模型/派生 spec：4 implemented / 3 exceptions） |
+| `flutter test tool/monaco_parity/options_report.dart` | 180/180 keys，默认值 0 diff（82 implemented / 17 partial / 81 explicit exceptions；另有 7 个模型/派生 spec：4 implemented / 1 partial / 2 explicit exceptions，与 2 个 standalone spec：1 implemented / 1 partial / 0 exceptions，合计 189 spec：87 / 19 / 83。计数按 2026-12-23 当前注册表同步；本表其余数字仍为 2026-12-16 M9 基线快照） |
 | `python3 tool/monaco_parity/check_drift.py` | VS Code `bfbf12b35b9` / monaco-editor `85549d055d7` 均 OK |
 | `python3 tool/monaco_parity/gaps_report.py` | 78 verified / 0 open / P0 0 |
 

@@ -301,7 +301,11 @@ class EditorInputBridge with TextInputClient {
     required String oldText,
     required TextEditingValue value,
   }) {
-    if (!controller.options.overtype) return null;
+    // Upstream `config.inputMode === 'overtype'` (`cursorCommon.ts:183-185`);
+    // the bridge reads the controller's cached cursor snapshot like its
+    // auto-closing predicates, so `editor.action.toggleOvertypeInsertMode`
+    // and option changes both drive it.
+    if (controller.cursorConfiguration.inputMode != 'overtype') return null;
     final TextSelection selection = value.selection;
     if (!selection.isValid || !selection.isCollapsed) return null;
     final Selection oldSelection = controller.primarySelection;

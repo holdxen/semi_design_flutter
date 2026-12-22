@@ -1,0 +1,3822 @@
+{
+  "meta": {
+    "schema": "monaco-json-schema-combined-reference/v1",
+    "capturedWith": "vscode-json-languageservice@5.3.11 + vscode-uri@3.0.8 (from monaco-editor node_modules)",
+    "monacoCheckout": "MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)",
+    "monacoCommit": "85549d05",
+    "jsonLanguageServiceVersion": "5.3.11",
+    "captureScript": "test/monaco/languages/json/tools/capture_schema_combined.mjs",
+    "coordinates": "1-based lines and columns; positions are [line, column]; ranges are [startLine, startColumn, endLine, endColumn]",
+    "notes": [
+      "Upstream is called with ClientCapabilities.LATEST and the JSON server workspaceContext.resolveRelativePath implementation from extensions/json-language-features/server/src/jsonServer.ts; missing host responses fail as HTTP 404.",
+      "A multi-fileMatch document resolves JSONSchemaService.createCombinedSchema content {allOf: [{$ref: id}, ...]} as the schema root (getSchemaForResource returns that handle's getResolvedSchema()). resolveRefs walks allOf last-first; resolveExternalLink deletes $ref, merges the branch content (root id/$id dropped), then resolves the merged subtree with the branch handle as context. The resolved allOf entries are the branch nodes; a failed load leaves {}.",
+      "Request interleaving for mixed inline/remote branches: resolveExternalLink attaches its .then to the referenced handle's unresolvedSchema promise. An inline handle's promise is already resolved, so its continuation (and the nested loads it starts) is queued during traversal, while a host branch's handle is loadSchema(uri) = requestService(url).then(...), so its continuation is queued after that load settles. Hence an earlier inline branch's nested refs start before a later remote branch's nested refs (combined_request_order_inline_then_remote_with_nested_refs: [b root, a-nested, b-nested]); depth 2 gives [b, a1, b1, a2, b2]; both-remote/both-inline follow load-completion/traversal order; duplicate refs to one target share one load. This is the upstream oracle for the Dart microtask scheduling in json_schema_refs.dart.",
+      "getMatchingSchemas(doc, jsonDoc) is the exact call completion/hover make; every match schema is recorded verbatim, path = jsonNodePath (property keys / array indexes), type = JSONNode type, inverted = the SchemaMatch inverted flag. The last root match is the combined {allOf: [...]} schema.",
+      "A fileMatch schema id containing #fragment is split by ref.split(\"#\", 2) in the combined $ref, so it references the fragment-less handle plus an anchor: upstream loads the fragment-less URI from the host (404 here) and records the anchor error; it does not use the inline fragment-handle content.",
+      "Duplicate configured association ids: upstream registerExternalSchema replaces the schemasById handle, so the last registration is what resolveExternalLink gets for the combined branch id and for any $ref to that id (the combined resolution uses the last schema, while getAssociatedSchemas still yields the id once).",
+      "resetSchema = JSONSchemaService.onResourceChange(uri): it clears handles whose normalized uri equals the argument and handles whose dependencies transitively include it. The combined handle is a dependent of each branch target recorded while resolving the combined root (branch target = normalized $ref URI part), so resetting a leaf ref target clears the inline branch that referenced it and the combined handle; resetting a branch clears the combined handle."
+    ]
+  },
+  "validationCases": [
+    {
+      "name": "combined_two_inline_branches_validate_both",
+      "schemas": [
+        {
+          "uri": "file:///work/project/s1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "id": "legacy-id-1",
+            "$id": "#anchor-1",
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "c": {
+                "type": "boolean"
+              },
+              "d": {
+                "$ref": "#inner"
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "e": {
+                    "type": "integer"
+                  }
+                }
+              }
+            ],
+            "$defs": {
+              "inner": {
+                "$anchor": "inner",
+                "type": "string",
+                "description": "inner s1"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/s2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "id": "legacy-id-2",
+            "$id": "http://example.com/s2",
+            "title": "Second",
+            "type": "object",
+            "required": [
+              "b"
+            ],
+            "properties": {
+              "b": {
+                "type": "number",
+                "description": "B from s2"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s2"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1,\"d\":2,\"e\":\"x\",\"b\":\"y\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"integer\".",
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": []
+    },
+    {
+      "name": "combined_branch_root_local_ref_siblings",
+      "schemas": [
+        {
+          "uri": "file:///work/project/b1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$ref": "#/$defs/Base",
+            "description": "sibling-desc",
+            "required": [
+              "c"
+            ],
+            "$defs": {
+              "Base": {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "c": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/b2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1,\"c\":\"x\",\"b\":\"y\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": []
+    },
+    {
+      "name": "combined_branch_root_external_relative_ref",
+      "schemas": [
+        {
+          "uri": "file:///work/project/c1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$ref": "./shared.json"
+          }
+        },
+        {
+          "uri": "file:///work/project/c2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        },
+        {
+          "uri": "file:///work/project/shared.json",
+          "fileMatch": [],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "a"
+            ],
+            "$defs": {
+              "z": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1,\"b\":\"y\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": []
+    },
+    {
+      "name": "combined_duplicate_allof_and_nested_refs",
+      "schemas": [
+        {
+          "uri": "file:///work/project/d1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "allOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "description": "dup"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "uri": "file:///work/project/d2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "#/$defs/A"
+              },
+              "b": {
+                "$ref": "#/$defs/B"
+              }
+            },
+            "$defs": {
+              "A": {
+                "type": "string"
+              },
+              "B": {
+                "$ref": "#/$defs/A"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1,\"b\":2}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"string\"."
+      ],
+      "requests": []
+    },
+    {
+      "name": "combined_missing_branch_keeps_empty_allof_entry",
+      "schemas": [
+        {
+          "uri": "file:///work/project/missing.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/e2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Problems loading reference 'file:///work/project/missing.json': Unable to load schema from '/work/project/missing.json': HTTP 404."
+      ],
+      "requests": [
+        "file:///work/project/missing.json"
+      ]
+    },
+    {
+      "name": "combined_draft07_branch_with_missing_branch_uses_default_draft",
+      "schemas": [
+        {
+          "uri": "file:///work/project/d7.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/missing-branch.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/d7.json": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"arr\":{\"type\":\"array\",\"items\":[{\"type\":\"string\"},{\"type\":\"number\"}]}}}"
+      },
+      "text": "{\"arr\":[2,\"s\"]}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Problems loading reference 'file:///work/project/missing-branch.json': Unable to load schema from '/work/project/missing-branch.json': HTTP 404."
+      ],
+      "requests": [
+        "file:///work/project/missing-branch.json",
+        "file:///work/project/d7.json"
+      ]
+    },
+    {
+      "name": "combined_fragment_filematch_id_splits_ref",
+      "schemas": [
+        {
+          "uri": "file:///work/project/frag-assoc.json#frag",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/normal.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1,\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Problems loading reference 'file:///work/project/frag-assoc.json#frag': Unable to load schema from '/work/project/frag-assoc.json': HTTP 404."
+      ],
+      "requests": [
+        "file:///work/project/frag-assoc.json"
+      ]
+    },
+    {
+      "name": "combined_branch_refs_another_branch_id",
+      "schemas": [
+        {
+          "uri": "file:///work/project/x1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$ref": "file:///work/project/x2.json"
+          }
+        },
+        {
+          "uri": "file:///work/project/x2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": []
+    },
+    {
+      "name": "combined_duplicate_association_id_last_registration_wins",
+      "schemas": [
+        {
+          "uri": "file:///work/project/dup.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/other.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/dup.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":\"x\",\"b\":1}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"number\".",
+        "Incorrect type. Expected \"string\"."
+      ],
+      "requests": []
+    },
+    {
+      "name": "combined_request_order_both_remote_with_nested_refs",
+      "schemas": [
+        {
+          "uri": "file:///work/project/r1.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/r2.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/r1.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"file:///work/project/r1-nested.json\"}}}",
+        "file:///work/project/r2.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/r2-nested.json\"}}}",
+        "file:///work/project/r1-nested.json": "{\"type\":\"string\"}",
+        "file:///work/project/r2-nested.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"a\":1,\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [
+        "file:///work/project/r2.json",
+        "file:///work/project/r1.json",
+        "file:///work/project/r2-nested.json",
+        "file:///work/project/r1-nested.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_both_inline_with_nested_refs",
+      "schemas": [
+        {
+          "uri": "file:///work/project/i1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/i1-nested.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/i2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "$ref": "file:///work/project/i2-nested.json"
+              }
+            }
+          }
+        }
+      ],
+      "request": {
+        "file:///work/project/i1-nested.json": "{\"type\":\"string\"}",
+        "file:///work/project/i2-nested.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"a\":1,\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [
+        "file:///work/project/i2-nested.json",
+        "file:///work/project/i1-nested.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_inline_then_remote_with_nested_refs",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/a-nested.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/b.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/b-nested.json\"}}}",
+        "file:///work/project/a-nested.json": "{\"type\":\"string\"}",
+        "file:///work/project/b-nested.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"a\":1,\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [
+        "file:///work/project/b.json",
+        "file:///work/project/a-nested.json",
+        "file:///work/project/b-nested.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_remote_then_inline_with_nested_refs",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "$ref": "file:///work/project/b-nested.json"
+              }
+            }
+          }
+        }
+      ],
+      "request": {
+        "file:///work/project/a.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"file:///work/project/a-nested.json\"}}}",
+        "file:///work/project/a-nested.json": "{\"type\":\"string\"}",
+        "file:///work/project/b-nested.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"a\":1,\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [
+        "file:///work/project/a.json",
+        "file:///work/project/b-nested.json",
+        "file:///work/project/a-nested.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_inline_then_remote_nested_depth2",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/a1.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/a1.json": "{\"type\":\"object\",\"properties\":{\"a2\":{\"$ref\":\"file:///work/project/a2.json\"}}}",
+        "file:///work/project/a2.json": "{\"type\":\"string\"}",
+        "file:///work/project/b.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/b1.json\"}}}",
+        "file:///work/project/b1.json": "{\"type\":\"object\",\"properties\":{\"b2\":{\"$ref\":\"file:///work/project/b2.json\"}}}",
+        "file:///work/project/b2.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"a\":{\"a2\":1},\"b\":{\"b2\":\"x\"}}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [
+        "file:///work/project/b.json",
+        "file:///work/project/a1.json",
+        "file:///work/project/b1.json",
+        "file:///work/project/a2.json",
+        "file:///work/project/b2.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_remote_then_inline_nested_depth2",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "$ref": "file:///work/project/b1.json"
+              }
+            }
+          }
+        }
+      ],
+      "request": {
+        "file:///work/project/a.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"file:///work/project/a1.json\"}}}",
+        "file:///work/project/a1.json": "{\"type\":\"object\",\"properties\":{\"a2\":{\"$ref\":\"file:///work/project/a2.json\"}}}",
+        "file:///work/project/a2.json": "{\"type\":\"string\"}",
+        "file:///work/project/b1.json": "{\"type\":\"object\",\"properties\":{\"b2\":{\"$ref\":\"file:///work/project/b2.json\"}}}",
+        "file:///work/project/b2.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"a\":{\"a2\":1},\"b\":{\"b2\":\"x\"}}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [
+        "file:///work/project/a.json",
+        "file:///work/project/b1.json",
+        "file:///work/project/a1.json",
+        "file:///work/project/b2.json",
+        "file:///work/project/a2.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_both_remote_nested_depth2",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/a.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"file:///work/project/a1.json\"}}}",
+        "file:///work/project/a1.json": "{\"type\":\"object\",\"properties\":{\"a2\":{\"$ref\":\"file:///work/project/a2.json\"}}}",
+        "file:///work/project/a2.json": "{\"type\":\"string\"}",
+        "file:///work/project/b.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/b1.json\"}}}",
+        "file:///work/project/b1.json": "{\"type\":\"object\",\"properties\":{\"b2\":{\"$ref\":\"file:///work/project/b2.json\"}}}",
+        "file:///work/project/b2.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"a\":{\"a2\":1},\"b\":{\"b2\":\"x\"}}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [
+        "file:///work/project/b.json",
+        "file:///work/project/a.json",
+        "file:///work/project/b1.json",
+        "file:///work/project/a1.json",
+        "file:///work/project/b2.json",
+        "file:///work/project/a2.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_duplicate_nested_remote_refs",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/shared-nested.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "$ref": "file:///work/project/shared-nested.json"
+              }
+            }
+          }
+        }
+      ],
+      "request": {
+        "file:///work/project/shared-nested.json": "{\"type\":\"string\"}"
+      },
+      "text": "{\"a\":1,\"b\":2}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"string\"."
+      ],
+      "requests": [
+        "file:///work/project/shared-nested.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_inline_then_remote_same_nested_ref",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/shared-nested.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/b.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/shared-nested.json\"}}}",
+        "file:///work/project/shared-nested.json": "{\"type\":\"string\"}"
+      },
+      "text": "{\"a\":1,\"b\":2}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"string\"."
+      ],
+      "requests": [
+        "file:///work/project/b.json",
+        "file:///work/project/shared-nested.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_inline_two_nested_then_remote",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/a1.json"
+              },
+              "c": {
+                "$ref": "file:///work/project/a2.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/a1.json": "{\"type\":\"string\"}",
+        "file:///work/project/a2.json": "{\"type\":\"number\"}",
+        "file:///work/project/b.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/b1.json\"}}}",
+        "file:///work/project/b1.json": "{\"type\":\"boolean\"}"
+      },
+      "text": "{\"a\":1,\"c\":\"x\",\"b\":\"y\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\".",
+        "Incorrect type. Expected \"boolean\"."
+      ],
+      "requests": [
+        "file:///work/project/b.json",
+        "file:///work/project/a2.json",
+        "file:///work/project/a1.json",
+        "file:///work/project/b1.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_single_inline_with_nested_remote",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/a-nested.json"
+              }
+            }
+          }
+        }
+      ],
+      "request": {
+        "file:///work/project/a-nested.json": "{\"type\":\"string\"}"
+      },
+      "text": "{\"a\":1}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\"."
+      ],
+      "requests": [
+        "file:///work/project/a-nested.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_single_remote_with_nested_remote",
+      "schemas": [
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/b.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/b-nested.json\"}}}",
+        "file:///work/project/b-nested.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [
+        "file:///work/project/b.json",
+        "file:///work/project/b-nested.json"
+      ]
+    },
+    {
+      "name": "combined_request_order_inline_then_missing_remote",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/a-nested.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/missing.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/a-nested.json": "{\"type\":\"string\"}"
+      },
+      "text": "{\"a\":1}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Problems loading reference 'file:///work/project/missing.json': Unable to load schema from '/work/project/missing.json': HTTP 404."
+      ],
+      "requests": [
+        "file:///work/project/missing.json",
+        "file:///work/project/a-nested.json"
+      ]
+    }
+  ],
+  "resolutionCases": [
+    {
+      "name": "combined_two_inline_branches_resolved_root",
+      "schemas": [
+        {
+          "uri": "file:///work/project/s1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "id": "legacy-id-1",
+            "$id": "#anchor-1",
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "c": {
+                "type": "boolean"
+              },
+              "d": {
+                "$ref": "#inner"
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "e": {
+                    "type": "integer"
+                  }
+                }
+              }
+            ],
+            "$defs": {
+              "inner": {
+                "$anchor": "inner",
+                "type": "string",
+                "description": "inner s1"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/s2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "id": "legacy-id-2",
+            "$id": "http://example.com/s2",
+            "title": "Second",
+            "type": "object",
+            "required": [
+              "b"
+            ],
+            "properties": {
+              "b": {
+                "type": "number",
+                "description": "B from s2"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s2"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1,\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [],
+      "matches": [
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "properties": {
+              "e": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "path": [
+            "a"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string",
+            "description": "A from s1"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "c": {
+                "type": "boolean"
+              },
+              "d": {
+                "$anchor": "inner",
+                "type": "string",
+                "description": "inner s1"
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "e": {
+                    "type": "integer"
+                  }
+                }
+              }
+            ],
+            "$defs": {
+              "inner": {
+                "$anchor": "inner",
+                "type": "string",
+                "description": "inner s1"
+              }
+            }
+          }
+        },
+        {
+          "path": [
+            "b"
+          ],
+          "type": "string",
+          "inverted": false,
+          "schema": {
+            "type": "number",
+            "description": "B from s2"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "title": "Second",
+            "type": "object",
+            "required": [
+              "b"
+            ],
+            "properties": {
+              "b": {
+                "type": "number",
+                "description": "B from s2"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s2"
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {
+                "type": "object",
+                "required": [
+                  "a"
+                ],
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "description": "A from s1"
+                  },
+                  "c": {
+                    "type": "boolean"
+                  },
+                  "d": {
+                    "$anchor": "inner",
+                    "type": "string",
+                    "description": "inner s1"
+                  }
+                },
+                "allOf": [
+                  {
+                    "properties": {
+                      "e": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                ],
+                "$defs": {
+                  "inner": {
+                    "$anchor": "inner",
+                    "type": "string",
+                    "description": "inner s1"
+                  }
+                }
+              },
+              {
+                "title": "Second",
+                "type": "object",
+                "required": [
+                  "b"
+                ],
+                "properties": {
+                  "b": {
+                    "type": "number",
+                    "description": "B from s2"
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "shared s2"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "combined_branch_root_local_ref_merge",
+      "schemas": [
+        {
+          "uri": "file:///work/project/b1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$ref": "#/$defs/Base",
+            "description": "sibling-desc",
+            "required": [
+              "c"
+            ],
+            "$defs": {
+              "Base": {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "c": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/b2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1,\"c\":\"x\",\"b\":\"y\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [],
+      "matches": [
+        {
+          "path": [
+            "a"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "path": [
+            "c"
+          ],
+          "type": "string",
+          "inverted": false,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "description": "sibling-desc",
+            "required": [
+              "c"
+            ],
+            "$defs": {
+              "Base": {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "c": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              },
+              "c": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "path": [
+            "b"
+          ],
+          "type": "string",
+          "inverted": false,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {
+                "description": "sibling-desc",
+                "required": [
+                  "c"
+                ],
+                "$defs": {
+                  "Base": {
+                    "type": "object",
+                    "properties": {
+                      "a": {
+                        "type": "string"
+                      },
+                      "c": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "c": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "b": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "combined_branch_root_external_ref_merge",
+      "schemas": [
+        {
+          "uri": "file:///work/project/c1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$ref": "./shared.json"
+          }
+        },
+        {
+          "uri": "file:///work/project/c2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        },
+        {
+          "uri": "file:///work/project/shared.json",
+          "fileMatch": [],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "a"
+            ],
+            "$defs": {
+              "z": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1,\"b\":\"y\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [],
+      "matches": [
+        {
+          "path": [
+            "a"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "a"
+            ],
+            "$defs": {
+              "z": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "path": [
+            "b"
+          ],
+          "type": "string",
+          "inverted": false,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "a"
+                ],
+                "$defs": {
+                  "z": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "b": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "combined_duplicate_allof_and_nested_refs_resolved",
+      "schemas": [
+        {
+          "uri": "file:///work/project/d1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "allOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "description": "dup"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "uri": "file:///work/project/d2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "#/$defs/A"
+              },
+              "b": {
+                "$ref": "#/$defs/B"
+              }
+            },
+            "$defs": {
+              "A": {
+                "type": "string"
+              },
+              "B": {
+                "$ref": "#/$defs/A"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1,\"b\":2}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"string\"."
+      ],
+      "requests": [],
+      "matches": [
+        {
+          "path": [
+            "a"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "path": [
+            "a"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string",
+            "description": "dup"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "dup"
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "allOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "description": "dup"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "path": [
+            "a"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "path": [
+            "b"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              },
+              "b": {
+                "type": "string"
+              }
+            },
+            "$defs": {
+              "A": {
+                "type": "string"
+              },
+              "B": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {
+                "type": "object",
+                "allOf": [
+                  {
+                    "properties": {
+                      "a": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "a": {
+                        "type": "string",
+                        "description": "dup"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "b": {
+                    "type": "string"
+                  }
+                },
+                "$defs": {
+                  "A": {
+                    "type": "string"
+                  },
+                  "B": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "combined_missing_branch_empty_entry_resolved",
+      "schemas": [
+        {
+          "uri": "file:///work/project/missing.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/e2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Problems loading reference 'file:///work/project/missing.json': Unable to load schema from '/work/project/missing.json': HTTP 404."
+      ],
+      "requests": [
+        "file:///work/project/missing.json"
+      ],
+      "matches": [
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {}
+        },
+        {
+          "path": [
+            "a"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {},
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "combined_fragment_filematch_id_resolved",
+      "schemas": [
+        {
+          "uri": "file:///work/project/frag-assoc.json#frag",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/normal.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":1,\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Problems loading reference 'file:///work/project/frag-assoc.json#frag': Unable to load schema from '/work/project/frag-assoc.json': HTTP 404."
+      ],
+      "requests": [
+        "file:///work/project/frag-assoc.json"
+      ],
+      "matches": [
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {}
+        },
+        {
+          "path": [
+            "b"
+          ],
+          "type": "string",
+          "inverted": false,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {},
+              {
+                "type": "object",
+                "properties": {
+                  "b": {
+                    "type": "number"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "combined_draft07_branch_missing_branch_resolved",
+      "schemas": [
+        {
+          "uri": "file:///work/project/d7.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/missing-branch.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/d7.json": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"arr\":{\"type\":\"array\",\"items\":[{\"type\":\"string\"},{\"type\":\"number\"}]}}}"
+      },
+      "text": "{\"arr\":[2,\"s\"]}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Problems loading reference 'file:///work/project/missing-branch.json': Unable to load schema from '/work/project/missing-branch.json': HTTP 404."
+      ],
+      "requests": [
+        "file:///work/project/missing-branch.json",
+        "file:///work/project/d7.json"
+      ],
+      "matches": [
+        {
+          "path": [
+            "arr"
+          ],
+          "type": "array",
+          "inverted": false,
+          "schema": {
+            "type": "array",
+            "items": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "arr": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {}
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                  "arr": {
+                    "type": "array",
+                    "items": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  }
+                }
+              },
+              {}
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "combined_duplicate_association_id_resolved",
+      "schemas": [
+        {
+          "uri": "file:///work/project/dup.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/other.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/dup.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":\"x\",\"b\":1}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"number\".",
+        "Incorrect type. Expected \"string\"."
+      ],
+      "requests": [],
+      "matches": [
+        {
+          "path": [
+            "a"
+          ],
+          "type": "string",
+          "inverted": false,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "path": [
+            "b"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "combined_branch_refs_another_branch_resolved",
+      "schemas": [
+        {
+          "uri": "file:///work/project/x1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$ref": "file:///work/project/x2.json"
+          }
+        },
+        {
+          "uri": "file:///work/project/x2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [],
+      "matches": [
+        {
+          "path": [
+            "b"
+          ],
+          "type": "string",
+          "inverted": false,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        },
+        {
+          "path": [
+            "b"
+          ],
+          "type": "string",
+          "inverted": false,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "b": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "b": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "combined_request_order_inline_then_remote_resolved",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/a-nested.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/b.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/b-nested.json\"}}}",
+        "file:///work/project/a-nested.json": "{\"type\":\"string\"}",
+        "file:///work/project/b-nested.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"a\":1,\"b\":\"x\"}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [
+        "file:///work/project/b.json",
+        "file:///work/project/a-nested.json",
+        "file:///work/project/b-nested.json"
+      ],
+      "matches": [
+        {
+          "path": [
+            "a"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "path": [
+            "b"
+          ],
+          "type": "string",
+          "inverted": false,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "b": {
+                    "type": "number"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "combined_request_order_inline_then_remote_nested_depth2_resolved",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/a1.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/a1.json": "{\"type\":\"object\",\"properties\":{\"a2\":{\"$ref\":\"file:///work/project/a2.json\"}}}",
+        "file:///work/project/a2.json": "{\"type\":\"string\"}",
+        "file:///work/project/b.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/b1.json\"}}}",
+        "file:///work/project/b1.json": "{\"type\":\"object\",\"properties\":{\"b2\":{\"$ref\":\"file:///work/project/b2.json\"}}}",
+        "file:///work/project/b2.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"a\":{\"a2\":1},\"b\":{\"b2\":\"x\"}}",
+      "uri": "file:///work/project/item.json",
+      "diagnostics": [
+        "Incorrect type. Expected \"string\".",
+        "Incorrect type. Expected \"number\"."
+      ],
+      "requests": [
+        "file:///work/project/b.json",
+        "file:///work/project/a1.json",
+        "file:///work/project/b1.json",
+        "file:///work/project/a2.json",
+        "file:///work/project/b2.json"
+      ],
+      "matches": [
+        {
+          "path": [
+            "a",
+            "a2"
+          ],
+          "type": "number",
+          "inverted": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "path": [
+            "a"
+          ],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a2": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "object",
+                "properties": {
+                  "a2": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "path": [
+            "b",
+            "b2"
+          ],
+          "type": "string",
+          "inverted": false,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "path": [
+            "b"
+          ],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b2": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "object",
+                "properties": {
+                  "b2": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "path": [],
+          "type": "object",
+          "inverted": false,
+          "schema": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "object",
+                    "properties": {
+                      "a2": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "b": {
+                    "type": "object",
+                    "properties": {
+                      "b2": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "completionCases": [
+    {
+      "name": "combined_root_properties",
+      "schemas": [
+        {
+          "uri": "file:///work/project/h1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s1"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "string",
+                    "description": "x s1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/h2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "b"
+            ],
+            "properties": {
+              "b": {
+                "type": "number",
+                "description": "B from s2"
+              },
+              "shared": {
+                "type": "number",
+                "description": "shared s2"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "y": {
+                    "type": "number",
+                    "description": "y s2"
+                  },
+                  "x": {
+                    "type": "number",
+                    "description": "x s2"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\n  \"\"\n}",
+      "position": [
+        2,
+        4
+      ],
+      "uri": "file:///work/project/item.json",
+      "languageId": "json",
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "a",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"a\": \"$1\"",
+            "filterText": "\"a\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A from s1"
+            },
+            "textEdit": {
+              "range": [
+                2,
+                3,
+                2,
+                5
+              ],
+              "newText": "\"a\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "shared",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"shared\": \"$1\"",
+            "filterText": "\"shared\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "shared s1"
+            },
+            "textEdit": {
+              "range": [
+                2,
+                3,
+                2,
+                5
+              ],
+              "newText": "\"shared\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "obj",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"obj\": {$1}",
+            "filterText": "\"obj\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": ""
+            },
+            "textEdit": {
+              "range": [
+                2,
+                3,
+                2,
+                5
+              ],
+              "newText": "\"obj\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "b",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"b\": ${1:0}",
+            "filterText": "\"b\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "B from s2"
+            },
+            "textEdit": {
+              "range": [
+                2,
+                3,
+                2,
+                5
+              ],
+              "newText": "\"b\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "combined_nested_object_properties",
+      "schemas": [
+        {
+          "uri": "file:///work/project/h1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s1"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "string",
+                    "description": "x s1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/h2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "b"
+            ],
+            "properties": {
+              "b": {
+                "type": "number",
+                "description": "B from s2"
+              },
+              "shared": {
+                "type": "number",
+                "description": "shared s2"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "y": {
+                    "type": "number",
+                    "description": "y s2"
+                  },
+                  "x": {
+                    "type": "number",
+                    "description": "x s2"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\n  \"obj\": {\n    \"\"\n  }\n}",
+      "position": [
+        3,
+        6
+      ],
+      "uri": "file:///work/project/item.json",
+      "languageId": "json",
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "x",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"x\": \"$1\"",
+            "filterText": "\"x\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "x s1"
+            },
+            "textEdit": {
+              "range": [
+                3,
+                5,
+                3,
+                7
+              ],
+              "newText": "\"x\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "y",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"y\": ${1:0}",
+            "filterText": "\"y\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "y s2"
+            },
+            "textEdit": {
+              "range": [
+                3,
+                5,
+                3,
+                7
+              ],
+              "newText": "\"y\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "combined_root_properties_with_missing_branch",
+      "schemas": [
+        {
+          "uri": "file:///work/project/h1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s1"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "string",
+                    "description": "x s1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/missing.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {},
+      "text": "{\n  \"\"\n}",
+      "position": [
+        2,
+        4
+      ],
+      "uri": "file:///work/project/item.json",
+      "languageId": "json",
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "a",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"a\": \"$1\"",
+            "filterText": "\"a\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A from s1"
+            },
+            "textEdit": {
+              "range": [
+                2,
+                3,
+                2,
+                5
+              ],
+              "newText": "\"a\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "shared",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"shared\": \"$1\"",
+            "filterText": "\"shared\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "shared s1"
+            },
+            "textEdit": {
+              "range": [
+                2,
+                3,
+                2,
+                5
+              ],
+              "newText": "\"shared\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "obj",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"obj\": {$1}",
+            "filterText": "\"obj\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": ""
+            },
+            "textEdit": {
+              "range": [
+                2,
+                3,
+                2,
+                5
+              ],
+              "newText": "\"obj\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    }
+  ],
+  "hoverCases": [
+    {
+      "name": "combined_hover_shared_property_value_first_branch_wins",
+      "schemas": [
+        {
+          "uri": "file:///work/project/h1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s1"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "string",
+                    "description": "x s1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/h2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "b"
+            ],
+            "properties": {
+              "b": {
+                "type": "number",
+                "description": "B from s2"
+              },
+              "shared": {
+                "type": "number",
+                "description": "shared s2"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "y": {
+                    "type": "number",
+                    "description": "y s2"
+                  },
+                  "x": {
+                    "type": "number",
+                    "description": "x s2"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\n  \"shared\": \"s\",\n  \"b\": \"x\"\n}",
+      "position": [
+        2,
+        15
+      ],
+      "uri": "file:///work/project/item.json",
+      "languageId": "json",
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "shared s1"
+          }
+        ],
+        "range": [
+          2,
+          13,
+          2,
+          16
+        ]
+      }
+    },
+    {
+      "name": "combined_hover_shared_property_key_first_branch_wins",
+      "schemas": [
+        {
+          "uri": "file:///work/project/h1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s1"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "string",
+                    "description": "x s1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/h2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "b"
+            ],
+            "properties": {
+              "b": {
+                "type": "number",
+                "description": "B from s2"
+              },
+              "shared": {
+                "type": "number",
+                "description": "shared s2"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "y": {
+                    "type": "number",
+                    "description": "y s2"
+                  },
+                  "x": {
+                    "type": "number",
+                    "description": "x s2"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\n  \"shared\": \"s\",\n  \"b\": \"x\"\n}",
+      "position": [
+        2,
+        7
+      ],
+      "uri": "file:///work/project/item.json",
+      "languageId": "json",
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "shared s1"
+          }
+        ],
+        "range": [
+          2,
+          3,
+          2,
+          11
+        ]
+      }
+    },
+    {
+      "name": "combined_hover_second_branch_property_value",
+      "schemas": [
+        {
+          "uri": "file:///work/project/h1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s1"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "string",
+                    "description": "x s1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/h2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "b"
+            ],
+            "properties": {
+              "b": {
+                "type": "number",
+                "description": "B from s2"
+              },
+              "shared": {
+                "type": "number",
+                "description": "shared s2"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "y": {
+                    "type": "number",
+                    "description": "y s2"
+                  },
+                  "x": {
+                    "type": "number",
+                    "description": "x s2"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\n  \"shared\": \"s\",\n  \"b\": \"x\"\n}",
+      "position": [
+        3,
+        10
+      ],
+      "uri": "file:///work/project/item.json",
+      "languageId": "json",
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "B from s2"
+          }
+        ],
+        "range": [
+          3,
+          8,
+          3,
+          11
+        ]
+      }
+    },
+    {
+      "name": "combined_hover_second_branch_property_key",
+      "schemas": [
+        {
+          "uri": "file:///work/project/h1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s1"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "string",
+                    "description": "x s1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/h2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "b"
+            ],
+            "properties": {
+              "b": {
+                "type": "number",
+                "description": "B from s2"
+              },
+              "shared": {
+                "type": "number",
+                "description": "shared s2"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "y": {
+                    "type": "number",
+                    "description": "y s2"
+                  },
+                  "x": {
+                    "type": "number",
+                    "description": "x s2"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\n  \"shared\": \"s\",\n  \"b\": \"x\"\n}",
+      "position": [
+        3,
+        5
+      ],
+      "uri": "file:///work/project/item.json",
+      "languageId": "json",
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "B from s2"
+          }
+        ],
+        "range": [
+          3,
+          3,
+          3,
+          6
+        ]
+      }
+    },
+    {
+      "name": "combined_hover_inline_branch_with_missing_branch",
+      "schemas": [
+        {
+          "uri": "file:///work/project/h1.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "type": "string",
+                "description": "A from s1"
+              },
+              "shared": {
+                "type": "string",
+                "description": "shared s1"
+              },
+              "obj": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "string",
+                    "description": "x s1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/missing.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {},
+      "text": "{\n  \"a\": \"x\"\n}",
+      "position": [
+        2,
+        5
+      ],
+      "uri": "file:///work/project/item.json",
+      "languageId": "json",
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "A from s1"
+          }
+        ],
+        "range": [
+          2,
+          3,
+          2,
+          6
+        ]
+      }
+    }
+  ],
+  "resetCases": [
+    {
+      "name": "combined_reset_external_ref_clears_branch_and_combined",
+      "schemas": [
+        {
+          "uri": "file:///work/project/fm-ref-branch.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "./leaf.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/fm-plain-branch.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/leaf.json",
+          "fileMatch": [],
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": {
+        "file:///work/project/fm-ref-branch.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}}}",
+        "file:///work/project/leaf.json": "{\"type\":\"boolean\"}"
+      },
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [],
+          "diagnostics": [
+            "Incorrect type. Expected \"string\".",
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/leaf.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/leaf.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            "file:///work/project/fm-ref-branch.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-ref-branch.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            "file:///work/project/fm-ref-branch.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-plain-branch.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/fm-plain-branch.json",
+          "requests": [],
+          "result": false
+        }
+      ]
+    },
+    {
+      "name": "combined_reset_fragment_filematch_ids",
+      "schemas": [
+        {
+          "uri": "file:///work/project/frag-assoc.json#frag",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/normal.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            "file:///work/project/frag-assoc.json"
+          ],
+          "diagnostics": [
+            "Problems loading reference 'file:///work/project/frag-assoc.json#frag': Unable to load schema from '/work/project/frag-assoc.json': HTTP 404."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/frag-assoc.json#frag",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/frag-assoc.json#frag",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [],
+          "diagnostics": [
+            "Problems loading reference 'file:///work/project/frag-assoc.json#frag': Unable to load schema from '/work/project/frag-assoc.json': HTTP 404."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/frag-assoc.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/frag-assoc.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            "file:///work/project/frag-assoc.json"
+          ],
+          "diagnostics": [
+            "Problems loading reference 'file:///work/project/frag-assoc.json#frag': Unable to load schema from '/work/project/frag-assoc.json': HTTP 404."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "combined_reset_mixed_inline_remote_branch_sequence",
+      "schemas": [
+        {
+          "uri": "file:///work/project/a.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$ref": "file:///work/project/a-nested.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/b.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/a.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"file:///work/project/a-nested.json\"}}}",
+        "file:///work/project/b.json": "{\"type\":\"object\",\"properties\":{\"b\":{\"$ref\":\"file:///work/project/b-nested.json\"}}}",
+        "file:///work/project/a-nested.json": "{\"type\":\"string\"}",
+        "file:///work/project/b-nested.json": "{\"type\":\"number\"}"
+      },
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            "file:///work/project/b.json",
+            "file:///work/project/a-nested.json",
+            "file:///work/project/b-nested.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"string\".",
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/a-nested.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/b-nested.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/a.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/b.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/a-nested.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            "file:///work/project/b.json",
+            "file:///work/project/a.json",
+            "file:///work/project/b-nested.json",
+            "file:///work/project/a-nested.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"string\".",
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/b-nested.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":1,\"b\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            "file:///work/project/b.json",
+            "file:///work/project/b-nested.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"string\".",
+            "Incorrect type. Expected \"number\"."
+          ]
+        }
+      ]
+    }
+  ]
+}

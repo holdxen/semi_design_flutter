@@ -12,10 +12,15 @@
 //     `ExecCommandCopyWithSyntaxHighlightingAction`.
 //
 // The Dart controller is theme-agnostic, so `SemiCodeEditor` translates its
-// TextMate `SyntaxSpan`s + `SemiCodeTheme` colours + measured font metrics into
-// the `MonacoRichTextCopyStyle` the controller consumes. The grammar fixture is
-// the upstream `json.json` one, so the token colours below are asserted from the
-// theme (`string` → `#22aa33`) rather than re-derived by the highlighter.
+// TextMate `SyntaxSpan`s + the tokenization registry's effective colour map
+// (`override ?? theme table`) + measured font metrics into the
+// `MonacoRichTextCopyStyle` the controller consumes. The wrapper's default
+// foreground/background come from `colorMap[ColorId.DefaultForeground]` /
+// `[DefaultBackground]` (the highlighter's theme table here: `#111111` /
+// `#ffffff`), not from the `SemiCodeTheme.vs` chrome palette. The grammar
+// fixture is the upstream `json.json` one, so the token colours below are
+// asserted from the theme (`string` → `#22aa33`) rather than re-derived by the
+// highlighter.
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -113,10 +118,15 @@ void main() {
 
     final MonacoRichTextCopyStyle? style = controller.richTextCopyStyle;
     expect(style, isNotNull);
-    // `SemiCodeTheme.vs` colours (`getRichTextToCopy` reads
-    // `colorMap[ColorId.DefaultForeground/Background]`).
-    expect(style!.defaultForeground, 0xFF000000);
-    expect(style.defaultBackground, 0xFFFFFFFE);
+    // Upstream `getRichTextToCopy` reads
+    // `TokenizationRegistry.getColorMap()[ColorId.DefaultForeground]` and
+    // `[ColorId.DefaultBackground]` (`viewModelImpl.ts:1103-1104,1144`), not
+    // the chrome palette. `_syncHighlighterTokenColorMap` mirrors the
+    // highlighter's effective table (here `_testTheme`: `#111111` / `#ffffff`)
+    // into the registry, so the wrapper defaults come from that table, not
+    // from `SemiCodeTheme.vs.colors` (`#000000` / `#fffffe`).
+    expect(style!.defaultForeground, 0xFF111111);
+    expect(style.defaultBackground, 0xFFFFFFFF);
     // `MonacoEditorOptions.fontFamily` defaults to the platform stack
     // (`EDITOR_FONT_DEFAULTS.fontFamily`); the wrapper normalises it to it.
     expect(style.fontFamily, MonacoEditorOptions().fontFamily);
@@ -154,9 +164,10 @@ void main() {
 
     expect(await clipboard.readText(), '{"a": 1}');
     final String html = clipboard.html!;
-    // Wrapper: theme default foreground/background + the computed font info.
-    expect(html, startsWith('<div style="color: #000000;'));
-    expect(html, contains('background-color: #fffffe;'));
+    // Wrapper: the registry table's DefaultForeground/DefaultBackground (the
+    // highlighter's theme table, `#111111` / `#ffffff`) + computed font info.
+    expect(html, startsWith('<div style="color: #111111;'));
+    expect(html, contains('background-color: #ffffff;'));
     expect(html, contains('font-weight: normal;'));
     expect(html, contains('white-space: pre;">'));
     // One `<div>` per line (`_getHTMLToCopy`).

@@ -9,7 +9,11 @@
 // layer mirrors the plain indentation guides (`editor.guides.indentation`):
 // the per-line guide count comes from `TextModel.guides.getLinesIndentGuides`,
 // the active scope from `TextModel.guides.getActiveIndentGuide`. Bracket-pair
-// guides are a separate concern that is not wired yet.
+// guides (`bracket_pair_guides.dart`, wave135) arrive as [BracketGuide] records
+// on each [IndentGuideRow], already merged the way
+// `IndentGuidesOverlay.getGuidesByLine` merges them (bracket guide wins at the
+// same column; the active indent guide is suppressed while bracket guides are
+// present unless `highlightActiveIndentation === 'always'`).
 //
 // The guide inputs are exactly the upstream ones:
 //  * `computeIndentLevel(line, tabSize)` for the raw indentation columns
@@ -44,6 +48,7 @@ class IndentGuideRow {
     required this.lineNumber,
     required this.levels,
     this.activeLevel,
+    this.bracketGuides = const <BracketGuide>[],
   });
 
   /// 1-based view line this row paints (a model line when not wrapped).
@@ -58,6 +63,73 @@ class IndentGuideRow {
   /// The 1-based guide level the cursor's scope highlights (drawn brighter), or
   /// null. This is a level index into [levels], not a column.
   final int? activeLevel;
+
+  /// Bracket-pair guides painted on this row, sorted by `visibleColumn`
+  /// (upstream `getGuidesByLine`'s `lineGuides` order: single-line horizontal
+  /// guides with `visibleColumn == -1` first).
+  ///
+  /// Empty unless the bracket-pair guide pass ran; see
+  /// `bracket_pair_guides.dart` (`attachBracketPairGuides`).
+  final List<BracketGuide> bracketGuides;
+}
+
+/// One bracket-pair guide painted on a row.
+///
+/// 1:1: upstream `IndentGuide` (`common/textModelGuides.ts`) after the view
+/// model wrapper and `IndentGuidesOverlay`'s class → colour resolution:
+///  * a vertical guide has a [visibleColumn] (1-based *visible* column; the
+///    layer converts it to `textLeft + (visibleColumn - 1) * charWidth` like
+///    `IndentGuidesOverlay.prepareRender`'s `guide.column === -1` branch) or a
+///    view [column] (single-line horizontal guides);
+///  * a horizontal guide runs from its start (column / visible column) to
+///    [endColumn]; [top] selects the top or bottom edge of the row
+///    (`horizontal-top` / `horizontal-bottom`);
+///  * [level] is the `lvl-N` colour slot (`nestingLevel % 30`, or the
+///    equal-bracket-type level when `independentColorPoolPerBracketType`), and
+///    [active] records whether the pair is the active bracket pair;
+///  * [color] is the resolved paint colour: `editorBracketPairGuide.activeBackgroundN`
+///    (falling back to `editorBracketHighlight.foregroundN`) when the pair is
+///    active *and* `highlightActiveBracketPair` is on, else
+///    `editorBracketPairGuide.backgroundN` / `foregroundN` at 30% alpha.
+class BracketGuide {
+  const BracketGuide({
+    this.visibleColumn,
+    this.column,
+    required this.level,
+    required this.active,
+    required this.horizontal,
+    this.top = false,
+    this.endColumn,
+    required this.color,
+  }) : assert((visibleColumn == null) != (column == null));
+
+  /// 1-based visible column of the guide's left edge, or null when [column] is
+  /// set (single-line horizontal guides use the opening bracket's end column).
+  final int? visibleColumn;
+
+  /// View column of the guide's left edge for single-line horizontal guides.
+  final int? column;
+
+  /// 0..29 colour slot (`lvl-N` — upstream `BracketPairGuidesClassNames`).
+  final int level;
+
+  /// Whether this guide belongs to the active bracket pair.
+  final bool active;
+
+  /// Whether this is a horizontal (`horizontal-top`/`horizontal-bottom`) guide.
+  final bool horizontal;
+
+  /// Whether this is a vertical guide (`!horizontal`).
+  bool get vertical => !horizontal;
+
+  /// For horizontal guides: top (`true`) or bottom (`false`) edge of the row.
+  final bool top;
+
+  /// For horizontal guides: view column where the line ends (exclusive).
+  final int? endColumn;
+
+  /// Resolved paint colour (already includes the active/inactive selection).
+  final Color color;
 }
 
 /// Paints indent guides.
@@ -91,20 +163,22 @@ class EditorIndentGuidesLayer extends EditorLayer {
 
   @override
   void paint(EditorLayerContext context) {
-    final Color? base = guideColor;
-    if (base == null) return;
-
     final List<IndentGuideRow> rows = _rowsOf(context);
     if (rows.isEmpty) return;
 
-    final Paint plain = Paint()
-      ..color = base
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = lineWidth;
-    final Paint active = Paint()
-      ..color = activeGuideColor ?? base
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = lineWidth;
+    final Color? base = guideColor;
+    final Paint? plain = base == null
+        ? null
+        : (Paint()
+            ..color = base
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = lineWidth);
+    final Paint? active = base == null
+        ? null
+        : (Paint()
+            ..color = activeGuideColor ?? base
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = lineWidth);
 
     final EditorLayerGeometry g = context.geometry;
     for (final IndentGuideRow row in rows) {
@@ -114,18 +188,61 @@ class EditorIndentGuidesLayer extends EditorLayer {
       // taller decorated line) or a line shifted by a view zone above it must not
       // stop at the default row height.
       final double bottom = top + g.lineHeightFor(row.lineNumber);
-      for (int i = 0; i < row.levels.length; i++) {
-        final int column = row.levels[i];
-        final double x = g.columnLeft(column, lineNumber: row.lineNumber);
-        final bool isActive = row.activeLevel == i + 1;
-        context.canvas.drawLine(
-          Offset(x + lineWidth / 2, top),
-          Offset(x + lineWidth / 2, bottom),
-          isActive ? active : plain,
+      if (plain != null && active != null) {
+        for (int i = 0; i < row.levels.length; i++) {
+          final int column = row.levels[i];
+          final double x = g.columnLeft(column, lineNumber: row.lineNumber);
+          final bool isActive = row.activeLevel == i + 1;
+          context.canvas.drawLine(
+            Offset(x + lineWidth / 2, top),
+            Offset(x + lineWidth / 2, bottom),
+            isActive ? active : plain,
+          );
+        }
+      }
+      for (final BracketGuide guide in row.bracketGuides) {
+        final Paint paint = Paint()
+          ..color = guide.color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = lineWidth;
+        if (!guide.horizontal) {
+          final int visibleColumn = guide.visibleColumn!;
+          final double x =
+              _visibleColumnLeft(g, row.lineNumber, visibleColumn) +
+              lineWidth / 2;
+          context.canvas.drawLine(Offset(x, top), Offset(x, bottom), paint);
+          continue;
+        }
+        final int? endColumn = guide.endColumn;
+        if (endColumn == null) continue;
+        // Upstream `prepareRender`: horizontal guides start at `guide.column`
+        // (single-line pairs) or at `leftOffset + (visibleColumn - 1) * spaceWidth`
+        // and run to the end column's left edge.
+        final double left = guide.column != null
+            ? g.columnLeft(guide.column!, lineNumber: row.lineNumber)
+            : _visibleColumnLeft(g, row.lineNumber, guide.visibleColumn!);
+        final double right = g.columnLeft(
+          endColumn,
+          lineNumber: row.lineNumber,
         );
+        if (right <= left) continue;
+        final double y = guide.top
+            ? top + lineWidth / 2
+            : bottom - lineWidth / 2;
+        context.canvas.drawLine(Offset(left, y), Offset(right, y), paint);
       }
     }
   }
+
+  /// Upstream `IndentGuidesOverlay.prepareRender`'s visible-column branch:
+  /// `leftOffset + (guide.visibleColumn - 1) * spaceWidth`, where `leftOffset`
+  /// is position column 1's left edge on the row (it includes a wrapped row's
+  /// indentation and inlays in the port's geometry).
+  static double _visibleColumnLeft(
+    EditorLayerGeometry g,
+    int row,
+    int visibleColumn,
+  ) => g.columnLeft(1, lineNumber: row) + (visibleColumn - 1) * g.charWidth;
 
   /// The rows to paint.
   ///

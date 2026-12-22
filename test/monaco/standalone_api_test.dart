@@ -130,14 +130,15 @@ void main() {
     expect(nullTokens.single.startIndex, 0);
     expect(nullTokens.single.endIndex, 'var x = 1;'.length);
     expect(monaco.colorize('a < b'), contains('&lt;'));
-    // `colorizeModelLine` is the *legacy* colorizer path (upstream
-    // `colorizeModelLine` -> `getColorizationSupport`, which falls back to the
-    // built-in lexical colorizer), not `tokenize`: it still classifies `void`
-    // as a keyword even though `dart` has no registered tokenizer. The
-    // null-tokenization change therefore only affects `tokenize` (above).
+    // `colorizeModelLine` (upstream `Colorizer.colorizeModelLine` ->
+    // `model.tokenization.getLineTokens().inflate()`) renders the model's
+    // encoded metadata stream. The model is `javascript` here (the language
+    // was switched above); in `vs` the keyword `void` is `mtk6` and the rest
+    // of `void main() {}` collapses to one `mtk1` token (verified with the
+    // `monaco-editor` 0.57 Node oracle).
     expect(
       monaco.colorizeModelLine(model, 1),
-      contains('<span class="mtk-keyword">void</span>'),
+      '<span class="mtk6">void</span><span class="mtk1"> main() {}</span>',
     );
     final theme = monaco.defineTheme(
       id: 'custom-theme',

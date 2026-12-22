@@ -202,7 +202,9 @@ void main() {
       for (final MonacoEditorOptions options in <MonacoEditorOptions>[
         // Option off (upstream default).
         _pasteOptions(autoIndentOnPaste: false),
-        // Option on but `autoIndent: advanced` (upstream default).
+        // Option on but `autoIndent: advanced` (the default of the ported
+        // Monaco standalone API: `editor.api.js:14` overrides the VS Code
+        // desktop default of `full`).
         _pasteOptions(autoIndent: MonacoAutoIndent.advanced),
       ]) {
         final MemoryMonacoClipboard clipboard = MemoryMonacoClipboard(

@@ -60,7 +60,12 @@
 //     yields a two-character `#{` identifier, so the declaration keeps its
 //     `value` ending before the cursor; in property position the same
 //     `#{` identifier is the property and the declaration re-syncs to the
-//     following `:`;
+//     following `:`. The interpolation's own errors follow upstream
+//     (`css-expressionexpected` at `$` when neither an expression nor a
+//     nesting selector parses and `}` is missing; `css-rcurlyexpected` at the
+//     current token when an expression parsed but `}` is missing); the
+//     declarations-loop missing-semicolon marker on the same token is
+//     deduplicated and the resync consumes the interpolation's `}`;
 //   * LESS `@{...}` interpolation only exists in interpolated identifiers
 //     (selectors/property names); in declaration values the declaration ends
 //     at the colon and completion falls back to declaration-value proposals;
@@ -94,27 +99,187 @@
 //     selector node covering `%name` (so selector completion ranges cover the
 //     whole placeholder and rule-symbol registration yields `%name`).
 //
-// Not modelled (documented remaining gaps in `css_completion.dart`): `@if`/
-// `@while` bodies without bindings are parsed tolerantly, `@content(...)`
-// arguments (left to the generic at-rule; upstream throws for a complete
-// variable/literal argument — captured in `scssCompletionThrows`, the port
-// returns no items), malformed control-flow prelude recovery (upstream resyncs
-// past the block instead of parsing the body), LESS detached rulesets, guards,
-// lookups and `~`/`e()` escapes, and LESS interpolation in declaration-value
-// identifiers (`width: foo-@{x|}`: the trailing interpolation is parsed as a
-// property-interpolation declaration here rather than upstream's value-list
-// fallback).
+// Not modelled (documented remaining gaps in `css_completion.dart`):
+// `@content(...)` arguments keep the tolerant `CssAtRule` shape with no
+// `FunctionArgument` children (upstream throws `func.getIdentifier is not a
+// function` for a complete variable/literal argument — captured in
+// `scssCompletionThrows`; the port returns no items). Wave140 ports SCSS/LESS
+// symbols/folding, and wave141 ports document colors plus a contained
+// selection-range slice (parameter-list `Nodelist` wrapper, LESS `.mixin`
+// inner identifier); the color-only subtrees (parameter defaults, named
+// argument values, LESS guard conditions, module `with` values, `@content`
+// arguments and `@media`/`@container`/`@supports` prelude values) are stored
+// in `CssNode.colorOnlyChildren` so they do not disturb the selection /
+// completion spine. Formatting remains CSS-only; hover is ported in wave142
+// and navigation in wave143 on top of this AST (`css_hover.dart` /
+// `css_selector_printing.dart`, `css_navigation_ast.dart` /
+// `css_navigation.dart`; the walks tolerate the port-specific
+// shapes, and the at-rule prelude scan skips `#{...}`/`@{...}` interpolation
+// braces so `@media #{$q} { ... }` inside a rule keeps its block/children). Wave139
+// models LESS detached rulesets (`@d: { ... }`, anonymous
+// `.(@a)`/`#(@a)` parameter lists, mixin arguments and parameter defaults),
+// lookups (`@map[a]`, `@map[a][b]`, `@map[]`), guards in mixin declarations
+// and selectors, the mixin-declaration `!default` fallback, unknown-at-rule
+// delimiter scans, SCSS `@if`/`@for`/`@each`/`@while` prelude recovery
+// (`@else` chains included), unary `not` value terms, `@content(...)` argument
+// markers and LESS backtick escaped JavaScript; malformed control-flow
+// preludes follow upstream `_parseBody` resyncs and control statements inside
+// `@function` bodies follow the function-body statement grammar. LESS `@{...}`
+// and `${...}` in declaration values match upstream's completion shape: the
+// expression ends before the
+// interpolation (`width: foo-` / valueless `width:`) and the declarations-loop
+// missing-semicolon resync skips the interpolation to the next `;` / `}` (a
+// `}` with no preceding `;` closes the block). The missing-semicolon
+// `css-semicolonexpected` diagnostic is emitted at the interpolation opener
+// and, like upstream, listed after a Stylesheet-level
+// `css-ruleorselectorexpected` because markers are collected pre-order.
+// Generic declaration-terminator recovery mirrors upstream `_parseDeclarations`
+// (`_needsSemicolonAfter` + `resync([SemiColon, CurlyR])`): a Declaration,
+// VariableDeclaration, `@include`/`@extend`, `Import`, `@return`, `@content` or
+// `@warn`/`@debug`/`@error` statement not followed by `;` reports
+// `css-semicolonexpected` at the current token and skips to (and consumes) the
+// next `;` or `}`. `a { color: red\n background: blue; }` therefore parses the
+// value as `red background` (a bare `:` cannot start a term), reports the
+// missing semicolon at `:`, consumes `: blue;`, and leaves the closing `}` to
+// the Stylesheet's `css-ruleorselectorexpected`; a missing semicolon before
+// `}` consumes that `}` as the resync stop (the block node text then ends with
+// `}`, matching upstream `declarations.endsWith('}')` for completion), and at
+// EOF it reports only `css-semicolonexpected`.
+// A top-level variable declaration without `;` reports
+// `css-semicolonexpected` on the Stylesheet; a variable declaration with no
+// value consumes the rest of the document to EOF (upstream `resync([], [])`).
+// In the LESS top-level missing-semicolon cascade (`@c: red\na { color: @c; }`)
+// the recovery ruleset's `css-lcurlyexpected` resync consumes `: @c;` including
+// at-keyword tokens, so `@c` stays a variable reference (no `UnknownAtRule`
+// node and no `unknownAtRules` lint). Remaining value-continuation gaps are
+// closed by wave137: the value parser mirrors upstream `_parseExpr` /
+// `_parseBinaryExpr` / `_parseTerm` / `_parseTermExpression` instead of
+// accepting arbitrary `other` tokens.
+//   * Next-line nested selectors: `_looksLikeNestedRule()` now runs a
+//     speculative `_parseSelectorList(nested: true)` and succeeds only when
+//     `{` follows (upstream `_tryParseRuleset(true)`). `color: red\n .b {`
+//     fails the selector parse at the declaration colon, so the declaration
+//     path runs; the value stops at `.`/`&` (LESS)/etc. and
+//     `_parseDeclarations` reports `css-semicolonexpected` at the selector
+//     token, resyncs through the selector body's `;` and leaves the stray
+//     `}` to the Stylesheet (`css-ruleorselectorexpected`). A tight
+//     `color:red\n .b {` IS a valid pseudo-class selector and stays a nested
+//     ruleset.
+//   * SCSS `&` is a `_parseNestingSelector` value term: `&-b {` / `& {` /
+//     `&.b` become declarations with `_parseNestedProperties()` attached
+//     after the expression (upstream `_parseDeclaration` checks `peek(CurlyL)`
+//     after `_parseExpr`), while `&:hover` ends the value after `&` (the
+//     missing-semicolon marker lands on `:`). LESS has no `&` term.
+//   * SCSS at-keywords cannot start a value term, so `color: red\n @warn 1;`
+//     (any `@extend`/`@include`/`@import`/`@return`/`@media`/control/mixin/
+//     function/at-rule statement) ends the expression at the at-keyword and
+//     reports `css-semicolonexpected` at its span. LESS `@name` is a
+//     `_parseVariable` term, so the same continuation is consumed
+//     (`@media (...)` yields `css-rparentexpected` at the feature colon).
+//   * The term grammar covers functions/`url()` (raw mode), identifiers,
+//     strings, numbers, hex colours (SCSS rejects invalid hashes, LESS
+//     tolerates them through `_tryParseMixinReference(false)`), SCSS module
+//     members (`math.div(...)`, `math.$pi`; failures consume `module.` and
+//     emit `css-idorvarexpected`), variables, nesting selectors, `#{...}`
+//     interpolation, LESS `~` escapes and `.mixin(...)`/`#ns > .mixin()`
+//     references, `( ... )` operations (SCSS `_parseListElement` maps /
+//     `css-expressionexpected`; base/LESS `css-rparentexpected`), and `[...]`
+//     named grid lines (`css-lbracketexpected`). Operators are `/ * + - =`
+//     plus SCSS `> < >= <= == != % and or` and LESS `> < >= <=`; a missing
+//     right term reports `css-termexpected` at the current token.
+//   * `_parsePrio` (`!important`) is attached after a declaration value and
+//     after LESS variable values; SCSS variable declarations loop
+//     `!important` (`_tryParsePrio`) and bare `!default` / `!global`, with any
+//     other flag keyword reporting `css-unknownkeyword` at the token after
+//     `!`. A `!` not followed by `important` is still consumed (non-try
+//     `_parsePrio`).
+//   * `_parseDeclaration`'s missing-value path no longer consumes the token:
+//     it emits `css-propertyvalueexpected` and returns; the enclosing
+//     declarations loop attempts the deduplicated `css-semicolonexpected`
+//     and resyncs `[SemiColon, CurlyR]`, consuming the stop (`a { color:
+//     .b; }` leaves the closing `}` to the Stylesheet; `a { color: ; width:
+//     1px; }` keeps the next declaration). LESS `@plugin` preludes follow
+//     `_parsePlugin` (string literal + `;` required; unknown in a block).
+//   * Wave138 mirrors the upstream declaration-loop boundaries: a statement
+//     parser returning null (`!` cannot start a declaration or nested
+//     ruleset) ENDS the loop at that token; the block then reports
+//     `css-rcurlyexpected` there and resyncs `[CurlyR, SemiColon]` consuming
+//     the stop (`a { color: red; !important; }` -> rcurly at `!`, then the
+//     Stylesheet's rule error at `}`; `a { font: { ... } !important; }` has
+//     the same cascade because a nested-property declaration needs no `;`).
+//     Leading `;` inside a block is not an empty statement. Block-level
+//     markers are inserted at the block's error base so the pre-order listing
+//     puts the `Declarations` marker before child-node markers (e.g.
+//     `a { foo-#{$}: 1px; }`: Stylesheet rule error, declarations
+//     `css-semicolonexpected` at `1px`, then the interpolation's
+//     `css-expressionexpected` at `$`).
+//   * `_parseDeclaration`'s missing-colon path mirrors
+//     `finish(node, ColonExpected, [Colon], [SemiColon])`: the marker lands
+//     on the current token (deduplicated) and the resync consumes up to and
+//     including the next `:`, leaving a `;` in place. `}` is not a stop, so a
+//     malformed SCSS property interpolation (`foo-#{$}`) skips its leftover
+//     `$}` and consumes the declaration colon. The same resync handles
+//     malformed LESS `@{}` / `${}` property and selector interpolations
+//     (`_parseInterpolation` reports `css-identifierexpected` at the current
+//     token; `_parsePropertyIdentifier` accepts interpolated ident segments
+//     such as `foo-@{x}` / `@{x}-bar`).
+//   * SCSS `_parseParameterDeclaration` has no priority suffix: a default
+//     value ends before `!`, so `@function f($x: 1px !default)` /
+//     `@mixin m($x: 1px !default)` report `css-rparentexpected` at `!` and
+//     resync `[CurlyR]` (consuming the body's closing brace; the body is not
+//     parsed). `_parseFunctionArgument` (`@include m($x: 1px !default)`) DOES
+//     run non-try `_parsePrio`, consuming `!` and leaving the flag ident for
+//     the mixin reference's `css-rparentexpected`; `!important` is valid.
+//     LESS `_parseMixinArgument` has no priority suffix.
+//   * A selector list that fails after a `,` reports `css-selectorexpected`
+//     on the Ruleset node at the current token and `_parseRuleSet` returns
+//     immediately (no missing-`{` resync), letting the Stylesheet parse the
+//     following `$var: value` declaration.
+// Remaining gaps after wave139: the `@content` complete-argument upstream
+// TypeError (completion; the port returns an empty list). Wave140 covers
+// SCSS/LESS symbols/folding; wave141 covers SCSS/LESS document colors (full
+// captured parity) and a contained selection-range slice, with the remaining
+// selection AST gaps captured as `covered:false` deviations in
+// `upstream_scss_less_selection_colors_reference.json`. Wave142 ports
+// SCSS/LESS hover over this AST (`upstream_scss_less_hover_reference.json`:
+// 280/284 covered + 4 parser-shape deviations). Wave143 ports SCSS/LESS
+// navigation over this AST (`upstream_scss_less_navigation_reference.json`:
+// 34 fixtures / 2,961 positions, 33 covered + 1 documented parser-shape
+// deviation for LESS block-level `&:extend(...)`); formatting remains
+// CSS-only. See `css_diagnostics.dart` for the validation gap notes.
 //
 // Validation (contained slice, see `css_diagnostics.dart`): the parser scans
 // with `CssScanner(lineComments: true)` (SCSS/LESS `//` comments are skipped,
-// except inside `url(...)`), records upstream-shaped parse errors at the
-// branches documented above (`css-colonexpected`, `css-propertyvalueexpected`,
-// `css-varvalueexpected`, `css-rcurlyexpected`, `css-lcurlyexpected`,
-// `css-lparentexpected`, `css-identifierexpected`, `css-varnameexpected`,
-// `scss-fromexpected`, `scss-throughexpected`, `css-expressionexpected`,
-// `css-semicolonexpected`, `css-stringliteralexpected`,
-// `css-uriorstringexpected`) and exposes them through
-// `CssParseResult.parseErrors` for `CssValidator`. The AST/recovery remains
+// except inside `url(...)`). Unlike `CssParser` it reports no scanner
+// `scanIssues`: upstream SCSS/LESS scanners silently tolerate an unclosed
+// string (`BadString` ends at newline/EOF -> `css-semicolonexpected` at EOF
+// from the declarations loop) and an unclosed block comment (silent); the
+// `css-unclosedstring`/`css-unclosedcomment` extensions are CSS-only.
+// Wave136 added the upstream-shaped errors for `@include` without a name,
+// unclosed function parentheses, declarations inside `@function` bodies,
+// SCSS nested properties (`Declaration.nestedProperties`) and the
+// `@use`/`@forward` prelude (`css-unknownkeyword`, `css-idorwildcardexpected`,
+// `css-idorvarexpected`, `css-wildcardexpected`, `css-varvalueexpected`,
+// `css-varnameexpected`). Wave139 added `css-conditionexpected`,
+// `css-rbracketexpected`, the LESS guard/detached/lookup/`!default` fallback
+// markers, the unknown-at-rule delimiter-depth markers
+// (`css-rparentexpected`/`css-lcurlyexpected`/`css-rcurlyexpected`/
+// `css-lparentexpected`/`css-lbracketexpected`), SCSS `@if`/`@for`/`@each`/
+// `@while` prelude recovery + `@else` chains, unary `not` value terms,
+// `@content(...)` argument markers and LESS backtick escape markers
+// (`EscapedJavaScript` accepted; `~` with an unclosed backtick reports
+// `css-termexpected` at its start). All parse errors — existing
+// (`css-colonexpected`, `css-propertyvalueexpected`, `css-varvalueexpected`,
+// `css-rcurlyexpected`, `css-lcurlyexpected`, `css-lparentexpected`,
+// `css-identifierexpected`, `css-varnameexpected`, `scss-fromexpected`,
+// `scss-throughexpected`, `css-expressionexpected`, `css-semicolonexpected`,
+// `css-stringliteralexpected`, `css-uriorstringexpected`,
+// `css-unknownkeyword`, `css-idorwildcardexpected`, `css-idorvarexpected`,
+// `css-wildcardexpected`, `css-rparentexpected`, `css-termexpected`,
+// `css-lbracketexpected`) — are exposed through
+// `CssParseResult.parseErrors` for `CssValidator`. Wave137 additionally
+// models the upstream expression grammar / priority / missing-value recovery
+// described above. The AST/recovery remains
 // completion-oriented; gaps are listed per fixture in
 // `reference/upstream_scss_less_validation_reference.json`.
 //
@@ -152,12 +317,25 @@ class CssVariableDeclaration extends CssNode {
     int end, {
     required this.variable,
     this.value,
+    this.detachedRuleSet,
+    this.needsSemicolon = true,
     this.colonOffset,
     this.semicolonOffset,
   }) : super(CssNodeType.variableDeclaration, start, end);
 
   final CssVariable variable;
   final CssValueExpression? value;
+
+  /// LESS detached-ruleset value (`@d: { ... }`): upstream stores a
+  /// `BodyDeclaration` child as the variable's `value`; the port keeps the
+  /// `Declarations` body directly (it is the only child the separately
+  /// skipped generic `BodyDeclaration` wrapper would contain).
+  final CssDeclarations? detachedRuleSet;
+
+  /// Upstream `VariableDeclaration.needsSemicolon` (default `true`; `false`
+  /// for a detached-ruleset value).
+  final bool needsSemicolon;
+
   final int? colonOffset;
   final int? semicolonOffset;
 
@@ -308,19 +486,68 @@ class CssScssLessParser {
   int _lastEnd = 0;
   CssToken? _prevToken;
   final List<CssParseError> _errors = <CssParseError>[];
+  /// Errors upstream attaches to the `Stylesheet` node itself
+  /// (`css-ruleorselectorexpected`, `css-semicolonexpected` for a missing
+  /// top-level statement terminator). `ParseErrorCollector` walks the AST
+  /// pre-order, so these are collected before any marker on a child node even
+  /// when they were emitted during/after parsing that child;
+  /// [CssParseResult.parseErrors] therefore lists them first.
+  final List<CssParseError> _rootErrors = <CssParseError>[];
   final Set<int> _errorTokens = <int>{};
+  /// Index in [_errors] where the current `Declarations` node's own markers
+  /// belong. Upstream `ParseErrorCollector` walks the AST pre-order, so a
+  /// block-level marker (`css-semicolonexpected`, `css-rcurlyexpected` on the
+  /// `Declarations` node) is listed before markers emitted on its children
+  /// even though the port only learns about it after parsing the child
+  /// (`a { foo-#{$}: 1px; }`: root rule error, declarations semicolon marker,
+  /// then the interpolation's expression marker). Pushing the current error
+  /// count on entry and inserting block-level markers there reproduces that
+  /// order; nested blocks insert at their own (later) base.
+  final List<int> _blockErrorBases = <int>[];
+  /// Whether the most recent `_parseSelectorList` failed on a selector after
+  /// a `,` (`css-selectorexpected`). Upstream `_parseRuleset` returns
+  /// immediately from that marker (without the missing-`{` resync), so the
+  /// Stylesheet can parse the following token as the next statement.
+  bool _selectorListErrored = false;
   /// Whether the declaration block currently being parsed belongs to a style
   /// rule set or mixin body (upstream `_parseRuleSetDeclaration` context).
   /// At-rule bodies use `_parseStylesheetStatement` in the SCSS/LESS parser,
   /// where `@use`/`@forward` (SCSS) and `@plugin` (LESS) are valid; inside
   /// rule/mixin bodies they fall through to the unknown-at-rule handler.
   bool _inStyleRuleBody = false;
+  /// Whether control statements (`@if`/`@for`/`@each`/`@while`) are being
+  /// parsed as a statement of an SCSS `@function` body: upstream binds
+  /// `_parseFunctionBodyDeclaration` as the block's statement parser there
+  /// (plain declarations are rejected), while the Stylesheet/rule-set contexts
+  /// use `_parseRuleSetDeclaration`.
+  bool _inScssFunctionBody = false;
+  /// Whether the declaration block currently being parsed is the direct body
+  /// of a `@keyframes`/`@-webkit-keyframes` at-rule. Upstream parses that body
+  /// with `_parseKeyframeSelector` (ident or `Percentage`, optional comma
+  /// list, then a `Declarations` body), so percentage selectors such as
+  /// `50% { ... }` / `0%, 100% { ... }` are statements there. The SCSS/LESS
+  /// parser otherwise models keyframe selectors with `from`/`to` as regular
+  /// nested RuleSets; `_parseKeyframeSelectorRuleSet` handles only the
+  /// percentage form that the selector parser cannot represent as a normal
+  /// selector. It is reset for nested declaration blocks.
+  bool _inKeyframesBody = false;
+  /// Nesting depth of `_parseDeclarations` blocks. A variable declaration
+  /// with a missing value consumes the rest of the document to EOF (upstream
+  /// `resync([], [])`); inside a declaration block the enclosing
+  /// `css-semicolonexpected` marker is collected before the declaration's
+  /// own `css-varvalueexpected` marker (upstream pre-order), so
+  /// `_finishVariableDeclaration` emits the block-level marker first.
+  int _declarationDepth = 0;
 
   bool get _isScss => language == CssLanguage.scss;
   bool get _isLess => language == CssLanguage.less;
 
   CssParseResult parse() {
-    final CssScanner scanner = CssScanner(text, lineComments: true);
+    final CssScanner scanner = CssScanner(
+      text,
+      lineComments: true,
+      lessEscapes: _isLess,
+    );
     final List<CssToken> allTokens = scanner.tokenize(includeComments: true);
     _tokens = allTokens
         .where((CssToken t) => t.type != CssTokenType.comment)
@@ -329,6 +556,7 @@ class CssScssLessParser {
     _lastEnd = 0;
     _prevToken = null;
     _errors.clear();
+    _rootErrors.clear();
     _errorTokens.clear();
     final CssStylesheet sheet = _parseStylesheet();
     if (sheet.children.isNotEmpty) {
@@ -347,8 +575,15 @@ class CssScssLessParser {
       comments: allTokens
           .where((CssToken t) => t.type == CssTokenType.comment)
           .toList(growable: false),
-      scanIssues: scanner.issues,
-      parseErrors: List<CssParseError>.of(_errors),
+      // Upstream SCSS/LESS scanners silently tolerate an unclosed string
+      // (`BadString` token ending at the newline/EOF) and an unclosed block
+      // comment; the `css-unclosedstring` / `css-unclosedcomment` lexical
+      // extensions only exist on the CSS slice (`CssParser`). Keeping the
+      // scanner's issues here would (a) add a diagnostic upstream never
+      // reports and (b) suppress the parse errors the upstream parser does
+      // report (`a { content: "hi; }` -> `css-semicolonexpected` at EOF).
+      scanIssues: const <CssScanIssue>[],
+      parseErrors: <CssParseError>[..._rootErrors, ..._errors],
       language: language,
     );
   }
@@ -373,7 +608,55 @@ class CssScssLessParser {
   void _emitError(String code, CssToken token, {String? message}) {
     if (_errorTokens.contains(token.start)) return;
     _errorTokens.add(token.start);
-    _errors.add(
+    _addError(
+      _errors,
+      code,
+      token,
+      message: message,
+    );
+  }
+
+  /// [CssStylesheet]-level error (see [_rootErrors]): same per-token
+  /// deduplication as [_emitError], but listed before child-node errors.
+  void _emitRootError(String code, CssToken token, {String? message}) {
+    if (_errorTokens.contains(token.start)) return;
+    _errorTokens.add(token.start);
+    _addError(
+      _rootErrors,
+      code,
+      token,
+      message: message,
+    );
+  }
+
+  /// `Declarations`-node-level error: inserted at the current block's base in
+  /// [_errors] so pre-order collection sees it before child-node markers.
+  void _emitBlockError(String code, CssToken token, {String? message}) {
+    if (_errorTokens.contains(token.start)) return;
+    _errorTokens.add(token.start);
+    final CssParseError error = CssParseError(
+      start: token.start,
+      end: token.end,
+      code: code,
+      message: message ?? cssParseErrorMessages[code] ?? code,
+    );
+    if (_blockErrorBases.isNotEmpty) {
+      final int at =
+          _blockErrorBases.last.clamp(0, _errors.length);
+      _errors.insert(at, error);
+      _blockErrorBases[_blockErrorBases.length - 1] = at + 1;
+    } else {
+      _errors.add(error);
+    }
+  }
+
+  void _addError(
+    List<CssParseError> errors,
+    String code,
+    CssToken token, {
+    String? message,
+  }) {
+    errors.add(
       CssParseError(
         start: token.start,
         end: token.end,
@@ -419,6 +702,44 @@ class CssScssLessParser {
     _prevToken = state[2] as CssToken?;
   }
 
+  /// Full parser snapshot used by speculative/backtracking constructs that may
+  /// discard nodes they built: upstream attaches parse markers to those nodes,
+  /// so a restored (`_tryParseMixinDeclaration` / selector guard) attempt has
+  /// to roll back the recorded errors as well as the token position.
+  List<Object?> _snapshotAll() => <Object?>[
+        _index,
+        _lastEnd,
+        _prevToken,
+        List<CssParseError>.of(_errors),
+        List<CssParseError>.of(_rootErrors),
+        List<int>.of(_errorTokens),
+        List<int>.of(_blockErrorBases),
+        _inStyleRuleBody,
+        _declarationDepth,
+        _selectorListErrored,
+      ];
+
+  void _restoreAll(List<Object?> state) {
+    _index = state[0] as int;
+    _lastEnd = state[1] as int;
+    _prevToken = state[2] as CssToken?;
+    _errors
+      ..clear()
+      ..addAll(state[3] as List<CssParseError>);
+    _rootErrors
+      ..clear()
+      ..addAll(state[4] as List<CssParseError>);
+    _errorTokens
+      ..clear()
+      ..addAll(state[5] as List<int>);
+    _blockErrorBases
+      ..clear()
+      ..addAll(state[6] as List<int>);
+    _inStyleRuleBody = state[7] as bool;
+    _declarationDepth = state[8] as int;
+    _selectorListErrored = state[9] as bool;
+  }
+
   bool _contiguous(int i) => _tokens[i + 1].start == _tokens[i].end;
 
   /// Whether the token at [i] opens an SCSS `#{` / LESS `@{` or `${`
@@ -446,27 +767,21 @@ class CssScssLessParser {
       _peek(1).type == CssTokenType.ident &&
       _peek(1).start == _current.end;
 
+  bool _isScssVariableStartAt(int i) {
+    if (!_isScss) return false;
+    final CssToken dollar = _tokenAt(i);
+    final CssToken name = _tokenAt(i + 1);
+    return dollar.type == CssTokenType.dollar &&
+        name.type == CssTokenType.ident &&
+        name.start == dollar.end;
+  }
+
   bool _isLessVariableReferenceStart() {
     if (!_isLess) return false;
     if (_current.type == CssTokenType.atKeyword) return true;
     return _current.type == CssTokenType.dollar &&
         _peek(1).type == CssTokenType.ident &&
         _peek(1).start == _current.end;
-  }
-
-  /// Index after the `}` matching the interpolation opened at [i], or -1.
-  int _skipInterpolationAt(int i) {
-    int depth = 0;
-    for (int j = i + 1; j < _tokens.length; j++) {
-      final CssTokenType type = _tokens[j].type;
-      if (type == CssTokenType.curlyL) depth++;
-      if (type == CssTokenType.curlyR) {
-        depth--;
-        if (depth == 0) return j + 1;
-      }
-      if (type == CssTokenType.eof) return -1;
-    }
-    return -1;
   }
 
   // -------------------------------------------------------------------------
@@ -492,6 +807,36 @@ class CssScssLessParser {
       final CssNode? statement = _parseStatement(topLevel: true);
       if (statement != null) {
         sheet.addChild(statement);
+        // Upstream `_parseStylesheet` applies `_needsSemicolonAfter` to every
+        // statement. The port's shared generic at-rule parser (`@warn` /
+        // `@return` / `@import` / unknown at-rules) consumes its own `;` and
+        // any trailing prelude tokens, so only statements whose parsers leave
+        // the terminator in place (variable declarations, mixin references
+        // without content, and the dedicated `@content` / `@warn` / `@debug` /
+        // `@error` handlers) can report the missing `;` here without false
+        // positives.
+        if (((statement is CssVariableDeclaration &&
+                    statement.needsSemicolon) ||
+                (statement is CssMixinReference &&
+                    _needsSemicolonAfter(statement)) ||
+                (statement is CssAtRule &&
+                    (statement.lowerName == 'content' ||
+                        statement.lowerName == 'warn' ||
+                        statement.lowerName == 'debug' ||
+                        statement.lowerName == 'error'))) &&
+            !_atEnd &&
+            _current.type != CssTokenType.semicolon) {
+          // Upstream `_parseStylesheet`: a top-level statement whose
+          // `_needsSemicolonAfter` is true (a `$var` / `@var` declaration,
+          // `@include`/`@extend`, `@import`, `@content`/`@return`/debug
+          // statement, or a LESS mixin reference) and that is not followed by
+          // `;` marks `css-semicolonexpected` on
+          // the Stylesheet node at the current token. There is no resync:
+          // the following token starts the next stylesheet statement (for
+          // `@x: foo-${bar};` the leftover `${bar}` is parsed as a selector
+          // and reports `css-lcurlyexpected` at `;`, matching upstream).
+          _emitRootError(CssErrorCode.semiColonExpected, _current);
+        }
         _consumeSemicolons();
         inRecovery = false;
       } else if (_index == before) {
@@ -500,7 +845,7 @@ class CssScssLessParser {
         // token and consumes it; later junk tokens stay silent until a
         // statement parses again.
         if (!inRecovery) {
-          _emitError(CssErrorCode.ruleOrSelectorExpected, _current);
+          _emitRootError(CssErrorCode.ruleOrSelectorExpected, _current);
           inRecovery = true;
         }
         _advance();
@@ -537,6 +882,10 @@ class CssScssLessParser {
   }
 
   CssNode? _parseScssBlockStatement() {
+    if (_inKeyframesBody && _hasKeyframeSelectorPercentage()) {
+      final CssRuleSet? keyframeSelector = _parseKeyframeSelectorRuleSet();
+      if (keyframeSelector != null) return keyframeSelector;
+    }
     if (_current.type == CssTokenType.atKeyword) {
       return _parseScssAtStatement(topLevel: false);
     }
@@ -545,8 +894,27 @@ class CssScssLessParser {
           _parseScssVariableDeclaration();
       if (declaration != null) return declaration;
     }
+    if (_isScssNestedPropertyStart()) {
+      // Upstream `_parseRuleSetDeclaration`: `_tryParseRuleset(true)` fails on
+      // `font: {` (a pseudo-class needs a name after `:`), then
+      // `_parseDeclaration` parses the property, the colon and
+      // `_parseNestedProperties()`. Route it to the declaration parser so the
+      // body is a nested-property declaration block, not a nested ruleset.
+      return _parseDeclaration();
+    }
     if (_looksLikeNestedRule()) return _parseRuleSet(nested: true);
     return _parseDeclaration();
+  }
+
+  /// True at `ident : {` (SCSS nested properties, upstream
+  /// `Declaration.nestedProperties`). A selector pseudo-class (`a:hover {`)
+  /// has an identifier between `:` and `{` and keeps the ruleset path.
+  bool _isScssNestedPropertyStart() {
+    if (!_isScss) return false;
+    if (_current.type != CssTokenType.ident) return false;
+    final CssToken colon = _peek(1);
+    if (colon.type != CssTokenType.colon) return false;
+    return _peek(2).type == CssTokenType.curlyL;
   }
 
   CssNode? _parseScssAtStatement({required bool topLevel}) {
@@ -570,35 +938,20 @@ class CssScssLessParser {
       case 'forward':
         if (_inStyleRuleBody) return _parseGenericAtRule();
         return _parseScssModuleStatement();
-      case 'for': {
-        // Upstream `_parseForStatement` stores the loop variable on the
-        // `ForStatement` node; `ScopeBuilder` adds it to the body
-        // `Declarations` scope. Only a complete prelude reaches `_parseBody`
-        // upstream, so only then is the binding registered.
-        final bool valid = _validateScssForPrelude();
-        final CssVariable? variable = valid ? _scssVariableAt(_index + 1) : null;
-        final CssAtRule atRule = _finishScssBlockAtRule(_parseGenericAtRule());
-        if (variable != null && atRule.block != null) {
-          atRule.controlVariables.add(variable);
-        }
-        return atRule;
-      }
-      case 'each': {
-        // Upstream `_parseEachStatement`: comma-separated variables before
-        // `in`; all are added to the body `Declarations` scope.
-        final bool valid = _validateScssEachPrelude();
-        final List<CssNode> variables =
-            valid ? _scssEachVariables() : const <CssNode>[];
-        final CssAtRule atRule = _finishScssBlockAtRule(_parseGenericAtRule());
-        if (atRule.block != null) {
-          atRule.controlVariables.addAll(variables);
-        }
-        return atRule;
-      }
+      case 'for':
+        return _parseScssForStatement();
+      case 'each':
+        return _parseScssEachStatement();
       case 'if':
+        return _parseScssIfStatement();
       case 'while':
-        _validateScssConditionPrelude();
-        return _finishScssBlockAtRule(_parseGenericAtRule());
+        return _parseScssWhileStatement();
+      case 'content':
+        return _parseScssMixinContentReference();
+      case 'warn':
+      case 'debug':
+      case 'error':
+        return _parseScssWarnAndDebug();
       default:
         return _parseGenericAtRule();
     }
@@ -627,6 +980,22 @@ class CssScssLessParser {
     // dispatches `getCompletionForImportPath` on it (the cursor can be inside
     // the quotes or right at its end).
     atRule.addChild(CssStringLiteral(stringToken.start, stringToken.end));
+    // Upstream `_parseUse` / `_parseForward` prelude validation. The helpers
+    // return `true` when upstream finishes the node at the current error
+    // token (leaving it for the stylesheet loop to recover on, e.g.
+    // `@use "x" foo;` leaves `foo` to become a recovery ruleset that reports
+    // `css-lcurlyexpected` at `;`).
+    final String lower = name.toLowerCase();
+    final bool stop = lower == 'use'
+        ? _parseScssUsePrelude(atRule)
+        : _parseScssForwardPrelude(atRule);
+    if (stop) {
+      // Upstream `finish` uses the previous token: the end of whatever the
+      // prelude consumed before the error token (the string itself for
+      // `@use "x" foo;`, the `as` ident for `@use "x" as;`).
+      atRule.end = _lastEnd > at.end ? _lastEnd : at.end;
+      return atRule;
+    }
     int paren = 0;
     int bracket = 0;
     while (!_atEnd) {
@@ -652,6 +1021,190 @@ class CssScssLessParser {
       atRule.end = _lastEnd > at.end ? _lastEnd : at.end;
     }
     return atRule;
+  }
+
+  /// Upstream SCSS `_parseUse` prelude after the module string literal.
+  /// Returns `true` when the node was finished at an error token and the
+  /// remaining tokens must be left to the stylesheet loop.
+  bool _parseScssUsePrelude(CssAtRule atRule) {
+    if (_current.type == CssTokenType.semicolon || _atEnd) return false;
+    final bool isAs = _current.type == CssTokenType.ident &&
+        _current.text.toLowerCase() == 'as';
+    final bool isWith = _current.type == CssTokenType.ident &&
+        _current.text.toLowerCase() == 'with';
+    if (!isAs && !isWith) {
+      // `finish(node, UnknownKeyword)` at the unexpected token.
+      _emitError(CssErrorCode.unknownKeyword, _current);
+      return true;
+    }
+    if (isAs) {
+      _advance();
+      if (_current.type == CssTokenType.ident) {
+        _advance();
+      } else if (_current.type == CssTokenType.star) {
+        _advance();
+      } else {
+        // `finish(node, IdentifierOrWildcardExpected)` at the current token.
+        _emitError(CssErrorCode.identifierOrWildcardExpected, _current);
+        return true;
+      }
+    }
+    if (_current.type == CssTokenType.ident &&
+        _current.text.toLowerCase() == 'with') {
+      final bool withStop = _parseScssModuleWithPrelude(atRule);
+      if (withStop) return true;
+    }
+    if (_current.type != CssTokenType.semicolon && !_atEnd) {
+      _emitError(CssErrorCode.semiColonExpected, _current);
+      return true;
+    }
+    return false;
+  }
+
+  /// Upstream SCSS `_parseForward` prelude after the module string literal.
+  bool _parseScssForwardPrelude(CssAtRule atRule) {
+    if (_current.type == CssTokenType.ident &&
+        _current.text.toLowerCase() == 'as') {
+      _advance();
+      if (_current.type != CssTokenType.ident) {
+        _emitError(CssErrorCode.identifierExpected, _current);
+        return true;
+      }
+      _advance();
+      // Wildcard must be adjacent to the identifier (`hasWhitespace() ||
+      // !acceptDelim('*')` -> WildcardExpected at the current token).
+      if (_current.type != CssTokenType.star || _current.leadingWhitespace) {
+        _emitError(CssErrorCode.wildcardExpected, _current);
+        return true;
+      }
+      _advance();
+    }
+    if (_current.type == CssTokenType.ident &&
+        _current.text.toLowerCase() == 'with') {
+      final bool withStop = _parseScssModuleWithPrelude(atRule);
+      if (withStop) return true;
+    } else if (_current.type == CssTokenType.ident &&
+        (_current.text.toLowerCase() == 'hide' ||
+            _current.text.toLowerCase() == 'show')) {
+      _advance(); // hide / show
+      int listed = 0;
+      while (true) {
+        if (_isScssVariableStart()) {
+          _advance();
+          _advance();
+          listed++;
+        } else if (_current.type == CssTokenType.ident) {
+          _advance();
+          listed++;
+        } else {
+          break;
+        }
+        if (_current.type == CssTokenType.comma) _advance();
+      }
+      if (listed == 0) {
+        // `_parseForwardVisibility` needs more than the `show`/`hide`
+        // identifier (`node.getChildren().length > 1`).
+        _emitError(CssErrorCode.identifierOrVariableExpected, _current);
+        return true;
+      }
+    }
+    if (_current.type != CssTokenType.semicolon && !_atEnd) {
+      _emitError(CssErrorCode.semiColonExpected, _current);
+      return true;
+    }
+    return false;
+  }
+
+  /// Upstream SCSS `_parseUse` / `_parseForward` `with (...)` block:
+  /// comma-separated `_parseModuleConfigDeclaration`s. Returns `true` when
+  /// the node finished at an error token.
+  bool _parseScssModuleWithPrelude(CssAtRule atRule) {
+    _advance(); // `with`
+    if (_current.type != CssTokenType.parenL) {
+      // `finish(node, LeftParenthesisExpected, [ParenthesisR])`: mark the
+      // error at the current token and resync to (and consume) `)`.
+      _emitError(CssErrorCode.leftParentExpected, _current);
+      while (!_atEnd && _current.type != CssTokenType.parenR) {
+        _advance();
+      }
+      if (!_atEnd) _advance();
+      return true;
+    }
+    _advance(); // `(`
+    if (!_parseScssModuleConfigDeclaration(atRule)) {
+      _emitError(CssErrorCode.variableNameExpected, _current);
+      return true;
+    }
+    while (_current.type == CssTokenType.comma) {
+      _advance();
+      if (_current.type == CssTokenType.parenR) break;
+      if (!_parseScssModuleConfigDeclaration(atRule)) {
+        _emitError(CssErrorCode.variableNameExpected, _current);
+        return true;
+      }
+    }
+    if (_current.type != CssTokenType.parenR) {
+      _emitError(CssErrorCode.rightParenthesisExpected, _current);
+      return true;
+    }
+    _advance(); // `)`
+    return false;
+  }
+
+  /// Upstream SCSS `_parseModuleConfigDeclaration`: `$var: expr [!default]`.
+  /// Returns `false` when no variable starts the declaration; value/colon
+  /// errors emit `css-varvalueexpected` at the current token and stop before
+  /// the next `,` / `)` (upstream `resyncStopTokens`).
+  bool _parseScssModuleConfigDeclaration(CssAtRule atRule) {
+    if (!_isScssVariableStart()) return false;
+    _advance(); // `$`
+    _advance(); // name
+    if (_current.type != CssTokenType.colon) {
+      _emitError(CssErrorCode.variableValueExpected, _current);
+      while (!_atEnd &&
+          _current.type != CssTokenType.comma &&
+          _current.type != CssTokenType.parenR) {
+        _advance();
+      }
+      return true;
+    }
+    _advance(); // `:`
+    CssValueExpression? value;
+    if (!(_atEnd ||
+        _current.type == CssTokenType.comma ||
+        _current.type == CssTokenType.parenR ||
+        _current.type == CssTokenType.semicolon ||
+        _current.type == CssTokenType.curlyR ||
+        _current.type == CssTokenType.curlyL ||
+        _current.type == CssTokenType.bang)) {
+      value = _parseValue(stopAtComma: true, stopAtParenR: true);
+    }
+    if (value == null) {
+      _emitError(CssErrorCode.variableValueExpected, _current);
+      while (!_atEnd &&
+          _current.type != CssTokenType.comma &&
+          _current.type != CssTokenType.parenR) {
+        _advance();
+      }
+      return true;
+    }
+    // Upstream `ModuleConfiguration` attaches each declaration as a
+    // `Declaration` -> `Expression` child (`with ($primary: red)`), so
+    // document colors report the configured values. The port keeps the
+    // captured expressions out of [children] (selection ranges for the module
+    // prelude stay as captured for completion).
+    atRule.colorOnlyChildren.add(value);
+    if (_current.type == CssTokenType.bang) {
+      _advance();
+      if (_current.type == CssTokenType.ident &&
+          _current.text.toLowerCase() == 'default' &&
+          !_current.leadingWhitespace) {
+        _advance();
+      } else {
+        _emitError(CssErrorCode.unknownKeyword, _current);
+      }
+    }
+    return true;
   }
 
   /// Upstream SCSS `_parseImport`: `@import` followed by a `url(...)` or string
@@ -772,137 +1325,375 @@ class CssScssLessParser {
     return null;
   }
 
-  /// Upstream `_parseBody` for SCSS control statements: a missing `{` body
-  /// reports `css-lcurlyexpected` at the statement terminator / EOF.
-  CssAtRule _finishScssBlockAtRule(CssAtRule atRule) {
-    if (atRule.hasBlock) return atRule;
-    final int? semi = atRule.semicolonOffset;
-    CssToken? token;
-    if (semi != null) {
-      for (final CssToken t in _tokens) {
-        if (t.start == semi) {
-          token = t;
-          break;
-        }
+  /// Upstream SCSS `_internalParseIfStatement` (diagnostics/body shape):
+  /// consume `@if`; `_parseExpr(true)` is REQUIRED — when it fails the node is
+  /// finished with `css-expressionexpected` at the current token and nothing
+  /// is consumed afterwards (the error token stays for the enclosing
+  /// Stylesheet/Declarations recovery: `@if { color: red; }` becomes a
+  /// recovery ruleset with `css-lcurlyexpected` at `:` and the Stylesheet's
+  /// `css-ruleorselectorexpected` at the leftover `}`). After a parsed
+  /// condition `_parseBody` requires `{`; otherwise the block reports
+  /// `css-lcurlyexpected` at the current token and resyncs `[CurlyR,
+  /// SemiColon]` consuming the first stop token (`@if $x color: red; }`
+  /// reports at `:` and leaves the `}` to the Stylesheet).
+  CssAtRule _parseScssIfStatement() {
+    final CssToken at = _advance(); // `@if`
+    return _parseScssIfClause(
+      start: at.start,
+      end: at.end,
+      name: at.text.substring(1),
+    );
+  }
+
+  /// Shared body of upstream `_internalParseIfStatement`: the `@if` (or the
+  /// `if` of an `@else if` chain) keyword has been consumed; [start]/[end]
+  /// are its token span. A missing condition finishes the node at the error
+  /// token; a missing body reports `css-lcurlyexpected` there and resyncs
+  /// `[CurlyR, SemiColon]`. After a parsed body it consumes the recursive
+  /// `@else if ...` / `@else { ... }` chain (upstream `acceptKeyword('@else')`
+  /// consumes the keyword even when neither `if` nor `{` follows, leaving the
+  /// following tokens to the caller's recovery).
+  CssAtRule _parseScssIfClause({
+    required int start,
+    required int end,
+    required String name,
+  }) {
+    final CssAtRule atRule = CssAtRule(
+      start: start,
+      end: end,
+      name: name,
+      lowerName: name.toLowerCase(),
+      kind: _classifyAtRule(name.toLowerCase()),
+    );
+    final CssValueExpression? condition = _parseValue(stopAtComma: true);
+    if (condition == null) {
+      _emitError(CssErrorCode.expressionExpected, _current);
+      return atRule;
+    }
+    atRule.addChild(condition);
+    atRule.end = condition.end;
+    _parseScssControlBody(atRule);
+    // Upstream `_internalParseIfStatement` checks `acceptKeyword('@else')`
+    // after `_parseBody` even when the body failed (its resync may have
+    // consumed a `;`/`}` and landed on `@else`).
+    if (_current.type == CssTokenType.atKeyword &&
+        _current.text.toLowerCase() == '@else') {
+      _advance(); // `@else`
+      if (_current.type == CssTokenType.ident &&
+          _current.text.toLowerCase() == 'if') {
+        final CssToken ifToken = _advance();
+        final CssAtRule elseIf = _parseScssIfClause(
+          start: ifToken.start,
+          end: ifToken.end,
+          name: 'if',
+        );
+        atRule.addChild(elseIf);
+        atRule.end = laterEnd(atRule.end, elseIf.end);
+      } else if (_current.type == CssTokenType.curlyL) {
+        final CssDeclarations elseBody =
+            _inScssFunctionBody
+                ? _parseFunctionBodyDeclarations()
+                : _parseDeclarations(styleRuleBody: true);
+        atRule.addChild(elseBody);
+        atRule.end = laterEnd(atRule.end, elseBody.end);
+      } else {
+        // `@else` consumed with neither `if` nor `{`: upstream returns; the
+        // following tokens (e.g. `$y;`) are parsed by the enclosing recovery.
+        atRule.end = laterEnd(atRule.end, _lastEnd);
       }
     }
-    _emitError(CssErrorCode.leftCurlyExpected, token ?? _current);
     return atRule;
   }
 
-  /// Upstream `_parseForStatement`: `@for $var from <expr> through|to <expr>`.
-  /// Only the prelude errors are reported; the tolerant AST stays the same.
-  /// Returns true when the prelude is complete enough that upstream reaches
-  /// `_parseBody` (and therefore registers the loop variable).
-  bool _validateScssForPrelude() {
-    int i = _index + 1;
-    if (!_isScssVariableAt(i)) {
-      _emitError(CssErrorCode.variableNameExpected, _tokenAt(i));
-      return false;
-    }
-    i += 2;
-    if (!_isIdentAt(i, 'from')) {
-      _emitError(CssErrorCode.scssFromExpected, _tokenAt(i));
-      return false;
-    }
-    i += 1;
-    if (_isPreludeBoundary(_tokenAt(i))) {
-      _emitError(CssErrorCode.expressionExpected, _tokenAt(i));
-      return false;
-    }
-    int paren = 0;
-    int bracket = 0;
-    while (true) {
-      final CssToken token = _tokenAt(i);
-      if (token.type == CssTokenType.eof) return false;
-      if (token.type == CssTokenType.parenL) paren++;
-      if (token.type == CssTokenType.parenR && paren > 0) paren--;
-      if (token.type == CssTokenType.bracketL) bracket++;
-      if (token.type == CssTokenType.bracketR && bracket > 0) bracket--;
-      if (paren == 0 && bracket == 0) {
-        if ((token.type == CssTokenType.ident) &&
-            (token.text.toLowerCase() == 'to' ||
-                token.text.toLowerCase() == 'through')) {
-          i += 1;
-          if (_isPreludeBoundary(_tokenAt(i))) {
-            _emitError(CssErrorCode.expressionExpected, _tokenAt(i));
-            return false;
-          }
-          return true;
-        }
-        if (_isPreludeBoundary(token)) {
-          _emitError(CssErrorCode.scssThroughOrToExpected, token);
-          return false;
-        }
+  /// Upstream `_parseBody(node, parseStatement)` for SCSS control statements:
+  /// requires `{`; a missing block reports `css-lcurlyexpected` at the current
+  /// token and resyncs `[CurlyR, SemiColon]` (consuming the first stop token).
+  /// The body uses `_parseRuleSetDeclaration`-equivalent statements, or
+  /// `_parseFunctionBodyDeclaration` when the control statement sits inside an
+  /// SCSS `@function` body.
+  CssDeclarations? _parseScssControlBody(CssAtRule atRule) {
+    if (_current.type != CssTokenType.curlyL) {
+      _emitError(CssErrorCode.leftCurlyExpected, _current);
+      while (!_atEnd &&
+          _current.type != CssTokenType.curlyR &&
+          _current.type != CssTokenType.semicolon) {
+        _advance();
       }
-      i++;
+      if (!_atEnd) {
+        final CssToken stop = _advance();
+        if (stop.type == CssTokenType.semicolon) {
+          atRule.semicolonOffset = stop.start;
+        }
+        atRule.end = laterEnd(atRule.end, stop.end);
+      } else {
+        atRule.end = laterEnd(atRule.end, _lastEnd);
+      }
+      return null;
     }
+    final CssDeclarations block = _inScssFunctionBody
+        ? _parseFunctionBodyDeclarations()
+        : _parseDeclarations(styleRuleBody: true);
+    atRule
+      ..hasBlock = true
+      ..addChild(block)
+      ..block = block
+      ..end = block.end;
+    return block;
   }
 
-  /// Upstream `_parseEachStatement`: `@each $var[, $var]* in <expr>`.
-  /// Returns true when the prelude reaches the `in <expr>` part (so upstream
-  /// calls `_parseBody` and registers the loop variables).
-  bool _validateScssEachPrelude() {
-    int i = _index + 1;
-    if (!_isScssVariableAt(i)) {
-      _emitError(CssErrorCode.variableNameExpected, _tokenAt(i));
-      return false;
+  /// Upstream `_parseBinaryExpr()` as used by `@while` / `@for` preludes:
+  /// a single term/operator chain — not `_parseExpr`'s adjacent-term list.
+  CssValueExpression? _parseScssBinaryExpression() {
+    final int start = _current.start;
+    final CssValueExpression expression = CssValueExpression(start, start);
+    if (!_parseValueBinaryExprInto(expression)) return null;
+    expression.end = _lastEnd > expression.start ? _lastEnd : expression.start;
+    return expression;
+  }
+
+  /// Upstream SCSS `_parseWhileStatement`: `_parseBinaryExpr()`, then
+  /// `_parseBody`. A missing expression finishes with
+  /// `css-expressionexpected` at the current token and resyncs `[CurlyR]`
+  /// (consuming the first `}`, or EOF), so the block is not parsed.
+  CssAtRule _parseScssWhileStatement() {
+    final CssToken at = _advance(); // `@while`
+    final String name = at.text.substring(1);
+    final CssAtRule atRule = CssAtRule(
+      start: at.start,
+      end: at.end,
+      name: name,
+      lowerName: name.toLowerCase(),
+      kind: _classifyAtRule(name.toLowerCase()),
+    );
+    final CssValueExpression? condition = _parseScssBinaryExpression();
+    if (condition == null) {
+      _emitError(CssErrorCode.expressionExpected, _current);
+      _resyncToCurlyR();
+      atRule.end = laterEnd(atRule.end, _lastEnd);
+      return atRule;
     }
-    i += 2;
-    while (_tokenAt(i).type == CssTokenType.comma) {
-      i += 1;
-      if (!_isScssVariableAt(i)) {
-        _emitError(CssErrorCode.variableNameExpected, _tokenAt(i));
-        return false;
+    atRule.addChild(condition);
+    atRule.end = condition.end;
+    _parseScssControlBody(atRule);
+    return atRule;
+  }
+
+  /// Upstream SCSS `_parseForStatement`: `@for $var from` binary-expr
+  /// (`to`|`through`) binary-expr `{ body }`. Every failed prelude step finishes
+  /// the node at the current token and resyncs `[CurlyR]` (consuming the first
+  /// `}`, or EOF); a parsed prelude requires `{` (resync `[CurlyR,
+  /// SemiColon]`). The loop variable is registered in the body scope only
+  /// when `_parseBody` actually parsed a body block.
+  CssAtRule _parseScssForStatement() {
+    final CssToken at = _advance(); // `@for`
+    final CssAtRule atRule = CssAtRule(
+      start: at.start,
+      end: at.end,
+      name: 'for',
+      lowerName: 'for',
+      kind: _classifyAtRule('for'),
+    );
+    if (!_isScssVariableAt(_index)) {
+      _emitError(CssErrorCode.variableNameExpected, _current);
+      _resyncToCurlyR();
+      atRule.end = laterEnd(atRule.end, _lastEnd);
+      return atRule;
+    }
+    final CssVariable variable = _scssVariableAt(_index)!;
+    atRule.addChild(variable);
+    _advance();
+    _advance();
+    atRule.end = variable.end;
+    if (!_isIdentAt(_index, 'from')) {
+      _emitError(CssErrorCode.scssFromExpected, _current);
+      _resyncToCurlyR();
+      atRule.end = laterEnd(atRule.end, _lastEnd);
+      return atRule;
+    }
+    _advance(); // `from`
+    final CssValueExpression? from = _parseScssBinaryExpression();
+    if (from == null) {
+      _emitError(CssErrorCode.expressionExpected, _current);
+      _resyncToCurlyR();
+      atRule.end = laterEnd(atRule.end, _lastEnd);
+      return atRule;
+    }
+    atRule.addChild(from);
+    atRule.end = from.end;
+    if (!(_isIdentAt(_index, 'to') || _isIdentAt(_index, 'through'))) {
+      _emitError(CssErrorCode.scssThroughOrToExpected, _current);
+      _resyncToCurlyR();
+      atRule.end = laterEnd(atRule.end, _lastEnd);
+      return atRule;
+    }
+    _advance();
+    final CssValueExpression? through = _parseScssBinaryExpression();
+    if (through == null) {
+      _emitError(CssErrorCode.expressionExpected, _current);
+      _resyncToCurlyR();
+      atRule.end = laterEnd(atRule.end, _lastEnd);
+      return atRule;
+    }
+    atRule.addChild(through);
+    atRule.end = through.end;
+    final CssDeclarations? block = _parseScssControlBody(atRule);
+    if (block != null) atRule.controlVariables.add(variable);
+    return atRule;
+  }
+
+  /// Upstream SCSS `_parseEachStatement`: `@each $var[, $var]* in` expr
+  /// `{ body }`. Missing variables / `in` / expression resync `[CurlyR]`;
+  /// `_parseExpr()` (commas allowed) is the expression; a parsed prelude
+  /// requires `{` (resync `[CurlyR, SemiColon]`). All bindings register in
+  /// the body scope only when the body block parsed.
+  CssAtRule _parseScssEachStatement() {
+    final CssToken at = _advance(); // `@each`
+    final CssAtRule atRule = CssAtRule(
+      start: at.start,
+      end: at.end,
+      name: 'each',
+      lowerName: 'each',
+      kind: _classifyAtRule('each'),
+    );
+    final List<CssVariable> variables = <CssVariable>[];
+    bool variableFailure = false;
+    if (!_isScssVariableAt(_index)) {
+      variableFailure = true;
+    } else {
+      variables.add(_scssVariableAt(_index)!);
+      _advance();
+      _advance();
+      atRule.end = variables.last.end;
+      while (_current.type == CssTokenType.comma) {
+        _advance();
+        if (!_isScssVariableAt(_index)) {
+          variableFailure = true;
+          break;
+        }
+        variables.add(_scssVariableAt(_index)!);
+        _advance();
+        _advance();
+        atRule.end = variables.last.end;
       }
-      i += 2;
     }
-    if (!_isIdentAt(i, 'in')) {
+    if (variableFailure) {
+      _emitError(CssErrorCode.variableNameExpected, _current);
+      _resyncToCurlyR();
+      atRule.end = laterEnd(atRule.end, _lastEnd);
+      return atRule;
+    }
+    for (final CssVariable variable in variables) {
+      atRule.addChild(variable);
+    }
+    if (!_isIdentAt(_index, 'in')) {
       _emitError(
         CssErrorCode.scssFromExpected,
-        _tokenAt(i),
+        _current,
         message: "'in' expected",
       );
-      return false;
+      _resyncToCurlyR();
+      atRule.end = laterEnd(atRule.end, _lastEnd);
+      return atRule;
     }
-    i += 1;
-    if (_isPreludeBoundary(_tokenAt(i))) {
-      _emitError(CssErrorCode.expressionExpected, _tokenAt(i));
-      return false;
+    _advance();
+    final CssValueExpression? expression = _parseValue();
+    if (expression == null) {
+      _emitError(CssErrorCode.expressionExpected, _current);
+      _resyncToCurlyR();
+      atRule.end = laterEnd(atRule.end, _lastEnd);
+      return atRule;
     }
-    return true;
+    atRule.addChild(expression);
+    atRule.end = expression.end;
+    final CssDeclarations? block = _parseScssControlBody(atRule);
+    if (block != null) atRule.controlVariables.addAll(variables);
+    return atRule;
   }
 
-  /// `CssVariable` for the SCSS variable starting at token index [i], or null.
-  CssVariable? _scssVariableAt(int i) {
-    if (!_isScssVariableAt(i)) return null;
-    final CssToken dollar = _tokenAt(i);
-    final CssToken ident = _tokenAt(i + 1);
-    return CssVariable(dollar.start, ident.end, '\$${ident.text}');
+  /// Upstream SCSS `_parseMixinContent`: `@content` with an optional `(args)`
+  /// list of `_parseFunctionArgument()`s. The port keeps a tolerant
+  /// `CssAtRule` (no `FunctionArgument` children: upstream's completion for a
+  /// complete argument to `MixinContentReference` throws
+  /// `func.getIdentifier is not a function`, and the port intentionally
+  /// returns no items) but mirrors the markers: an argument that fails after
+  /// a comma reports `css-expressionexpected`, a missing `)` reports
+  /// `css-rparentexpected` at the current token, and the trailing `;` is left
+  /// for the declaration/stylesheet loop exactly like upstream.
+  CssAtRule _parseScssMixinContentReference() {
+    final CssToken at = _advance(); // `@content`
+    final CssAtRule atRule = CssAtRule(
+      start: at.start,
+      end: at.end,
+      name: at.text.substring(1),
+      lowerName: 'content',
+      kind: _classifyAtRule('content'),
+    );
+    final List<CssFunctionArgument> arguments = <CssFunctionArgument>[];
+    if (_current.type == CssTokenType.parenL) {
+      _advance(); // `(`
+      bool hadArgument = false;
+      bool argFailedAfterSeparator = false;
+      if (_current.type != CssTokenType.parenR) {
+        while (true) {
+          final CssFunctionArgument? argument = _parseMixinArgument();
+          if (argument == null) {
+            if (hadArgument) argFailedAfterSeparator = true;
+            break;
+          }
+          hadArgument = true;
+          arguments.add(argument);
+          if (_current.type == CssTokenType.comma) {
+            _advance();
+            if (_current.type == CssTokenType.parenR) break;
+            continue;
+          }
+          break;
+        }
+      }
+      if (argFailedAfterSeparator ||
+          _current.type != CssTokenType.parenR) {
+        _emitError(
+          argFailedAfterSeparator
+              ? CssErrorCode.expressionExpected
+              : CssErrorCode.rightParenthesisExpected,
+          _current,
+        );
+        atRule.end = _lastEnd > at.end ? _lastEnd : at.end;
+        // Upstream `@content(red)` parses the argument as a
+        // `FunctionArgument` -> `Expression` child, so document colors report
+        // `red` even when the closing `)` is missing. The port keeps the
+        // argument subtrees out of [children] (the tolerant at-rule stays as
+        // captured for completion) and exposes them for color discovery.
+        atRule.colorOnlyChildren.addAll(arguments);
+        return atRule;
+      }
+      final CssToken close = _advance();
+      atRule.end = close.end;
+    }
+    atRule.colorOnlyChildren.addAll(arguments);
+    return atRule;
   }
 
-  /// The comma-separated `@each` bindings (`$key, $value`); called only when
-  /// [_validateScssEachPrelude] succeeded.
-  List<CssNode> _scssEachVariables() {
-    final List<CssNode> variables = <CssNode>[];
-    int i = _index + 1;
-    while (true) {
-      final CssVariable? variable = _scssVariableAt(i);
-      if (variable == null) break;
-      variables.add(variable);
-      if (_tokenAt(i + 2).type != CssTokenType.comma) break;
-      i += 3;
-    }
-    return variables;
-  }
-
-  /// Upstream `_parseIfStatement` / `_parseWhileStatement`: an expression is
-  /// required before the block (or statement terminator).
-  void _validateScssConditionPrelude() {
-    final CssToken token = _tokenAt(_index + 1);
-    if (_isPreludeBoundary(token)) {
-      _emitError(CssErrorCode.expressionExpected, token);
-    }
+  /// Upstream SCSS `_parseWarnAndDebug`: `@warn` / `@debug` / `@error` with an
+  /// optional `_parseExpr()`. The trailing `;` is left to the declarations /
+  /// Stylesheet loop (not consumed, unlike the tolerant generic at-rule
+  /// scanner), so a missing `;` before the next statement is reported by the
+  /// enclosing loop (`_needsSemicolonAfter` for the `Debug` node) and a
+  /// malformed parenthesised expression reports `css-rparentexpected` at the
+  /// current token.
+  CssAtRule _parseScssWarnAndDebug() {
+    final CssToken at = _advance();
+    final String lower = at.text.substring(1).toLowerCase();
+    final CssValueExpression? value = _parseValue();
+    final CssAtRule atRule = CssAtRule(
+      start: at.start,
+      end: value?.end ?? at.end,
+      name: at.text.substring(1),
+      lowerName: lower,
+      kind: CssAtRuleKind.other,
+    );
+    if (value != null) atRule.addChild(value);
+    return atRule;
   }
 
   bool _isScssVariableAt(int i) {
@@ -919,13 +1710,19 @@ class CssScssLessParser {
         token.text.toLowerCase() == lowerText;
   }
 
-  bool _isPreludeBoundary(CssToken token) =>
-      token.type == CssTokenType.curlyL ||
-      token.type == CssTokenType.curlyR ||
-      token.type == CssTokenType.semicolon ||
-      token.type == CssTokenType.eof;
+  /// `CssVariable` for the SCSS variable starting at token index [i], or null.
+  CssVariable? _scssVariableAt(int i) {
+    if (!_isScssVariableAt(i)) return null;
+    final CssToken dollar = _tokenAt(i);
+    final CssToken ident = _tokenAt(i + 1);
+    return CssVariable(dollar.start, ident.end, '\$${ident.text}');
+  }
 
   CssNode? _parseLessStatement({required bool topLevel}) {
+    if (!topLevel && _inKeyframesBody && _hasKeyframeSelectorPercentage()) {
+      final CssRuleSet? keyframeSelector = _parseKeyframeSelectorRuleSet();
+      if (keyframeSelector != null) return keyframeSelector;
+    }
     if (_current.type == CssTokenType.atKeyword) {
       if (_peek(1).type == CssTokenType.colon) {
         return _parseLessVariableDeclaration();
@@ -937,10 +1734,21 @@ class CssScssLessParser {
       if (lower == 'import' || lower == 'import-once') {
         return _parseLessImport();
       }
+      if (_peek(1).type == CssTokenType.bracketL) {
+        // A lookup in the variable name (`@map[a]: 1;`): upstream
+        // `_parseVariable(true)` still runs `_addLookupChildren`.
+        final CssVariableDeclaration? lookupDeclaration =
+            _parseLessLookupVariableDeclaration();
+        if (lookupDeclaration != null) return lookupDeclaration;
+      }
       return _parseGenericAtRule();
     }
     if (_looksLikeLessMixinDeclaration()) {
-      return _parseMixinDeclaration(isScss: false);
+      final CssNode? declaration = _parseMixinDeclaration(isScss: false);
+      if (declaration != null) return declaration;
+      // Upstream `_tryParseMixinDeclaration() || _tryParseMixinReference()`:
+      // a failed declaration attempt restored the mark, so the same tokens
+      // are tried as a mixin reference.
     }
     final bool mixinRefStart = _isLessMixinReferenceStart();
     if (topLevel) {
@@ -1090,44 +1898,213 @@ class CssScssLessParser {
     return i < _tokens.length && _tokens[i].type == CssTokenType.curlyL;
   }
 
-  /// Scans forward at top level; true when the next boundary is `{`
-  /// (interpolation braces are skipped).
+  /// Upstream `_tryParseRuleset(true)`: attempt a nested selector list and
+  /// succeed only when `{` follows it; otherwise restore the token/error
+  /// state and let the caller parse a declaration (or mixin reference).
+  ///
+  /// The previous implementation was a flat scan for the next `{` before a
+  /// `;`/`}`. That misclassified declaration continuations whose next line
+  /// looks like a nested selector (`color: red\n  .b {`, `&:hover {`,
+  /// `@media (...) {`): upstream's selector parser fails on the declaration
+  /// colon (`: red` has whitespace after the colon so it is not a
+  /// pseudo-class), `_tryParseRuleset(true)` restores, `_parseDeclaration`
+  /// parses the value and `_parseDeclarations` reports
+  /// `css-semicolonexpected` at the selector/at-keyword. Speculatively
+  /// running the real selector parser (and discarding any markers it emits)
+  /// reproduces that decision exactly.
   bool _looksLikeNestedRule() {
-    int paren = 0;
-    int bracket = 0;
-    int i = _index;
-    while (i < _tokens.length) {
-      final CssToken t = _tokens[i];
-      if (t.type == CssTokenType.eof) return false;
-      if (t.type == CssTokenType.parenL) paren++;
-      if (t.type == CssTokenType.parenR && paren > 0) paren--;
-      if (t.type == CssTokenType.bracketL) bracket++;
-      if (t.type == CssTokenType.bracketR && bracket > 0) bracket--;
-      if (paren == 0 && bracket == 0) {
-        if (_isInterpolationStartAt(i)) {
-          final int next = _skipInterpolationAt(i);
-          if (next < 0) return false;
-          i = next;
-          continue;
-        }
-        if (t.type == CssTokenType.curlyL) return true;
-        if (t.type == CssTokenType.semicolon || t.type == CssTokenType.curlyR) {
-          return false;
-        }
-      }
-      i++;
+    final List<Object?> mark = _markState();
+    final List<CssParseError> savedErrors = List<CssParseError>.of(_errors);
+    final List<CssParseError> savedRootErrors =
+        List<CssParseError>.of(_rootErrors);
+    final List<int> savedErrorTokens = _errorTokens.toList();
+    final bool savedInStyleRuleBody = _inStyleRuleBody;
+    final int savedDeclarationDepth = _declarationDepth;
+    try {
+      final CssSelectorList? selectors = _parseSelectorList(nested: true);
+      return selectors != null && _current.type == CssTokenType.curlyL;
+    } finally {
+      _restoreState(mark);
+      _errors
+        ..clear()
+        ..addAll(savedErrors);
+      _rootErrors
+        ..clear()
+        ..addAll(savedRootErrors);
+      _errorTokens
+        ..clear()
+        ..addAll(savedErrorTokens);
+      _inStyleRuleBody = savedInStyleRuleBody;
+      _declarationDepth = savedDeclarationDepth;
     }
-    return false;
   }
 
   // -------------------------------------------------------------------------
   // At rules (shared tolerant handling).
   // -------------------------------------------------------------------------
 
+  /// At-keyword names that reach the shared tolerant at-rule parser but have
+  /// an upstream-dedicated parse (or a SCSS/LESS keyword whose markers are
+  /// modelled elsewhere): they must not take the `_parseUnknownAtRule` path.
+  static const Set<String> _knownGenericAtRules = <String>{
+    'if', 'for', 'each', 'while', 'else', 'mixin', 'function', 'include',
+    'use', 'forward', 'extend', 'content', 'return', 'warn', 'debug',
+    'error', 'at-root', 'media', 'supports', 'keyframes',
+    '-webkit-keyframes', '-moz-keyframes', '-o-keyframes',
+    '-ms-keyframes', 'font-face', 'page', 'layer', 'container', 'property',
+    'viewport', '-ms-viewport', '-o-viewport', 'document', '-moz-document',
+    'namespace', 'charset', 'import', 'import-once', 'plugin',
+  };
+
+  bool _isUnknownAtRuleName(String lower) =>
+      !_knownGenericAtRules.contains(lower);
+
   CssAtRule _parseGenericAtRule() {
     final CssToken at = _advance();
     final String name = at.text.substring(1);
     final String lower = name.toLowerCase();
+    if (_isUnknownAtRuleName(lower)) {
+      // Upstream `_parseUnknownAtRule` for unknown at-keywords (`@foo`,
+      // `@m`, ...): delimiter depth tracking with `css-rparentexpected` /
+      // `css-rcurlyexpected` / `css-rbracketexpected` markers. `null` means
+      // the scan saw no error (balanced block / statement) and the tolerant
+      // AST path below is used unchanged.
+      final CssAtRule? unknown = _scanUnknownAtRule(at, name, lower);
+      if (unknown != null) return unknown;
+    }
+    return _parseGenericAtRuleTolerant(at, name, lower);
+  }
+
+  /// Upstream `_parseUnknownAtRule`. Returns a finished `CssAtRule` when the
+  /// scan emitted delimiter markers; when it is clean it restores the scanner
+  /// state and returns null so the caller keeps the tolerant block parser
+  /// (which attaches a `CssDeclarations` body for completion inside
+  /// `@foo { ... }`; upstream's generic `UnknownAtRule` has no body child).
+  CssAtRule? _scanUnknownAtRule(CssToken at, String name, String lower) {
+    final List<Object?> mark = _snapshotAll();
+    final CssAtRule atRule = CssAtRule(
+      start: at.start,
+      end: at.end,
+      name: name,
+      lowerName: lower,
+      kind: CssAtRuleKind.unknown,
+    );
+    int curlyLCount = 0;
+    int curlyDepth = 0;
+    int parensDepth = 0;
+    int bracketsDepth = 0;
+    bool error = false;
+    while (true) {
+      final CssToken token = _current;
+      switch (token.type) {
+        case CssTokenType.semicolon:
+          if (curlyDepth == 0 && parensDepth == 0 && bracketsDepth == 0) {
+            // `break done`: the `;` is left for the caller.
+          } else {
+            _advance();
+            continue;
+          }
+          break;
+        case CssTokenType.eof:
+          if (curlyDepth > 0) {
+            _emitError(CssErrorCode.rightCurlyExpected, token);
+            error = true;
+          } else if (bracketsDepth > 0) {
+            _emitError(CssErrorCode.rightSquareBracketExpected, token);
+            error = true;
+          } else if (parensDepth > 0) {
+            _emitError(CssErrorCode.rightParenthesisExpected, token);
+            error = true;
+          }
+          break;
+        case CssTokenType.curlyL:
+          curlyLCount++;
+          curlyDepth++;
+          _advance();
+          continue;
+        case CssTokenType.curlyR:
+          curlyDepth--;
+          if (curlyLCount > 0 && curlyDepth == 0) {
+            _advance(); // upstream consumes this `}` before checking depths
+            if (bracketsDepth > 0) {
+              _emitError(
+                CssErrorCode.rightSquareBracketExpected,
+                _current,
+              );
+              error = true;
+            } else if (parensDepth > 0) {
+              _emitError(
+                CssErrorCode.rightParenthesisExpected,
+                _current,
+              );
+              error = true;
+            }
+            break;
+          }
+          if (curlyDepth < 0) {
+            if (parensDepth == 0 && bracketsDepth == 0) {
+              // The property value has been terminated without a semicolon;
+              // this is the last declaration in the ruleset: `break done`
+              // without consuming the `}`.
+            } else {
+              _emitError(CssErrorCode.leftCurlyExpected, token);
+              error = true;
+            }
+            break;
+          }
+          _advance();
+          continue;
+        case CssTokenType.parenL:
+          parensDepth++;
+          _advance();
+          continue;
+        case CssTokenType.parenR:
+          parensDepth--;
+          if (parensDepth < 0) {
+            _emitError(CssErrorCode.leftParentExpected, token);
+            error = true;
+            break;
+          }
+          _advance();
+          continue;
+        case CssTokenType.bracketL:
+          bracketsDepth++;
+          _advance();
+          continue;
+        case CssTokenType.bracketR:
+          bracketsDepth--;
+          if (bracketsDepth < 0) {
+            _emitError(CssErrorCode.leftSquareBracketExpected, token);
+            error = true;
+            break;
+          }
+          _advance();
+          continue;
+        default:
+          _advance();
+          continue;
+      }
+      break;
+    }
+    if (!error) {
+      _restoreAll(mark);
+      return null;
+    }
+    if (_current.type == CssTokenType.semicolon) {
+      final CssToken semi = _advance();
+      atRule.semicolonOffset = semi.start;
+      atRule.end = semi.end;
+    } else {
+      atRule.end = _lastEnd > at.end ? _lastEnd : at.end;
+    }
+    return atRule;
+  }
+
+  CssAtRule _parseGenericAtRuleTolerant(
+    CssToken at,
+    String name,
+    String lower,
+  ) {
     final CssAtRule atRule = CssAtRule(
       start: at.start,
       end: at.end,
@@ -1135,9 +2112,38 @@ class CssScssLessParser {
       lowerName: lower,
       kind: _classifyAtRule(lower),
     );
+    // Upstream `Media` / `Container` / `Supports` parse their prelude into
+    // `MediaFeature` / `Declaration` children; those value nodes contribute
+    // document colors (`@media (color: #fff)`, `@supports (color: red)`).
+    // The port's tolerant at-rule keeps the prelude unstructured (selection
+    // ranges and completion stay as captured), so capture the prelude value
+    // trees on the side for document-color discovery only.
+    if (atRule.kind == CssAtRuleKind.media ||
+        atRule.kind == CssAtRuleKind.container) {
+      _captureMediaPrelude(atRule);
+    } else if (atRule.kind == CssAtRuleKind.supports) {
+      _captureSupportsPrelude(atRule);
+    }
     int paren = 0;
     int bracket = 0;
     while (!_atEnd) {
+      if (_isInterpolationStart()) {
+        // Skip the whole `#{...}` / `@{...}` interpolation: its inner `{`
+        // must not end the at-rule prelude scan (`@media #{$q} { ... }`).
+        _advance(); // interpolation prefix (`#` / `@` / `$`)
+        if (!_atEnd) _advance(); // `{`
+        int interpolationDepth = 1;
+        while (!_atEnd && interpolationDepth > 0) {
+          final CssToken t = _current;
+          if (t.type == CssTokenType.curlyL) {
+            interpolationDepth++;
+          } else if (t.type == CssTokenType.curlyR) {
+            interpolationDepth--;
+          }
+          _advance();
+        }
+        continue;
+      }
       final CssToken t = _current;
       if (t.type == CssTokenType.parenL) paren++;
       if (t.type == CssTokenType.parenR && paren > 0) paren--;
@@ -1153,7 +2159,9 @@ class CssScssLessParser {
       _advance();
     }
     if (_current.type == CssTokenType.curlyL) {
-      final CssDeclarations block = _parseDeclarations();
+      final CssDeclarations block = _parseDeclarations(
+        keyframesBody: atRule.kind == CssAtRuleKind.keyframes,
+      );
       atRule.hasBlock = true;
       atRule.addChild(block);
       atRule.block = block;
@@ -1166,6 +2174,264 @@ class CssScssLessParser {
       atRule.end = _lastEnd > at.end ? _lastEnd : at.end;
     }
     return atRule;
+  }
+
+  /// The token index of the first token after the current at-rule's prelude:
+  /// the `{` / `;` / `}` at paren/bracket depth 0, or EOF. Does not move the
+  /// parser.
+  int _atRulePreludeEndIndex() {
+    int i = _index;
+    int paren = 0;
+    int bracket = 0;
+    while (i < _tokens.length) {
+      final CssToken t = _tokens[i];
+      if (t.type == CssTokenType.eof) return i;
+      if (_isInterpolationStartAt(i)) {
+        // `#{...}` / `@{...}` in the prelude: the interpolation's braces are
+        // not the rule body opener (`@media #{$q} { ... }`).
+        i = _interpolationEndIndex(i);
+        continue;
+      }
+      if (t.type == CssTokenType.parenL) paren++;
+      if (t.type == CssTokenType.parenR && paren > 0) paren--;
+      if (t.type == CssTokenType.bracketL) bracket++;
+      if (t.type == CssTokenType.bracketR && bracket > 0) bracket--;
+      if (paren == 0 && bracket == 0) {
+        if (t.type == CssTokenType.curlyL ||
+            t.type == CssTokenType.semicolon ||
+            t.type == CssTokenType.curlyR) {
+          return i;
+        }
+      }
+      i++;
+    }
+    return _tokens.length - 1;
+  }
+
+  /// The token index just after the interpolation starting at [i] (the
+  /// prefix token; `i + 1` is the adjacent `{`), or the EOF index when the
+  /// interpolation is unclosed.
+  int _interpolationEndIndex(int i) {
+    int depth = 0;
+    int k = i + 1;
+    while (k < _tokens.length) {
+      final CssToken t = _tokens[k];
+      if (t.type == CssTokenType.curlyL) {
+        depth++;
+      } else if (t.type == CssTokenType.curlyR) {
+        depth--;
+        if (depth == 0) return k + 1;
+      } else if (t.type == CssTokenType.eof) {
+        return k;
+      }
+      k++;
+    }
+    return k;
+  }
+
+  /// Captures an SCSS/LESS `@media` / `@container` prelude as the value
+  /// expressions upstream builds inside its `MediaFeature` nodes. Each
+  /// captured value is wrapped in a synthetic `mediaFeature` node so
+  /// document-color discovery applies upstream's media-feature rules: direct
+  /// feature value identifiers are `Identifier` children of `MediaFeature`
+  /// (not colors), while `HexColorValue`, color `Function`s, nested
+  /// parenthesized values (`(color: (red))`) and function arguments
+  /// (`rgb(red, 0, 0)`) are.
+  ///
+  /// The port's tolerant at-rule keeps the prelude unstructured (selection
+  /// ranges and completion stay as captured), so this scans the prelude
+  /// tokens:
+  ///   * at `ident :` (a feature declaration) the value after the colon is
+  ///     parsed with `_parseValue` up to the feature's closing paren;
+  ///   * for a parenthesized group without a top-level colon that contains a
+  ///     range operator (`(color = #fff)`, `(width > 100px)`) the whole group
+  ///     content is parsed as the feature value;
+  ///   * nested parenthesized conditions are scanned recursively (the scan
+  ///     simply continues inside them).
+  ///
+  /// Every speculative parse rolls back its token cursor, parser flags and
+  /// parse-error markers, so diagnostics and the tolerant parser's recovery
+  /// are unchanged.
+  void _captureMediaPrelude(CssAtRule atRule) {
+    final int startIndex = _index;
+    final int endIndex = _atRulePreludeEndIndex();
+    if (endIndex <= startIndex) return;
+    final List<Object?> outer = _snapshotAll();
+    int i = startIndex;
+    while (i < endIndex) {
+      final CssToken t = _tokens[i];
+      if (t.type == CssTokenType.parenL) {
+        final int close = _matchingTokenParen(i, endIndex);
+        if (close < 0) {
+          i++;
+          continue;
+        }
+        bool hasTopLevelColon = false;
+        bool hasTopLevelRange = false;
+        int depth = 0;
+        for (int k = i + 1; k < close; k++) {
+          final CssToken inner = _tokens[k];
+          if (inner.type == CssTokenType.parenL) depth++;
+          if (inner.type == CssTokenType.parenR) {
+            if (depth > 0) depth--;
+            continue;
+          }
+          if (depth != 0) continue;
+          if (inner.type == CssTokenType.colon) hasTopLevelColon = true;
+          if (inner.type == CssTokenType.equals ||
+              (inner.type == CssTokenType.combinator && inner.text == '>') ||
+              (inner.type == CssTokenType.delimiter && inner.text == '<')) {
+            hasTopLevelRange = true;
+          }
+        }
+        if (!hasTopLevelColon && hasTopLevelRange) {
+          final CssValueExpression? value = _probeValueAt(i + 1, close);
+          if (value != null) {
+            _addMediaPreludeValue(atRule, value);
+            i = close;
+            continue;
+          }
+        }
+        i++;
+        continue;
+      }
+      if (t.type == CssTokenType.ident &&
+          i + 1 < endIndex &&
+          _tokens[i + 1].type == CssTokenType.colon) {
+        final int close = _closeParenAfterValue(i + 2, endIndex);
+        final CssValueExpression? value = _probeValueAt(i + 2, close);
+        if (value != null) {
+          _addMediaPreludeValue(atRule, value);
+          i = _afterProbe > i + 2 ? _afterProbe : i + 2;
+          continue;
+        }
+        i += 2;
+        continue;
+      }
+      i++;
+    }
+    _restoreAll(outer);
+  }
+
+  /// Index of the `)` matching the `(` token at [openIndex] (within the
+  /// current token list), or -1 when unbalanced before [endIndex].
+  int _matchingTokenParen(int openIndex, int endIndex) {
+    int depth = 0;
+    for (int k = openIndex; k < endIndex; k++) {
+      final CssToken t = _tokens[k];
+      if (t.type == CssTokenType.parenL) depth++;
+      if (t.type == CssTokenType.parenR) {
+        depth--;
+        if (depth == 0) return k;
+      }
+    }
+    return -1;
+  }
+
+  /// The `)` index that closes the paren after a feature value starting at
+  /// [valueIndex], or [endIndex] when the paren is missing.
+  int _closeParenAfterValue(int valueIndex, int endIndex) {
+    int depth = 0;
+    int k = valueIndex;
+    while (k < endIndex) {
+      final CssToken t = _tokens[k];
+      if (t.type == CssTokenType.parenL) depth++;
+      if (t.type == CssTokenType.parenR) {
+        if (depth == 0) return k;
+        depth--;
+      }
+      if (depth == 0 &&
+          (t.type == CssTokenType.curlyL ||
+              t.type == CssTokenType.curlyR ||
+              t.type == CssTokenType.semicolon ||
+              t.type == CssTokenType.eof)) {
+        return k;
+      }
+      k++;
+    }
+    return endIndex;
+  }
+
+  int _afterProbe = 0;
+
+  /// Speculatively parses a value expression starting at [fromIndex] and
+  /// requires it to end exactly at [limit] (exclusive). Returns null (and
+  /// leaves all parser state untouched) otherwise. [limit] may be the index
+  /// of the closing paren, which `_parseValue` does not consume.
+  CssValueExpression? _probeValueAt(int fromIndex, int limit) {
+    if (fromIndex >= limit) return null;
+    final List<Object?> mark = _snapshotAll();
+    _index = fromIndex;
+    _lastEnd = _tokens[fromIndex].start;
+    _prevToken = fromIndex > 0 ? _tokens[fromIndex - 1] : null;
+    final CssValueExpression? value = _parseValue();
+    final int after = _index;
+    _restoreAll(mark);
+    if (value == null || after != limit) return null;
+    _afterProbe = after;
+    return value;
+  }
+
+  void _addMediaPreludeValue(CssAtRule atRule, CssValueExpression value) {
+    final CssNode feature = CssNode(
+      CssNodeType.mediaFeature,
+      value.start,
+      value.end,
+    );
+    feature.addChild(value);
+    atRule.colorOnlyChildren.add(feature);
+  }
+
+  /// Captures the declarations inside an SCSS/LESS `@supports` prelude
+  /// (`(color: red)`, `(color: rgb(1, 2, 3))`, ...). Upstream parses each
+  /// top-level parenthesized declaration as
+  /// `SupportsCondition` -> `Declaration` -> `Expression` (named colors are
+  /// reported there, unlike media features), while nested parenthesized
+  /// conditions (`((color: red))`) are parsed but discarded and report
+  /// nothing. The scan only treats a `property :` pair at paren depth 1 as a
+  /// declaration; its value is parsed with `_parseValue`, and all parse
+  /// errors/cursor changes are rolled back.
+  void _captureSupportsPrelude(CssAtRule atRule) {
+    final int startIndex = _index;
+    final int endIndex = _atRulePreludeEndIndex();
+    if (endIndex <= startIndex) return;
+    final List<Object?> outer = _snapshotAll();
+    int i = startIndex;
+    int paren = 0;
+    while (i < endIndex) {
+      final CssToken t = _tokens[i];
+      if (t.type == CssTokenType.parenL) {
+        paren++;
+        i++;
+        continue;
+      }
+      if (t.type == CssTokenType.parenR) {
+        if (paren > 0) paren--;
+        i++;
+        continue;
+      }
+      if (paren == 1 &&
+          t.type == CssTokenType.ident &&
+          i + 1 < endIndex &&
+          _tokens[i + 1].type == CssTokenType.colon) {
+        _index = i + 2;
+        _lastEnd = _tokens[i + 1].end;
+        _prevToken = _tokens[i + 1];
+        final List<Object?> inner = _snapshotAll();
+        final CssValueExpression? value = _parseValue();
+        final int after = _index;
+        _restoreAll(inner);
+        if (value != null && after <= endIndex) {
+          atRule.colorOnlyChildren.add(value);
+          i = after > i + 2 ? after : i + 2;
+          continue;
+        }
+        i += 2;
+        continue;
+      }
+      i++;
+    }
+    _restoreAll(outer);
   }
 
   static CssAtRuleKind _classifyAtRule(String lower) {
@@ -1218,6 +2484,13 @@ class CssScssLessParser {
     final CssRuleSet rule = CssRuleSet(selectors.start, selectors.end);
     rule.addChild(selectors);
     rule.selectorList = selectors;
+    if (_selectorListErrored) {
+      // Upstream `_parseRuleset` returned from `finish(node, SelectorExpected)`
+      // immediately: the current token stays for the Stylesheet (e.g. the
+      // `$y: 2px` variable declaration in `@include m($x: 1px !default,
+      // $y: 2px);`).
+      return rule;
+    }
     if (_current.type == CssTokenType.curlyL) {
       final CssDeclarations declarations = _parseDeclarations(styleRuleBody: true);
       rule.addChild(declarations);
@@ -1239,12 +2512,20 @@ class CssScssLessParser {
         _advance();
       }
     } else {
+      // Upstream `_parseBody`: `finish(node, LeftCurlyExpected,
+      // [CurlyR, SemiColon])` skips every token up to the next `}` / `;` and
+      // consumes that stop token. In particular an at-keyword token is not a
+      // stop: for the LESS top-level missing-semicolon cascade
+      // `@c: red\na { color: @c; }` the recovery ruleset starting at `color`
+      // swallows `: @c;` (so `@c` stays a variable reference and never
+      // becomes an `UnknownAtRule`), and the Stylesheet then sees the stray
+      // `}`.
       while (!_atEnd &&
-          _current.type != CssTokenType.curlyL &&
-          _current.type != CssTokenType.semicolon &&
-          _current.type != CssTokenType.atKeyword) {
+          _current.type != CssTokenType.curlyR &&
+          _current.type != CssTokenType.semicolon) {
         _advance();
       }
+      if (!_atEnd) _advance();
     }
     rule.end = _lastEnd > rule.start ? _lastEnd : rule.end;
     return rule;
@@ -1280,19 +2561,44 @@ class CssScssLessParser {
   }
 
   CssSelectorList? _parseSelectorList({required bool nested}) {
+    _selectorListErrored = false;
     final List<CssSelector> selectors = <CssSelector>[];
-    while (true) {
-      final CssSelector? selector = _parseSelector(nested: nested);
-      if (selector == null) {
-        if (selectors.isEmpty) return null;
+    final int errorBase = _errors.length;
+    final CssSelector? first = _parseSelector(nested: nested);
+    if (first == null) return null;
+    selectors.add(first);
+    while (_current.type == CssTokenType.comma) {
+      _advance();
+      final CssSelector? next = _parseSelector(nested: nested);
+      if (next == null) {
+        // Upstream `_parseRuleset`: `while (accept(Comma)) { if
+        // (!selectors.addChild(this._parseSelector(isNested))) return
+        // this.finish(node, SelectorExpected); }` — the marker belongs to the
+        // Ruleset node (so it precedes any selector-child markers), lands on
+        // the current token and there is no resync. The SCSS scanner makes a
+        // `$name` reference one `VariableName` token; the port splits it into
+        // `$` + ident, so the marker spans both when adjacent.
+        _selectorListErrored = true;
+        final CssToken token = _current;
+        final CssToken nextToken = _tokenAt(_index + 1);
+        final bool variableToken = token.type == CssTokenType.dollar &&
+            nextToken.type == CssTokenType.ident &&
+            nextToken.start == token.end;
+        final int end = variableToken ? nextToken.end : token.end;
+        if (!_errorTokens.contains(token.start)) {
+          _errorTokens.add(token.start);
+          final CssParseError error = CssParseError(
+            start: token.start,
+            end: end,
+            code: CssErrorCode.selectorExpected,
+            message: cssParseErrorMessages[CssErrorCode.selectorExpected] ??
+                CssErrorCode.selectorExpected,
+          );
+          _errors.insert(errorBase.clamp(0, _errors.length), error);
+        }
         break;
       }
-      selectors.add(selector);
-      if (_current.type == CssTokenType.comma) {
-        _advance();
-        continue;
-      }
-      break;
+      selectors.add(next);
     }
     if (selectors.isEmpty) return null;
     final CssSelectorList list = CssSelectorList(
@@ -1308,6 +2614,8 @@ class CssScssLessParser {
   CssSelector? _parseSelector({required bool nested}) {
     final List<CssNode> compounds = <CssNode>[];
     bool hasContent = false;
+    int? guardEnd;
+    final List<CssValueExpression> guardValues = <CssValueExpression>[];
     if (nested && _current.type == CssTokenType.combinator) {
       final CssToken combinator = _advance();
       compounds.add(
@@ -1319,6 +2627,29 @@ class CssScssLessParser {
       if (compound == null) break;
       compounds.add(compound);
       hasContent = true;
+      if (_isLess &&
+          _current.type == CssTokenType.ident &&
+          _current.text.toLowerCase() == 'when') {
+        // Upstream LESS `_parseSelector`: after each simple selector it tries
+        // `_parseGuard()` and breaks only when the guard is followed by `{`;
+        // otherwise the guard attempt is restored and the selector continues
+        // (so `a when (@x > 1) { ... }` is a guarded selector while
+        // `a when b { ... }` is a descendant selector).
+        final List<Object?> guardState = _markState();
+        guardValues.clear();
+        if (_parseLessGuard(guardValues) &&
+            _current.type == CssTokenType.curlyL) {
+          guardEnd = _lastEnd;
+          break;
+        }
+        // Upstream adds the guard node to the selector's children BEFORE
+        // checking `peek(CurlyL)`; when the guard is not followed by `{` only
+        // the scanner mark is restored, so any guard markers stay attached to
+        // the selector (e.g. `a when b { ... }` reports
+        // `css-conditionexpected` at `b` and then parses `when` as a
+        // descendant selector).
+        _restoreState(guardState);
+      }
       if (_current.type == CssTokenType.combinator) {
         final CssToken combinator = _advance();
         compounds.add(
@@ -1332,6 +2663,7 @@ class CssScssLessParser {
     if (!hasContent || compounds.isEmpty) return null;
     int start = compounds.first.start;
     int end = compounds.last.end;
+    if (guardEnd != null && guardEnd > end) end = guardEnd;
     for (final CssNode node in compounds) {
       if (node.start < start) start = node.start;
       if (node.end > end) end = node.end;
@@ -1340,6 +2672,12 @@ class CssScssLessParser {
     for (final CssNode node in compounds) {
       selector.addChild(node);
     }
+    // Upstream attaches the `LessGuard` node to the guarded selector
+    // (`Selector` children); its condition expressions therefore contribute
+    // document colors (`a when (@x = red)`). The port keeps the guard
+    // expressions out of [children] (selection ranges for guards stay as
+    // captured) and exposes them for color discovery only.
+    if (guardEnd != null) selector.colorOnlyChildren.addAll(guardValues);
     return selector;
   }
 
@@ -1603,9 +2941,91 @@ class CssScssLessParser {
   // Declarations.
   // -------------------------------------------------------------------------
 
-  CssDeclarations _parseDeclarations({bool styleRuleBody = false}) {
+  /// Whether the current statement starts a keyframe selector containing a
+  /// percentage (`50% {`, `from, 50% {`). Only called directly inside a
+  /// keyframes body, so `$var: 50%;` / `@include ...` (first token `$`/`@`)
+  /// are excluded; an ident declaration with a percentage value has no `{`
+  /// before its `;` and is rejected by `_parseKeyframeSelectorRuleSet`.
+  bool _hasKeyframeSelectorPercentage() {
+    final CssToken first = _current;
+    final bool firstCanStart =
+        first.type == CssTokenType.ident ||
+        (first.type == CssTokenType.number && first.text.endsWith('%'));
+    if (!firstCanStart) return false;
+    int i = _index;
+    while (i < _tokens.length) {
+      final CssToken token = _tokens[i];
+      if (token.type == CssTokenType.curlyL) return false;
+      if (token.type == CssTokenType.semicolon ||
+          token.type == CssTokenType.curlyR ||
+          token.type == CssTokenType.eof) {
+        return false;
+      }
+      if (token.type == CssTokenType.number && token.text.endsWith('%')) {
+        return true;
+      }
+      i++;
+    }
+    return false;
+  }
+
+  /// Parses an upstream `KeyframeSelector` with a percentage component as a
+  /// RuleSet-shaped node (`selectorList` holds the comma-separated selector
+  /// text; `declarations` is its body). Upstream creates `KeyframeSelector`
+  /// nodes, which are not symbols; the symbol collector skips these RuleSets
+  /// exactly like the `from`/`to` RuleSets, while still visiting variables and
+  /// nested rules inside the body. Only the percentage form goes through this
+  /// path; the existing `from`/`to`/`@if`/variable parsing is unchanged.
+  CssRuleSet? _parseKeyframeSelectorRuleSet() {
+    final List<Object?> mark = _markState();
+    final int listStart = _current.start;
+    final CssSelectorList selectors = CssSelectorList(listStart, listStart);
+    while (true) {
+      final CssToken partFirst = _current;
+      bool hasContent = false;
+      while (!_atEnd &&
+          _current.type != CssTokenType.comma &&
+          _current.type != CssTokenType.curlyL &&
+          _current.type != CssTokenType.semicolon &&
+          _current.type != CssTokenType.curlyR) {
+        hasContent = true;
+        _advance();
+      }
+      if (!hasContent) {
+        _restoreState(mark);
+        return null;
+      }
+      selectors.addChild(CssSelector(partFirst.start, _lastEnd));
+      if (_current.type == CssTokenType.comma) {
+        _advance();
+        continue;
+      }
+      break;
+    }
+    if (_current.type != CssTokenType.curlyL) {
+      _restoreState(mark);
+      return null;
+    }
+    selectors.end = _lastEnd;
+    final CssDeclarations declarations = _parseDeclarations(styleRuleBody: true);
+    final CssRuleSet rule = CssRuleSet(listStart, declarations.end);
+    rule.addChild(selectors);
+    rule.selectorList = selectors;
+    rule.addChild(declarations);
+    rule.declarations = declarations;
+    return rule;
+  }
+
+  CssDeclarations _parseDeclarations({
+    bool styleRuleBody = false,
+    bool keyframesBody = false,
+  }) {
     final bool previousStyleRuleBody = _inStyleRuleBody;
+    final bool previousInKeyframesBody = _inKeyframesBody;
     _inStyleRuleBody = styleRuleBody;
+    _inKeyframesBody = keyframesBody;
+    _declarationDepth++;
+    _blockErrorBases.add(_errors.length);
     final CssToken open = _current; // `{`
     _advance();
     final CssDeclarations node = CssDeclarations(
@@ -1615,17 +3035,74 @@ class CssScssLessParser {
       innerEnd: open.end,
     );
     while (!_atEnd && _current.type != CssTokenType.curlyR) {
-      if (_current.type == CssTokenType.semicolon) {
-        _advance();
-        continue;
-      }
-      final int before = _index;
+      // Upstream `_parseDeclarations`: `decl = parseDeclaration(); while
+      // (node.addChild(decl)) { ... }`. A statement parser that returns null
+      // (e.g. a `!` token that cannot start a declaration or ruleset) ENDS
+      // the loop at that token — it does not skip the token and try again.
+      // The block then reports `css-rcurlyexpected` there and resyncs
+      // `[CurlyR, SemiColon]` (consuming the stop token). Leading semicolons
+      // are therefore not empty statements here (only after a declaration
+      // does upstream accept them).
       final CssNode? child = _parseStatement(topLevel: false);
-      if (child != null) {
+      if (child == null) break;
+      {
         node.addChild(child);
+        final bool hadSemicolon = _current.type == CssTokenType.semicolon;
+        if (!hadSemicolon && _current.type == CssTokenType.curlyR) {
+          // Upstream `_parseDeclarations`: `if (peek(CurlyR)) break;` runs
+          // before the missing-semicolon check, so the last declaration of a
+          // block needs no `;`.
+          break;
+        }
         _consumeSemicolons();
+        if (!hadSemicolon && _needsSemicolonAfter(child)) {
+          // Upstream `_parseDeclarations`: a statement whose
+          // `_needsSemicolonAfter` is true (a Declaration, a variable
+          // declaration, `@include`/`@extend`, an `Import`/`Debug`/`@return`/
+          // `@content` statement) that is not followed by `;` finishes the
+          // enclosing `Declarations` node with `css-semicolonexpected` at the
+          // current token and `resync([SemiColon, CurlyR])`: tokens are
+          // skipped up to the next `;` or `}` and that stop token is
+          // consumed. `_parseDeclarations` then returns immediately, so the
+          // remaining tokens are parsed at the parent level.
+          //
+          // `a { color: red\n  background: blue; }` is the general case: the
+          // value expression consumes `red background` (a colon cannot start
+          // a term) and the error is reported at the `:`; the resync skips
+          // `: blue` and consumes `;`, leaving the closing `}` to the
+          // Stylesheet's `css-ruleorselectorexpected`. A `}` stop token is
+          // also consumed here (upstream's resync consumes both stop tokens);
+          // the node text then ends with `}`, so the block is treated as
+          // closed by completion (`CssDeclarations.closed` mirrors upstream
+          // `declarations.endsWith('}')`). In the LESS interpolation cases
+          // (`width: foo-@{x} ...`) the stop token is the interpolation's
+          // `}`, which is why the trailing interpolation is skipped instead
+          // of becoming a second property-interpolation declaration.
+          // `width: @{x}` reports `css-propertyvalueexpected` at the same
+          // interpolation opener, so the deduplicated semicolon marker is
+          // not added there.
+          _emitBlockError(CssErrorCode.semiColonExpected, _current);
+          while (!_atEnd &&
+              _current.type != CssTokenType.semicolon &&
+              _current.type != CssTokenType.curlyR) {
+            _advance();
+          }
+          if (_atEnd) {
+            node.innerEnd = text.length;
+            node.end = text.length;
+          } else {
+            final CssToken stop = _advance();
+            node.innerEnd = stop.start;
+            node.end = stop.end;
+            if (stop.type == CssTokenType.curlyR) node.closed = true;
+          }
+          _blockErrorBases.removeLast();
+          _declarationDepth--;
+          _inStyleRuleBody = previousStyleRuleBody;
+          _inKeyframesBody = previousInKeyframesBody;
+          return node;
+        }
       }
-      if (_index == before) _advance();
     }
     if (_current.type == CssTokenType.curlyR) {
       final CssToken close = _advance();
@@ -1633,14 +3110,76 @@ class CssScssLessParser {
       node.end = close.end;
       node.closed = true;
     } else {
-      // Upstream `_parseDeclarations`: unclosed block at EOF reports
-      // `css-rcurlyexpected` at the EOF token (empty range at document end).
-      _emitError(CssErrorCode.rightCurlyExpected, _current);
-      node.innerEnd = text.length;
-      node.end = text.length;
+      // Upstream `_parseDeclarations`: `if (!this.accept(CurlyR)) return
+      // this.finish(node, RightCurlyExpected, [CurlyR, SemiColon])`. The
+      // marker lands on the current token (EOF collapses to an empty range
+      // at document end) and the resync skips tokens up to the next `}` or
+      // `;` and consumes that stop token. `a { color: red; !important; }`
+      // therefore reports `css-rcurlyexpected` at `!`, consumes through
+      // `;`, and leaves the closing `}` to the Stylesheet's
+      // `css-ruleorselectorexpected`.
+      _emitBlockError(CssErrorCode.rightCurlyExpected, _current);
+      while (!_atEnd &&
+          _current.type != CssTokenType.curlyR &&
+          _current.type != CssTokenType.semicolon) {
+        _advance();
+      }
+      if (_atEnd) {
+        node.innerEnd = text.length;
+        node.end = text.length;
+      } else {
+        final CssToken stop = _advance();
+        node.innerEnd = stop.start;
+        node.end = stop.end;
+        if (stop.type == CssTokenType.curlyR) node.closed = true;
+      }
     }
+    _blockErrorBases.removeLast();
+    _declarationDepth--;
     _inStyleRuleBody = previousStyleRuleBody;
+    _inKeyframesBody = previousInKeyframesBody;
     return node;
+  }
+
+  /// Upstream `Parser._needsSemicolonAfter` for the node shapes this parser
+  /// produces inside a `Declarations` block.
+  ///
+  /// True: `Declaration`, `VariableDeclaration` (`needsSemicolon` is always
+  /// true here; the port has no LESS detached-ruleset value),
+  /// `ExtendsReference`, `MixinReference` without a content block, `Import`
+  /// (both SCSS/LESS `_parseRuleSetDeclaration` can parse `@import` inside a
+  /// style rule body), `Debug` (`@warn`/`@debug`/`@error`),
+  /// `MixinContentReference` (`@content`) and `@return` (`ReturnStatement`).
+  /// False: rulesets, mixin/function declarations, `Use`/`Forward`,
+  /// `Media`/`Supports`/`Layer`/`Container`/`Keyframe`/`Viewport`/
+  /// `Namespace`, `Plugin` and unknown at-rules.
+  bool _needsSemicolonAfter(CssNode node) {
+    // Upstream `_needsSemicolonAfter`: `Declaration -> !node.getNestedProperties()`.
+    if (node is CssDeclaration) return node.nestedProperties == null;
+    if (node is CssVariableDeclaration) return node.needsSemicolon;
+    if (node is CssExtendsReference) return true;
+    if (node is CssMixinReference) {
+      return !node.children.any(
+        (CssNode child) => child is CssMixinContentDeclaration,
+      );
+    }
+    if (node is CssAtRule) {
+      if (node.kind == CssAtRuleKind.importRule) return true;
+      if (_isScss) {
+        switch (node.lowerName) {
+          case 'return':
+          case 'content':
+          case 'warn':
+          case 'debug':
+          case 'error':
+            return true;
+          default:
+            return false;
+        }
+      }
+      return false;
+    }
+    return false;
   }
 
   CssProperty? _parsePropertyName() {
@@ -1664,6 +3203,24 @@ class CssScssLessParser {
         property.addChild(identifier);
         return property;
       }
+      if (_isLess &&
+          _isInterpolationStartAt(_index + 1) &&
+          _tokens[_index + 1].start == token.end) {
+        // LESS `_parsePropertyIdentifier` -> `_acceptInterpolatedIdent`:
+        // `foo-@{name}` / `foo-${name}` is one Identifier containing
+        // interpolations; the whole name is the declaration property.
+        final CssIdentifier? identifier =
+            _parseLessInterpolatedSelectorIdent();
+        if (identifier != null) {
+          final CssProperty property = CssProperty(
+            identifier.start,
+            identifier.end,
+            identifier.name,
+          );
+          property.addChild(identifier);
+          return property;
+        }
+      }
       _advance();
       return CssProperty(token.start, token.end, token.text);
     }
@@ -1679,12 +3236,18 @@ class CssScssLessParser {
       return property;
     }
     if (_isLess && _isInterpolationStart()) {
-      final CssNode? interpolation = _parseLessInterpolationNode();
-      if (interpolation == null) return null;
-      final String name = text.substring(interpolation.start, interpolation.end);
-      final CssProperty property =
-          CssProperty(interpolation.start, interpolation.end, name);
-      property.addChild(interpolation);
+      // `@{name}: ...` / `@{name}-bar: ...` — upstream `_parsePropertyIdentifier`
+      // accepts an interpolated identifier prefix with adjacent ident and
+      // interpolation segments (`_acceptInterpolatedIdent`).
+      final CssIdentifier? identifier =
+          _parseLessInterpolatedSelectorIdent();
+      if (identifier == null) return null;
+      final CssProperty property = CssProperty(
+        identifier.start,
+        identifier.end,
+        identifier.name,
+      );
+      property.addChild(identifier);
       return property;
     }
     // IE star/underscore property hacks (`*zoom`, `_height`).
@@ -1741,49 +3304,25 @@ class CssScssLessParser {
     final CssProperty? property = _parsePropertyName();
     if (property == null) return null;
     if (_current.type != CssTokenType.colon) {
-      // Upstream's colon-expected recovery skips tokens until the `:` of the
-      // declaration (e.g. the `$}` remainder of a failed SCSS `#{$}`
-      // property). Only do that when a colon exists before the next statement
-      // boundary.
-      int i = _index;
-      bool found = false;
-      while (i < _tokens.length) {
-        final CssToken t = _tokens[i];
-        if (t.type == CssTokenType.colon) {
-          found = true;
-          break;
-        }
-        if (t.type == CssTokenType.semicolon ||
-            t.type == CssTokenType.curlyR ||
-            t.type == CssTokenType.curlyL ||
-            t.type == CssTokenType.atKeyword ||
-            t.type == CssTokenType.eof) {
-          break;
-        }
-        i++;
-      }
-      if (found) {
-        while (_index < i) {
-          _advance();
-        }
-        final CssToken colon = _advance();
-        final CssDeclaration declaration = CssDeclaration(
-          start: property.start,
-          end: colon.end,
-          property: property,
-          colonOffset: colon.start,
-        );
-        declaration.addChild(property);
-        return declaration;
-      }
-      // No colon before the declaration boundary: upstream reports
-      // `css-colonexpected` at the next token and resyncs to `;` / `}`.
+      // Upstream SCSS/CSS `_parseDeclaration`: after the property parsed, a
+      // missing colon reports `css-colonexpected` at the current token (the
+      // `lastErrorToken` dedup suppresses it when the property's malformed
+      // interpolation already errored there) and `finish(node,
+      // ColonExpected, [Colon], stopTokens || [SemiColon])` resyncs by
+      // scanning forward: a `:` is consumed, a `;` is left in place, EOF
+      // ends the resync. `}` is NOT a stop token, so the leftover `$}` of a
+      // failed SCSS interpolation (`a { foo-#{$}: 1px; }`) is skipped and
+      // the declaration's `:` is consumed; the declaration is returned with
+      // no value and the declarations loop then reports the missing
+      // semicolon at the value, resyncs to `;`, and leaves the closing `}`
+      // to the Stylesheet.
       _emitError(CssErrorCode.colonExpected, _current);
       while (!_atEnd &&
-          _current.type != CssTokenType.semicolon &&
-          _current.type != CssTokenType.curlyR) {
+          _current.type != CssTokenType.colon &&
+          _current.type != CssTokenType.semicolon) {
         _advance();
       }
+      if (_current.type == CssTokenType.colon) _advance();
       final CssDeclaration declaration = CssDeclaration(
         start: property.start,
         end: property.end,
@@ -1794,43 +3333,163 @@ class CssScssLessParser {
     }
     final CssToken colon = _advance();
     CssValueExpression? value;
-    if (!(_atEnd ||
+    CssDeclarations? nestedProperties;
+    CssPriority? priority;
+    if (_isScss && _current.type == CssTokenType.curlyL) {
+      // Upstream SCSS `_parseDeclaration`: `_parseExpr()` at `{` yields
+      // nothing, then `if (peek(CurlyL)) setNestedProperties(
+      // _parseNestedProperties())`. A nested-property declaration has no
+      // value and needs no trailing semicolon (`_needsSemicolonAfter` is
+      // `!node.getNestedProperties()`).
+      nestedProperties = _parseScssNestedProperties();
+    } else if (!(_atEnd ||
         _current.type == CssTokenType.semicolon ||
         _current.type == CssTokenType.curlyR ||
         _current.type == CssTokenType.curlyL ||
         _current.type == CssTokenType.bang)) {
       value = _parseValue();
+      if (value != null) {
+        // Upstream `_parseDeclaration`: `node.addChild(this._parsePrio())`
+        // after the expression, before SCSS nested properties. A valid
+        // `!important` suffix therefore does not end the value early or
+        // trigger the declarations-loop missing-semicolon recovery.
+        priority = _parseValuePriority();
+      }
+      if (value != null && _isScss && _current.type == CssTokenType.curlyL) {
+        // Upstream SCSS `_parseDeclaration` parses the expression first and
+        // then, whenever the next token is `{`, attaches
+        // `_parseNestedProperties()` — so `color: red &-b { color: blue; }`
+        // is a declaration whose value is `red &-b` plus nested properties,
+        // not a nested ruleset (the SCSS value grammar parses `&-b` as a
+        // nesting-selector term). `_needsSemicolonAfter` is false for a
+        // declaration with nested properties, so no semicolon is required.
+        nestedProperties = _parseScssNestedProperties();
+      }
     }
     int? semicolonOffset;
-    if (value == null) {
+    if (value == null && nestedProperties == null) {
       // Upstream `_parseDeclaration`: missing value reports
-      // `css-propertyvalueexpected` at the current token.
+      // `css-propertyvalueexpected` at the current token and returns WITHOUT
+      // consuming it. The enclosing declarations loop then sees the
+      // `_needsSemicolonAfter(Declaration)` statement without a `;`, tries
+      // `css-semicolonexpected` at the same token (deduplicated upstream by
+      // `lastErrorToken`) and resyncs `[SemiColon, CurlyR]`, consuming the
+      // stop token and returning early. That is why a missing value like
+      // `a { color: .b; }` leaves the closing `}` to the Stylesheet
+      // (`css-ruleorselectorexpected`) instead of closing the block.
+      // A LESS `@{...}` at value position and an invalid SCSS `#12` hash take
+      // the same path: the deduplicated resync skips their tokens.
       _emitError(CssErrorCode.propertyValueExpected, _current);
-      // Upstream `_parseDeclaration`: a missing property value finishes the
-      // declaration at the colon and re-syncs to the next `;` (consuming it)
-      // or stops before `}` / EOF. This is why a failed LESS `@{...}` value
-      // does not produce a second declaration for the interpolation tokens.
-      while (!_atEnd &&
-          _current.type != CssTokenType.curlyR &&
-          _current.type != CssTokenType.curlyL) {
-        final CssToken token = _advance();
-        if (token.type == CssTokenType.semicolon) break;
-      }
     } else if (_current.type == CssTokenType.semicolon) {
       semicolonOffset = _current.start;
     }
-    final int end = value?.end ?? colon.end;
+    final int end =
+        nestedProperties?.end ?? priority?.end ?? value?.end ?? colon.end;
     final CssDeclaration declaration = CssDeclaration(
       start: property.start,
       end: end,
       property: property,
       value: value,
+      nestedProperties: nestedProperties,
       colonOffset: colon.start,
       semicolonOffset: semicolonOffset,
     );
     declaration.addChild(property);
     if (value != null) declaration.addChild(value);
+    if (priority != null) declaration.addChild(priority);
+    if (nestedProperties != null) declaration.addChild(nestedProperties);
     return declaration;
+  }
+
+  /// Upstream SCSS `_parseNestedProperties`: `_parseBody(node,
+  /// _parseDeclaration)` — a `{ ... }` block whose statements are parsed only
+  /// as declarations (no variable declarations, rulesets or at-rules).
+  ///
+  /// Mirrors `_parseDeclarations` for that restricted statement parser:
+  ///   * the closing `}` is required; at EOF (or when any token does not
+  ///     start a declaration) the node is finished with
+  ///     `css-rcurlyexpected` at the current token and
+  ///     `resync([CurlyR, SemiColon])` (stop token consumed);
+  ///   * a declaration that is not followed by `;` / `}` reports
+  ///     `css-semicolonexpected` and resyncs to the next `;` / `}`.
+  CssDeclarations _parseScssNestedProperties() {
+    final CssToken open = _advance(); // `{`
+    final CssDeclarations node = CssDeclarations(
+      start: open.start,
+      end: open.end,
+      innerStart: open.end,
+      innerEnd: open.end,
+    );
+    while (!_atEnd && _current.type != CssTokenType.curlyR) {
+      final CssDeclaration? child = _parseDeclaration();
+      if (child == null) {
+        // Upstream `_parseDeclarations`: parseDeclaration null ends the loop;
+        // `!accept(CurlyR)` finishes with RightCurlyExpected at the current
+        // token and resyncs `[CurlyR, SemiColon]` (consuming the stop).
+        // The SCSS scanner emits `$name` as one `VariableName` token, while
+        // this port scans `$` and the ident separately: widen the marker to
+        // the combined range (`color: { $c }` -> `$c`).
+        CssToken errorToken = _current;
+        if (_isScssVariableStart()) {
+          final CssToken name = _peek(1);
+          errorToken = CssToken(
+            type: CssTokenType.ident,
+            start: _current.start,
+            end: name.end,
+            text: text.substring(_current.start, name.end),
+          );
+        }
+        _emitError(CssErrorCode.rightCurlyExpected, errorToken);
+        while (!_atEnd &&
+            _current.type != CssTokenType.curlyR &&
+            _current.type != CssTokenType.semicolon) {
+          _advance();
+        }
+        if (!_atEnd) {
+          final CssToken stop = _advance();
+          node.innerEnd = stop.start;
+          node.end = stop.end;
+          if (stop.type == CssTokenType.curlyR) node.closed = true;
+        } else {
+          node.innerEnd = text.length;
+          node.end = text.length;
+        }
+        return node;
+      }
+      node.addChild(child);
+      final bool hadSemicolon = _current.type == CssTokenType.semicolon;
+      if (!hadSemicolon && _current.type == CssTokenType.curlyR) break;
+      _consumeSemicolons();
+      if (!hadSemicolon && _needsSemicolonAfter(child)) {
+        _emitError(CssErrorCode.semiColonExpected, _current);
+        while (!_atEnd &&
+            _current.type != CssTokenType.semicolon &&
+            _current.type != CssTokenType.curlyR) {
+          _advance();
+        }
+        if (!_atEnd) {
+          final CssToken stop = _advance();
+          node.innerEnd = stop.start;
+          node.end = stop.end;
+          if (stop.type == CssTokenType.curlyR) node.closed = true;
+        } else {
+          node.innerEnd = text.length;
+          node.end = text.length;
+        }
+        return node;
+      }
+    }
+    if (_current.type == CssTokenType.curlyR) {
+      final CssToken close = _advance();
+      node.innerEnd = close.start;
+      node.end = close.end;
+      node.closed = true;
+    } else {
+      _emitError(CssErrorCode.rightCurlyExpected, _current);
+      node.innerEnd = text.length;
+      node.end = text.length;
+    }
+    return node;
   }
 
   // -------------------------------------------------------------------------
@@ -1875,39 +3534,214 @@ class CssScssLessParser {
     return _finishVariableDeclaration(variable, at.start);
   }
 
+  /// Upstream LESS `_parseVariableDeclaration` with a lookup in the variable
+  /// name: `_parseVariable(true)` ALSO runs `_addLookupChildren` (the
+  /// `insideLookup` flag only prevents recursion), so `@map[a]: 1;` is a
+  /// variable declaration. The port consumes the lookup chain (the tolerant
+  /// AST does not keep lookup children) and commits only when a `:` follows;
+  /// otherwise it restores and the at-keyword falls through to the
+  /// unknown-at-rule handler (`@map[a] 1;`).
+  CssVariableDeclaration? _parseLessLookupVariableDeclaration() {
+    if (!_isLess || _current.type != CssTokenType.atKeyword) return null;
+    final List<Object?> mark = _snapshotAll();
+    final CssToken at = _advance();
+    final List<CssNode> lookups = <CssNode>[];
+    if (!_parseLessLookupChildren(lookups)) {
+      _restoreAll(mark);
+      return null;
+    }
+    if (_current.type != CssTokenType.colon) {
+      _restoreAll(mark);
+      return null;
+    }
+    final int end = _lastEnd > at.end ? _lastEnd : at.end;
+    final CssVariable variable = CssVariable(
+      at.start,
+      end,
+      text.substring(at.start, end),
+    );
+    return _finishVariableDeclaration(variable, at.start);
+  }
+
   CssVariableDeclaration _finishVariableDeclaration(
     CssVariable variable,
     int start,
   ) {
     final CssToken colon = _advance();
+    CssDeclarations? detachedRuleSet;
+    if (_isLess) {
+      // Upstream LESS `_parseVariableDeclaration`:
+      //   if (node.setValue(this._parseDetachedRuleSet())) {
+      //     node.needsSemicolon = false;
+      //   } else if (!node.setValue(this._parseExpr())) {
+      //     return this.finish(node, VariableValueExpected, [], panic);
+      //   }
+      detachedRuleSet = _parseLessDetachedRuleSet();
+    }
     CssValueExpression? value;
-    if (!(_atEnd ||
-        _current.type == CssTokenType.semicolon ||
-        _current.type == CssTokenType.curlyR ||
-        _current.type == CssTokenType.curlyL ||
-        _current.type == CssTokenType.bang)) {
+    if (detachedRuleSet == null &&
+        !(_atEnd ||
+            _current.type == CssTokenType.semicolon ||
+            _current.type == CssTokenType.curlyR ||
+            _current.type == CssTokenType.curlyL ||
+            _current.type == CssTokenType.bang)) {
       value = _parseValue();
     }
     int? semicolonOffset;
-    if (value == null) {
+    if (value == null && detachedRuleSet == null) {
       // Upstream `_parseVariableDeclaration`: missing value reports
-      // `css-varvalueexpected` at the current token.
-      _emitError(CssErrorCode.variableValueExpected, _current);
+      // `css-varvalueexpected` at the current token and finishes with
+      // `resync([], [])`: `finish` passes `[]`, which is truthy, so the
+      // resync loop has no stop tokens and consumes the rest of the document
+      // to EOF. This is why `@x: ${foo}; a { color: red; }` reports only
+      // `css-varvalueexpected` at `$` and why completion after the failed
+      // `${...}` falls through to the empty stylesheet/current-word result
+      // (no selector list). SCSS behaves the same.
+      final CssToken errorToken = _current;
+      while (!_atEnd) {
+        _advance();
+      }
+      if (_declarationDepth > 0 && errorToken.type != CssTokenType.eof) {
+        // Inside a declaration block upstream's missing-semicolon finish
+        // (`_parseDeclarations` -> `finish(node, SemiColonExpected, ...)`)
+        // marks `css-semicolonexpected` at the EOF token on the enclosing
+        // `Declarations` node. `ParseErrorCollector` is pre-order, so that
+        // block-level marker precedes this declaration's own
+        // `css-varvalueexpected` marker; emit it first.
+        _emitError(CssErrorCode.semiColonExpected, _current);
+        _emitError(CssErrorCode.variableValueExpected, errorToken);
+      } else {
+        _emitError(CssErrorCode.variableValueExpected, errorToken);
+      }
+    }
+    final List<CssPriority> flags = <CssPriority>[];
+    int flagsEnd = 0;
+    if (value != null || detachedRuleSet != null) {
+      if (_isScss) {
+        // Upstream SCSS `_parseVariableDeclaration`:
+        //   while (peek(Exclamation)) {
+        //     if (addChild(_tryParsePrio())) {}         // `!important`
+        //     else {
+        //       consumeToken();                        // `!`
+        //       if (!peekRegExp(Ident, /^(default|global)$/))
+        //         return finish(node, UnknownKeyword); // at current token
+        //       consumeToken();
+        //     }
+        //   }
+        while (_current.type == CssTokenType.bang) {
+          final CssToken bang = _advance();
+          if (_current.type == CssTokenType.ident &&
+              _current.text.toLowerCase() == 'important') {
+            final CssToken important = _advance();
+            final CssPriority prio = CssPriority(bang.start, important.end);
+            flags.add(prio);
+            flagsEnd = important.end;
+            continue;
+          }
+          if (_current.type == CssTokenType.ident &&
+              (_current.text.toLowerCase() == 'default' ||
+                  _current.text.toLowerCase() == 'global')) {
+            flagsEnd = _advance().end;
+            continue;
+          }
+          _emitError(CssErrorCode.unknownKeyword, _current);
+          flagsEnd = _lastEnd;
+          break;
+        }
+      } else if (_current.type == CssTokenType.bang) {
+        // Upstream LESS `_parseVariableDeclaration`:
+        // `node.addChild(this._parsePrio())` (non-try: a `!` without
+        // `important` is consumed and yields no node).
+        final CssPriority? prio = _parseValuePriority();
+        if (prio != null) {
+          flags.add(prio);
+          flagsEnd = prio.end;
+        } else {
+          flagsEnd = _lastEnd;
+        }
+      }
     }
     if (_current.type == CssTokenType.semicolon) {
       semicolonOffset = _current.start;
     }
+    int end = value?.end ?? detachedRuleSet?.end ?? colon.end;
+    if (flagsEnd > end) end = flagsEnd;
     final CssVariableDeclaration declaration = CssVariableDeclaration(
       start,
-      value?.end ?? colon.end,
+      end,
       variable: variable,
       value: value,
+      detachedRuleSet: detachedRuleSet,
+      needsSemicolon: detachedRuleSet == null,
       colonOffset: colon.start,
       semicolonOffset: semicolonOffset,
     );
     declaration.addChild(variable);
     if (value != null) declaration.addChild(value);
+    if (detachedRuleSet != null) declaration.addChild(detachedRuleSet);
+    for (final CssPriority prio in flags) {
+      declaration.addChild(prio);
+    }
     return declaration;
+  }
+
+  /// Upstream LESS `_parseDetachedRuleSet`:
+  ///   optional `#`/`.` + adjacent `(...)` anonymous-mixin parameter list,
+  ///   then a required `{ ... }` block parsed with `_parseDetachedRuleSetBody`
+  ///   (`_tryParseKeyframeSelector() || _parseRuleSetDeclaration()`).
+  ///
+  /// The port's declaration block parser (`_parseDeclarations(styleRuleBody:
+  /// true)`) already mirrors the LESS `_parseRuleSetDeclaration` dispatch, so
+  /// the body is parsed as a normal `CssDeclarations` node. Returns null
+  /// (restoring the token/error state) when the anonymous parameter list or
+  /// its `)` is missing; matching upstream, a successfully consumed anonymous
+  /// parameter list followed by no `{` returns null without restoring.
+  CssDeclarations? _parseLessDetachedRuleSet() {
+    if (!_isLess) return null;
+    final List<Object?> mark = _snapshotAll();
+    if (_current.type == CssTokenType.dot ||
+        _current.type == CssTokenType.hash ||
+        (_current.type == CssTokenType.delimiter &&
+            _current.text == '#')) {
+      _advance();
+      if (!_current.leadingWhitespace &&
+          _current.type == CssTokenType.parenL) {
+        _advance(); // `(`
+        if (_current.type != CssTokenType.parenR) {
+          if (_parseParameter(isScss: false) != null) {
+            while (true) {
+              if (_current.type == CssTokenType.comma ||
+                  _current.type == CssTokenType.semicolon) {
+                _advance();
+                if (_current.type == CssTokenType.parenR) break;
+                if (_parseParameter(isScss: false) == null) {
+                  // Upstream `markError(node, IdentifierExpected, [],
+                  // [ParenthesisR])` on the anonymous mixin node.
+                  _emitError(CssErrorCode.identifierExpected, _current);
+                  while (!_atEnd &&
+                      _current.type != CssTokenType.parenR) {
+                    _advance();
+                  }
+                  break;
+                }
+              } else {
+                break;
+              }
+            }
+          }
+        }
+        if (_current.type != CssTokenType.parenR) {
+          _restoreAll(mark);
+          return null;
+        }
+        _advance(); // `)`
+      } else {
+        _restoreAll(mark);
+        return null;
+      }
+    }
+    if (_current.type != CssTokenType.curlyL) return null;
+    return _parseDeclarations(styleRuleBody: true);
   }
 
   CssVariable _parseScssVariableReference() {
@@ -1942,7 +3776,22 @@ class CssScssLessParser {
     if (_current.type == CssTokenType.curlyR) {
       final CssToken close = _advance();
       node.end = close.end;
+    } else if (expr != null) {
+      // Upstream `_parseInterpolation`: an expression parsed but the closing
+      // `}` is missing reports `css-rcurlyexpected` at the current token
+      // (`a { color: #{$c; }` -> at `;`); the declaration then accepts the
+      // `;` normally.
+      _emitError(CssErrorCode.rightCurlyExpected, _current);
+      node.end = _prevToken?.end ?? node.start;
     } else {
+      // Upstream `_parseInterpolation`: when neither an expression nor a
+      // nesting selector parses and the current token is not `}` it reports
+      // `css-expressionexpected` there (`a { color: #{$}; }` -> at `$`). The
+      // subsequent declarations-loop missing-semicolon marker lands on the
+      // same token and is deduplicated (upstream `lastErrorToken`), and the
+      // resync consumes the interpolation's `}` as its stop token, so the
+      // outward cascade is the Stylesheet's stray-`}` rule error.
+      _emitError(CssErrorCode.expressionExpected, _current);
       node.end = _prevToken?.end ?? node.start;
     }
     return node;
@@ -1976,13 +3825,20 @@ class CssScssLessParser {
       end = ident.end;
     }
     if (name == null) {
-      // Upstream `_parseInterpolation`: identifier expected -> node finished at
-      // the consumed `@{` / `${`.
+      // Upstream `_parseInterpolation`: `if (!node.addChild(this._parseIdent()))
+      // return this.finish(node, IdentifierExpected)` — the marker lands on
+      // the current token (`}` for `@{}`, `:` for `@{:`) and is deduplicated
+      // when the same token is later reported as colon/left-curly expected.
+      _emitError(CssErrorCode.identifierExpected, _current);
       return CssIdentifier(prefix.start, _lastEnd, prefixText);
     }
     if (_current.type == CssTokenType.curlyR) {
       final CssToken close = _advance();
       end = close.end;
+    } else {
+      // Upstream `_parseInterpolation`: an identifier parsed but the closing
+      // `}` is missing reports `css-rcurlyexpected` at the current token.
+      _emitError(CssErrorCode.rightCurlyExpected, _current);
     }
     final CssIdentifier wrapper = CssIdentifier(
       prefix.start,
@@ -1997,9 +3853,17 @@ class CssScssLessParser {
   // Mixins / functions.
   // -------------------------------------------------------------------------
 
-  List<CssFunctionParameter> _parseParameters({required bool isScss}) {
+  ({List<CssFunctionParameter> parameters, bool closed}) _parseParameters({
+    required bool isScss,
+    bool scssDeclaration = false,
+  }) {
     final List<CssFunctionParameter> parameters = <CssFunctionParameter>[];
-    if (_current.type != CssTokenType.parenL) return parameters;
+    if (_current.type != CssTokenType.parenL) {
+      // No parameter list at all (e.g. `@mixin m { ... }`): not a missing
+      // `)` — SCSS mixin parentheses are optional. `@function` requires the
+      // `(`, reported separately by its caller.
+      return (parameters: parameters, closed: true);
+    }
     _advance();
     while (!_atEnd && _current.type != CssTokenType.parenR) {
       final CssFunctionParameter? parameter = _parseParameter(isScss: isScss);
@@ -2012,8 +3876,25 @@ class CssScssLessParser {
       }
       break;
     }
-    if (_current.type == CssTokenType.parenR) _advance();
-    return parameters;
+    if (_current.type == CssTokenType.parenR) {
+      _advance();
+      return (parameters: parameters, closed: true);
+    }
+    if (scssDeclaration) {
+      // Upstream SCSS `_parseFunctionDeclaration` / `_parseMixinDeclaration`:
+      // `if (!accept(ParenthesisR)) return this.finish(node,
+      // RightParenthesisExpected, [CurlyR])`. A parameter default does not
+      // accept a priority suffix (`_parseParameterDeclaration` only parses
+      // `_parseExpr(true)`), so `@function f($x: 1px !default)` reports
+      // `css-rparentexpected` at `!` and the resync consumes the next `}`
+      // (the function body's closing brace) — the body is never parsed.
+      _emitError(CssErrorCode.rightParenthesisExpected, _current);
+      while (!_atEnd && _current.type != CssTokenType.curlyR) {
+        _advance();
+      }
+      if (_current.type == CssTokenType.curlyR) _advance();
+    }
+    return (parameters: parameters, closed: false);
   }
 
   CssFunctionParameter? _parseParameter({required bool isScss}) {
@@ -2065,19 +3946,34 @@ class CssScssLessParser {
       end = dot.end;
     }
     String? defaultValueText;
+    CssNode? defaultNode;
     if (_current.type == CssTokenType.colon) {
       _advance();
-      final CssValueExpression? value = _parseValue(
-        stopAtComma: true,
-        stopAtParenR: true,
-      );
-      if (value != null) {
-        defaultValueText = text.substring(value.start, value.end);
-        end = value.end;
+      CssDeclarations? detached;
+      if (!isScss) {
+        // Upstream LESS `_parseMixinParameter`:
+        // `node.setDefaultValue(this._parseDetachedRuleSet() || this._parseExpr(true))`
+        // — parameter defaults may be detached rulesets (`.m(@x: { color: red; })`).
+        detached = _parseLessDetachedRuleSet();
+      }
+      if (detached != null) {
+        defaultValueText = text.substring(detached.start, detached.end);
+        end = detached.end;
+        defaultNode = detached;
       } else {
-        // Upstream `_parseParameterDeclaration`: missing default value reports
-        // `css-varvalueexpected` at the current token.
-        _emitError(CssErrorCode.variableValueExpected, _current);
+        final CssValueExpression? value = _parseValue(
+          stopAtComma: true,
+          stopAtParenR: true,
+        );
+        if (value != null) {
+          defaultValueText = text.substring(value.start, value.end);
+          end = value.end;
+          defaultNode = value;
+        } else {
+          // Upstream `_parseParameterDeclaration`: missing default value
+          // reports `css-varvalueexpected` at the current token.
+          _emitError(CssErrorCode.variableValueExpected, _current);
+        }
       }
     }
     final CssFunctionParameter parameter = CssFunctionParameter(
@@ -2088,10 +3984,18 @@ class CssScssLessParser {
       defaultValueText: defaultValueText,
     );
     parameter.addChild(variable);
+    // Upstream `FunctionParameter` carries the default value as an
+    // `Expression` child (`$a: red` -> Expression -> BinaryExpression ->
+    // Term -> Identifier, so document colors report `red`). The port keeps
+    // the default subtree out of [children] (selection ranges inside defaults
+    // stay as captured; completion sees the same node path) and exposes it
+    // to document-color discovery through [colorOnlyChildren].
+    if (defaultNode != null) parameter.colorOnlyChildren.add(defaultNode);
     return parameter;
   }
 
   CssNode? _parseMixinDeclaration({required bool isScss}) {
+    final List<Object?> declarationMark = _snapshotAll();
     int start;
     CssIdentifier identifier;
     if (isScss) {
@@ -2117,6 +4021,11 @@ class CssScssLessParser {
           name.end,
           text.substring(token.start, name.end),
         );
+        // Upstream LESS `.mixin` is an `Identifier` (`.mixin`) containing a
+        // nested `Identifier` (`mixin`) child; selection ranges inside the
+        // name therefore add the inner name range (`#mixin` hash forms are a
+        // single Identifier upstream and get no inner child).
+        identifier.addChild(CssIdentifier(name.start, name.end, name.text));
       } else if (token.type == CssTokenType.hash) {
         _advance();
         identifier = CssIdentifier(token.start, token.end, token.text);
@@ -2125,22 +4034,57 @@ class CssScssLessParser {
       }
       start = token.start;
     }
-    final List<CssFunctionParameter> parameters =
-        _parseParameters(isScss: isScss);
-    // Skip an optional LESS guard (`when ...`) up to the body.
-    while (_current.type != CssTokenType.curlyL &&
-        !_atEnd &&
-        _current.type != CssTokenType.semicolon &&
-        _current.type != CssTokenType.curlyR) {
-      _advance();
-    }
+    final ({List<CssFunctionParameter> parameters, bool closed}) parsed =
+        _parseParameters(isScss: isScss, scssDeclaration: isScss);
+    final List<CssFunctionParameter> parameters = parsed.parameters;
     CssDeclarations? declarations;
-    if (_current.type == CssTokenType.curlyL) {
-      declarations = _parseDeclarations(styleRuleBody: true);
+    final List<CssValueExpression> guardValues = <CssValueExpression>[];
+    if (isScss) {
+      if (!parsed.closed) {
+        // Upstream `_parseMixinDeclaration` returned early from the
+        // `RightParenthesisExpected` resync: no body and no extra
+        // left-curly marker.
+      } else {
+        // Skip an optional guard-like tail up to the body.
+        while (_current.type != CssTokenType.curlyL &&
+            !_atEnd &&
+            _current.type != CssTokenType.semicolon &&
+            _current.type != CssTokenType.curlyR) {
+          _advance();
+        }
+        if (_current.type == CssTokenType.curlyL) {
+          declarations = _parseDeclarations(styleRuleBody: true);
+        } else {
+          // Upstream `_parseBody`: missing block reports `css-lcurlyexpected`
+          // at the current token (`;`, EOF, ...).
+          _emitError(CssErrorCode.leftCurlyExpected, _current);
+        }
+      }
     } else {
-      // Upstream `_parseBody`: missing block reports `css-lcurlyexpected` at
-      // the current token (`;`, EOF, ...).
-      _emitError(CssErrorCode.leftCurlyExpected, _current);
+      if (!parsed.closed) {
+        // Upstream LESS `_tryParseMixinDeclaration`: the parameter default
+        // value uses `_parseExpr(true)` only, so a `!default` / `!important`
+        // tail leaves `)` missing; the declaration attempt restores its mark
+        // and returns null, and `_tryParseMixinReference` then reports
+        // `css-rparentexpected` at `!` (the following `default) { ... }`
+        // tokens are parsed by the Stylesheet as a recovery ruleset with
+        // `css-lcurlyexpected` at `)`).
+        _restoreAll(declarationMark);
+        return null;
+      }
+      // Upstream `node.setGuard(this._parseGuard())`.
+      if (_current.type == CssTokenType.ident &&
+          _current.text.toLowerCase() == 'when') {
+        _parseLessGuard(guardValues);
+      }
+      if (_current.type != CssTokenType.curlyL) {
+        // Upstream `if (!this.peek(CurlyL)) { restoreAtMark(mark); return
+        // null; }` — a guard with no block discards the declaration attempt
+        // (and the guard's markers).
+        _restoreAll(declarationMark);
+        return null;
+      }
+      declarations = _parseDeclarations(styleRuleBody: true);
     }
     final int end = declarations?.end ??
         (_lastEnd > identifier.end ? _lastEnd : identifier.end);
@@ -2153,11 +4097,86 @@ class CssScssLessParser {
       declarations: declarations,
     );
     node.addChild(identifier);
-    for (final CssFunctionParameter parameter in parameters) {
-      node.addChild(parameter);
-    }
+    _addParameterList(node, parameters);
+    // Upstream `MixinDeclaration.children`: Identifier, Nodelist(parameters),
+    // LessGuard, Declarations. The guard conditions (`when (@a = red)`) are
+    // `Expression`/`Term` children upstream, so document colors report their
+    // named colors; keep them on the side for color discovery only.
+    node.colorOnlyChildren.addAll(guardValues);
     if (declarations != null) node.addChild(declarations);
     return node;
+  }
+
+  /// Upstream LESS `_parseGuard` / `_parseGuardCondition`: consumes a
+  /// `when (...)` guard (including `and` / comma chains and `not (...)`) and
+  /// emits its markers. Returns true when a guard node was finished (even
+  /// with markers); returns false when the current token is not the `when`
+  /// keyword (or an unparenthesised condition, where upstream `_parseGuard`
+  /// returns a node finished with `css-conditionexpected` at the current
+  /// token). The parsed condition expressions are appended to [conditions]
+  /// (when given) so document-color discovery can report named/hex/function
+  /// colors inside guards (`when (@a = red)`); they are kept out of the
+  /// selection children (the port does not model the `LessGuard` /
+  /// `GuardCondition` wrapper nodes).
+  bool _parseLessGuard([List<CssValueExpression>? conditions]) {
+    final List<CssValueExpression> out =
+        conditions ?? <CssValueExpression>[];
+    if (_current.type != CssTokenType.ident ||
+        _current.text.toLowerCase() != 'when') {
+      return false;
+    }
+    _advance(); // `when`
+    if (!_parseLessGuardCondition(out)) {
+      _emitError(CssErrorCode.conditionExpected, _current);
+      return true;
+    }
+    while (true) {
+      if (_current.type == CssTokenType.ident &&
+          _current.text.toLowerCase() == 'and') {
+        _advance();
+      } else if (_current.type == CssTokenType.comma) {
+        _advance();
+      } else {
+        break;
+      }
+      if (!_parseLessGuardCondition(out)) {
+        _emitError(CssErrorCode.conditionExpected, _current);
+        return true;
+      }
+    }
+    return true;
+  }
+
+  /// Upstream `_parseGuardCondition`: `not`? `(` `_parseExpr()`? `)`.
+  /// `when ()` is valid (the `_parseExpr` failure is ignored inside the
+  /// parentheses); a missing `)` reports `css-rparentexpected` at the current
+  /// token (deduplicated with an operator's `css-termexpected` on the same
+  /// token, e.g. `when (@x > {`).
+  bool _parseLessGuardCondition(List<CssValueExpression> out) {
+    bool negated = false;
+    if (_current.type == CssTokenType.ident &&
+        _current.text.toLowerCase() == 'not') {
+      _advance();
+      negated = true;
+    }
+    if (_current.type != CssTokenType.parenL) {
+      if (negated) {
+        _emitError(CssErrorCode.leftParentExpected, _current);
+        return true;
+      }
+      return false;
+    }
+    _advance(); // `(`
+    // `_parseExpr()`; the result is optional (`if (!node.addChild(...)) {
+    // // empty (?) }`). `_parseValue` emits its own operator/term markers.
+    final CssValueExpression? condition = _parseValue();
+    if (condition != null) out.add(condition);
+    if (_current.type != CssTokenType.parenR) {
+      _emitError(CssErrorCode.rightParenthesisExpected, _current);
+      return true;
+    }
+    _advance(); // `)`
+    return true;
   }
 
   /// Upstream SCSS `_parseFunctionBodyDeclaration`: a `@function` body only
@@ -2174,23 +4193,72 @@ class CssScssLessParser {
       innerStart: open.end,
       innerEnd: open.end,
     );
-    while (!_atEnd && _current.type != CssTokenType.curlyR) {
-      if (_current.type == CssTokenType.semicolon) {
-        _advance();
-        continue;
+    // Upstream `_parseFunctionDeclaration` -> `_parseBody(node,
+    // _parseFunctionBodyDeclaration)` -> `_parseDeclarations`: the body is an
+    // ordinary declaration block whose statement parser only accepts variable
+    // declarations, `@return`, `@warn`/`@debug`/`@error` and control
+    // statements. A plain declaration (`color: red;`) yields no statement, so
+    // the loop ends and `!accept(CurlyR)` finishes the block with
+    // `css-rcurlyexpected` at that token and `resync([CurlyR, SemiColon])`.
+    // The containing stylesheet then reports the leftover tokens (e.g. the
+    // trailing `}` becomes `css-ruleorselectorexpected`), and because markers
+    // are collected pre-order the Stylesheet marker precedes the function
+    // body marker.
+    while (true) {
+      if (_atEnd) {
+        _emitError(CssErrorCode.rightCurlyExpected, _current);
+        node.innerEnd = text.length;
+        node.end = text.length;
+        return node;
       }
-      final int before = _index;
-      CssNode? child;
-      if (_current.type == CssTokenType.atKeyword) {
-        child = _parseScssAtStatement(topLevel: false);
-      } else if (_isScssVariableStart()) {
-        child = _parseScssVariableDeclaration();
+      if (_current.type == CssTokenType.curlyR) {
+        final CssToken close = _advance();
+        node.innerEnd = close.start;
+        node.end = close.end;
+        node.closed = true;
+        return node;
       }
-      if (child != null) {
-        node.addChild(child);
-        _consumeSemicolons();
+      final CssNode? child = _parseFunctionBodyStatement();
+      if (child == null) {
+        _emitError(CssErrorCode.rightCurlyExpected, _current);
+        while (!_atEnd &&
+            _current.type != CssTokenType.curlyR &&
+            _current.type != CssTokenType.semicolon) {
+          _advance();
+        }
+        if (!_atEnd) {
+          final CssToken stop = _advance();
+          node.innerEnd = stop.start;
+          node.end = stop.end;
+          if (stop.type == CssTokenType.curlyR) node.closed = true;
+        } else {
+          node.innerEnd = text.length;
+          node.end = text.length;
+        }
+        return node;
       }
-      if (_index == before) _advance();
+      node.addChild(child);
+      final bool hadSemicolon = _current.type == CssTokenType.semicolon;
+      if (!hadSemicolon && _current.type == CssTokenType.curlyR) break;
+      _consumeSemicolons();
+      if (!hadSemicolon && _needsSemicolonAfter(child)) {
+        _emitError(CssErrorCode.semiColonExpected, _current);
+        while (!_atEnd &&
+            _current.type != CssTokenType.semicolon &&
+            _current.type != CssTokenType.curlyR) {
+          _advance();
+        }
+        if (!_atEnd) {
+          final CssToken stop = _advance();
+          node.innerEnd = stop.start;
+          node.end = stop.end;
+          if (stop.type == CssTokenType.curlyR) node.closed = true;
+        } else {
+          node.innerEnd = text.length;
+          node.end = text.length;
+        }
+        return node;
+      }
     }
     if (_current.type == CssTokenType.curlyR) {
       final CssToken close = _advance();
@@ -2198,12 +4266,74 @@ class CssScssLessParser {
       node.end = close.end;
       node.closed = true;
     } else {
-      // Upstream `_parseDeclarations`: unclosed function body at EOF.
       _emitError(CssErrorCode.rightCurlyExpected, _current);
       node.innerEnd = text.length;
       node.end = text.length;
     }
     return node;
+  }
+
+  /// Upstream `_parseFunctionBodyDeclaration`: variable declarations,
+  /// `@return`, `@warn`/`@debug`/`@error` and `@if`/`@for`/`@each`/`@while`
+  /// only. Everything else returns null (the caller reports the missing `}`).
+  CssNode? _parseFunctionBodyStatement() {
+    if (_current.type == CssTokenType.atKeyword) {
+      final String lower = _current.text.substring(1).toLowerCase();
+      switch (lower) {
+        case 'return':
+          // Upstream `_parseReturnStatement`: expression required; the
+          // trailing `;` is left for the declarations loop (unlike the
+          // tolerant generic at-rule scanner, which would swallow it and
+          // change the missing-`}` / missing-`;` recovery).
+          final CssToken at = _advance();
+          final CssValueExpression? value = _parseValue();
+          if (value == null) {
+            _emitError(CssErrorCode.expressionExpected, _current);
+          }
+          final CssAtRule returned = CssAtRule(
+            start: at.start,
+            end: value?.end ?? at.end,
+            name: at.text.substring(1),
+            lowerName: 'return',
+            kind: CssAtRuleKind.other,
+          );
+          if (value != null) returned.addChild(value);
+          return returned;
+        case 'warn':
+        case 'debug':
+        case 'error': {
+          // Upstream `_parseWarnAndDebug`: expression is optional, `;` is
+          // left to the declarations loop.
+          final CssToken at = _advance();
+          final CssValueExpression? value = _parseValue();
+          final CssAtRule debug = CssAtRule(
+            start: at.start,
+            end: value?.end ?? at.end,
+            name: at.text.substring(1),
+            lowerName: lower,
+            kind: CssAtRuleKind.other,
+          );
+          if (value != null) debug.addChild(value);
+          return debug;
+        }
+        case 'if':
+        case 'for':
+        case 'each':
+        case 'while': {
+          final bool saved = _inScssFunctionBody;
+          _inScssFunctionBody = true;
+          try {
+            return _parseScssAtStatement(topLevel: false);
+          } finally {
+            _inScssFunctionBody = saved;
+          }
+        }
+        default:
+          return null;
+      }
+    }
+    if (_isScssVariableStart()) return _parseScssVariableDeclaration();
+    return null;
   }
 
   CssNode? _parseScssFunctionDeclaration() {
@@ -2220,19 +4350,22 @@ class CssScssLessParser {
       // Upstream `_parseFunctionDeclaration`: `(` expected after the name.
       _emitError(CssErrorCode.leftParentExpected, _current);
     }
-    final List<CssFunctionParameter> parameters =
-        _parseParameters(isScss: true);
-    while (_current.type != CssTokenType.curlyL &&
-        !_atEnd &&
-        _current.type != CssTokenType.semicolon &&
-        _current.type != CssTokenType.curlyR) {
-      _advance();
-    }
+    final ({List<CssFunctionParameter> parameters, bool closed}) parsed =
+        _parseParameters(isScss: true, scssDeclaration: true);
+    final List<CssFunctionParameter> parameters = parsed.parameters;
     CssDeclarations? declarations;
-    if (_current.type == CssTokenType.curlyL) {
-      declarations = _parseFunctionBodyDeclarations();
-    } else {
-      _emitError(CssErrorCode.leftCurlyExpected, _current);
+    if (parsed.closed) {
+      while (_current.type != CssTokenType.curlyL &&
+          !_atEnd &&
+          _current.type != CssTokenType.semicolon &&
+          _current.type != CssTokenType.curlyR) {
+        _advance();
+      }
+      if (_current.type == CssTokenType.curlyL) {
+        declarations = _parseFunctionBodyDeclarations();
+      } else {
+        _emitError(CssErrorCode.leftCurlyExpected, _current);
+      }
     }
     final int end = declarations?.end ??
         (_lastEnd > identifier.end ? _lastEnd : identifier.end);
@@ -2245,9 +4378,7 @@ class CssScssLessParser {
       declarations: declarations,
     );
     node.addChild(identifier);
-    for (final CssFunctionParameter parameter in parameters) {
-      node.addChild(parameter);
-    }
+    _addParameterList(node, parameters);
     if (declarations != null) node.addChild(declarations);
     return node;
   }
@@ -2255,20 +4386,15 @@ class CssScssLessParser {
   CssNode? _parseScssMixinReference() {
     final CssToken at = _advance(); // `@include`
     if (_current.type != CssTokenType.ident) {
-      // `finish(node, IdentifierExpected, [CurlyR])`: upstream re-syncs to the
-      // next `}` / `;` (consuming it), so `@include | }` still has the cursor
+      // Upstream `_parseMixinReference`: `finish(node, IdentifierExpected,
+      // [CurlyR])` — `css-identifierexpected` at the current token and
+      // `resync([CurlyR])`, which consumes the first `}` (or runs to EOF;
+      // a `;` is not a stop token). `@include | }` still has the cursor
       // inside the MixinReference node and proposes the mixins.
-      while (!_atEnd) {
-        final CssToken token = _advance();
-        if (token.type == CssTokenType.curlyR ||
-            token.type == CssTokenType.semicolon) {
-          break;
-        }
-      }
-      return CssMixinReference(
-        at.start,
-        _lastEnd > at.end ? _lastEnd : at.end,
-        name: '',
+      return _finishScssMixinReferenceMissingName(
+        start: at.start,
+        errorToken: _current,
+        fallbackEnd: at.end,
       );
     }
     final CssToken name = _advance();
@@ -2289,16 +4415,14 @@ class CssScssLessParser {
         identifier = CssIdentifier(second.start, second.end, second.text);
         referenceEnd = second.end;
       } else if (!_current.leadingWhitespace) {
-        _emitError(CssErrorCode.identifierExpected, _current);
-        while (!_atEnd) {
-          final CssToken token = _advance();
-          referenceEnd = token.end;
-          if (token.type == CssTokenType.curlyR) break;
-        }
-        return CssMixinReference(
-          at.start,
-          laterEnd(at.end, referenceEnd),
-          name: identifier.name,
+        // Upstream `finish(node, IdentifierExpected, [CurlyR])` after the
+        // module accessor's second identifier fails: the node identifier is
+        // still the first (module) ident, the error is at the current token
+        // and the resync consumes the first `}`.
+        return _finishScssMixinReferenceMissingName(
+          start: at.start,
+          errorToken: _current,
+          fallbackEnd: laterEnd(at.end, referenceEnd),
           identifier: identifier,
         );
       }
@@ -2340,9 +4464,16 @@ class CssScssLessParser {
       }
     }
     if (!ok || _current.type != CssTokenType.parenR) {
-      // Upstream returns the node with the argument list parsed so far and
-      // `css-rparenthesisexpected` at the current token; the node range ends
-      // at the previous token (e.g. the opening `(`).
+      // Upstream `_parseMixinReference`: an argument that fails after a comma
+      // returns `finish(node, ExpressionExpected)` at the current token; a
+      // missing `)` otherwise returns `finish(node, RightParenthesisExpected)`
+      // there (no resync). The node keeps the arguments parsed so far.
+      _emitError(
+        ok
+            ? CssErrorCode.rightParenthesisExpected
+            : CssErrorCode.expressionExpected,
+        _current,
+      );
       return CssMixinReference(
         at.start,
         _prevToken?.end ?? open.end,
@@ -2365,6 +4496,56 @@ class CssScssLessParser {
     ref.addChild(arguments);
     if (content != null) ref.addChild(content);
     return ref;
+  }
+
+  /// Shared tail for upstream `finish(node, IdentifierExpected, [CurlyR])` in
+  /// `_parseMixinReference` (missing mixin name, or missing identifier after
+  /// the module-accessor dot).
+  ///
+  /// The error is emitted at [errorToken] and the resync consumes tokens up
+  /// to and including the first `}` (or runs to EOF) — `;` is not a stop
+  /// token. Inside a declaration block (`_declarationDepth > 0`) the parent
+  /// `Declarations` node then reports `css-semicolonexpected` at the token
+  /// after that `}` (unless it is another `}` or a `;`). Upstream markers are
+  /// collected pre-order, so the block-level `css-semicolonexpected` is
+  /// emitted before this node's `css-identifierexpected`; pre-emptively
+  /// emitting it here also lets the declarations loop deduplicate it.
+  CssMixinReference _finishScssMixinReferenceMissingName({
+    required int start,
+    required CssToken errorToken,
+    required int fallbackEnd,
+    CssIdentifier? identifier,
+  }) {
+    int target = _index;
+    while (target < _tokens.length) {
+      final CssTokenType type = _tokens[target].type;
+      if (type == CssTokenType.curlyR || type == CssTokenType.eof) break;
+      target++;
+    }
+    final bool consumesCurly = target < _tokens.length &&
+        _tokens[target].type == CssTokenType.curlyR;
+    final CssToken after = target + 1 < _tokens.length
+        ? _tokens[target + 1]
+        : _tokens.last;
+    if (_declarationDepth > 0 &&
+        consumesCurly &&
+        after.type != CssTokenType.curlyR &&
+        after.type != CssTokenType.semicolon) {
+      _emitError(CssErrorCode.semiColonExpected, after);
+    }
+    _emitError(CssErrorCode.identifierExpected, errorToken);
+    int end = fallbackEnd;
+    while (!_atEnd) {
+      final CssToken token = _advance();
+      end = token.end;
+      if (token.type == CssTokenType.curlyR) break;
+    }
+    return CssMixinReference(
+      start,
+      laterEnd(fallbackEnd, end),
+      name: identifier?.name ?? '',
+      identifier: identifier,
+    );
   }
 
   /// Upstream `_parseMixinReference` tail: `using (...)` or a bare `{ ... }`
@@ -2394,7 +4575,7 @@ class CssScssLessParser {
           hasUsing: hasUsing,
         );
       }
-      parameters = _parseParameters(isScss: true);
+      parameters = _parseParameters(isScss: true).parameters;
     }
     CssDeclarations? declarations;
     if (_current.type == CssTokenType.curlyL) {
@@ -2408,14 +4589,39 @@ class CssScssLessParser {
       declarations: declarations,
       hasUsing: hasUsing,
     );
-    for (final CssFunctionParameter parameter in parameters) {
-      content.addChild(parameter);
-    }
+    _addParameterList(content, parameters);
     if (declarations != null) content.addChild(declarations);
     return content;
   }
 
+  /// Adds the upstream `Nodelist` wrapper around a non-empty parameter list.
+  ///
+  /// Upstream `getParameters()` attaches a `Nodelist` (`offset`/`length` stay
+  /// -1 until the first parameter is added) to the declaration node; its
+  /// range is the first parameter's start through the last parameter's end
+  /// (the parentheses and comma/semicolon separators are not included). The
+  /// selection chain for positions in or next to the parameters therefore
+  /// contains the list step (`@mixin foo($a, $b: 2px)` -> `$a, $b: 2px`).
+  /// An empty `()` list keeps the upstream -1/-1 (invisible) Nodelist, so no
+  /// node is added here.
+  void _addParameterList(
+    CssNode parent,
+    List<CssFunctionParameter> parameters,
+  ) {
+    if (parameters.isEmpty) return;
+    final CssNode list = CssNode(
+      CssNodeType.nodelist,
+      parameters.first.start,
+      parameters.last.end,
+    );
+    for (final CssFunctionParameter parameter in parameters) {
+      list.addChild(parameter);
+    }
+    parent.addChild(list);
+  }
+
   CssFunctionArgument? _parseMixinArgument() {
+    if (_isLess) return _parseLessMixinArgument();
     final CssValueExpression? expression = _parseValue(
       stopAtComma: true,
       stopAtParenR: true,
@@ -2423,17 +4629,84 @@ class CssScssLessParser {
     if (expression == null) return null;
     int end = expression.end;
     // Named argument `$name: value`: the colon is part of the argument.
+    CssValueExpression? namedValue;
     if (_current.type == CssTokenType.colon) {
       _advance();
       final CssValueExpression? value = _parseValue(
         stopAtComma: true,
         stopAtParenR: true,
       );
-      if (value != null) end = value.end;
+      if (value != null) {
+        end = value.end;
+        namedValue = value;
+      }
     }
+    // Upstream SCSS `_parseFunctionArgument`: after the expression,
+    // `accept(Ellipsis)` then `node.addChild(this._parsePrio())` — a non-try
+    // priority parse that CONSUMES a `!` even when the following ident is not
+    // `important` (`!default` / `!global` / `!foo` in `@include m($x: 1px
+    // !default)`). The parent then reports `css-rparentexpected` at the
+    // token after `!`. LESS `_parseMixinArgument` has no priority suffix
+    // (`_parseDetachedRuleSet() || _parseExpr(true)` only), so `!important` /
+    // `!default` there end the argument and the missing `)` is reported at
+    // `!`.
+    final CssPriority? priority = _isScss ? _parseValuePriority() : null;
+    if (priority != null) end = laterEnd(end, priority.end);
     final CssFunctionArgument argument =
         CssFunctionArgument(expression.start, end);
     argument.addChild(expression);
+    if (priority != null) argument.addChild(priority);
+    // Upstream `FunctionArgument` keeps the named value as an `Expression`
+    // child (`@include foo($a: green)` -> Expression(green) + Variable($a)),
+    // so document colors report `green`. The port keeps the value subtree on
+    // the side (out of [children]) for document-color discovery only.
+    if (namedValue != null) argument.colorOnlyChildren.add(namedValue);
+    return argument;
+  }
+
+  /// Upstream LESS `_parseMixinArgument`:
+  ///   `[variableName ':'] (detached ruleset | expression)`.
+  /// `_parseVariable()` only consumes a value-position variable; its colon
+  /// (if any) is accepted before the value. The value tries
+  /// `_parseDetachedRuleSet() || _parseExpr(true)` (no priority suffix — so
+  /// `!important` / `!default` leaves the argument at the expression end and
+  /// the parent mixin reference reports `css-rparentexpected` at `!`).
+  CssFunctionArgument? _parseLessMixinArgument() {
+    final List<Object?> pos = _snapshotAll();
+    CssVariable? identifier;
+    if (_current.type == CssTokenType.atKeyword ||
+        (_current.type == CssTokenType.dollar &&
+            _peek(1).type == CssTokenType.ident &&
+            _peek(1).start == _current.end)) {
+      final List<Object?> variableMark = _markState();
+      final CssVariable variable = _parseLessVariableReference();
+      if (_current.type == CssTokenType.colon) {
+        _advance();
+        identifier = variable;
+      } else {
+        _restoreState(variableMark);
+      }
+    }
+    CssDeclarations? detached;
+    CssValueExpression? expression;
+    detached = _parseLessDetachedRuleSet();
+    if (detached == null) {
+      expression = _parseValue(stopAtComma: true, stopAtParenR: true);
+    }
+    if (detached == null && expression == null) {
+      _restoreAll(pos);
+      return null;
+    }
+    final int start =
+        identifier?.start ?? detached?.start ?? expression!.start;
+    final int end = detached?.end ?? expression!.end;
+    final CssFunctionArgument argument = CssFunctionArgument(start, end);
+    if (identifier != null) argument.addChild(identifier);
+    if (detached != null) {
+      argument.addChild(detached);
+    } else {
+      argument.addChild(expression!);
+    }
     return argument;
   }
 
@@ -2454,6 +4727,7 @@ class CssScssLessParser {
         name.end,
         text.substring(token.start, name.end),
       );
+      identifier.addChild(CssIdentifier(name.start, name.end, name.text));
     } else if (token.type == CssTokenType.hash) {
       _advance();
       identifier = CssIdentifier(token.start, token.end, token.text);
@@ -2475,6 +4749,7 @@ class CssScssLessParser {
             ident.end,
             text.substring(dot.start, ident.end),
           );
+          next.addChild(CssIdentifier(ident.start, ident.end, ident.text));
         }
       } else if (_current.type == CssTokenType.hash) {
         final CssToken hash = _advance();
@@ -2494,12 +4769,12 @@ class CssScssLessParser {
     if (_current.type == CssTokenType.parenL) {
       final CssToken open = _advance();
       final CssArguments list = CssArguments(open.end, open.end);
-      bool ok = true;
+      bool argFailedAfterSeparator = false;
       if (_current.type != CssTokenType.parenR) {
         while (true) {
           final CssFunctionArgument? argument = _parseMixinArgument();
           if (argument == null) {
-            ok = false;
+            if (list.children.isNotEmpty) argFailedAfterSeparator = true;
             break;
           }
           list.addChild(argument);
@@ -2512,9 +4787,31 @@ class CssScssLessParser {
           break;
         }
       }
-      if (!ok || _current.type != CssTokenType.parenR) {
-        _restoreState(mark);
-        return null;
+      if (argFailedAfterSeparator ||
+          _current.type != CssTokenType.parenR) {
+        // Upstream `_tryParseMixinReference`: a first argument that cannot be
+        // parsed leaves the missing `)` -> `css-rparentexpected` at the
+        // current token; an argument failing after a comma/semicolon returns
+        // `finish(node, ExpressionExpected)` there. No resync, and the node
+        // keeps the identifier and arguments parsed so far (so the Stylesheet
+        // can recover from the current token, e.g. `!` in
+        // `.m(@x: 1px !default) { }`).
+        _emitError(
+          argFailedAfterSeparator
+              ? CssErrorCode.expressionExpected
+              : CssErrorCode.rightParenthesisExpected,
+          _current,
+        );
+        final CssMixinReference failed = CssMixinReference(
+          resolved.start,
+          _prevToken?.end ?? open.end,
+          name: resolved.name,
+          identifier: resolved,
+          arguments: list,
+        );
+        failed.addChild(resolved);
+        if (list.children.isNotEmpty) failed.addChild(list);
+        return failed;
       }
       final CssToken close = _advance();
       list.end = close.start;
@@ -2566,182 +4863,828 @@ class CssScssLessParser {
   // Values / expressions.
   // -------------------------------------------------------------------------
 
+  /// Upstream `_parsePrio`: `!important` attached to a declaration or LESS
+  /// variable value. Non-try semantics: a `!` not followed by `important` is
+  /// still consumed and yields null (the caller then continues at the next
+  /// token, so `a { color: red !foo; }` reports the semicolon error at `foo`).
+  CssPriority? _parseValuePriority() {
+    if (_current.type != CssTokenType.bang) return null;
+    final CssToken bang = _advance();
+    if (_current.type == CssTokenType.ident &&
+        _current.text.toLowerCase() == 'important') {
+      final CssToken important = _advance();
+      return CssPriority(bang.start, important.end);
+    }
+    return null;
+  }
+
   CssValueExpression? _parseValue({
     bool stopAtParenR = false,
     bool stopAtCurlyR = false,
     bool stopAtComma = false,
   }) {
+    // Upstream `_parseExpr(stopOnComma)`:
+    //   Expression := BinaryExpr ( ','? BinaryExpr )*
+    // The comma is optional before each following binary expression; when
+    // `stopAtComma` is set (mixin arguments / parameter defaults / module
+    // config) the expression returns before consuming it. `)` and `}` cannot
+    // start a term, so `stopAtParenR` / `stopAtCurlyR` stop the expression
+    // naturally (the flags stay in the signature for the callers).
     final int start = _current.start;
     final CssValueExpression expression = CssValueExpression(start, start);
-    int end = start;
-    bool hasContent = false;
-    // Parenthesized expressions (`(a: 1, b: 2)` maps, grouping) keep `:`,
-    // `,` and `)` inside the value; only top-level commas/parens stop a
-    // function argument or parameter default.
-    int parenDepth = 0;
+    if (!_parseValueExpressionInto(expression, stopAtComma: stopAtComma)) {
+      return null;
+    }
+    expression.end = _lastEnd > expression.start ? _lastEnd : expression.start;
+    return expression;
+  }
+
+  /// Upstream `_parseExpr`: one or more `_parseBinaryExpr`s with optional
+  /// commas between them. Returns false when the first binary expression
+  /// cannot be parsed (the caller then reports a missing value/expression).
+  bool _parseValueExpressionInto(
+    CssValueExpression expression, {
+    required bool stopAtComma,
+  }) {
+    if (!_parseValueBinaryExprInto(expression)) return false;
     while (!_atEnd) {
-      final CssToken token = _current;
-      if (stopAtParenR &&
-          parenDepth == 0 &&
-          token.type == CssTokenType.parenR) {
+      if (_current.type == CssTokenType.comma) {
+        if (stopAtComma) break;
+        final CssToken comma = _advance();
+        expression.addChild(
+          CssTerm(
+            start: comma.start,
+            end: comma.end,
+            value: comma.text,
+            kind: CssTermKind.other,
+          ),
+        );
+      }
+      if (!_parseValueBinaryExprInto(expression)) break;
+    }
+    return true;
+  }
+
+  /// Upstream `_parseBinaryExpr`: `Term (Operator Term)*`. Without an
+  /// operator the binary expression ends after the left term, so a token
+  /// that cannot start a term (`.`, `:`, an SCSS at-keyword, a bare `&` in
+  /// LESS, ...) simply ends the value. With an operator but no right term
+  /// the expression finishes with `css-termexpected` at the current token
+  /// and does not consume it.
+  bool _parseValueBinaryExprInto(CssValueExpression expression) {
+    if (!_parseValueTermInto(expression)) return false;
+    if (!_parseValueOperator()) return true;
+    if (!_parseValueTermInto(expression)) {
+      _emitError(CssErrorCode.termExpected, _current);
+      return true;
+    }
+    while (_parseValueOperator()) {
+      if (!_parseValueTermInto(expression)) {
+        _emitError(CssErrorCode.termExpected, _current);
         break;
       }
-      if (stopAtCurlyR && token.type == CssTokenType.curlyR) break;
-      if (stopAtComma &&
-          parenDepth == 0 &&
-          token.type == CssTokenType.comma) {
-        break;
+    }
+    return true;
+  }
+
+  /// Upstream `_parseTerm`: one optional unary `+`/`-` followed by a term
+  /// expression. Like upstream, a consumed unary operator is not restored
+  /// when the term expression fails.
+  bool _parseValueTermInto(CssValueExpression expression) {
+    if (_current.type == CssTokenType.combinator && _current.text == '+') {
+      final CssToken plus = _advance();
+      expression.addChild(
+        CssTerm(
+          start: plus.start,
+          end: plus.end,
+          value: plus.text,
+          kind: CssTermKind.other,
+        ),
+      );
+    } else if (_current.type == CssTokenType.delimiter &&
+        _current.text == '-') {
+      final CssToken minus = _advance();
+      expression.addChild(
+        CssTerm(
+          start: minus.start,
+          end: minus.end,
+          value: minus.text,
+          kind: CssTermKind.other,
+        ),
+      );
+    } else if (_isScss &&
+        _current.type == CssTokenType.ident &&
+        _current.text.toLowerCase() == 'not') {
+      // Upstream SCSS `_parseUnaryOperator` also accepts the `not` keyword: it
+      // is consumed as the term's operator and, like `+`/`-`, is NOT restored
+      // when no term expression follows (`@if not { }` -> expression expected
+      // at `{`; `a { color: not; }` -> property value expected at `;`).
+      final CssToken notToken = _advance();
+      expression.addChild(
+        CssTerm(
+          start: notToken.start,
+          end: notToken.end,
+          value: notToken.text,
+          kind: CssTermKind.identifier,
+        ),
+      );
+    }
+    return _parseValueTermExpressionInto(expression);
+  }
+
+  /// Upstream `_parseTermExpression` (base + SCSS / LESS overrides):
+  ///
+  ///   SCSS:  ModuleMember | Variable | NestingSelector | base
+  ///   LESS:  Variable | Escaped | base | MixinReference
+  ///   base:  URILiteral | UnicodeRange | Function | Ident | StringLiteral
+  ///          | Numeric | HexColor | Operation | NamedLine
+  ///
+  /// `url(...)` / ident functions are handled by [_parseFunction] (which
+  /// already implements the URI raw-argument mode). SCSS nested rules,
+  /// at-keywords and LESS `.class`/`&` selectors are not terms, so a
+  /// declaration value stops before them and `_parseDeclarations` reports
+  /// the upstream `css-semicolonexpected` at that selector/at-keyword.
+  bool _parseValueTermExpressionInto(CssValueExpression expression) {
+    if (_isScss) {
+      if (_parseScssModuleMemberTerm(expression)) return true;
+      if (_isScssVariableStart()) {
+        expression.addChild(_parseScssVariableReference());
+        return true;
       }
-      if (token.type == CssTokenType.semicolon ||
-          token.type == CssTokenType.curlyR ||
-          token.type == CssTokenType.curlyL ||
-          token.type == CssTokenType.bang) {
-        break;
+      if (_current.type == CssTokenType.ampersand) {
+        _parseScssNestingSelectorTerm(expression);
+        return true;
       }
-      // `ident:` is the next declaration's property (missing `;`).
-      if (hasContent &&
-          parenDepth == 0 &&
-          token.type == CssTokenType.ident &&
-          _peek(1).type == CssTokenType.colon &&
+    } else if (_isLess) {
+      if (_parseLessVariableTerm(expression)) return true;
+      if (_current.type == CssTokenType.escapedJavaScript ||
+          _current.type == CssTokenType.badEscapedJavaScript) {
+        // Upstream LESS `_parseEscaped`: a backtick literal is an
+        // EscapedValue term (both `EscapedJavaScript` and the unclosed
+        // `BadEscapedJavaScript` token are accepted here).
+        final CssToken escaped = _advance();
+        expression.addChild(
+          CssTerm(
+            start: escaped.start,
+            end: escaped.end,
+            value: escaped.text,
+            kind: CssTermKind.other,
+          ),
+        );
+        return true;
+      }
+      if (_current.type == CssTokenType.combinator &&
+          _current.text == '~') {
+        return _parseLessEscapedTerm(expression);
+      }
+    }
+    if (_isScss && _isInterpolationStart()) {
+      // Upstream SCSS `_parseIdent` accepts an `#{...}` interpolation function
+      // as an identifier: Identifier containing Interpolation.
+      expression.addChild(_parseScssValueInterpolation());
+      return true;
+    }
+    final CssToken token = _current;
+    if (token.type == CssTokenType.ident) {
+      if (_peek(1).type == CssTokenType.parenL &&
           !_peek(1).leadingWhitespace) {
-        break;
+        expression.addChild(_parseFunction());
+        return true;
       }
-      if (_isScss && _isScssVariableStart()) {
-        final CssVariable variable = _parseScssVariableReference();
-        expression.addChild(variable);
-        end = variable.end;
-        hasContent = true;
-        continue;
-      }
-      if (_isScss && _isInterpolationStart()) {
-        final CssIdentifier identifier = _parseScssValueInterpolation();
-        expression.addChild(identifier);
-        end = identifier.end;
-        hasContent = true;
-        continue;
-      }
-      if (_isLess) {
-        if (_isInterpolationStart()) {
-          // Upstream does not parse `@{...}` in LESS expression position:
-          // the expression fails and the declaration keeps no value.
-          break;
-        }
-        if (_isLessVariableReferenceStart()) {
-          final CssVariable variable = _parseLessVariableReference();
-          expression.addChild(variable);
-          end = variable.end;
-          hasContent = true;
-          continue;
-        }
-        if (token.type == CssTokenType.delimiter && token.text == '@') {
-          // A bare `@` cannot start a LESS value.
-          break;
-        }
-        if (token.type == CssTokenType.dollar) {
-          // Bare `$` (without `{` or an identifier) cannot start a value.
-          break;
-        }
-      }
-      if (_isScss && token.type == CssTokenType.dollar) {
-        // Bare `$` (no variable name) cannot start a value.
-        break;
-      }
-      if (token.type == CssTokenType.ident &&
-          _peek(1).type == CssTokenType.parenL &&
-          !_peek(1).leadingWhitespace) {
-        final CssFunction function = _parseFunction();
-        expression.addChild(function);
-        end = function.end;
-        hasContent = true;
-        continue;
-      }
-      if (token.type == CssTokenType.hash) {
-        _advance();
-        expression.addChild(
-          CssTerm(
-            start: token.start,
-            end: token.end,
-            value: token.text,
-            kind: CssTermKind.hash,
-          ),
-        );
-        end = token.end;
-        hasContent = true;
-        continue;
-      }
-      if (token.type == CssTokenType.ident) {
-        _advance();
-        expression.addChild(
-          CssTerm(
-            start: token.start,
-            end: token.end,
-            value: token.text,
-            kind: CssTermKind.identifier,
-          ),
-        );
-        end = token.end;
-        hasContent = true;
-        continue;
-      }
-      if (token.type == CssTokenType.number) {
-        _advance();
-        expression.addChild(
-          CssTerm(
-            start: token.start,
-            end: token.end,
-            value: token.text,
-            kind: CssTermKind.number,
-          ),
-        );
-        end = token.end;
-        hasContent = true;
-        continue;
-      }
-      if (token.type == CssTokenType.string) {
-        _advance();
-        expression.addChild(
-          CssTerm(
-            start: token.start,
-            end: token.end,
-            value: token.text,
-            kind: CssTermKind.string,
-          ),
-        );
-        end = token.end;
-        hasContent = true;
-        continue;
-      }
-      if (_isScss &&
-          token.type == CssTokenType.dot &&
-          _peek(1).type == CssTokenType.curlyR) {
-        // Upstream SCSS `_parseModuleMember` failure: a dangling `.` at the
-        // end of a declaration value before `}` is not attached to the
-        // expression (`a { width: math. }` has Expression "math"), so
-        // completion after the dot falls back to the normal declaration-value
-        // proposals. (`math.;` keeps the dot as part of the failed Module
-        // node upstream and yields no items; numeric `10.` is one scanner
-        // token.) `_parseDeclarations` then skips the stray `.` silently.
-        break;
-      }
-      // Any other delimiter/operator is part of the value.
-      if (token.type == CssTokenType.parenL) parenDepth++;
-      if (token.type == CssTokenType.parenR && parenDepth > 0) parenDepth--;
       _advance();
       expression.addChild(
         CssTerm(
           start: token.start,
           end: token.end,
           value: token.text,
+          kind: CssTermKind.identifier,
+        ),
+      );
+      return true;
+    }
+    if (token.type == CssTokenType.number) {
+      _advance();
+      expression.addChild(
+        CssTerm(
+          start: token.start,
+          end: token.end,
+          value: token.text,
+          kind: CssTermKind.number,
+        ),
+      );
+      return true;
+    }
+    if (token.type == CssTokenType.string) {
+      _advance();
+      expression.addChild(
+        CssTerm(
+          start: token.start,
+          end: token.end,
+          value: token.text,
+          kind: CssTermKind.string,
+        ),
+      );
+      return true;
+    }
+    if (token.type == CssTokenType.hash) {
+      if (_isInvalidScssHashToken(token)) {
+        // Upstream `_parseHexColor` rejects `#12`; SCSS has no mixin-reference
+        // fallback, so it cannot start a term (`css-propertyvalueexpected`
+        // at value start / `css-semicolonexpected` after a valid value).
+        return false;
+      }
+      if (!_hexColorTokenPattern.hasMatch(token.text)) {
+        // LESS `_tryParseMixinReference(false)`: an invalid `#name` hash is
+        // only a term when it is followed by arguments or a statement
+        // boundary (`#12;`, `#id }`, `#ns>#mixin(...)`); a next-line
+        // `#id {` selector restores the mark and the value ends before the
+        // hash (`css-semicolonexpected` at `#id`).
+        return _isLess
+            ? _tryParseLessValueMixinReferenceTerm(expression)
+            : false;
+      }
+      _advance();
+      expression.addChild(
+        CssTerm(
+          start: token.start,
+          end: token.end,
+          value: token.text,
+          kind: CssTermKind.hash,
+        ),
+      );
+      return true;
+    }
+    if (token.type == CssTokenType.parenL) {
+      return _parseValueOperationTerm(expression);
+    }
+    if (token.type == CssTokenType.bracketL) {
+      return _parseValueNamedLineTerm(expression);
+    }
+    if (_isLess) {
+      return _tryParseLessValueMixinReferenceTerm(expression);
+    }
+    return false;
+  }
+
+  /// Upstream `_parseOperator` (base + SCSS / LESS overrides). The port's
+  /// scanner splits the two-character attribute/guard operators (`>=`, `<=`,
+  /// `!=`, `==`, `~=`, `*=`, `^=`, `$=`, `|=`) into single punctuation
+  /// tokens; consume adjacent pairs as one operator like the upstream scanner.
+  bool _parseValueOperator() {
+    final CssToken token = _current;
+    final CssToken next = _peek(1);
+    final bool adjacent = next.start == token.end;
+    bool takePair() {
+      _advance();
+      _advance();
+      return true;
+    }
+
+    if (adjacent) {
+      final bool basePair =
+          (token.type == CssTokenType.combinator && token.text == '~' && next.type == CssTokenType.equals) ||
+          (token.type == CssTokenType.star && next.type == CssTokenType.equals) ||
+          (token.type == CssTokenType.caret && next.type == CssTokenType.equals) ||
+          (token.type == CssTokenType.dollar && next.type == CssTokenType.equals) ||
+          (token.type == CssTokenType.pipe && next.type == CssTokenType.equals);
+      if (basePair) return takePair();
+      if (_isScss &&
+          ((token.type == CssTokenType.equals && next.type == CssTokenType.equals) ||
+              (token.type == CssTokenType.bang && next.type == CssTokenType.equals))) {
+        return takePair();
+      }
+      if ((_isScss || _isLess) &&
+          ((token.type == CssTokenType.combinator && token.text == '>' && next.type == CssTokenType.equals) ||
+              (token.type == CssTokenType.delimiter && token.text == '<' && next.type == CssTokenType.equals))) {
+        return takePair();
+      }
+    }
+    switch (token.type) {
+      case CssTokenType.slash:
+      case CssTokenType.star:
+      case CssTokenType.equals:
+        _advance();
+        return true;
+      case CssTokenType.percent:
+        if (!_isScss) return false;
+        _advance();
+        return true;
+      case CssTokenType.combinator:
+        if (token.text == '+') {
+          _advance();
+          return true;
+        }
+        if (token.text == '>' && (_isScss || _isLess)) {
+          _advance();
+          return true;
+        }
+        return false;
+      case CssTokenType.delimiter:
+        if (token.text == '-') {
+          _advance();
+          return true;
+        }
+        if (token.text == '<' && (_isScss || _isLess)) {
+          _advance();
+          return true;
+        }
+        return false;
+      case CssTokenType.ident:
+        if (_isScss) {
+          final String lower = token.text.toLowerCase();
+          if (lower == 'and' || lower == 'or') {
+            _advance();
+            return true;
+          }
+        }
+        return false;
+      default:
+        return false;
+    }
+  }
+
+  /// Upstream SCSS `_parseNestingSelector`: `&` followed (without whitespace)
+  /// by `-`, numbers/dimensions, identifiers or further `&` tokens. This is a
+  /// value-term alternative only in SCSS; in LESS `&` cannot start a term, so
+  /// a value followed by `&:hover` / `&-b` ends and reports
+  /// `css-semicolonexpected` at the `:` / `-` continuation token.
+  void _parseScssNestingSelectorTerm(CssValueExpression expression) {
+    final CssToken amp = _advance();
+    int end = amp.end;
+    while (!_atEnd && !_current.leadingWhitespace) {
+      final CssToken token = _current;
+      if (token.type == CssTokenType.number ||
+          token.type == CssTokenType.ident ||
+          token.type == CssTokenType.ampersand ||
+          (token.type == CssTokenType.delimiter && token.text == '-')) {
+        end = _advance().end;
+      } else {
+        break;
+      }
+    }
+    expression.addChild(
+      CssTerm(
+        start: amp.start,
+        end: end,
+        value: text.substring(amp.start, end),
+        kind: CssTermKind.other,
+      ),
+    );
+  }
+
+  /// Upstream SCSS `_parseModuleMember` at term position:
+  /// `module.` followed by `$variable` or `function(...)`. A failure consumes
+  /// `module.` and emits `css-idorvarexpected` at the token after the dot
+  /// without restoring; whitespace after the dot restores the mark (so
+  /// `width: math. }` keeps just the `math` identifier and falls back to the
+  /// normal declaration-value completion).
+  bool _parseScssModuleMemberTerm(CssValueExpression expression) {
+    if (!_isScss) return false;
+    final CssToken module = _current;
+    if (module.type != CssTokenType.ident) return false;
+    final CssToken dot = _peek(1);
+    if (dot.type != CssTokenType.dot || dot.start != module.end) return false;
+    final CssToken member = _peek(2);
+    if (member.leadingWhitespace) return false;
+    if (member.type == CssTokenType.ident &&
+        _peek(3).type == CssTokenType.parenL &&
+        _peek(3).start == member.end) {
+      _advance();
+      expression.addChild(
+        CssTerm(
+          start: module.start,
+          end: module.end,
+          value: module.text,
+          kind: CssTermKind.identifier,
+        ),
+      );
+      _advance(); // `.`
+      expression.addChild(_parseFunction());
+      return true;
+    }
+    if (member.type == CssTokenType.dollar &&
+        _isScssVariableStartAt(_index + 2)) {
+      _advance();
+      expression.addChild(
+        CssTerm(
+          start: module.start,
+          end: module.end,
+          value: module.text,
+          kind: CssTermKind.identifier,
+        ),
+      );
+      _advance(); // `.`
+      expression.addChild(_parseScssVariableReference());
+      return true;
+    }
+    _advance();
+    expression.addChild(
+      CssTerm(
+        start: module.start,
+        end: module.end,
+        value: module.text,
+        kind: CssTermKind.identifier,
+      ),
+    );
+    _advance(); // `.`
+    _emitError(CssErrorCode.identifierOrVariableExpected, _current);
+    expression.addChild(
+      CssTerm(
+        start: dot.start,
+        end: dot.end,
+        value: dot.text,
+        kind: CssTermKind.other,
+      ),
+    );
+    return true;
+  }
+
+  /// Upstream LESS `_parseVariable`: `@name` (AtKeyword token), `@@name`,
+  /// and the `$property` reference. Any at-keyword is a variable term in a
+  /// LESS value (so a next-line `@media` / `@import` continues the value
+  /// rather than ending it, matching upstream's `rparentexpected`-based
+  /// recovery for `@media (...)`).
+  bool _parseLessVariableTerm(CssValueExpression expression) {
+    if (!_isLess) return false;
+    final CssToken token = _current;
+    final List<Object?> mark = _snapshotAll();
+    CssVariable? variable;
+    if (token.type == CssTokenType.atKeyword) {
+      variable = _parseLessVariableReference();
+    } else if (token.type == CssTokenType.dollar &&
+        _peek(1).type == CssTokenType.ident &&
+        _peek(1).start == token.end) {
+      variable = _parseLessVariableReference();
+    } else if (token.type == CssTokenType.delimiter &&
+        token.text == '@' &&
+        !_peek(1).leadingWhitespace &&
+        (_peek(1).type == CssTokenType.atKeyword ||
+            _peek(1).type == CssTokenType.ident)) {
+      final CssToken name = _peek(1);
+      _advance();
+      _advance();
+      variable = CssVariable(
+        token.start,
+        name.end,
+        text.substring(token.start, name.end),
+      );
+    }
+    if (variable == null) return false;
+    if (_current.type == CssTokenType.bracketL) {
+      // Upstream `_parseVariable`: `if (!insideLookup && peek(BracketL)) {
+      //   if (!_addLookupChildren(node)) { restoreAtMark(mark); return null; }
+      // }` — `@map[a]` / `@map[a][b]` lookups are part of the variable term;
+      // a malformed lookup restores the whole variable (so
+      // `width: @map[a; }` fails the value expression at `@map` with
+      // `css-propertyvalueexpected` and the declarations-loop resync stops at
+      // the `;`).
+      final int lookupStart = _current.start;
+      final List<CssNode> lookupChildren = <CssNode>[];
+      if (!_parseLessLookupChildren(lookupChildren)) {
+        _restoreAll(mark);
+        return false;
+      }
+      // The upstream variable term's enclosing Expression/Term span covers
+      // the whole lookup (`@map[a]`), while the `Variable` child itself ends
+      // at `@map`. Completion inside/after the brackets therefore sees a
+      // non-value child and yields no items; a lookup identifier (`@map[a]`,
+      // `@map[blue]`) is an upstream `Identifier`, so a cursor inside it
+      // proposes the declaration value list. The port mirrors that with an
+      // `other` wrapper term carrying the key identifier / variable children.
+      expression.addChild(variable);
+      final int lookupEnd = _lastEnd > lookupStart ? _lastEnd : lookupStart;
+      final CssTerm lookupTerm = CssTerm(
+        start: lookupStart,
+        end: lookupEnd,
+        value: text.substring(lookupStart, lookupEnd),
+        kind: CssTermKind.other,
+      );
+      for (final CssNode child in lookupChildren) {
+        lookupTerm.addChild(child);
+      }
+      expression.addChild(lookupTerm);
+      return true;
+    }
+    expression.addChild(variable);
+    return true;
+  }
+
+  /// Upstream LESS `_addLookupChildren`: `_parseLookupValue` (`[...]`) chain;
+  /// `expectsValue` reports a trailing `[` whose lookup value failed.
+  bool _parseLessLookupChildren([List<CssNode>? children]) {
+    if (!_parseLessLookupValue(children)) return false;
+    bool expectsValue = false;
+    while (true) {
+      if (_current.type == CssTokenType.bracketL) expectsValue = true;
+      if (!_parseLessLookupValue(children)) break;
+      expectsValue = false;
+    }
+    return !expectsValue;
+  }
+
+  /// Upstream LESS `_parseLookupValue`: `[` (`variable` | property identifier)?
+  /// `]`. Any other content restores the mark and returns null.
+  bool _parseLessLookupValue([List<CssNode>? children]) {
+    if (_current.type != CssTokenType.bracketL) return false;
+    final List<Object?> mark = _snapshotAll();
+    _advance(); // `[`
+    bool hasValue = false;
+    if (_current.type == CssTokenType.atKeyword ||
+        (_current.type == CssTokenType.dollar &&
+            _peek(1).type == CssTokenType.ident &&
+            _peek(1).start == _current.end)) {
+      children?.add(_parseLessVariableReference());
+      hasValue = true;
+    } else if (_current.type == CssTokenType.ident) {
+      final CssToken ident = _advance();
+      // Upstream parses a lookup identifier (`@map[red]`) as an `Identifier`
+      // under a plain `Node`, not a `Term`, so `getColorValue(Identifier)`
+      // (which requires a `Term` parent) never reports it as a color. Mark
+      // the port's flat identifier term accordingly.
+      final CssTerm lookupIdentifier = CssTerm(
+        start: ident.start,
+        end: ident.end,
+        value: ident.text,
+        kind: CssTermKind.identifier,
+      )..isLookupIdentifier = true;
+      children?.add(
+        lookupIdentifier,
+      );
+      hasValue = true;
+    } else if (_isInterpolationStart()) {
+      final CssNode? interpolation = _parseLessInterpolationNode();
+      hasValue = interpolation != null;
+      if (interpolation != null) children?.add(interpolation);
+    }
+    if ((hasValue && _current.type == CssTokenType.bracketR) ||
+        _current.type == CssTokenType.bracketR) {
+      _advance(); // `]`
+      return true;
+    }
+    _restoreAll(mark);
+    return false;
+  }
+
+  /// Upstream LESS `_parseEscaped`: `~` + string literal (the port scanner
+  /// yields `~` and the string as separate tokens). Missing string ->
+  /// `css-termexpected` at the current token.
+  bool _parseLessEscapedTerm(CssValueExpression expression) {
+    final CssToken tilde = _advance();
+    if (_current.type == CssTokenType.string ||
+        _current.type == CssTokenType.escapedJavaScript) {
+      final CssToken string = _advance();
+      expression.addChild(
+        CssTerm(
+          start: tilde.start,
+          end: string.end,
+          value: text.substring(tilde.start, string.end),
           kind: CssTermKind.other,
         ),
       );
-      end = token.end;
-      hasContent = true;
+      return true;
     }
-    if (!hasContent) return null;
-    expression.end = end;
-    return expression;
+    _emitError(CssErrorCode.termExpected, _current);
+    expression.addChild(
+      CssTerm(
+        start: tilde.start,
+        end: tilde.end,
+        value: tilde.text,
+        kind: CssTermKind.other,
+      ),
+    );
+    return true;
   }
+
+  /// Upstream `_parseOperation`: `(` expression `)`; SCSS uses
+  /// `_parseListElement` (`key: value` map entries) inside the parentheses.
+  /// The flat port AST adds the terms directly to the enclosing value
+  /// expression; `(`/`)`/`,`/`:` separators stay `other` terms so the value
+  /// span and child offsets match the previous tolerant parser.
+  bool _parseValueOperationTerm(CssValueExpression expression) {
+    if (_current.type != CssTokenType.parenL) return false;
+    final CssToken open = _advance();
+    expression.addChild(
+      CssTerm(
+        start: open.start,
+        end: open.end,
+        value: open.text,
+        kind: CssTermKind.other,
+      ),
+    );
+    if (_isScss) {
+      while (!_atEnd && _current.type != CssTokenType.parenR) {
+        final int before = _index;
+        final int beforeChildren = expression.children.length;
+        if (!_parseValueBinaryExprInto(expression)) break;
+        if (_current.type == CssTokenType.colon) {
+          _markScssMapKeyTerms(expression, beforeChildren);
+          final CssToken colon = _advance();
+          expression.addChild(
+            CssTerm(
+              start: colon.start,
+              end: colon.end,
+              value: colon.text,
+              kind: CssTermKind.other,
+            ),
+          );
+          if (!_parseValueBinaryExprInto(expression)) {
+            _emitError(CssErrorCode.expressionExpected, _current);
+          }
+        }
+        if (_current.type == CssTokenType.comma) {
+          final CssToken comma = _advance();
+          expression.addChild(
+            CssTerm(
+              start: comma.start,
+              end: comma.end,
+              value: comma.text,
+              kind: CssTermKind.other,
+            ),
+          );
+        }
+        if (_index == before) break;
+      }
+    } else {
+      _parseValueExpressionInto(expression, stopAtComma: false);
+    }
+    if (_current.type == CssTokenType.parenR) {
+      final CssToken close = _advance();
+      expression.addChild(
+        CssTerm(
+          start: close.start,
+          end: close.end,
+          value: close.text,
+          kind: CssTermKind.other,
+        ),
+      );
+      return true;
+    }
+    _emitError(CssErrorCode.rightParenthesisExpected, _current);
+    return true;
+  }
+
+  /// Marks the top-level identifier terms of an SCSS map entry key
+  /// (`(red: 1)`), mirroring upstream `getColorValue(Identifier)`'s
+  /// `ListEntry.key` check: a named color that is a map key is not reported
+  /// (hex keys still are, because upstream `HexColorValue` has no parent
+  /// check). Terms nested in parentheses (`((red): 1)`) or inside a
+  /// function's arguments are not direct children of the key
+  /// `BinaryExpression` upstream, so they are not marked here either —
+  /// the paren depth tracking keeps only the key's top level.
+  void _markScssMapKeyTerms(CssValueExpression expression, int fromChildIndex) {
+    int parenDepth = 0;
+    for (int i = fromChildIndex; i < expression.children.length; i++) {
+      final CssNode child = expression.children[i];
+      if (child is! CssTerm) continue;
+      if (child.kind == CssTermKind.other) {
+        if (child.value == '(') {
+          parenDepth++;
+        } else if (child.value == ')' && parenDepth > 0) {
+          parenDepth--;
+        }
+      } else if (parenDepth == 0 && child.isIdentifier) {
+        child.isMapKey = true;
+      }
+    }
+  }
+
+  /// Upstream `_parseNamedLine`: `[` identifier* `]` (`grid-template-columns`
+  /// line names). Missing `]` -> `css-lbracketexpected` at the current token.
+  bool _parseValueNamedLineTerm(CssValueExpression expression) {
+    final CssToken open = _advance();
+    expression.addChild(
+      CssTerm(
+        start: open.start,
+        end: open.end,
+        value: open.text,
+        kind: CssTermKind.other,
+      ),
+    );
+    while (_current.type == CssTokenType.ident) {
+      final CssToken ident = _advance();
+      expression.addChild(
+        CssTerm(
+          start: ident.start,
+          end: ident.end,
+          value: ident.text,
+          kind: CssTermKind.identifier,
+        ),
+      );
+    }
+    if (_current.type == CssTokenType.bracketR) {
+      final CssToken close = _advance();
+      expression.addChild(
+        CssTerm(
+          start: close.start,
+          end: close.end,
+          value: close.text,
+          kind: CssTermKind.other,
+        ),
+      );
+      return true;
+    }
+    _emitError(CssErrorCode.rightSquareBracketExpected, _current);
+    return true;
+  }
+
+  /// Upstream LESS `_tryParseMixinReference(false)` as a value term.
+  /// `.name` / `#name` (optionally namespace-chained with `>`) followed by
+  /// arguments, or without arguments only when the next token is `;`, `}` or
+  /// EOF (so `color: red\n .b {` is not swallowed, while `color: red\n .b;`
+  /// is a valid mixin-reference term). Lookup brackets are not modelled.
+  bool _tryParseLessValueMixinReferenceTerm(CssValueExpression expression) {
+    if (!_isLess) return false;
+    int i = _index;
+    bool matched = false;
+    while (true) {
+      final CssToken token = _tokenAt(i);
+      if (token.type == CssTokenType.dot &&
+          _tokenAt(i + 1).type == CssTokenType.ident &&
+          _tokenAt(i + 1).start == token.end) {
+        i += 2;
+        matched = true;
+      } else if (token.type == CssTokenType.hash) {
+        i += 1;
+        matched = true;
+      } else {
+        break;
+      }
+      final CssToken separator = _tokenAt(i);
+      if (separator.type == CssTokenType.combinator &&
+          separator.text == '>') {
+        // Upstream `_tryParseMixinReference` accepts `>` and the next
+        // identifier regardless of surrounding whitespace; only the `.`/`#`
+        // and its identifier have to be adjacent.
+        final CssToken next = _tokenAt(i + 1);
+        if (next.type == CssTokenType.dot || next.type == CssTokenType.hash) {
+          i += 1;
+          continue;
+        }
+      }
+      break;
+    }
+    if (!matched) return false;
+    final CssToken after = _tokenAt(i);
+    if (after.type == CssTokenType.parenL && !after.leadingWhitespace) {
+      final int start = _current.start;
+      while (_index < i) {
+        _advance();
+      }
+      int depth = 0;
+      while (!_atEnd) {
+        final CssToken token = _current;
+        if (token.type == CssTokenType.parenL) depth++;
+        if (token.type == CssTokenType.parenR) {
+          depth--;
+          _advance();
+          if (depth == 0) break;
+          continue;
+        }
+        _advance();
+      }
+      final int end = _lastEnd;
+      expression.addChild(
+        CssTerm(
+          start: start,
+          end: end,
+          value: text.substring(start, end),
+          kind: CssTermKind.other,
+        ),
+      );
+      return true;
+    }
+    if (!(after.type == CssTokenType.semicolon ||
+        after.type == CssTokenType.curlyR ||
+        after.type == CssTokenType.eof)) {
+      return false;
+    }
+    final int start = _current.start;
+    while (_index < i) {
+      _advance();
+    }
+    final int end = _lastEnd;
+    expression.addChild(
+      CssTerm(
+        start: start,
+        end: end,
+        value: text.substring(start, end),
+        kind: CssTermKind.other,
+      ),
+    );
+    return true;
+  }
+
+  /// `#` + exactly 3/4/6/8 hex digits (upstream `_parseHexColor` regexp).
+  static final RegExp _hexColorTokenPattern = RegExp(
+    r'^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$',
+  );
+
+  /// A token the upstream SCSS parser rejects as a hex color (LESS treats
+  /// `#12` as a mixin reference instead, so only SCSS rejects it here).
+  bool _isInvalidScssHashToken(CssToken token) =>
+      _isScss &&
+      token.type == CssTokenType.hash &&
+      !_hexColorTokenPattern.hasMatch(token.text);
 
   CssFunction _parseFunction() {
     final CssToken name = _advance();
@@ -2776,11 +5719,27 @@ class CssScssLessParser {
         name.toLowerCase() == 'url-prefix';
     int parenDepth = 0;
     int bracketDepth = 0;
+    bool closed = false;
+    bool argError = false;
     while (!_atEnd) {
       final CssToken token = _current;
       if (token.type == CssTokenType.curlyL ||
           token.type == CssTokenType.curlyR ||
           token.type == CssTokenType.semicolon) {
+        if (!raw && _isLess && token.type == CssTokenType.semicolon) {
+          // Upstream LESS `_parseFunction` uses `_parseMixinArgument` and
+          // accepts both `,` and `;` between arguments. After accepting `;`,
+          // a token that cannot start an argument fails with
+          // `css-expressionexpected` at that token (`rgb(1, 2; }` -> at `}`);
+          // a `)` closes normally.
+          _advance();
+          if (_current.type == CssTokenType.parenR) continue;
+          if (!_canStartFunctionArgument()) {
+            _emitError(CssErrorCode.expressionExpected, _current);
+            argError = true;
+          }
+          continue;
+        }
         break;
       }
       if (token.type == CssTokenType.parenR) {
@@ -2788,7 +5747,8 @@ class CssScssLessParser {
           args.end = token.start;
           final CssToken close = _advance();
           _lastEnd = close.end;
-          return;
+          closed = true;
+          break;
         }
         parenDepth--;
         _advance();
@@ -2796,6 +5756,21 @@ class CssScssLessParser {
       }
       if (raw) {
         _advance();
+        continue;
+      }
+      if (token.type == CssTokenType.comma) {
+        // Upstream SCSS/CSS `_parseFunction`: after accepting a comma the next
+        // `_parseFunctionArgument` failing reports `css-expressionexpected`
+        // at that token (the following `RightParenthesisExpected` on the same
+        // token is deduplicated); LESS returns `finish(node,
+        // ExpressionExpected)` at the token. A `)` simply closes the call.
+        _advance();
+        if (_current.type == CssTokenType.parenR) continue;
+        if (!_canStartFunctionArgument()) {
+          _emitError(CssErrorCode.expressionExpected, _current);
+          argError = true;
+          break;
+        }
         continue;
       }
       if (token.type == CssTokenType.parenL) {
@@ -2888,7 +5863,68 @@ class CssScssLessParser {
       }
       _advance();
     }
+    if (closed) return;
+    if (!argError) {
+      // Upstream `_parseFunction` / `_parseURILiteral`: the closing `)` is
+      // required, otherwise `css-rparentexpected` at the current token (the
+      // SCSS fixture `rgb(1, 2; }` reports it at `;`; without a `;` it lands
+      // at `}` / EOF; raw `url(...)` literals behave the same).
+      _emitError(CssErrorCode.rightParenthesisExpected, _current);
+    }
     args.end = _current.start;
     _lastEnd = args.end;
+  }
+
+  /// Whether the current token can start a function argument for this
+  /// language (SCSS: `_parseFunctionArgument` -> `_parseExpr(true)`; LESS:
+  /// `_parseMixinArgument` -> variable/detached ruleset/`_parseExpr(true)`).
+  /// Used only after a `,` / `;` separator to reproduce upstream's
+  /// `css-expressionexpected` instead of silently tolerating the token.
+  bool _canStartFunctionArgument() {
+    if (_atEnd) return false;
+    if (_isInterpolationStart()) return true;
+    final CssToken token = _current;
+    switch (token.type) {
+      case CssTokenType.eof:
+      case CssTokenType.comment:
+      case CssTokenType.semicolon:
+      case CssTokenType.curlyL:
+      case CssTokenType.curlyR:
+      case CssTokenType.comma:
+      case CssTokenType.colon:
+      case CssTokenType.parenR:
+      case CssTokenType.bracketR:
+      case CssTokenType.bang:
+      case CssTokenType.equals:
+      case CssTokenType.slash:
+      case CssTokenType.star:
+      case CssTokenType.combinator:
+      case CssTokenType.pipe:
+      case CssTokenType.caret:
+      case CssTokenType.percent:
+        return false;
+      case CssTokenType.atKeyword:
+        return _isLess;
+      case CssTokenType.ampersand:
+        return _isScss;
+      case CssTokenType.hash:
+        return _isLess || !_isInvalidScssHashToken(token);
+      case CssTokenType.dollar:
+        return _isScss ? _isScssVariableStart() : _isLessVariableReferenceStart();
+      case CssTokenType.dot:
+        return _isLess;
+      case CssTokenType.delimiter:
+        if (token.text == '-') return true;
+        if (_isLess && token.text == '~') return true;
+        return false;
+      case CssTokenType.ident:
+      case CssTokenType.string:
+      case CssTokenType.number:
+      case CssTokenType.escapedJavaScript:
+      case CssTokenType.badEscapedJavaScript:
+      case CssTokenType.parenL:
+      case CssTokenType.bracketL:
+        return true;
+    }
   }
 }

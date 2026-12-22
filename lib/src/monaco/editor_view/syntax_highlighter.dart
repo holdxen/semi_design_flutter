@@ -35,9 +35,10 @@
 // so a theme change also fails the comparison, which is correct: colours would differ.
 
 import '../language/tokenization/line_limit.dart';
+import '../language/tokenization/null_tokenize.dart';
 import '../textmate/textmate.dart';
 
-import 'package:flutter/foundation.dart' show Listenable;
+import 'package:flutter/foundation.dart' show Listenable, listEquals;
 
 /// One coloured run of a line, in code-unit offsets.
 ///
@@ -87,6 +88,32 @@ class SyntaxSpan {
       'SyntaxSpan($start-$end, #${foreground.toRadixString(16)})';
 }
 
+/// Optional capability: a highlighter that tracks the standalone-global
+/// colour-map override ([MonacoThemeService.colorMapOverride] /
+/// `monaco.languages.setColorMap`) lazily, even while no editor or viewer is
+/// mounted on it.
+///
+/// The port's `SyntaxHighlighter` resolves colours against its own table, so a
+/// mounted view copies the global override into a layer on it. When the editor
+/// is disposed that copy would go stale if the global override is cleared
+/// while detached (the highlighter has no listener of its own). Following a
+/// provider — the standalone theme service's current override — makes the
+/// effective table, [colorMapOverride] and cached spans reflect the clear the
+/// next time any of them is read, with no editor attached, instead of waiting
+/// for a remount to overwrite the layer.
+///
+/// The provider closure reads standalone-global state and captures no view, so
+/// it is safe to leave installed on a shared highlighter after the view is
+/// disposed: upstream's override is global state that outlives any editor.
+abstract interface class StandaloneColorMapOverrideFollower {
+  /// Starts following [provider] (the current standalone-global override), or
+  /// stops following with `null` (the explicit layer from
+  /// [SyntaxHighlighter.setColorMapOverride] stays installed).
+  void followStandaloneColorMapOverride(
+    List<String?>? Function()? provider,
+  );
+}
+
 /// Turns lines of text into [SyntaxSpan]s using a TextMate grammar.
 ///
 /// One instance per open document. Not a `ChangeNotifier`: the viewport asks for the
@@ -94,7 +121,7 @@ class SyntaxSpan {
 /// from inside the tokenizer would schedule a rebuild while one is in progress.
 /// Invalidation is explicit instead: [invalidateFrom] after an edit, and the caller
 /// rebuilds.
-class SyntaxHighlighter {
+class SyntaxHighlighter implements StandaloneColorMapOverrideFollower {
   /// Creates a highlighter for [grammar].
   ///
   /// [colorMap] is the theme's colour table, index 0 being the "unset" sentinel. It
@@ -111,11 +138,14 @@ class SyntaxHighlighter {
 
   Grammar _grammar;
   List<String?> _colorMap;
+  List<String?>? _colorMapOverride;
+  List<String?>? Function()? _colorMapOverrideProvider;
   int _defaultForeground;
   int _maxTokenizationLineLength;
 
-  /// The token colour table the spans are resolved against, as set by the
-  /// constructor or [retheme] — `Theme.getColorMap()` of the TextMate theme
+  /// The token colour table the spans are resolved against: the active
+  /// [colorMapOverride] when one is installed, otherwise the theme table set by
+  /// the constructor or [retheme] — `Theme.getColorMap()` of the TextMate theme
   /// (`textmate/theme.dart`; upstream `TokenTheme.getColorMap()` is the same
   /// `Color[]` table that `standaloneThemeService.ts:404` /
   /// `textMateTokenizationFeatureImpl.ts:357` hand to
@@ -125,7 +155,38 @@ class SyntaxHighlighter {
   /// (`SemiCodeEditor._syncHighlighterTokenColorMap`) so the registry's
   /// `getColorMap()` / `getDefaultBackground()` describe the table the code is
   /// actually painted with, including after a [retheme].
-  List<String?> get colorMap => _colorMap;
+  List<String?> get colorMap => colorMapOverride ?? _colorMap;
+
+  /// The highlighter's own theme colour table, without the override layer
+  /// installed by [setColorMapOverride].
+  ///
+  /// [retheme] replaces this; clearing the override returns [colorMap] to it.
+  List<String?> get themeColorMap => _colorMap;
+
+  /// The compiled token theme the highlighter's grammar matches scopes
+  /// against (`Grammar.themeProvider`, a [IThemeProvider]).
+  ///
+  /// The editor's minimap resolves token scopes with this provider so a custom
+  /// `TextMateCodeTheme`'s rules are used, not only the global theme's
+  /// (`minimap_token_colors.dart`). [retheme] swaps the grammar (and therefore
+  /// this provider); an active colour-map override does not change the token
+  /// ids, only the table the minimap's tracker indexes.
+  IThemeProvider get tokenThemeProvider => _grammar.themeProvider;
+
+  /// The active colour-map override layer, or null when [themeColorMap] is
+  /// used. Mirrors upstream `StandaloneThemeService._colorMapOverride`
+  /// (`standaloneThemeService.ts:237`).
+  ///
+  /// When this highlighter follows the standalone-global override
+  /// ([followStandaloneColorMapOverride]) the provider is authoritative: the
+  /// getter returns its current value, so a clear performed while the editor
+  /// is detached is visible immediately. The paths that resolve spans also
+  /// re-sync the layer and drop stale caches through
+  /// [_refreshColorMapOverrideFromProvider].
+  List<String?>? get colorMapOverride {
+    final List<String?>? Function()? provider = _colorMapOverrideProvider;
+    return provider == null ? _colorMapOverride : provider();
+  }
 
   /// `editor.maxTokenizationLineLength` for the TextMate path.
   ///
@@ -133,8 +194,10 @@ class SyntaxHighlighter {
   /// (`tokenizationSupportWithLineLimit.ts:40`) returns
   /// `nullTokenizeEncoded(encodedLanguageId, state)` when
   /// `line.length >= maxTokenizationLineLength`: the line gets one default
-  /// (`Other`, no font style) token covering it and the *incoming* rule stack
-  /// is kept, so the next line resumes from the state before the skipped line.
+  /// (`Other`, no font style) token at offset 0 whose metadata is
+  /// `0x02008000 | encodedLanguageId` — the grammar's encoded language slot,
+  /// not the old `[0, 0]` placeholder — and the *incoming* rule stack is kept,
+  /// so the next line resumes from the state before the skipped line.
   /// `textMateTokenizationFeatureImpl.ts:305-331` reads the limit from
   /// `editor.maxTokenizationLineLength` (default 20000,
   /// `editorConfigurationSchema.ts:94`).
@@ -153,6 +216,12 @@ class SyntaxHighlighter {
   Listenable? themeListenable;
 
   /// Swaps the compiled grammar and colour table in place, then drops spans.
+  ///
+  /// An active [colorMapOverride] survives the retheme: upstream's
+  /// `_updateThemeOrColorMap` prefers `this._colorMapOverride` over the theme's
+  /// new table (`standaloneThemeService.ts:404`), so a theme switch (or a
+  /// highlighter owner calling [retheme]) must not drop an override. The new
+  /// own table takes effect only once the override is cleared.
   void retheme({
     required Grammar grammar,
     required List<String?> colorMap,
@@ -165,13 +234,118 @@ class SyntaxHighlighter {
     invalidateAll();
   }
 
-  /// Bumped whenever the grammar, colour table or line limit represented by
-  /// this highlighter changes (a [retheme] or a new [maxTokenizationLineLength]).
+  /// Installs (or clears with `null`) a token colour-map override layer on top
+  /// of [themeColorMap], and drops the cached spans when the effective table
+  /// changes.
+  ///
+  /// This is the render-side counterpart of upstream's
+  /// `StandaloneThemeService._colorMapOverride`: `_updateThemeOrColorMap` picks
+  /// `this._colorMapOverride || this._theme.tokenTheme.getColorMap()`
+  /// (`standaloneThemeService.ts:404`) and feeds it to
+  /// `TokenizationRegistry.setColorMap` (`:415`), from which the CSS classes
+  /// the renderer paints are generated (`:407-410`
+  /// `generateTokensCSSForColorMap(colorMap)`). The port's renderer resolves
+  /// colour ids itself ([_resolveColor]), so the override has to reach this
+  /// table too — `monaco.languages.setColorMap` (`standaloneLanguages.ts:370-386`)
+  /// only updates the registry.
+  ///
+  /// The override does not touch the grammar: upstream keeps the colour ids the
+  /// token theme assigned and looks them up in the override table, exactly like
+  /// [_resolveColor]. It also does not touch [themeColorMap], so clearing the
+  /// override restores the highlighter's own table (including one swapped in by
+  /// [retheme] while the override was active).
+  ///
+  /// Re-applying the same table is a no-op (values are compared first, like the
+  /// editor's other colour-map syncs): a theme switch that re-asserts the active
+  /// override does not drop the cache a second time. A clear, or a new table,
+  /// bumps [themeRevision] and invalidates all cached spans/states. Returns
+  /// whether the effective table changed.
+  ///
+  /// While [followStandaloneColorMapOverride] is active, an explicit table that
+  /// differs from the provider's current value takes precedence and stops the
+  /// following; re-asserting the provider's value (a mounted view applying the
+  /// global override) leaves following active.
+  bool setColorMapOverride(List<String?>? colorMap) {
+    final List<String?>? Function()? provider = _colorMapOverrideProvider;
+    final List<String?>? previous = provider == null
+        ? _colorMapOverride
+        : provider();
+    final bool same = colorMap == null
+        ? previous == null
+        : previous != null && listEquals(previous, colorMap);
+    if (same) {
+      // Keep the stored snapshot in step with the followed table (a no-op
+      // when it already agrees) without dropping the cache.
+      if (provider != null) {
+        _colorMapOverride = colorMap == null
+            ? null
+            : List<String?>.unmodifiable(colorMap);
+      }
+      return false;
+    }
+    // An explicit override that differs from the followed global table is the
+    // caller's deliberate layer: stop following so it is observable.
+    _colorMapOverrideProvider = null;
+    _colorMapOverride = colorMap == null
+        ? null
+        : List<String?>.unmodifiable(colorMap);
+    _themeRevision++;
+    invalidateAll();
+    return true;
+  }
+
+  @override
+  void followStandaloneColorMapOverride(
+    List<String?>? Function()? provider,
+  ) {
+    if (identical(_colorMapOverrideProvider, provider)) {
+      _refreshColorMapOverrideFromProvider();
+      return;
+    }
+    _colorMapOverrideProvider = provider;
+    if (provider == null) return;
+    // Adopt the provider's current table through the same invalidation path a
+    // mounted editor's setColorMapOverride would take. The provider stays
+    // authoritative: the view is not required to re-assert it on dispose.
+    _refreshColorMapOverrideFromProvider();
+  }
+
+  /// Pulls the followed provider's current table into the stored override
+  /// snapshot, bumping [themeRevision] and dropping cached spans/states when it
+  /// changed. Returns whether the effective table changed.
+  ///
+  /// Called lazily by the span/read paths so a clear performed while no editor
+  /// is attached is observed on the next use (upstream's registry table is
+  /// read on every tokenization, so it cannot go stale). A no-op when this
+  /// highlighter is not following a provider.
+  bool _refreshColorMapOverrideFromProvider() {
+    final List<String?>? Function()? provider = _colorMapOverrideProvider;
+    if (provider == null) return false;
+    final List<String?>? table = provider();
+    final bool same = table == null
+        ? _colorMapOverride == null
+        : _colorMapOverride != null && listEquals(_colorMapOverride, table);
+    if (same) return false;
+    _colorMapOverride = table == null
+        ? null
+        : List<String?>.unmodifiable(table);
+    _themeRevision++;
+    invalidateAll();
+    return true;
+  }
+
+  /// Bumped whenever the grammar, effective colour table or line limit
+  /// represented by this highlighter changes (a [retheme], a [setColorMapOverride]
+  /// that changes the effective table, a followed standalone-global override
+  /// change, or a new [maxTokenizationLineLength]).
   ///
   /// The per-document cache is dropped by those operations itself; callers that
   /// cache the result of [spansForText] outside the highlighter compare this
   /// revision to know when their own cache is stale.
-  int get themeRevision => _themeRevision;
+  int get themeRevision {
+    _refreshColorMapOverrideFromProvider();
+    return _themeRevision;
+  }
   int _themeRevision = 0;
 
   /// The ending state of each line that has been tokenized, 1-based.
@@ -203,11 +377,13 @@ class SyntaxHighlighter {
   int _textTokenizedLineCount = 0;
 
   /// Whether [lineNumber] has cached spans that are still trustworthy.
-  bool hasLine(int lineNumber) =>
-      lineNumber >= 1 &&
-      lineNumber < _lineSpans.length &&
-      _lineSpans[lineNumber] != null &&
-      !_isStale(lineNumber);
+  bool hasLine(int lineNumber) {
+    _refreshColorMapOverrideFromProvider();
+    return lineNumber >= 1 &&
+        lineNumber < _lineSpans.length &&
+        _lineSpans[lineNumber] != null &&
+        !_isStale(lineNumber);
+  }
 
   bool _isStale(int lineNumber) {
     final int? from = _staleFrom;
@@ -224,6 +400,9 @@ class SyntaxHighlighter {
     String Function(int line) lineText, {
     required int totalLines,
   }) {
+    // A followed standalone-global override may have been cleared while no
+    // editor was attached; adopt the new table before reading cached spans.
+    _refreshColorMapOverrideFromProvider();
     final int target = lineNumber < 1
         ? 1
         : (lineNumber > totalLines ? totalLines : lineNumber);
@@ -273,6 +452,7 @@ class SyntaxHighlighter {
   /// [themeRevision] (or clear their cache) on retheme. Spans use line-relative
   /// code-unit offsets like [spansFor].
   List<List<SyntaxSpan>> spansForText(String text) {
+    _refreshColorMapOverrideFromProvider();
     final List<String> rawLines = text.split('\n');
     final List<List<SyntaxSpan>> result = <List<SyntaxSpan>>[];
     StateStackImpl? stack;
@@ -280,24 +460,34 @@ class SyntaxHighlighter {
       final String line = rawLine.endsWith('\r') && rawLine.isNotEmpty
           ? rawLine.substring(0, rawLine.length - 1)
           : rawLine;
-      final StateStackImpl endStack;
-      final List<int> binaryTokens;
-      if (isTokenizationLineTooLong(line, _maxTokenizationLineLength)) {
-        endStack = stack ?? StateStackImpl.nullState;
-        binaryTokens = const <int>[0, 0];
-      } else {
-        final ITokenizeLineResult2 lineResult = _grammar.tokenizeLine2(
-          line,
-          stack,
-        );
-        endStack = lineResult.ruleStack;
-        binaryTokens = lineResult.tokens;
-      }
-      result.add(_spansFromBinary(binaryTokens, line.length));
+      final ({List<int> tokens, StateStackImpl endState}) encoded =
+          _tokenizeLineEncoded(line, stack);
+      result.add(_spansFromBinary(encoded.tokens, line.length));
       _textTokenizedLineCount++;
-      stack = endStack;
+      stack = encoded.endState;
     }
     return result;
+  }
+
+  /// Tokenizes one [line] exactly as [spansFor]/[spansForText] do.
+  ///
+  /// The public encoded-metadata seam is
+  /// `SyntaxHighlighterEncodedTokens.tokenizeLineEncoded` (an extension, so
+  /// `implements SyntaxHighlighter` test fakes stay source-compatible).
+  ({List<int> tokens, StateStackImpl endState}) _tokenizeLineEncoded(
+    String line,
+    StateStackImpl? state,
+  ) {
+    if (isTokenizationLineTooLong(line, _maxTokenizationLineLength)) {
+      // Upstream `TokenizationSupportWithLineLimit.tokenizeEncoded`:
+      // `nullTokenizeEncoded(this._encodedLanguageId, state)`.
+      return (
+        tokens: nullTokenizeEncoded(_grammar.initialLanguageId, null).tokens,
+        endState: state ?? StateStackImpl.nullState,
+      );
+    }
+    final ITokenizeLineResult2 result = _grammar.tokenizeLine2(line, state);
+    return (tokens: result.tokens, endState: result.ruleStack);
   }
 
   /// The first line at or before [target] whose state is unknown.
@@ -327,28 +517,10 @@ class SyntaxHighlighter {
       final StateStackImpl? prevStack = line > 1 ? _lineStacks[line - 1] : null;
       final StateStackImpl? previousEndState = _lineStacks[line];
 
-      final StateStackImpl endStack;
-      final List<int> binaryTokens;
-      if (isTokenizationLineTooLong(text, _maxTokenizationLineLength)) {
-        // Upstream `TokenizationSupportWithLineLimit.tokenizeEncoded`:
-        // `nullTokenizeEncoded(encodedLanguageId, state)` is one default-styled
-        // token at offset 0 (`[0, 0]`: no language/type/font style, default
-        // foreground/background) with the incoming state unchanged. For the
-        // first line the incoming state is TextMate's `INITIAL`, which this
-        // port spells `StateStackImpl.nullState` (the sentinel `Grammar`
-        // recognizes as "start from the root rule").
-        endStack = prevStack ?? StateStackImpl.nullState;
-        binaryTokens = const <int>[0, 0];
-      } else {
-        final ITokenizeLineResult2 result = _grammar.tokenizeLine2(
-          text,
-          prevStack,
-        );
-        endStack = result.ruleStack;
-        binaryTokens = result.tokens;
-      }
-      _lineStacks[line] = endStack;
-      _lineSpans[line] = _spansFromBinary(binaryTokens, text.length);
+      final ({List<int> tokens, StateStackImpl endState}) encoded =
+          _tokenizeLineEncoded(text, prevStack);
+      _lineStacks[line] = encoded.endState;
+      _lineSpans[line] = _spansFromBinary(encoded.tokens, text.length);
       _retokenizedLineCount++;
 
       // The ending state is unchanged, so every later line still starts from the same
@@ -358,7 +530,7 @@ class SyntaxHighlighter {
       // the caller's contract: [invalidateFrom] is called with the first changed line,
       // and an edit that changes line N's text marks N as that line.
       if (previousEndState != null &&
-          endStack.equals(previousEndState)) {
+          encoded.endState.equals(previousEndState)) {
         _staleFrom = null;
         return;
       }
@@ -461,13 +633,47 @@ class SyntaxHighlighter {
     return merged;
   }
 
+  /// The fallback foreground for tokens without a colour (id 0, out of the
+  /// table's range, or a null table slot).
+  ///
+  /// While an override is active its `ColorId.DefaultForeground` entry (index
+  /// 1, `encodedTokenAttributes.ts:31`) is the default foreground when present
+  /// and parseable — upstream's `.mtk1` colour also comes from the override
+  /// table (`standaloneThemeService.ts:407-410`). Otherwise the theme's default
+  /// foreground passed to the constructor / [retheme] is used.
+  int get _effectiveDefaultForeground {
+    final List<String?>? override = _colorMapOverride;
+    if (override != null && override.length > 1) {
+      final String? hex = override[1];
+      if (hex != null) {
+        final int? parsed = _parseHexColor(hex);
+        if (parsed != null) return parsed;
+      }
+    }
+    return _defaultForeground;
+  }
+
   /// 1:1: `colorMap[id]` — id 0 means "no colour", so the caller's default is used.
   int _resolveColor(int colorId) {
-    if (colorId <= 0 || colorId >= _colorMap.length) return _defaultForeground;
-    final String? hex = _colorMap[colorId];
-    if (hex == null) return _defaultForeground;
-    return _parseHexColor(hex) ?? _defaultForeground;
+    final List<String?> table = colorMap;
+    if (colorId <= 0 || colorId >= table.length) {
+      return _effectiveDefaultForeground;
+    }
+    final String? hex = table[colorId];
+    if (hex == null) return _effectiveDefaultForeground;
+    return _parseHexColor(hex) ?? _effectiveDefaultForeground;
   }
+
+  /// Parses a theme colour string (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) into
+  /// premultiplied ARGB, the way painted tokens resolve their colour ids.
+  ///
+  /// Public alias of the parser [_resolveColor] uses, for callers that resolve
+  /// `TokenizationRegistry.getColorMap()` entries themselves — e.g. the
+  /// editor's rich-text clipboard context, which needs
+  /// `colorMap[ColorId.DefaultForeground]` / `[ColorId.DefaultBackground]`
+  /// (`viewModelImpl.ts:1103-1104,1144`). Returns null for an unsupported or
+  /// malformed value (the caller falls back), never throws.
+  static int? parseHexColor(String hex) => _parseHexColor(hex);
 
   /// Parses `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` into ARGB.
   ///
@@ -528,4 +734,47 @@ class SyntaxHighlighter {
     if (c >= 0x41 && c <= 0x46) return c - 0x41 + 10; // A-F
     return -1;
   }
+}
+
+/// The encoded-metadata seam on the real [SyntaxHighlighter].
+///
+/// These members live in an extension (same library, so they can read the
+/// highlighter's private state) rather than on the class: `SyntaxHighlighter`
+/// is `implements`-ed by span-only test fakes that only need the render
+/// contract, and the encoded stream is an observability seam for tests and
+/// hosts, not part of what the renderer consumes.
+extension SyntaxHighlighterEncodedTokens on SyntaxHighlighter {
+  /// The compiled grammar the highlighter tokenizes with.
+  ///
+  /// Its `initialLanguageId` is the encoded language slot written into every
+  /// token's metadata (and into [tokenizeLineEncoded]'s over-long-line
+  /// fallback). [retheme] swaps it for the theme's recompiled grammar;
+  /// `TextMateCodeTheme.setLanguage` swaps it on a language switch.
+  Grammar get grammar => _grammar;
+
+  /// Tokenizes one [line] exactly as [spansFor]/[spansForText] do and returns
+  /// the encoded `[startIndex, metadata, ...]` stream and ending state.
+  ///
+  /// This is the port's counterpart of upstream
+  /// `TokenizationSupportWithLineLimit.tokenizeEncoded`
+  /// (`tokenizationSupportWithLineLimit.ts:36-43`): a line at or above
+  /// [maxTokenizationLineLength] is not handed to the grammar; it gets
+  /// `nullTokenizeEncoded(_grammar.initialLanguageId, null)` — one token at
+  /// offset 0 whose metadata is `0x02008000 | encodedLanguageId` (`Other`,
+  /// `FontStyle.None`, default foreground/background, and the 8-bit language
+  /// slot) — while the incoming [state] is kept, so the next line resumes
+  /// from the state before the skipped line (`StateStackImpl.nullState` for a
+  /// first line). The language slot therefore follows the grammar's
+  /// `initialLanguageId` (`encodeLanguageId(languageId)`; `0` for an unknown
+  /// language, `1` for plaintext), including dynamic ids and embedded scope
+  /// overrides. For a line under the limit this is `Grammar.tokenizeLine2`'s
+  /// result.
+  ///
+  /// The raw TextMate stream keeps its trailing newline token; the renderer's
+  /// span conversion drops it. Callers can read the language slot with
+  /// `EncodedTokenAttributes.getLanguageId(tokens[1])`.
+  ({List<int> tokens, StateStackImpl endState}) tokenizeLineEncoded(
+    String line,
+    StateStackImpl? state,
+  ) => _tokenizeLineEncoded(line, state);
 }

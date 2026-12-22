@@ -273,6 +273,39 @@ void main() {
     expect(controller.primarySelection, caret(1, 3));
   });
 
+  testWidgets('toggleOvertypeInsertMode drives bridge typing overtype through '
+      'the cached inputMode', (WidgetTester tester) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+      languageId: 'dart',
+      options: MonacoEditorOptions(detectIndentation: false),
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    controller.setSelections(<Selection>[caret(1, 2)]);
+    await _pumpEditor(tester, controller, focus);
+    // Insert mode: typing X at column 2 inserts before 'b'.
+    _input(tester, 'aXbc', caret: 2);
+    await tester.pump();
+    expect(controller.value, 'aXbc');
+    expect(controller.primarySelection, caret(1, 3));
+    expect(controller.cursorConfiguration.inputMode, 'insert');
+
+    // `InputMode.setInputMode('overtype')` refresh: the cached `inputMode`
+    // becomes `overtype`; the bridge overtypes the next character ('b') with
+    // the typed 'Y' instead of inserting.
+    expect(
+      controller.executeCommand('editor.action.toggleOvertypeInsertMode'),
+      isTrue,
+    );
+    expect(controller.cursorConfiguration.inputMode, 'overtype');
+    _input(tester, 'aXYbc', caret: 3);
+    await tester.pump();
+    expect(controller.value, 'aXYc');
+    expect(controller.primarySelection, caret(1, 4));
+  });
+
   testWidgets('composition end still auto-closes a bracket/quote', (
     WidgetTester tester,
   ) async {

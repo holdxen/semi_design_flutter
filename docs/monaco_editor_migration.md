@@ -95,6 +95,6 @@ flutter test benchmark/monaco_interaction_benchmark_test.dart --reporter expande
 
 ## 7. 已知限制（发布说明须保留）
 
-- 122 个选项为显式例外；真实设备 IME 矩阵、触摸长按/选区手柄、颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、EditableDiff 编辑态 spacer、LSP adapter 未完成。
+- 83 个选项为显式例外（当前注册表 189 spec = 180 editor：82 implemented / 17 partial / 81 explicitException + 7 model：4/1/2 + 2 standalone：1/1/0 = 87/19/83，见 `docs/monaco_parity/options_matrix.md`）；真实设备 IME 矩阵、触摸长按/选区手柄、颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、EditableDiff 编辑态 spacer、LSP adapter 未完成。
 - 默认键位仅核心子集，未与 379 条快照做全量 diff。
 - `createWebWorker`/`colorizeElement` 在 Flutter 侧不可用，调用会抛 `UnsupportedError`。

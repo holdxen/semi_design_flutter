@@ -104,6 +104,7 @@ class _CursorOptionValues {
     required this.autoIndent,
     required this.wordSegmenterLocales,
     required this.overtypeOnPaste,
+    required this.overtype,
   });
 
   factory _CursorOptionValues.from(MonacoEditorOptions options) {
@@ -143,6 +144,7 @@ class _CursorOptionValues {
       autoIndent: options.autoIndent,
       wordSegmenterLocales: _stringListOption(options, 'wordSegmenterLocales'),
       overtypeOnPaste: _boolOption(options, 'overtypeOnPaste', true),
+      overtype: options.overtype,
     );
   }
 
@@ -165,6 +167,7 @@ class _CursorOptionValues {
   final MonacoAutoIndent autoIndent;
   final List<String> wordSegmenterLocales;
   final bool overtypeOnPaste;
+  final bool overtype;
 
   @override
   bool operator ==(Object other) {
@@ -188,7 +191,8 @@ class _CursorOptionValues {
         other.autoSurround == autoSurround &&
         other.autoIndent == autoIndent &&
         _stringListEquals(other.wordSegmenterLocales, wordSegmenterLocales) &&
-        other.overtypeOnPaste == overtypeOnPaste;
+        other.overtypeOnPaste == overtypeOnPaste &&
+        other.overtype == overtype;
   }
 
   @override
@@ -212,6 +216,7 @@ class _CursorOptionValues {
     autoIndent,
     Object.hashAll(wordSegmenterLocales),
     overtypeOnPaste,
+    overtype,
   ]);
 }
 
@@ -600,6 +605,19 @@ class CursorConfiguration {
 
   /// Upstream `CursorConfiguration.overtypeOnPaste`.
   bool get overtypeOnPaste => _snapshot.optionValues.overtypeOnPaste;
+
+  /// Upstream `CursorConfiguration.inputMode` (`cursorCommon.ts:183-185`):
+  /// `InputMode.getInputMode()`, `'insert'` or `'overtype'`.
+  ///
+  /// Upstream reads the process-global `InputMode` singleton live and
+  /// recreates the cursor configuration when it changes
+  /// (`editorConfiguration.ts:100,132`). The port models the insert/overtype
+  /// toggle as [MonacoEditorOptions.overtype] (flipped by
+  /// `editor.action.toggleOvertypeInsertMode`), so the value is cached in the
+  /// snapshot and refreshed, like every other cursor option, by
+  /// [update] with the new options.
+  String get inputMode =>
+      _snapshot.optionValues.overtype ? 'overtype' : 'insert';
 
   // ---------------------------------------------------------------------------
   // Cached resolved-language-configuration fields (port snapshot additions).

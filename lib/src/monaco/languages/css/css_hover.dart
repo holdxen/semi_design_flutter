@@ -1,17 +1,35 @@
-// CSS hover.
+// CSS / SCSS / LESS hover.
 //
-// Port of `vscode-css-languageservice@6.2.14`'s CSS hover
-// (`lib/umd/services/cssHover.js`, used by Monaco 0.57's CSS worker):
+// Port of `vscode-css-languageservice@6.2.14`'s shared hover
+// (`lib/umd/services/cssHover.js`, used by Monaco 0.57's CSS worker for all
+// three language ids; SCSS/LESS differ only by their parser AST):
 //   * a selector hovers as upstream `SelectorPrinting` output: an HTML element
 //     skeleton marked string plus a `[Selector Specificity](...)` marked
 //     string (see `css_selector_printing.dart`), prefixed with the enclosing
-//     `@media ... {` text when the selector is inside a media rule;
+//     `@media ... {` text when the selector is inside a media rule; parent
+//     rule sets expand through declarations and media/support/control
+//     at-rules (`a { @media { b {} } }` -> `a` > … > `b`);
 //   * declaration properties/`@font-face` descriptors hover with the
 //     markdown documentation from the CSS data provider
-//     (`cssEntryMarkdownDescription`) and the declaration range;
+//     (`cssEntryMarkdownDescription`) and the declaration range. SCSS/LESS
+//     nested properties use upstream `getFullPropertyName()` (the enclosing
+//     declaration name concatenated with the nested name), so
+//     `font: { family: ... }` keeps the outer `font` hover and never resolves
+//     the nested name on its own;
 //   * at-rules that upstream parses as `UnknownAtRule` (`@counter-style`,
 //     `@font-feature-values`) hover with their data documentation and the
-//     at-keyword range.
+//     at-keyword range;
+//   * SCSS `@at-root` rules hover as upstream's synthetic selector
+//     (`@at-root .bar`, `@at-root (without: media)`, bare `@at-root` -> empty
+//     contents + selector range) with the enclosing rule chain;
+//   * SCSS `@extend` targets hover as upstream `SimpleSelector` children of
+//     `ExtendsReference` (`<%ph>`, `<element class="b c" :hover>`, `<div>`,
+//     range = the target only, `!optional` excluded);
+//   * `@supports (...)` condition declarations hover through upstream
+//     `SupportsCondition > Declaration` (including the `not (...)` single
+//     operand and same-operator `and`/`or` chains);
+//   * keyframe selectors (`from`, `to`, `50%`) hover as `null` for SCSS/LESS
+//     (upstream `KeyframeSelector` has no hover branch).
 //
 // Upstream hover contents are either a `MarkupContent` (kind `markdown`) or an
 // array of `MarkedString`s (selector hover: `{language: 'html', value}` then a
@@ -20,16 +38,20 @@
 // renders a single markdown string for this package's `MonacoHover.contents`
 // (the existing hover provider interface only carries one string).
 //
+// Wave142 oracle: `reference/upstream_scss_less_hover_reference.json` (284
+// cases: 280 covered parity + 4 documented parser-shape deviations; captured
+// by `tools/capture_scss_less_hover.mjs` and asserted in
+// `css_scss_less_hover_upstream_test.dart`).
+//
 // Documented deviations:
 //   * upstream parses `:hover`/`::before` through a `SimpleSelector` node; this
 //     parser always exposes the enclosing `CssSelector`, so the selector
 //     printing wins (as in upstream CSS documents, where the `Selector` branch
-//     breaks first);
-//   * pseudo-class/pseudo-element data hover (`PseudoSelector` branch) is
-//     therefore not reachable for plain CSS here and not ported;
-//   * SCSS/LESS-specific `@at-root`, mixin and interpolation printing is out of
-//     scope; `selectorToElement` returns null only when the selector has no
-//     visible content.
+//     breaks first); pseudo-class/pseudo-element data hover
+//     (`PseudoSelector` branch) is therefore not reachable and not ported;
+//   * the port's SCSS parser splits some interpolated selectors differently
+//     and keeps `$a`-prefixed attribute selectors / `&-#{$x}` suffixes as
+//     parser-shape gaps; see the reference's `covered:false` cases.
 //
 // Pure Dart: `CssParseResult`, `Range`, `Position`; no Flutter, no controller,
 // no `Document`.
@@ -38,7 +60,10 @@ import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'css_completion_data.dart';
 import 'css_entry_description.dart';
+import 'css_language_mode.dart';
 import 'css_parser.dart';
+import 'css_scanner.dart';
+import 'css_scss_less_parser.dart';
 import 'css_selector_printing.dart';
 import 'css_text_document.dart';
 
@@ -60,11 +85,9 @@ class CssHover {
       _markdown = value,
       markedStrings = const <CssHoverMarkedString>[];
 
-  const CssHover.markedStrings({
-    required this.markedStrings,
-    this.range,
-  }) : kind = CssHoverContentsKind.markedStrings,
-       _markdown = null;
+  const CssHover.markedStrings({required this.markedStrings, this.range})
+    : kind = CssHoverContentsKind.markedStrings,
+      _markdown = null;
 
   final CssHoverContentsKind kind;
 
@@ -125,6 +148,14 @@ class CssHoverComputer {
         continue;
       }
       if (node is CssSelector) {
+        if (_isKeyframeSelector(parsed, node)) {
+          // Upstream's SCSS/LESS parser models keyframe selectors as
+          // `KeyframeSelector` nodes, which do not hit the hover `Selector`
+          // or `SimpleSelector` branches; the port's SCSS/LESS parser keeps
+          // them as `RuleSet` selectors, so hover maps them to `null`.
+          hover = null;
+          break;
+        }
         final CssSelectorMarkup? markup = cssSelectorToMarkup(
           parsed,
           node,
@@ -133,18 +164,12 @@ class CssHoverComputer {
         if (markup == null) {
           hover = null;
         } else {
-          hover = CssHover.markedStrings(
-            markedStrings: <CssHoverMarkedString>[
-              CssHoverMarkedString(markup.html, language: 'html'),
-              CssHoverMarkedString(markup.specificity),
-            ],
-            range: _rangeForOffsets(document, node.start, node.end),
-          );
+          hover = _markedStringsHover(markup, document, node.start, node.end);
         }
         break;
       }
       if (node is CssDeclaration) {
-        final CssDataEntry? entry = _propertyByName(node.property.name);
+        final CssDataEntry? entry = _propertyByName(_fullPropertyName(node));
         if (entry != null) {
           final String markdown = cssEntryMarkdownDescription(entry);
           if (markdown.isEmpty) {
@@ -154,6 +179,82 @@ class CssHoverComputer {
               value: markdown,
               range: _rangeForOffsets(document, node.start, node.end),
             );
+          }
+        }
+        continue;
+      }
+      if (node is CssAtRule &&
+          parsed.language == CssLanguage.scss &&
+          node.lowerName == 'at-root') {
+        final CssSelectorMarkup? markup = cssAtRootSelectorMarkup(
+          parsed,
+          node,
+          mediaText: mediaText,
+        );
+        final int end = cssAtRootRangeEnd(parsed, node);
+        if (markup == null) {
+          // Upstream `selectorToMarkedString` returns `[]` for the bare
+          // `@at-root` selector; hover still returns an object with that
+          // empty contents list and the selector range.
+          hover = CssHover.markedStrings(
+            markedStrings: const <CssHoverMarkedString>[],
+            range: _rangeForOffsets(document, node.start, end),
+          );
+        } else {
+          hover = _markedStringsHover(markup, document, node.start, end);
+        }
+        continue;
+      }
+      if (node is CssExtendsReference) {
+        final ({int start, int end, String text})? target = _extendsTargetAt(
+          parsed,
+          node,
+          offset,
+        );
+        if (target != null) {
+          final CssSelectorMarkup? markup = cssSelectorTextToMarkup(
+            parsed,
+            target.text,
+            target.start,
+          );
+          if (markup == null) {
+            hover = null;
+          } else {
+            hover = _markedStringsHover(
+              markup,
+              document,
+              target.start,
+              target.end,
+            );
+          }
+        }
+        continue;
+      }
+      if (node is CssAtRule &&
+          node.kind == CssAtRuleKind.supports &&
+          parsed.language != CssLanguage.css) {
+        // The SCSS/LESS parser keeps the `@supports` prelude unstructured
+        // (`colorOnlyChildren` values only), so the declaration-in-condition
+        // hover upstream reaches through `SupportsCondition > Declaration` is
+        // resolved from the prelude token spans here.
+        final _SupportsDeclaration? declaration =
+            _supportsConditionDeclarationAt(parsed, node, offset);
+        if (declaration != null) {
+          final CssDataEntry? entry = _propertyByName(declaration.property);
+          if (entry != null) {
+            final String markdown = cssEntryMarkdownDescription(entry);
+            if (markdown.isEmpty) {
+              hover = null;
+            } else {
+              hover = CssHover.markdown(
+                value: markdown,
+                range: _rangeForOffsets(
+                  document,
+                  declaration.start,
+                  declaration.end,
+                ),
+              );
+            }
           }
         }
         continue;
@@ -177,9 +278,25 @@ class CssHoverComputer {
         continue;
       }
       // Upstream's `PseudoSelector` data branch is unreachable for plain CSS
-      // documents (the `Selector` branch breaks first).
+      // documents (the `Selector` branch breaks first), and the port's
+      // parser stores pseudo selectors inside the enclosing `CssSelector`.
     }
     return hover;
+  }
+
+  CssHover _markedStringsHover(
+    CssSelectorMarkup markup,
+    CssTextDocument document,
+    int start,
+    int end,
+  ) {
+    return CssHover.markedStrings(
+      markedStrings: <CssHoverMarkedString>[
+        CssHoverMarkedString(markup.html, language: 'html'),
+        CssHoverMarkedString(markup.specificity),
+      ],
+      range: _rangeForOffsets(document, start, end),
+    );
   }
 
   Range _rangeForOffsets(CssTextDocument document, int start, int end) {
@@ -188,6 +305,213 @@ class CssHoverComputer {
     return Range(from.lineNumber, from.column, to.lineNumber, to.column);
   }
 }
+
+/// Upstream `Declaration.getFullPropertyName()` for nested properties:
+/// `font: { family: ... }` looks up the enclosing declaration's full name
+/// concatenated with the nested name (`fontfamily`; not in the data provider,
+/// so the outer `font` hover set earlier in the node path stays).
+String _fullPropertyName(CssDeclaration declaration) {
+  final CssNode? parent = declaration.parent;
+  if (parent is CssDeclarations) {
+    final CssNode? grandParent = parent.parent;
+    if (grandParent is CssDeclaration) {
+      return _fullPropertyName(grandParent) + declaration.name;
+    }
+  }
+  return declaration.name;
+}
+
+/// Whether [selector] is a SCSS/LESS keyframe selector kept as a `RuleSet`
+/// (upstream parses `from`/`to`/`50%` as `KeyframeSelector` nodes, which have
+/// no hover branch).
+bool _isKeyframeSelector(CssParseResult parsed, CssSelector selector) {
+  if (parsed.language == CssLanguage.css) return false;
+  CssNode? current = selector.parent;
+  while (current != null && current is! CssRuleSet) {
+    current = current.parent;
+  }
+  current = current?.parent;
+  while (current != null) {
+    if (current is CssAtRule && current.kind == CssAtRuleKind.keyframes) {
+      return true;
+    }
+    if (current is CssRuleSet ||
+        current is CssMixinDeclaration ||
+        current is CssFunctionDeclaration) {
+      return false;
+    }
+    current = current.parent;
+  }
+  return false;
+}
+
+class _SupportsDeclaration {
+  const _SupportsDeclaration(this.start, this.end, this.property);
+
+  final int start;
+  final int end;
+  final String property;
+}
+
+/// The `property: value` declaration inside an SCSS/LESS `@supports` prelude
+/// that contains [offset] (upstream `SupportsCondition > Declaration`).
+/// Only top-level parenthesized conditions are `Declaration` children
+/// upstream; nested parenthesized conditions are parsed and discarded.
+_SupportsDeclaration? _supportsConditionDeclarationAt(
+  CssParseResult parsed,
+  CssAtRule atRule,
+  int offset,
+) {
+  final int blockStart = atRule.block?.start ?? atRule.end;
+  final List<CssToken> tokens = parsed.tokens;
+  int i = 0;
+  while (i < tokens.length && tokens[i].start < atRule.start) {
+    i++;
+  }
+  while (i < tokens.length && tokens[i].type == CssTokenType.atKeyword) {
+    i++;
+  }
+  if (i >= tokens.length || tokens[i].start >= blockStart) return null;
+  // Upstream `_parseSupportsCondition`: a `not (...)` negation attaches only
+  // its single parenthesized operand (a following `and`/`or` chain is left
+  // unparsed), while conjunctions/disjunctions attach operands for the same
+  // operator only.
+  final bool negation =
+      tokens[i].type == CssTokenType.ident &&
+      tokens[i].text.toLowerCase() == 'not';
+  if (negation) i++;
+  String? operator;
+  while (i < tokens.length && tokens[i].start < blockStart) {
+    final CssToken token = tokens[i];
+    if (token.type == CssTokenType.ident) {
+      final String lower = token.text.toLowerCase();
+      if (lower == 'and' || lower == 'or') {
+        if (negation) break;
+        operator ??= lower;
+        if (lower != operator) break;
+        i++;
+        continue;
+      }
+      break;
+    }
+    if (token.type != CssTokenType.parenL) break;
+    int depth = 0;
+    int close = -1;
+    for (int k = i; k < tokens.length && tokens[k].start < blockStart; k++) {
+      final CssToken t = tokens[k];
+      if (t.type == CssTokenType.parenL) {
+        depth++;
+      } else if (t.type == CssTokenType.parenR) {
+        depth--;
+        if (depth == 0) {
+          close = k;
+          break;
+        }
+      }
+    }
+    if (close < 0) break;
+    int innerDepth = 0;
+    int propIndex = -1;
+    for (int k = i + 1; k < close; k++) {
+      final CssToken t = tokens[k];
+      if (t.type == CssTokenType.parenL) {
+        innerDepth++;
+        continue;
+      }
+      if (t.type == CssTokenType.parenR) {
+        innerDepth--;
+        continue;
+      }
+      if (innerDepth == 0 &&
+          t.type == CssTokenType.ident &&
+          k + 1 < close &&
+          tokens[k + 1].type == CssTokenType.colon) {
+        propIndex = k;
+        break;
+      }
+    }
+    if (propIndex >= 0) {
+      final int start = tokens[propIndex].start;
+      int end = tokens[close].start;
+      while (end > start &&
+          _isWhitespaceUnit(parsed.text.codeUnitAt(end - 1))) {
+        end--;
+      }
+      if (offset >= start && offset <= end) {
+        return _SupportsDeclaration(start, end, tokens[propIndex].text);
+      }
+    }
+    i = close + 1;
+    if (negation) break;
+  }
+  return null;
+}
+
+/// The SCSS `@extend` target that contains [offset] (upstream
+/// `ExtendsReference > SimpleSelector`; the port's `ExtendsReference` has no
+/// children). Multiple comma-separated targets are split at paren depth 0;
+/// a trailing `!optional` is not part of the target.
+({int start, int end, String text})? _extendsTargetAt(
+  CssParseResult parsed,
+  CssExtendsReference node,
+  int offset,
+) {
+  final String text = parsed.text;
+  final int keywordEnd = node.start + '@extend'.length;
+  int regionEnd = node.end > text.length ? text.length : node.end;
+  while (regionEnd > keywordEnd &&
+      _isWhitespaceUnit(text.codeUnitAt(regionEnd - 1))) {
+    regionEnd--;
+  }
+  const String optional = '!optional';
+  if (regionEnd >= keywordEnd + optional.length &&
+      text.substring(regionEnd - optional.length, regionEnd) == optional) {
+    regionEnd -= optional.length;
+    while (regionEnd > keywordEnd &&
+        _isWhitespaceUnit(text.codeUnitAt(regionEnd - 1))) {
+      regionEnd--;
+    }
+  }
+  int segmentStart = keywordEnd;
+  while (segmentStart < regionEnd &&
+      _isWhitespaceUnit(text.codeUnitAt(segmentStart))) {
+    segmentStart++;
+  }
+  int depth = 0;
+  int i = segmentStart;
+  while (i <= regionEnd) {
+    final bool atEnd = i == regionEnd;
+    final int c = atEnd ? -1 : text.codeUnitAt(i);
+    if (!atEnd) {
+      if (c == 0x28) depth++; // (
+      if (c == 0x29 && depth > 0) depth--; // )
+    }
+    if (atEnd || (c == 0x2c && depth == 0)) {
+      int s = segmentStart;
+      int e = i;
+      while (s < e && _isWhitespaceUnit(text.codeUnitAt(s))) {
+        s++;
+      }
+      while (e > s && _isWhitespaceUnit(text.codeUnitAt(e - 1))) {
+        e--;
+      }
+      if (e > s && offset >= s && offset <= e) {
+        return (start: s, end: e, text: text.substring(s, e));
+      }
+      if (atEnd) break;
+      segmentStart = i + 1;
+    }
+    i++;
+  }
+  return null;
+}
+
+bool _isWhitespaceUnit(int codeUnit) =>
+    codeUnit == 0x20 ||
+    codeUnit == 0x09 ||
+    codeUnit == 0x0a ||
+    codeUnit == 0x0d ||
+    codeUnit == 0x0c;
 
 String _nodeText(CssParseResult parsed, CssNode node) {
   final int start = node.start < 0 ? 0 : node.start;

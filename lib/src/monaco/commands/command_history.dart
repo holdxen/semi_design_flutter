@@ -9,6 +9,16 @@
 //    palette can sort "more recently used" first;
 //  * the serialized cache shape `{usesLRU: true, entries: [{key, value}]}`
 //    plus a persisted counter.
+//  * `workbench.commandPalette.history` (`workbench/browser/workbench.
+//    contribution.ts`: number, default 50, minimum 0) is the LRU capacity:
+//    `CommandsHistory.getConfiguredCommandHistoryLength` reads it, and
+//    `updateConfiguration` assigns `cache.limit = configured` (the `Cache`
+//    limit setter trims the least recently used entries) and marks
+//    `hasChanges = true` when it differs. Only `clearHistory` resets the
+//    counter; trimming never does. The port resolves the setting from
+//    `MonacoEditorOptions.extraOptions` via [CommandsHistory.configuredLength],
+//    applies it through the [CommandsHistory.length] setter, and (like push/
+//    remove/clear) persists immediately because it has no workbench shutdown.
 //
 // Upstream mirrors this state in a static cache, loads it on construction and
 // only writes it on `onWillSaveState` with `WillSaveStateReason.SHUTDOWN`
@@ -69,7 +79,8 @@ class CommandsHistoryEntry {
 
 /// Recently used command ids with LRU eviction and serialization.
 class CommandsHistory {
-  CommandsHistory({this.length = defaultCommandsHistoryLength, this.storage}) {
+  CommandsHistory({int length = defaultCommandsHistoryLength, this.storage})
+    : _length = _clampLength(length) {
     _load();
   }
 
@@ -80,9 +91,85 @@ class CommandsHistory {
   static const String prefKeyCache = 'commandPalette.mru.cache';
   static const String prefKeyCounter = 'commandPalette.mru.counter';
 
+  /// Upstream `workbench.commandPalette.history` setting key
+  /// (`workbench/browser/workbench.contribution.ts`: type number, default 50,
+  /// minimum 0).
+  static const String historyConfigKey = 'workbench.commandPalette.history';
+
+  /// Short port alias accepted alongside [historyConfigKey], mirroring the
+  /// `experimental.suggestCommands` / full upstream key pair the quick command
+  /// option seam already accepts.
+  static const String shortHistoryConfigKey = 'commandPalette.history';
+
+  /// Resolves `CommandsHistory.getConfiguredCommandHistoryLength`
+  /// (`platform/quickinput/browser/commandsQuickAccess.ts`) from the workbench
+  /// configuration values carried in `MonacoEditorOptions.extraOptions`.
+  ///
+  /// Upstream reads `workbench.commandPalette.history` and returns it when it
+  /// is a number, otherwise the default 50. The port has no configuration
+  /// service, so the host supplies the key through `extraOptions`; the short
+  /// `commandPalette.history` alias is also accepted. Returns null when no
+  /// numeric key is configured, so the caller can keep an injected history's
+  /// own length.
+  ///
+  /// A fractional value behaves like upstream's `LRUCache` limit: the cache
+  /// only trims while `size > limit`, down to `Math.round(limit)`, so the
+  /// effective capacity is `limit.round()`; the port rounds to that same
+  /// capacity. Negative values violate the setting's `minimum: 0` (upstream
+  /// trusts the configuration service, and any negative limit evicts every
+  /// entry), so the port clamps them to 0, matching the schema minimum.
+  static int? configuredLength(Map<String, Object?> extraOptions) {
+    for (final String key in const <String>[
+      shortHistoryConfigKey,
+      historyConfigKey,
+    ]) {
+      final Object? value = extraOptions[key];
+      if (value is num) {
+        if (value is double && !value.isFinite) continue;
+        return _clampLength(value.round());
+      }
+    }
+    return null;
+  }
+
+  static int _clampLength(int value) => value < 0 ? 0 : value;
+
+  int _length;
+
   /// Maximum number of remembered commands (upstream `workbench.commandPalette.
   /// history`); changing it evicts the least recently used entries.
-  int length;
+  ///
+  /// Mirrors upstream `updateConfiguration`'s `cache.limit = configured` +
+  /// `hasChanges = true` (the `Cache.limit` setter calls `checkTrim`). The
+  /// counter is unaffected (only [clear] resets it to 1), and the port persists
+  /// the trimmed cache immediately through [storage]. Values below 0 are
+  /// clamped to the setting's schema minimum 0; 0 disables command history.
+  int get length => _length;
+
+  set length(int value) {
+    final int next = _clampLength(value);
+    if (next == _length) return;
+    _length = next;
+    _evictLeastRecentlyUsed();
+    _hasChanges = true;
+    save();
+  }
+
+  /// Applies the configured capacity without marking the cache dirty.
+  ///
+  /// Mirrors upstream's construction/load path: `CommandsHistory.load` builds
+  /// `new LRUCache(configuredCommandsHistoryLength)` before inserting the
+  /// serialized entries, so entries over capacity are trimmed in memory while
+  /// `hasChanges` stays false (the first mutation/save persists the trimmed
+  /// cache). The port constructs/loads an injected history at its default
+  /// capacity and then applies `workbench.commandPalette.history`; this method
+  /// gives that initial configuration the same non-dirtying semantics. Live
+  /// configuration changes use the [length] setter instead (upstream
+  /// `updateConfiguration` marks `hasChanges` when `cache.limit` changes).
+  void configureLength(int value) {
+    _length = _clampLength(value);
+    _evictLeastRecentlyUsed();
+  }
 
   /// Storage used by [load]/[save]; null keeps the history in memory.
   final CommandsHistoryStorage? storage;

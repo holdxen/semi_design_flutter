@@ -135,11 +135,53 @@ class _RegisteredProvider<T> {
   final int order;
 }
 
+/// One matching provider together with the registration metadata that orders
+/// it (upstream `Entry<T>`: selector `_score` and registration `_time`).
+///
+/// [priority] is the port's counterpart of the upstream selector score
+/// (`LanguageFeatureRegistry.register(priority:)`); [registrationOrder] is the
+/// monotonically increasing registration sequence (`Entry._time`). Higher
+/// priority sorts first and, for equal priorities, a later registration sorts
+/// first (`LanguageFeatureRegistry._compareByScoreAndTime`,
+/// `languageFeatureRegistry.ts:206-227`).
+///
+/// Consumers that must merge two registries of different provider types into
+/// one upstream-ordered list (the document-symbol hierarchical and legacy
+/// registries, see `DocumentSymbolService.orderedOutlineProviders`) read these
+/// values through [LanguageFeatureRegistry.orderedEntriesFor].
+class LanguageFeatureEntry<T> {
+  const LanguageFeatureEntry({
+    required this.provider,
+    required this.priority,
+    required this.registrationOrder,
+  });
+
+  final T provider;
+
+  /// Configured registration priority (upstream selector score counterpart).
+  final int priority;
+
+  /// Registration sequence (`Entry._time`); higher means registered later.
+  final int registrationOrder;
+}
+
 /// A priority-ordered set of providers selected by language id.
 class LanguageFeatureRegistry<T> {
   final List<_RegisteredProvider<T>> _entries = <_RegisteredProvider<T>>[];
   final List<void Function()> _changeListeners = <void Function()>[];
-  int _nextOrder = 0;
+
+  /// Process-wide registration sequence shared by every registry instance.
+  ///
+  /// Upstream `LanguageFeatureRegistry._clock` is per-registry, which is
+  /// enough because every feature type owns one registry. The port's two
+  /// document-symbol registries (`DocumentSymbolService.registry` and
+  /// `symbolInformationRegistry`) are one ordered provider pool upstream, so
+  /// their registration times must be comparable across the two instances.
+  /// A shared monotonic counter preserves the per-registry relative order
+  /// (`providersFor` only needs later-registration-first within a registry)
+  /// and lets the merged outline list break equal-priority ties by later
+  /// registration first, exactly like upstream `_compareByScoreAndTime`.
+  static int _registrationClock = 0;
 
   /// Registers [listener] for provider add/remove notifications.
   ///
@@ -177,8 +219,12 @@ class LanguageFeatureRegistry<T> {
     required T provider,
     int priority = 0,
   }) {
-    final _RegisteredProvider<T> entry =
-        _RegisteredProvider<T>(selector, provider, priority, _nextOrder++);
+    final _RegisteredProvider<T> entry = _RegisteredProvider<T>(
+      selector,
+      provider,
+      priority,
+      _registrationClock++,
+    );
     _entries.add(entry);
     _notifyChanged();
     bool disposed = false;
@@ -205,6 +251,21 @@ class LanguageFeatureRegistry<T> {
     return <T>[
       for (final _RegisteredProvider<T> entry in matched)
         if (entry.priority == highest) entry.provider,
+    ];
+  }
+
+  /// Matching providers with their ordering metadata, in upstream order
+  /// (`_compareByScoreAndTime`: higher priority first, equal priorities later
+  /// registration first). This is the port counterpart of the entries behind
+  /// upstream `LanguageFeatureRegistry.ordered(model)`.
+  List<LanguageFeatureEntry<T>> orderedEntriesFor(String languageId) {
+    return <LanguageFeatureEntry<T>>[
+      for (final _RegisteredProvider<T> entry in _matchingSorted(languageId))
+        LanguageFeatureEntry<T>(
+          provider: entry.provider,
+          priority: entry.priority,
+          registrationOrder: entry.order,
+        ),
     ];
   }
 

@@ -1,4 +1,4 @@
-// CSS document symbols.
+// CSS / SCSS / LESS document symbols.
 //
 // Port of `vscode-css-languageservice`'s `collectDocumentSymbols` and the two
 // public consumers (Monaco 0.57 `lib/umd/services/cssNavigation.js`):
@@ -14,8 +14,33 @@
 // Upstream mapping (LSP SymbolKind -> names/values):
 //   RuleSet selector -> Class (5)   @keyframes -> Class (5)
 //   @media             -> Module (2)  @font-face -> Class (5)
-//   SCSS/LESS-only kinds (Method 6, Function 12, Variable 13) are represented
-//   in [CssSymbolKind] for completeness but are never emitted for plain CSS.
+//   SCSS/LESS: VariableDeclaration ($name / @name) -> Variable (13),
+//   MixinDeclaration (@mixin name / LESS .name) -> Method (6),
+//   FunctionDeclaration (@function name) -> Function (12), and the SCSS
+//   `@at-root` rule (upstream parses it as a RuleSet) -> Class (5).
+//
+// SCSS/LESS are collected over `css_scss_less_parser.dart`'s AST using the
+// same `collectDocumentSymbols` walk rules as upstream:
+//   * variable declarations have no body (children never attach to them);
+//   * mixin/function symbols push their `Declarations` body; SCSS/LESS
+//     variables inside a `@keyframes` body attach to the keyframes symbol,
+//     while the keyframe selectors (`from`/`to`/`50%`) are not RuleSets
+//     upstream and produce no child symbols;
+//   * `@font-face` / `@keyframes` are only symbols where the language parser
+//     creates FontFace/Keyframe nodes: CSS/LESS turn them into UnknownAtRule
+//     directly inside a ruleset, SCSS accepts both there, and a directly
+//     nested `@font-face` in a LESS mixin body is a FontFace;
+//   * SCSS/LESS `@media` names come from the Medialist text: outer comments
+//     and whitespace are excluded, internal comments are kept, and an empty
+//     prelude still yields `@media ` with a zero-width selection at the
+//     opening brace (or semicolon when there is no block).
+//
+// Upstream SCSS/LESS parser quirks that the oracle records: LESS lookup
+// variable names stop before the final `]` (`@map[a` for `@map[a]: 1;`), and
+// the SCSS/LESS forest of non-symbol at-rules (`@supports`, `@layer`,
+// `@container`, `@page`, `@if`, `@for`, `@each`, `@while`, `@use`,
+// `@forward`, `@import`) still exposes any nested RuleSet/Variable symbols at
+// their enclosing body level.
 //
 // Symbol names follow upstream:
 //   * selector text exactly as written (`a`, `.card > h2`, `:root`, `#c::before`);
@@ -35,7 +60,10 @@
 // `Document`.
 
 import '../../textbuffer/range.dart';
+import 'css_language_mode.dart';
 import 'css_parser.dart';
+import 'css_scanner.dart';
+import 'css_scss_less_parser.dart';
 import 'css_text_document.dart';
 
 /// Symbol kinds emitted by the CSS service (upstream LSP `SymbolKind`).
@@ -141,6 +169,196 @@ class _SymbolCollector {
     return startCmp >= 0 && endCmp <= 0;
   }
 
+  // -------------------------------------------------------------------------
+  // SCSS/LESS + CSS context helpers.
+  // -------------------------------------------------------------------------
+
+  /// The nearest enclosing node that owns a declaration body, used to mirror
+  /// which language parser path created a `@font-face` / `@keyframes` node.
+  CssNode? _enclosingBodyOwner(CssNode node) {
+    for (CssNode? current = node.parent;
+        current != null;
+        current = current.parent) {
+      if (current is CssRuleSet ||
+          current is CssAtRule ||
+          current is CssMixinDeclaration ||
+          current is CssFunctionDeclaration ||
+          current is CssKeyframeRule) {
+        return current;
+      }
+    }
+    return null;
+  }
+
+  /// True for the RuleSet the SCSS/LESS parser creates for a keyframe
+  /// selector (`from { ... }`, `50% { ... }`). Upstream creates a
+  /// KeyframeSelector (not a RuleSet) and emits no symbol for it; a RuleSet
+  /// nested inside the selector body is still a regular symbol.
+  bool _isKeyframeSelectorRuleSet(CssRuleSet rule) {
+    final CssNode? parent = rule.parent;
+    if (parent is! CssDeclarations) return false;
+    final CssNode? owner = parent.parent;
+    return owner is CssAtRule && owner.kind == CssAtRuleKind.keyframes;
+  }
+
+  /// Only the at-rules upstream's `collectDocumentSymbols` recognises as
+  /// symbols, and only in the parser contexts that create their node types.
+  bool _atRuleIsSymbol(CssAtRule node) {
+    switch (node.kind) {
+      case CssAtRuleKind.media:
+        return true;
+      case CssAtRuleKind.fontFace:
+        if (parseResult.language == CssLanguage.scss) return true;
+        // CSS and LESS parse `@font-face` directly inside a ruleset as
+        // UnknownAtRule; top-level, media/supports/layer/container bodies and
+        // a directly nested LESS mixin body create FontFace.
+        return _enclosingBodyOwner(node) is! CssRuleSet;
+      case CssAtRuleKind.keyframes:
+        if (parseResult.language != CssLanguage.css) return true;
+        // CSS parses `@keyframes` directly inside a ruleset as UnknownAtRule;
+        // SCSS/LESS `_parseRuleSetDeclaration` accept it.
+        return _enclosingBodyOwner(node) is! CssRuleSet;
+      default:
+        return false;
+    }
+  }
+
+  /// All non-comment tokens between the at-keyword and the body `{` (or `;`).
+  Iterable<CssToken> _atRulePreludeTokens(CssAtRule node) sync* {
+    final int atEnd = node.start + 1 + node.name.length;
+    final int boundary = node.block?.start ?? node.semicolonOffset ?? node.end;
+    for (final CssToken token in parseResult.allTokens) {
+      if (token.type == CssTokenType.comment ||
+          token.type == CssTokenType.eof) {
+        continue;
+      }
+      if (token.start >= atEnd && token.end <= boundary) {
+        yield token;
+      }
+    }
+  }
+
+  /// `@media <medialist>` name + selection range.
+  ///
+  /// The CSS parser attaches the Medialist node (`node.prelude`). The
+  /// SCSS/LESS generic at-rule parser does not, so derive the same range from
+  /// the tokens: comments before/after the list are excluded, internal text is
+  /// kept verbatim. An empty list still yields `@media ` with a zero-width
+  /// selection at the opening `{` (or at the `;` when there is no block),
+  /// matching upstream's empty Medialist node.
+  ({String name, int selectionStart, int selectionEnd}) _mediaSymbol(
+    CssAtRule node,
+  ) {
+    final CssNode? prelude = node.prelude;
+    if (prelude != null) {
+      return (
+        name:
+            '@media ${parseResult.text.substring(prelude.start, prelude.end)}',
+        selectionStart: prelude.start,
+        selectionEnd: prelude.end,
+      );
+    }
+    CssToken? first;
+    CssToken? last;
+    for (final CssToken token in _atRulePreludeTokens(node)) {
+      first ??= token;
+      last = token;
+    }
+    if (first == null || last == null) {
+      final int boundary =
+          node.block?.start ?? node.semicolonOffset ?? node.end;
+      return (
+        name: '@media ',
+        selectionStart: boundary,
+        selectionEnd: boundary,
+      );
+    }
+    return (
+      name: '@media ${parseResult.text.substring(first.start, last.end)}',
+      selectionStart: first.start,
+      selectionEnd: last.end,
+    );
+  }
+
+  /// `@keyframes <identifier>` name + selection range.
+  ///
+  /// The CSS parser attaches `keyframeIdentifier`; the SCSS/LESS generic
+  /// at-rule parser does not, so derive it from the first non-comment prelude
+  /// token (SCSS ident, vendor-prefixed at-rule, LESS `@name` variable).
+  ({String name, int selectionStart, int selectionEnd}) _keyframesSymbol(
+    CssAtRule node,
+  ) {
+    final CssNode? identifier = node.keyframeIdentifier;
+    if (identifier != null) {
+      return (
+        name:
+            '@keyframes ${parseResult.text.substring(identifier.start, identifier.end)}',
+        selectionStart: identifier.start,
+        selectionEnd: identifier.end,
+      );
+    }
+    for (final CssToken token in _atRulePreludeTokens(node)) {
+      return (
+        name:
+            '@keyframes ${parseResult.text.substring(token.start, token.end)}',
+        selectionStart: token.start,
+        selectionEnd: token.end,
+      );
+    }
+    return (
+      name: '@keyframes ',
+      selectionStart: node.start,
+      selectionEnd: node.start,
+    );
+  }
+
+  /// SCSS `@at-root [query]` is parsed as a RuleSet upstream: a Class symbol
+  /// whose name/selection is the whole selector text (`@at-root` or
+  /// `@at-root (without: media)`), with the block as its body.
+  ({String name, int selectionStart, int selectionEnd})? _atRootSymbol(
+    CssAtRule node,
+  ) {
+    if (parseResult.language != CssLanguage.scss ||
+        node.lowerName != 'at-root') {
+      return null;
+    }
+    final int boundary = node.block?.start ?? node.semicolonOffset ?? node.end;
+    final String raw = parseResult.text
+        .substring(node.start, boundary)
+        .trimRight();
+    return (
+      name: raw,
+      selectionStart: node.start,
+      selectionEnd: node.start + raw.length,
+    );
+  }
+
+  /// Variable symbol name + selection range.
+  ///
+  /// Upstream's LESS lookup variable `Variable` node exposes `getText()`
+  /// (used for `getName()` and the selection range) ending one character
+  /// before the final `]`: `@map[a]: 1;` -> name/selection `@map[a`. The port
+  /// AST keeps the full `@map[a]` variable token, so reproduce the upstream
+  /// truncation here.
+  ({String name, int selectionStart, int selectionEnd}) _variableSymbol(
+    CssVariableDeclaration node,
+  ) {
+    final int selectionStart = node.variable.start;
+    String name = node.name;
+    if (name.startsWith('@') && name.contains('[') && name.endsWith(']')) {
+      name = name.substring(0, name.length - 1);
+    }
+    return (
+      name: name,
+      selectionStart: selectionStart,
+      selectionEnd: selectionStart + name.length,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Hierarchical (`findDocumentSymbols2`).
+  // -------------------------------------------------------------------------
+
   List<CssDocumentSymbol> collectHierarchical() {
     final List<CssDocumentSymbol> result = <CssDocumentSymbol>[];
     // parent symbol + body range (`declarations` of rule/at-rule/keyframe).
@@ -197,6 +415,7 @@ class _SymbolCollector {
     }
 
     void visitRuleSet(CssRuleSet rule) {
+      if (_isKeyframeSelectorRuleSet(rule)) return;
       final CssSelectorList? list = rule.selectorList;
       final CssDeclarations? body = rule.declarations;
       if (list == null) return;
@@ -220,33 +439,77 @@ class _SymbolCollector {
     parseResult.stylesheet.walk((CssNode node) {
       if (node is CssRuleSet) {
         visitRuleSet(node);
+      } else if (node is CssVariableDeclaration) {
+        final ({String name, int selectionStart, int selectionEnd}) variable =
+            _variableSymbol(node);
+        add(
+          variable.name,
+          CssSymbolKind.variable,
+          node.start,
+          node.end,
+          variable.selectionStart,
+          variable.selectionEnd,
+          null,
+        );
+      } else if (node is CssMixinDeclaration) {
+        add(
+          node.name,
+          CssSymbolKind.method,
+          node.start,
+          node.end,
+          node.identifier?.start,
+          node.identifier?.end,
+          node.declarations,
+        );
+      } else if (node is CssFunctionDeclaration) {
+        add(
+          node.name,
+          CssSymbolKind.function,
+          node.start,
+          node.end,
+          node.identifier?.start,
+          node.identifier?.end,
+          node.declarations,
+        );
       } else if (node is CssAtRule) {
+        final ({String name, int selectionStart, int selectionEnd})? atRoot =
+            _atRootSymbol(node);
+        if (atRoot != null) {
+          add(
+            atRoot.name,
+            CssSymbolKind.classKind,
+            node.start,
+            node.end,
+            atRoot.selectionStart,
+            atRoot.selectionEnd,
+            node.block,
+          );
+          return;
+        }
+        if (!_atRuleIsSymbol(node)) return;
         switch (node.kind) {
           case CssAtRuleKind.media:
-            final CssNode? prelude = node.prelude;
-            final String name =
-                '@media ${prelude == null ? '' : parseResult.text.substring(prelude.start, prelude.end)}';
+            final ({String name, int selectionStart, int selectionEnd}) media =
+                _mediaSymbol(node);
             add(
-              name,
+              media.name,
               CssSymbolKind.module,
               node.start,
               node.end,
-              prelude?.start,
-              prelude?.end,
+              media.selectionStart,
+              media.selectionEnd,
               node.block,
             );
           case CssAtRuleKind.keyframes:
-            final CssNode? identifier = node.keyframeIdentifier;
-            final String identifierText = identifier == null
-                ? ''
-                : parseResult.text.substring(identifier.start, identifier.end);
+            final ({String name, int selectionStart, int selectionEnd}) keyframes =
+                _keyframesSymbol(node);
             add(
-              '@keyframes $identifierText',
+              keyframes.name,
               CssSymbolKind.classKind,
               node.start,
               node.end,
-              identifier?.start,
-              identifier?.end,
+              keyframes.selectionStart,
+              keyframes.selectionEnd,
               node.block,
             );
           case CssAtRuleKind.fontFace:
@@ -270,6 +533,10 @@ class _SymbolCollector {
     return result;
   }
 
+  // -------------------------------------------------------------------------
+  // Flat (`findDocumentSymbols`).
+  // -------------------------------------------------------------------------
+
   List<CssSymbolInformation> collectFlat() {
     final List<CssSymbolInformation> result = <CssSymbolInformation>[];
 
@@ -290,6 +557,7 @@ class _SymbolCollector {
 
     parseResult.stylesheet.walk((CssNode node) {
       if (node is CssRuleSet) {
+        if (_isKeyframeSelectorRuleSet(node)) return;
         final CssSelectorList? list = node.selectorList;
         if (list == null) return;
         for (final CssSelector selector in list.selectors) {
@@ -300,23 +568,33 @@ class _SymbolCollector {
             node.end,
           );
         }
+      } else if (node is CssVariableDeclaration) {
+        final ({String name, int selectionStart, int selectionEnd}) variable =
+            _variableSymbol(node);
+        add(variable.name, CssSymbolKind.variable, node.start, node.end);
+      } else if (node is CssMixinDeclaration) {
+        add(node.name, CssSymbolKind.method, node.start, node.end);
+      } else if (node is CssFunctionDeclaration) {
+        add(node.name, CssSymbolKind.function, node.start, node.end);
       } else if (node is CssAtRule) {
+        final ({String name, int selectionStart, int selectionEnd})? atRoot =
+            _atRootSymbol(node);
+        if (atRoot != null) {
+          add(atRoot.name, CssSymbolKind.classKind, node.start, node.end);
+          return;
+        }
+        if (!_atRuleIsSymbol(node)) return;
         switch (node.kind) {
           case CssAtRuleKind.media:
-            final CssNode? prelude = node.prelude;
             add(
-              '@media ${prelude == null ? '' : parseResult.text.substring(prelude.start, prelude.end)}',
+              _mediaSymbol(node).name,
               CssSymbolKind.module,
               node.start,
               node.end,
             );
           case CssAtRuleKind.keyframes:
-            final CssNode? identifier = node.keyframeIdentifier;
-            final String identifierText = identifier == null
-                ? ''
-                : parseResult.text.substring(identifier.start, identifier.end);
             add(
-              '@keyframes $identifierText',
+              _keyframesSymbol(node).name,
               CssSymbolKind.classKind,
               node.start,
               node.end,
