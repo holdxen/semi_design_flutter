@@ -261,6 +261,9 @@ class SemiTreeController {
 
 /// 树形控件。
 ///
+/// [T] 是每个树节点（包含后代）的具体数据类型。`treeData` 的节点类型会推断
+/// [T]，节点类回调与渲染器因此可直接访问子类字段。
+///
 /// 数据归一（treeUtil.ts：`convertDataToEntities` + `flattenTreeData`）：
 /// `treeData` 拍平成 `flattenNodes`（展开/过滤后可见行），`keyEntities` 记录
 /// level/pos/parent 供级联勾选、祖先展开、缩进与 ARIA。展开（foundation.ts:696-752）：
@@ -278,10 +281,10 @@ class SemiTreeController {
 /// disableStrictly、scrollTo/preventScroll、searchRender 样式类、className/style
 /// （见 docs/semi_tree.md 差异清单）。★本移植新增：可选 [horizontalScroll]
 /// （默认 null 不横向滚动，保持上游 `overflow-x: hidden`；背景按可见区间重绘）。
-class SemiTree extends StatefulWidget {
+class SemiTree<T extends SemiTreeNodeData> extends StatefulWidget {
   const SemiTree({
     super.key,
-    this.treeData = const <SemiTreeNodeData>[],
+    this.treeData = const [],
     this.value,
     this.defaultValue,
     this.expandedKeys,
@@ -358,8 +361,8 @@ class SemiTree extends StatefulWidget {
   /// 例如把树放进圆角卡片里。`null` 保持上游方角。
   final double? rowBorderRadius;
 
-  /// 树数据（`List<SemiTreeNodeData>`；引用变化触发实体重建，建议 const/稳定引用）。
-  final List<SemiTreeNodeData> treeData;
+  /// 树数据（`List<T>`；引用变化触发实体重建，建议 const/稳定引用）。
+  final List<T> treeData;
 
   /// 选中值（单选用 key/value；多选用 List；非 null 即受控——交互只回调）。
   final Object? value;
@@ -407,7 +410,7 @@ class SemiTree extends StatefulWidget {
   /// 目录模式图标（folder/folder-open/file 兜底）。
   final bool directory;
 
-  /// 树级图标：Widget 或 [SemiTreeIconBuilder]（节点自身 icon 优先）。
+  /// 树级图标：Widget 或 `Widget Function(T)`（节点自身 icon 优先）。
   final Object? icon;
 
   /// 块级行（整行 hover/选中底色；false 时只染标题文字区）。
@@ -453,10 +456,10 @@ class SemiTree extends StatefulWidget {
   final double? expandIconSize;
 
   /// 标题渲染器。
-  final SemiTreeLabelBuilder? renderLabel;
+  final Widget Function(Object? label, T data, String searchWord)? renderLabel;
 
   /// 带行状态的标题渲染器（本移植新增）。与 [renderLabel] 同时给时本项优先。
-  final SemiTreeStatefulLabelBuilder? renderLabelWithState;
+  final Widget Function(SemiTreeRowState state, T data)? renderLabelWithState;
 
   /// 选择模式（本移植新增）。缺省时按 [multiple] 推断：`true` → checkbox，
   /// `false` → single，保持与上游一致。
@@ -493,15 +496,10 @@ class SemiTree extends StatefulWidget {
   final ValueChanged<Object?>? onChange;
 
   /// 选择回调（上游 `onSelect(selectedKey, selected, node)`；★单选恒 true quirk）。
-  final void Function(String selectedKey, bool selected, SemiTreeNodeData node)?
-  onSelect;
+  final void Function(String selectedKey, bool selected, T node)? onSelect;
 
   /// 展开回调（上游 `onExpand(expandedKeys, {expanded, node})`）。
-  final void Function(
-    List<String> expandedKeys,
-    bool expanded,
-    SemiTreeNodeData node,
-  )?
+  final void Function(List<String> expandedKeys, bool expanded, T node)?
   onExpand;
 
   /// 搜索回调（上游 `onSearch(input, filteredExpandedKeys)`）。
@@ -509,16 +507,16 @@ class SemiTree extends StatefulWidget {
   onSearch;
 
   /// 双击回调（上游 `onDoubleClick(e, node)`——去 DOM 事件）。
-  final ValueChanged<SemiTreeNodeData>? onDoubleClick;
+  final ValueChanged<T>? onDoubleClick;
 
   /// 右键回调（上游 `onContextMenu(e, node)`——去 DOM 事件）。
-  final ValueChanged<SemiTreeNodeData>? onContextMenu;
+  final ValueChanged<T>? onContextMenu;
 
   /// 根语义标签（上游 `aria-label`）。
   final String? semanticsLabel;
 
   @override
-  State<SemiTree> createState() => _SemiTreeState();
+  State<SemiTree<T>> createState() => _SemiTreeState<T>();
 }
 
 /// 实体（treeUtil.ts `convertDataToEntities`）。
@@ -566,7 +564,7 @@ class _NodeProps {
   final bool filtered;
 }
 
-class _SemiTreeState extends State<SemiTree> {
+class _SemiTreeState<T extends SemiTreeNodeData> extends State<SemiTree<T>> {
   late List<_TreeEntity> _roots = <_TreeEntity>[];
   late Map<String, _TreeEntity> _entities = <String, _TreeEntity>{};
   late Map<String, String> _valueEntities = <String, String>{};
@@ -643,7 +641,7 @@ class _SemiTreeState extends State<SemiTree> {
   }
 
   @override
-  void didUpdateWidget(SemiTree oldWidget) {
+  void didUpdateWidget(SemiTree<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller?._detach(this);
@@ -774,7 +772,7 @@ class _SemiTreeState extends State<SemiTree> {
         ? (_entities.values.isEmpty ? null : _entities.values.first)
         : _entities[keys.first];
     if (sample != null) {
-      widget.onExpand?.call(keys.toList(), keys.isNotEmpty, sample.data);
+      widget.onExpand?.call(keys.toList(), keys.isNotEmpty, sample.data as T);
     }
   }
 
@@ -847,6 +845,14 @@ class _SemiTreeState extends State<SemiTree> {
     _roots = roots;
     _entities = entities;
     _valueEntities = valueEntities;
+  }
+
+  T _typedNode(SemiTreeNodeData data) {
+    if (data is T) return data;
+    throw FlutterError(
+      'SemiTree<$T> expects every tree node (including descendants) to be '
+      'an instance of $T, but encountered ${data.runtimeType} at key "${data.key}".',
+    );
   }
 
   static bool _listEquals<T>(List<T>? a, List<T>? b) {
@@ -1199,6 +1205,9 @@ class _SemiTreeState extends State<SemiTree> {
       'icon' => data.icon?.toString() ?? '',
       _ => '',
     };
+    if (filter is bool Function(String, String, T)) {
+      return filter(input, target, _typedNode(data));
+    }
     if (filter is SemiTreeFilter) {
       return filter(input, target, data);
     }
@@ -1366,7 +1375,11 @@ class _SemiTreeState extends State<SemiTree> {
   /// 统一提交选中集合：受控时只回调，非受控时改内部状态。
   void _emitSelection(Set<String> keys, _TreeEntity entity) {
     final list = keys.toList();
-    widget.onSelect?.call(entity.key, keys.contains(entity.key), entity.data);
+    widget.onSelect?.call(
+      entity.key,
+      keys.contains(entity.key),
+      _typedNode(entity.data),
+    );
     if (!_selectionControlled) {
       setState(() => _selectedKeys = list);
     }
@@ -1377,7 +1390,7 @@ class _SemiTreeState extends State<SemiTree> {
     final key = entity.key;
     final selected = _selectedKeys.contains(key);
     // foundation.ts:594 ★单选恒 notifySelect(key, true) quirk。
-    widget.onSelect?.call(key, true, entity.data);
+    widget.onSelect?.call(key, true, _typedNode(entity.data));
     if (selected) {
       return;
     }
@@ -1405,7 +1418,7 @@ class _SemiTreeState extends State<SemiTree> {
         targetStatus = true;
       }
       target = key;
-      widget.onSelect?.call(target, targetStatus, entity.data);
+      widget.onSelect?.call(target, targetStatus, _typedNode(entity.data));
       _notifyMultipleValue(next);
       if (!_valueControlled && !_selectionControlled) {
         setState(() => _realChecked = next);
@@ -1418,7 +1431,7 @@ class _SemiTreeState extends State<SemiTree> {
     final result = targetStatus
         ? _checkedForChecked(key)
         : _checkedForUnchecked(key);
-    widget.onSelect?.call(key, targetStatus, entity.data);
+    widget.onSelect?.call(key, targetStatus, _typedNode(entity.data));
     _notifyMultipleValue(result.$1);
     if (!_valueControlled && !_selectionControlled) {
       setState(() {
@@ -1488,7 +1501,11 @@ class _SemiTreeState extends State<SemiTree> {
         );
       });
     }
-    widget.onExpand?.call(expandedKeys.toList(), !wasExpanded, entity.data);
+    widget.onExpand?.call(
+      expandedKeys.toList(),
+      !wasExpanded,
+      _typedNode(entity.data),
+    );
   }
 
   void _handleCheck(_TreeEntity entity) {
@@ -1499,7 +1516,7 @@ class _SemiTreeState extends State<SemiTree> {
   }
 
   void _handleDoubleTap(_TreeEntity entity) {
-    widget.onDoubleClick?.call(entity.data);
+    widget.onDoubleClick?.call(_typedNode(entity.data));
     if (widget.expandAction == SemiTreeExpandAction.doubleClick) {
       _toggleExpand(entity);
     }
@@ -1774,6 +1791,11 @@ class _SemiTreeState extends State<SemiTree> {
   ) {
     final entity = flat.entity;
     final props = _nodeProps(entity);
+    final treeIconBuilder = widget.icon;
+    final Widget Function(SemiTreeNodeData)? adaptedTreeIcon =
+        treeIconBuilder is Widget Function(T)
+        ? (data) => treeIconBuilder(_typedNode(data))
+        : null;
     return _TreeRow(
       key: ValueKey(entity.key),
       eventKey: entity.key,
@@ -1791,10 +1813,16 @@ class _SemiTreeState extends State<SemiTree> {
       multiple: widget.multiple,
       labelEllipsis: _labelEllipsis,
       directory: widget.directory,
-      treeIcon: widget.icon,
+      treeIcon: adaptedTreeIcon ?? widget.icon,
       expandIcon: widget.expandIcon,
-      renderLabel: widget.renderLabel,
-      renderLabelWithState: widget.renderLabelWithState,
+      renderLabel: widget.renderLabel == null
+          ? null
+          : (label, data, word) =>
+                widget.renderLabel!(label, _typedNode(data), word),
+      renderLabelWithState: widget.renderLabelWithState == null
+          ? null
+          : (state, data) =>
+                widget.renderLabelWithState!(state, _typedNode(data)),
       rowBorderRadius: widget.rowBorderRadius,
       expandIconSize: widget.expandIconSize,
       keyword: _inputValue,
@@ -1805,7 +1833,7 @@ class _SemiTreeState extends State<SemiTree> {
       onDoubleTap: () => _handleDoubleTap(entity),
       onToggleExpand: () => _toggleExpand(entity),
       onCheck: () => _handleCheck(entity),
-      onContextMenu: () => widget.onContextMenu?.call(entity.data),
+      onContextMenu: () => widget.onContextMenu?.call(_typedNode(entity.data)),
     );
   }
 }

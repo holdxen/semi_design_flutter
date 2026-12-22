@@ -69,6 +69,18 @@ const data = <SemiTreeNodeData>[
   SemiTreeNodeData(key: 'd', label: 'D', isLeaf: true),
 ];
 
+class _CustomTreeNode extends SemiTreeNodeData {
+  const _CustomTreeNode({
+    required super.key,
+    required this.extra,
+    super.label,
+    super.children,
+    super.isLeaf,
+  });
+
+  final int extra;
+}
+
 Future<void> pumpTree(WidgetTester tester, Widget tree) async {
   await tester.binding.setSurfaceSize(const Size(800, 600));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -524,6 +536,43 @@ void main() {
   });
 
   group('behavior', () {
+    testWidgets('generic tree callbacks retain custom node subtype', (
+      tester,
+    ) async {
+      const customData = <_CustomTreeNode>[
+        _CustomTreeNode(
+          key: 'custom-root',
+          label: 'Custom root',
+          extra: 10,
+          children: <_CustomTreeNode>[
+            _CustomTreeNode(
+              key: 'custom-child',
+              label: 'Custom child',
+              extra: 20,
+              isLeaf: true,
+            ),
+          ],
+        ),
+      ];
+      final typedValues = <int>[];
+      await pumpHost(
+        tester,
+        SemiTree<_CustomTreeNode>(
+          treeData: customData,
+          onSelect: (key, selected, node) => typedValues.add(node.extra),
+          onExpand: (keys, expanded, node) => typedValues.add(node.extra),
+          renderLabelWithState: (state, node) =>
+              Text('${node.label}:${node.extra}:${state.selected}'),
+        ),
+      );
+      await tester.tap(expandArrow('custom-root'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Custom child:20:false'));
+      await tester.pump();
+      expect(typedValues, [10, 20]);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('expands/collapses with motion, selects and logs changes', (
       tester,
     ) async {
@@ -914,10 +963,7 @@ void main() {
       ];
       await pumpHost(
         tester,
-        SemiTree(
-          treeData: treeData,
-          loadingKeys: const <String>{'lazy'},
-        ),
+        SemiTree(treeData: treeData, loadingKeys: const <String>{'lazy'}),
       );
       await tester.pump();
       expect(find.byType(SemiSpin), findsOneWidget);
@@ -952,11 +998,20 @@ void main() {
       expect(tester.takeException(), isNull);
     });
     testWidgets('empty state honors emptyContent', (tester) async {
-      await pumpHost(tester, const SemiTree(treeData: []));
+      await pumpHost(
+        tester,
+        const SemiTree<SemiTreeNodeData>(treeData: <SemiTreeNodeData>[]),
+      );
       await tester.pump();
       expect(find.byKey(SemiTree.emptyKey), findsOneWidget);
       expect(find.text('暂无数据'), findsOneWidget);
-      await pumpHost(tester, const SemiTree(treeData: [], emptyContent: '空'));
+      await pumpHost(
+        tester,
+        const SemiTree<SemiTreeNodeData>(
+          treeData: <SemiTreeNodeData>[],
+          emptyContent: '空',
+        ),
+      );
       await tester.pump();
       expect(find.text('空'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -1401,7 +1456,9 @@ void main() {
         );
 
         await tapRow(tester, 'D');
-        expect(changes, [<String>{'d'}]);
+        expect(changes, [
+          <String>{'d'},
+        ]);
         // 受控：B 保持选中底色，D 不被内部改成选中。
         expect(rowBg(tester, 'B'), resolved.colorTreeOptionBgActive);
         expect(rowBg(tester, 'D'), isNot(resolved.colorTreeOptionBgActive));
@@ -1422,7 +1479,9 @@ void main() {
         );
 
         await tapRow(tester, 'D');
-        expect(changes, [<String>{'d'}]);
+        expect(changes, [
+          <String>{'d'},
+        ]);
         var boxes = tester
             .widgetList<SemiCheckbox>(find.byType(SemiCheckbox))
             .toList();

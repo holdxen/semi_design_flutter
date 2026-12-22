@@ -704,7 +704,8 @@ class _SemiTransferState extends State<SemiTransfer> {
             key: entity.internalKey,
             label: item.label,
             value: item.value ?? entity.internalKey,
-            isLeaf: item.isLeaf ??
+            isLeaf:
+                item.isLeaf ??
                 (widget.treeProps?.loadData != null &&
                         !_treeLoadedKeys.contains(item.key)
                     ? false
@@ -1275,7 +1276,7 @@ class _SemiTransferState extends State<SemiTransfer> {
     ];
     return KeyedSubtree(
       key: SemiTransfer.leftListKey,
-      child: SemiTree(
+      child: SemiTree<SemiTreeNodeData>(
         treeData: _treeNodes,
         value: selectedValues,
         multiple: true,
