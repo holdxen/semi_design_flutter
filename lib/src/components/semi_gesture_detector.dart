@@ -3,77 +3,77 @@ import 'package:flutter/widgets.dart';
 
 /// Shared gesture entry point for Semi components.
 ///
-/// The default constructor preserves Flutter's [GestureDetector] behavior.
+/// The default constructor delegates to a Flutter [GestureDetector] widget.
 /// Use [SemiGestureDetector.serialTap] when the first tap must take effect
 /// immediately even if it is followed by a double tap.
-class SemiGestureDetector extends GestureDetector {
-  SemiGestureDetector({
+class SemiGestureDetector extends StatelessWidget {
+  const SemiGestureDetector({
     super.key,
-    super.child,
-    super.onTapDown,
-    super.onTapUp,
-    super.onTap,
-    super.onTapMove,
-    super.onTapCancel,
-    super.onSecondaryTap,
-    super.onSecondaryTapDown,
-    super.onSecondaryTapUp,
-    super.onSecondaryTapCancel,
-    super.onTertiaryTapDown,
-    super.onTertiaryTapUp,
-    super.onTertiaryTapCancel,
-    super.onDoubleTapDown,
-    super.onDoubleTap,
-    super.onDoubleTapCancel,
-    super.onLongPressDown,
-    super.onLongPressCancel,
-    super.onLongPress,
-    super.onLongPressStart,
-    super.onLongPressMoveUpdate,
-    super.onLongPressUp,
-    super.onLongPressEnd,
-    super.onSecondaryLongPressDown,
-    super.onSecondaryLongPressCancel,
-    super.onSecondaryLongPress,
-    super.onSecondaryLongPressStart,
-    super.onSecondaryLongPressMoveUpdate,
-    super.onSecondaryLongPressUp,
-    super.onSecondaryLongPressEnd,
-    super.onTertiaryLongPressDown,
-    super.onTertiaryLongPressCancel,
-    super.onTertiaryLongPress,
-    super.onTertiaryLongPressStart,
-    super.onTertiaryLongPressMoveUpdate,
-    super.onTertiaryLongPressUp,
-    super.onTertiaryLongPressEnd,
-    super.onVerticalDragDown,
-    super.onVerticalDragStart,
-    super.onVerticalDragUpdate,
-    super.onVerticalDragEnd,
-    super.onVerticalDragCancel,
-    super.onHorizontalDragDown,
-    super.onHorizontalDragStart,
-    super.onHorizontalDragUpdate,
-    super.onHorizontalDragEnd,
-    super.onHorizontalDragCancel,
-    super.onForcePressStart,
-    super.onForcePressPeak,
-    super.onForcePressUpdate,
-    super.onForcePressEnd,
-    super.onPanDown,
-    super.onPanStart,
-    super.onPanUpdate,
-    super.onPanEnd,
-    super.onPanCancel,
-    super.onScaleStart,
-    super.onScaleUpdate,
-    super.onScaleEnd,
-    super.behavior,
-    super.excludeFromSemantics,
-    super.dragStartBehavior,
-    super.trackpadScrollCausesScale,
-    super.trackpadScrollToScaleFactor,
-    super.supportedDevices,
+    this.child,
+    this.onTapDown,
+    this.onTapUp,
+    this.onTap,
+    this.onTapMove,
+    this.onTapCancel,
+    this.onSecondaryTap,
+    this.onSecondaryTapDown,
+    this.onSecondaryTapUp,
+    this.onSecondaryTapCancel,
+    this.onTertiaryTapDown,
+    this.onTertiaryTapUp,
+    this.onTertiaryTapCancel,
+    this.onDoubleTapDown,
+    this.onDoubleTap,
+    this.onDoubleTapCancel,
+    this.onLongPressDown,
+    this.onLongPressCancel,
+    this.onLongPress,
+    this.onLongPressStart,
+    this.onLongPressMoveUpdate,
+    this.onLongPressUp,
+    this.onLongPressEnd,
+    this.onSecondaryLongPressDown,
+    this.onSecondaryLongPressCancel,
+    this.onSecondaryLongPress,
+    this.onSecondaryLongPressStart,
+    this.onSecondaryLongPressMoveUpdate,
+    this.onSecondaryLongPressUp,
+    this.onSecondaryLongPressEnd,
+    this.onTertiaryLongPressDown,
+    this.onTertiaryLongPressCancel,
+    this.onTertiaryLongPress,
+    this.onTertiaryLongPressStart,
+    this.onTertiaryLongPressMoveUpdate,
+    this.onTertiaryLongPressUp,
+    this.onTertiaryLongPressEnd,
+    this.onVerticalDragDown,
+    this.onVerticalDragStart,
+    this.onVerticalDragUpdate,
+    this.onVerticalDragEnd,
+    this.onVerticalDragCancel,
+    this.onHorizontalDragDown,
+    this.onHorizontalDragStart,
+    this.onHorizontalDragUpdate,
+    this.onHorizontalDragEnd,
+    this.onHorizontalDragCancel,
+    this.onForcePressStart,
+    this.onForcePressPeak,
+    this.onForcePressUpdate,
+    this.onForcePressEnd,
+    this.onPanDown,
+    this.onPanStart,
+    this.onPanUpdate,
+    this.onPanEnd,
+    this.onPanCancel,
+    this.onScaleStart,
+    this.onScaleUpdate,
+    this.onScaleEnd,
+    this.behavior,
+    this.excludeFromSemantics = false,
+    this.dragStartBehavior = DragStartBehavior.start,
+    this.trackpadScrollCausesScale = false,
+    this.trackpadScrollToScaleFactor = kDefaultTrackpadScrollToScaleFactor,
+    this.supportedDevices,
   }) : _serialTap = false,
        tapFilter = null;
 
@@ -86,75 +86,141 @@ class SemiGestureDetector extends GestureDetector {
   /// a nested ordinary tap recognizer. Keep independent controls outside its
   /// hit region, or reject their pointer downs with [tapFilter]. The filter
   /// applies to primary, secondary, and tertiary taps, but not drag or scale.
-  SemiGestureDetector.serialTap({
+  const SemiGestureDetector.serialTap({
     super.key,
-    super.child,
-    super.onTapDown,
-    super.onTapUp,
-    super.onTap,
-    super.onTapMove,
-    super.onTapCancel,
-    super.onSecondaryTap,
-    super.onSecondaryTapDown,
-    super.onSecondaryTapUp,
-    super.onSecondaryTapCancel,
-    super.onTertiaryTapDown,
-    super.onTertiaryTapUp,
-    super.onTertiaryTapCancel,
-    super.onDoubleTapDown,
-    super.onDoubleTap,
-    super.onDoubleTapCancel,
-    super.onLongPressDown,
-    super.onLongPressCancel,
-    super.onLongPress,
-    super.onLongPressStart,
-    super.onLongPressMoveUpdate,
-    super.onLongPressUp,
-    super.onLongPressEnd,
-    super.onSecondaryLongPressDown,
-    super.onSecondaryLongPressCancel,
-    super.onSecondaryLongPress,
-    super.onSecondaryLongPressStart,
-    super.onSecondaryLongPressMoveUpdate,
-    super.onSecondaryLongPressUp,
-    super.onSecondaryLongPressEnd,
-    super.onTertiaryLongPressDown,
-    super.onTertiaryLongPressCancel,
-    super.onTertiaryLongPress,
-    super.onTertiaryLongPressStart,
-    super.onTertiaryLongPressMoveUpdate,
-    super.onTertiaryLongPressUp,
-    super.onTertiaryLongPressEnd,
-    super.onVerticalDragDown,
-    super.onVerticalDragStart,
-    super.onVerticalDragUpdate,
-    super.onVerticalDragEnd,
-    super.onVerticalDragCancel,
-    super.onHorizontalDragDown,
-    super.onHorizontalDragStart,
-    super.onHorizontalDragUpdate,
-    super.onHorizontalDragEnd,
-    super.onHorizontalDragCancel,
-    super.onForcePressStart,
-    super.onForcePressPeak,
-    super.onForcePressUpdate,
-    super.onForcePressEnd,
-    super.onPanDown,
-    super.onPanStart,
-    super.onPanUpdate,
-    super.onPanEnd,
-    super.onPanCancel,
-    super.onScaleStart,
-    super.onScaleUpdate,
-    super.onScaleEnd,
-    super.behavior,
-    super.excludeFromSemantics,
-    super.dragStartBehavior,
-    super.trackpadScrollCausesScale,
-    super.trackpadScrollToScaleFactor,
-    super.supportedDevices,
+    this.child,
+    this.onTapDown,
+    this.onTapUp,
+    this.onTap,
+    this.onTapMove,
+    this.onTapCancel,
+    this.onSecondaryTap,
+    this.onSecondaryTapDown,
+    this.onSecondaryTapUp,
+    this.onSecondaryTapCancel,
+    this.onTertiaryTapDown,
+    this.onTertiaryTapUp,
+    this.onTertiaryTapCancel,
+    this.onDoubleTapDown,
+    this.onDoubleTap,
+    this.onDoubleTapCancel,
+    this.onLongPressDown,
+    this.onLongPressCancel,
+    this.onLongPress,
+    this.onLongPressStart,
+    this.onLongPressMoveUpdate,
+    this.onLongPressUp,
+    this.onLongPressEnd,
+    this.onSecondaryLongPressDown,
+    this.onSecondaryLongPressCancel,
+    this.onSecondaryLongPress,
+    this.onSecondaryLongPressStart,
+    this.onSecondaryLongPressMoveUpdate,
+    this.onSecondaryLongPressUp,
+    this.onSecondaryLongPressEnd,
+    this.onTertiaryLongPressDown,
+    this.onTertiaryLongPressCancel,
+    this.onTertiaryLongPress,
+    this.onTertiaryLongPressStart,
+    this.onTertiaryLongPressMoveUpdate,
+    this.onTertiaryLongPressUp,
+    this.onTertiaryLongPressEnd,
+    this.onVerticalDragDown,
+    this.onVerticalDragStart,
+    this.onVerticalDragUpdate,
+    this.onVerticalDragEnd,
+    this.onVerticalDragCancel,
+    this.onHorizontalDragDown,
+    this.onHorizontalDragStart,
+    this.onHorizontalDragUpdate,
+    this.onHorizontalDragEnd,
+    this.onHorizontalDragCancel,
+    this.onForcePressStart,
+    this.onForcePressPeak,
+    this.onForcePressUpdate,
+    this.onForcePressEnd,
+    this.onPanDown,
+    this.onPanStart,
+    this.onPanUpdate,
+    this.onPanEnd,
+    this.onPanCancel,
+    this.onScaleStart,
+    this.onScaleUpdate,
+    this.onScaleEnd,
+    this.behavior,
+    this.excludeFromSemantics = false,
+    this.dragStartBehavior = DragStartBehavior.start,
+    this.trackpadScrollCausesScale = false,
+    this.trackpadScrollToScaleFactor = kDefaultTrackpadScrollToScaleFactor,
+    this.supportedDevices,
     this.tapFilter,
   }) : _serialTap = true;
+
+  final Widget? child;
+  final GestureTapDownCallback? onTapDown;
+  final GestureTapUpCallback? onTapUp;
+  final GestureTapCallback? onTap;
+  final GestureTapMoveCallback? onTapMove;
+  final GestureTapCancelCallback? onTapCancel;
+  final GestureTapCallback? onSecondaryTap;
+  final GestureTapDownCallback? onSecondaryTapDown;
+  final GestureTapUpCallback? onSecondaryTapUp;
+  final GestureTapCancelCallback? onSecondaryTapCancel;
+  final GestureTapDownCallback? onTertiaryTapDown;
+  final GestureTapUpCallback? onTertiaryTapUp;
+  final GestureTapCancelCallback? onTertiaryTapCancel;
+  final GestureTapDownCallback? onDoubleTapDown;
+  final GestureTapCallback? onDoubleTap;
+  final GestureTapCancelCallback? onDoubleTapCancel;
+  final GestureLongPressDownCallback? onLongPressDown;
+  final GestureLongPressCancelCallback? onLongPressCancel;
+  final GestureLongPressCallback? onLongPress;
+  final GestureLongPressStartCallback? onLongPressStart;
+  final GestureLongPressMoveUpdateCallback? onLongPressMoveUpdate;
+  final GestureLongPressUpCallback? onLongPressUp;
+  final GestureLongPressEndCallback? onLongPressEnd;
+  final GestureLongPressDownCallback? onSecondaryLongPressDown;
+  final GestureLongPressCancelCallback? onSecondaryLongPressCancel;
+  final GestureLongPressCallback? onSecondaryLongPress;
+  final GestureLongPressStartCallback? onSecondaryLongPressStart;
+  final GestureLongPressMoveUpdateCallback? onSecondaryLongPressMoveUpdate;
+  final GestureLongPressUpCallback? onSecondaryLongPressUp;
+  final GestureLongPressEndCallback? onSecondaryLongPressEnd;
+  final GestureLongPressDownCallback? onTertiaryLongPressDown;
+  final GestureLongPressCancelCallback? onTertiaryLongPressCancel;
+  final GestureLongPressCallback? onTertiaryLongPress;
+  final GestureLongPressStartCallback? onTertiaryLongPressStart;
+  final GestureLongPressMoveUpdateCallback? onTertiaryLongPressMoveUpdate;
+  final GestureLongPressUpCallback? onTertiaryLongPressUp;
+  final GestureLongPressEndCallback? onTertiaryLongPressEnd;
+  final GestureDragDownCallback? onVerticalDragDown;
+  final GestureDragStartCallback? onVerticalDragStart;
+  final GestureDragUpdateCallback? onVerticalDragUpdate;
+  final GestureDragEndCallback? onVerticalDragEnd;
+  final GestureDragCancelCallback? onVerticalDragCancel;
+  final GestureDragDownCallback? onHorizontalDragDown;
+  final GestureDragStartCallback? onHorizontalDragStart;
+  final GestureDragUpdateCallback? onHorizontalDragUpdate;
+  final GestureDragEndCallback? onHorizontalDragEnd;
+  final GestureDragCancelCallback? onHorizontalDragCancel;
+  final GestureForcePressStartCallback? onForcePressStart;
+  final GestureForcePressPeakCallback? onForcePressPeak;
+  final GestureForcePressUpdateCallback? onForcePressUpdate;
+  final GestureForcePressEndCallback? onForcePressEnd;
+  final GestureDragDownCallback? onPanDown;
+  final GestureDragStartCallback? onPanStart;
+  final GestureDragUpdateCallback? onPanUpdate;
+  final GestureDragEndCallback? onPanEnd;
+  final GestureDragCancelCallback? onPanCancel;
+  final GestureScaleStartCallback? onScaleStart;
+  final GestureScaleUpdateCallback? onScaleUpdate;
+  final GestureScaleEndCallback? onScaleEnd;
+  final HitTestBehavior? behavior;
+  final bool excludeFromSemantics;
+  final DragStartBehavior dragStartBehavior;
+  final bool trackpadScrollCausesScale;
+  final Offset trackpadScrollToScaleFactor;
+  final Set<PointerDeviceKind>? supportedDevices;
 
   final bool _serialTap;
 
@@ -163,12 +229,85 @@ class SemiGestureDetector extends GestureDetector {
 
   @override
   Widget build(BuildContext context) {
-    final base = super.build(context);
-    if (!_serialTap) return base;
+    final flutterDetector = GestureDetector(
+      onTapDown: onTapDown,
+      onTapUp: onTapUp,
+      onTap: onTap,
+      onTapMove: onTapMove,
+      onTapCancel: onTapCancel,
+      onSecondaryTap: onSecondaryTap,
+      onSecondaryTapDown: onSecondaryTapDown,
+      onSecondaryTapUp: onSecondaryTapUp,
+      onSecondaryTapCancel: onSecondaryTapCancel,
+      onTertiaryTapDown: onTertiaryTapDown,
+      onTertiaryTapUp: onTertiaryTapUp,
+      onTertiaryTapCancel: onTertiaryTapCancel,
+      onDoubleTapDown: onDoubleTapDown,
+      onDoubleTap: onDoubleTap,
+      onDoubleTapCancel: onDoubleTapCancel,
+      onLongPressDown: onLongPressDown,
+      onLongPressCancel: onLongPressCancel,
+      onLongPress: onLongPress,
+      onLongPressStart: onLongPressStart,
+      onLongPressMoveUpdate: onLongPressMoveUpdate,
+      onLongPressUp: onLongPressUp,
+      onLongPressEnd: onLongPressEnd,
+      onSecondaryLongPressDown: onSecondaryLongPressDown,
+      onSecondaryLongPressCancel: onSecondaryLongPressCancel,
+      onSecondaryLongPress: onSecondaryLongPress,
+      onSecondaryLongPressStart: onSecondaryLongPressStart,
+      onSecondaryLongPressMoveUpdate: onSecondaryLongPressMoveUpdate,
+      onSecondaryLongPressUp: onSecondaryLongPressUp,
+      onSecondaryLongPressEnd: onSecondaryLongPressEnd,
+      onTertiaryLongPressDown: onTertiaryLongPressDown,
+      onTertiaryLongPressCancel: onTertiaryLongPressCancel,
+      onTertiaryLongPress: onTertiaryLongPress,
+      onTertiaryLongPressStart: onTertiaryLongPressStart,
+      onTertiaryLongPressMoveUpdate: onTertiaryLongPressMoveUpdate,
+      onTertiaryLongPressUp: onTertiaryLongPressUp,
+      onTertiaryLongPressEnd: onTertiaryLongPressEnd,
+      onVerticalDragDown: onVerticalDragDown,
+      onVerticalDragStart: onVerticalDragStart,
+      onVerticalDragUpdate: onVerticalDragUpdate,
+      onVerticalDragEnd: onVerticalDragEnd,
+      onVerticalDragCancel: onVerticalDragCancel,
+      onHorizontalDragDown: onHorizontalDragDown,
+      onHorizontalDragStart: onHorizontalDragStart,
+      onHorizontalDragUpdate: onHorizontalDragUpdate,
+      onHorizontalDragEnd: onHorizontalDragEnd,
+      onHorizontalDragCancel: onHorizontalDragCancel,
+      onForcePressStart: onForcePressStart,
+      onForcePressPeak: onForcePressPeak,
+      onForcePressUpdate: onForcePressUpdate,
+      onForcePressEnd: onForcePressEnd,
+      onPanDown: onPanDown,
+      onPanStart: onPanStart,
+      onPanUpdate: onPanUpdate,
+      onPanEnd: onPanEnd,
+      onPanCancel: onPanCancel,
+      onScaleStart: onScaleStart,
+      onScaleUpdate: onScaleUpdate,
+      onScaleEnd: onScaleEnd,
+      behavior: behavior,
+      excludeFromSemantics: excludeFromSemantics,
+      dragStartBehavior: dragStartBehavior,
+      trackpadScrollCausesScale: trackpadScrollCausesScale,
+      trackpadScrollToScaleFactor: trackpadScrollToScaleFactor,
+      supportedDevices: supportedDevices,
+      child: child,
+    );
+    if (!_serialTap) return flutterDetector;
+    return _buildSerialTap(context, flutterDetector);
+  }
 
-    // Keep the SDK's recognizer factories for non-tap gestures, including
-    // their MediaQuery, semantics, and scroll configuration handling.
-    final raw = base as RawGestureDetector;
+  Widget _buildSerialTap(
+    BuildContext context,
+    GestureDetector flutterDetector,
+  ) {
+    // Reuse the SDK's recognizer factories for non-tap gestures, including
+    // their MediaQuery, semantics, and scroll configuration handling. Build
+    // the SDK detector here so only one set of recognizers enters the arena.
+    final raw = flutterDetector.build(context) as RawGestureDetector;
     final gestures = Map<Type, GestureRecognizerFactory>.of(raw.gestures)
       ..remove(TapGestureRecognizer)
       ..remove(DoubleTapGestureRecognizer);

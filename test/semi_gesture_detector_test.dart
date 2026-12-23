@@ -28,6 +28,8 @@ void main() {
       ),
     );
     final target = find.byKey(_target);
+    expect(find.byType(GestureDetector), findsNothing);
+    expect(find.byType(RawGestureDetector), findsOneWidget);
     await tester.tap(target, kind: PointerDeviceKind.mouse);
     expect(events, ['tap']);
     for (var i = 0; i < 3; i++) {
@@ -172,6 +174,7 @@ void main() {
         SemiGestureDetector(
           key: _target,
           behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
           onHorizontalDragUpdate: (_) => drags++,
           onSecondaryTap: () => secondaryTaps++,
           child: const SizedBox.square(dimension: 100),
@@ -179,6 +182,12 @@ void main() {
       ),
     );
     final target = find.byKey(_target);
+    expect(tester.widget(target), isNot(isA<GestureDetector>()));
+    final inner = tester.widget<GestureDetector>(
+      find.descendant(of: target, matching: find.byType(GestureDetector)),
+    );
+    expect(inner.behavior, HitTestBehavior.opaque);
+    expect(inner.dragStartBehavior, DragStartBehavior.down);
     await tester.drag(target, const Offset(100, 0));
     await tester.tap(
       target,
