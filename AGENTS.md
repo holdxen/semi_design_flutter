@@ -13,7 +13,7 @@ When the user asks about VS Code or Monaco Editor source code, look in these dir
 
 # Component gestures
 
-- Use `SemiGestureDetector` for new or updated component call sites instead of invoking Flutter's `GestureDetector` directly. Use its default constructor to preserve Flutter behavior; set `immediateTap: true` only when the first tap must run immediately and a later tap should trigger `onDoubleTap`. It uses ordinary tap competition, so independently tappable children keep priority.
+- Use `SemiGestureDetector` for new or updated component call sites instead of invoking Flutter's `GestureDetector` directly. It never registers a native `DoubleTapGestureRecognizer`: every primary tap fires `onTap` immediately after winning the arena, and every non-overlapping pair (within `doubleTapTimeout` / `doubleTapSlop`, honouring `doubleTapMinTime`) additionally fires `onDoubleTap` / `onDoubleTapDown` / `onDoubleTapCancel` on the even-numbered tap. Ordinary tap competition applies, so independently tappable children keep priority. The serial counting lives in `CustomSerialTapGestureRecognizer` (`lib/src/components/custom_serial_tap_gesture_recognizer.dart`).
 
 # Diff editor maintenance policy
 

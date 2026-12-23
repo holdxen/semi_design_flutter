@@ -2365,7 +2365,6 @@ class _TreeRowState extends State<_TreeRow> {
       child: SemiGestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
-        immediateTap: true,
         onTapDown: (_) => _setPressed(true),
         onTapUp: (_) => _setPressed(false),
         onTapCancel: () => _setPressed(false),
