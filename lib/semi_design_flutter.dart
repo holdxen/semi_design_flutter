@@ -12,6 +12,7 @@ export 'src/theme/semi_spin_theme_data.dart';
 export 'src/localization/semi_localizations.dart';
 export 'src/app/semi_app.dart';
 export 'src/app/semi_scroll_behavior.dart';
+export 'src/components/semi_gesture_detector.dart';
 export 'src/components/typography/format_numeral.dart';
 export 'src/components/typography/semi_numeral.dart';
 export 'src/components/typography/semi_paragraph.dart';

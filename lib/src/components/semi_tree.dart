@@ -33,6 +33,7 @@ import 'icon/semi_icon.dart';
 import 'icon/semi_icon_data.dart';
 import 'icon/semi_icons.dart';
 import 'semi_checkbox.dart';
+import 'semi_gesture_detector.dart';
 import 'semi_highlight.dart';
 import 'semi_input.dart';
 import 'semi_scroll_area.dart';
@@ -2418,7 +2419,7 @@ class _TreeRowState extends State<_TreeRow> {
         ),
       ),
     );
-    body = GestureDetector(
+    body = SemiGestureDetector(
       // Listener 只记录指针状态；行赢得手势后才选中，避免外层也响应同一次点击。
       excludeFromSemantics: true,
       onTap: () {
@@ -2650,7 +2651,7 @@ class _TreeRowState extends State<_TreeRow> {
     if (expandIcon is Widget) {
       return Listener(
         onPointerDown: (_) => _claimChild(),
-        child: GestureDetector(
+        child: SemiGestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onToggleExpand,
           child: expandIcon,
@@ -2686,7 +2687,7 @@ class _TreeRowState extends State<_TreeRow> {
         },
         onPointerUp: (_) => setState(() => _arrowPressed = false),
         onPointerCancel: (_) => setState(() => _arrowPressed = false),
-        child: GestureDetector(
+        child: SemiGestureDetector(
           key: ValueKey('tree-expand-${widget.eventKey}'),
           behavior: HitTestBehavior.opaque,
           onTap: widget.onToggleExpand,

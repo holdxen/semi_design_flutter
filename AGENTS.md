@@ -11,6 +11,11 @@ The user keeps local checkouts of VS Code and Monaco Editor on this machine:
 
 When the user asks about VS Code or Monaco Editor source code, look in these directories first.
 
+# Component gestures
+
+- Use `SemiGestureDetector` for new or updated component call sites instead of invoking Flutter's `GestureDetector` directly. Use its default constructor when migrating an existing call site to preserve gesture behavior.
+- Use `SemiGestureDetector.serialTap` only when the first tap must run immediately and the next tap in the same pair triggers a separate action. Keep independently tappable controls outside its hit region.
+
 # Diff editor maintenance policy
 
 - Upstream has exactly one diff editor widget: `DiffEditorWidget` in VS Code (`src/vs/editor/browser/widget/diffEditor/diffEditorWidget.ts`), exposed as `createDiffEditor` / `IStandaloneDiffEditor` in the Monaco standalone API. Its editability is an **option** (`readOnly`, `originalEditable`), not a separate widget.
