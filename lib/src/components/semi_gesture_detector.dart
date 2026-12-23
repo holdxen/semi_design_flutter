@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 /// Shared gesture entry point for Semi components.
 ///
-/// The default constructor delegates to a Flutter [GestureDetector] widget.
-/// Use [SemiGestureDetector.serialTap] when the first tap must take effect
-/// immediately even if it is followed by a double tap.
+/// By default this forwards every parameter to Flutter's [GestureDetector],
+/// including gesture competition, hover gestures, and semantics. When
+/// [immediateTap] is true and both [onTap] and [onDoubleTap] are present,
+/// a successful first tap calls [onTap] on release without waiting out the
+/// double-tap window. A successful double tap calls [onDoubleTap] after the
+/// second release and does not call [onTap] for that second tap.
 class SemiGestureDetector extends StatelessWidget {
   const SemiGestureDetector({
     super.key,
@@ -74,87 +79,8 @@ class SemiGestureDetector extends StatelessWidget {
     this.trackpadScrollCausesScale = false,
     this.trackpadScrollToScaleFactor = kDefaultTrackpadScrollToScaleFactor,
     this.supportedDevices,
-  }) : _serialTap = false,
-       tapFilter = null;
-
-  /// Replaces only primary tap recognition. With [onDoubleTap] set, odd taps
-  /// call [onTap] immediately and even taps call [onDoubleTap]. Without it,
-  /// every tap calls [onTap]. Primary down/up/move/cancel callbacks are for
-  /// every press, including the second press in a double tap.
-  ///
-  /// Use this only on the intended tap target. The serial recognizer can beat
-  /// a nested ordinary tap recognizer. Keep independent controls outside its
-  /// hit region, or reject their pointer downs with [tapFilter]. The filter
-  /// applies to primary, secondary, and tertiary taps, but not drag or scale.
-  const SemiGestureDetector.serialTap({
-    super.key,
-    this.child,
-    this.onTapDown,
-    this.onTapUp,
-    this.onTap,
-    this.onTapMove,
-    this.onTapCancel,
-    this.onSecondaryTap,
-    this.onSecondaryTapDown,
-    this.onSecondaryTapUp,
-    this.onSecondaryTapCancel,
-    this.onTertiaryTapDown,
-    this.onTertiaryTapUp,
-    this.onTertiaryTapCancel,
-    this.onDoubleTapDown,
-    this.onDoubleTap,
-    this.onDoubleTapCancel,
-    this.onLongPressDown,
-    this.onLongPressCancel,
-    this.onLongPress,
-    this.onLongPressStart,
-    this.onLongPressMoveUpdate,
-    this.onLongPressUp,
-    this.onLongPressEnd,
-    this.onSecondaryLongPressDown,
-    this.onSecondaryLongPressCancel,
-    this.onSecondaryLongPress,
-    this.onSecondaryLongPressStart,
-    this.onSecondaryLongPressMoveUpdate,
-    this.onSecondaryLongPressUp,
-    this.onSecondaryLongPressEnd,
-    this.onTertiaryLongPressDown,
-    this.onTertiaryLongPressCancel,
-    this.onTertiaryLongPress,
-    this.onTertiaryLongPressStart,
-    this.onTertiaryLongPressMoveUpdate,
-    this.onTertiaryLongPressUp,
-    this.onTertiaryLongPressEnd,
-    this.onVerticalDragDown,
-    this.onVerticalDragStart,
-    this.onVerticalDragUpdate,
-    this.onVerticalDragEnd,
-    this.onVerticalDragCancel,
-    this.onHorizontalDragDown,
-    this.onHorizontalDragStart,
-    this.onHorizontalDragUpdate,
-    this.onHorizontalDragEnd,
-    this.onHorizontalDragCancel,
-    this.onForcePressStart,
-    this.onForcePressPeak,
-    this.onForcePressUpdate,
-    this.onForcePressEnd,
-    this.onPanDown,
-    this.onPanStart,
-    this.onPanUpdate,
-    this.onPanEnd,
-    this.onPanCancel,
-    this.onScaleStart,
-    this.onScaleUpdate,
-    this.onScaleEnd,
-    this.behavior,
-    this.excludeFromSemantics = false,
-    this.dragStartBehavior = DragStartBehavior.start,
-    this.trackpadScrollCausesScale = false,
-    this.trackpadScrollToScaleFactor = kDefaultTrackpadScrollToScaleFactor,
-    this.supportedDevices,
-    this.tapFilter,
-  }) : _serialTap = true;
+    this.immediateTap = false,
+  });
 
   final Widget? child;
   final GestureTapDownCallback? onTapDown;
@@ -222,14 +148,13 @@ class SemiGestureDetector extends StatelessWidget {
   final Offset trackpadScrollToScaleFactor;
   final Set<PointerDeviceKind>? supportedDevices;
 
-  final bool _serialTap;
-
-  /// Returns whether the tap recognizers may track a pointer from this region.
-  final bool Function(PointerDownEvent)? tapFilter;
+  /// Calls [onTap] as soon as the first tap wins, without waiting to rule out
+  /// a double tap. Only affects primary clicks when both callbacks are set.
+  final bool immediateTap;
 
   @override
   Widget build(BuildContext context) {
-    final flutterDetector = GestureDetector(
+    final detector = GestureDetector(
       onTapDown: onTapDown,
       onTapUp: onTapUp,
       onTap: onTap,
@@ -296,102 +221,55 @@ class SemiGestureDetector extends StatelessWidget {
       supportedDevices: supportedDevices,
       child: child,
     );
-    if (!_serialTap) return flutterDetector;
-    return _buildSerialTap(context, flutterDetector);
+    if (!immediateTap || onTap == null || onDoubleTap == null) return detector;
+    return _withImmediateTap(context, detector);
   }
 
-  Widget _buildSerialTap(
+  Widget _withImmediateTap(
     BuildContext context,
     GestureDetector flutterDetector,
   ) {
-    // Reuse the SDK's recognizer factories for non-tap gestures, including
-    // their MediaQuery, semantics, and scroll configuration handling. Build
-    // the SDK detector here so only one set of recognizers enters the arena.
+    // Keep the SDK's secondary/tertiary tap and non-tap recognizers intact.
     final raw = flutterDetector.build(context) as RawGestureDetector;
     final gestures = Map<Type, GestureRecognizerFactory>.of(raw.gestures)
       ..remove(TapGestureRecognizer)
       ..remove(DoubleTapGestureRecognizer);
     final gestureSettings = MediaQuery.maybeGestureSettingsOf(context);
-    final hasDoubleTap =
-        onDoubleTap != null ||
-        onDoubleTapDown != null ||
-        onDoubleTapCancel != null;
-    final hasPrimaryTap =
-        onTap != null ||
-        onTapDown != null ||
-        onTapUp != null ||
-        onTapCancel != null;
-    // Don't use the eager serial recognizer when there is no double action.
-    // Ordinary nested buttons should still get priority over a parent's tap.
-    final useSerial = hasDoubleTap || (!hasPrimaryTap && onTapMove != null);
-    if ((!useSerial && hasPrimaryTap) ||
-        onSecondaryTap != null ||
-        onSecondaryTapDown != null ||
-        onSecondaryTapUp != null ||
-        onSecondaryTapCancel != null ||
-        onTertiaryTapDown != null ||
-        onTertiaryTapUp != null ||
-        onTertiaryTapCancel != null) {
-      gestures[_FilteredTapRecognizer] =
-          GestureRecognizerFactoryWithHandlers<_FilteredTapRecognizer>(
-            () => _FilteredTapRecognizer(debugOwner: this),
-            (recognizer) => recognizer
-              ..gestureSettings = gestureSettings
-              ..supportedDevices = supportedDevices
-              ..tapFilter = tapFilter
-              ..onTap = useSerial ? null : onTap
-              ..onTapDown = useSerial ? null : onTapDown
-              ..onTapUp = useSerial ? null : onTapUp
-              ..onTapMove = useSerial ? null : onTapMove
-              ..onTapCancel = useSerial ? null : onTapCancel
-              ..onSecondaryTap = onSecondaryTap
-              ..onSecondaryTapDown = onSecondaryTapDown
-              ..onSecondaryTapUp = onSecondaryTapUp
-              ..onSecondaryTapCancel = onSecondaryTapCancel
-              ..onTertiaryTapDown = onTertiaryTapDown
-              ..onTertiaryTapUp = onTertiaryTapUp
-              ..onTertiaryTapCancel = onTertiaryTapCancel,
-          );
-    }
-
-    if (useSerial) {
-      gestures[_PrimarySerialTapRecognizer] =
-          GestureRecognizerFactoryWithHandlers<_PrimarySerialTapRecognizer>(
-            () => _PrimarySerialTapRecognizer(debugOwner: this),
-            (recognizer) => recognizer
-              ..gestureSettings = gestureSettings
-              ..supportedDevices = supportedDevices
-              ..tapFilter = tapFilter
-              ..onMove = onTapMove
-              ..onSerialTapDown = (details) {
-                final down = TapDownDetails(
-                  globalPosition: details.globalPosition,
-                  localPosition: details.localPosition,
-                  kind: details.kind,
-                );
-                onTapDown?.call(down);
-                if (details.count.isEven) onDoubleTapDown?.call(down);
-              }
-              ..onSerialTapUp = (details) {
-                onTapUp?.call(
-                  TapUpDetails(
-                    globalPosition: details.globalPosition,
-                    localPosition: details.localPosition,
-                    kind: details.kind ?? PointerDeviceKind.unknown,
-                  ),
-                );
-                if (onDoubleTap == null || details.count.isOdd) {
-                  onTap?.call();
-                } else {
-                  onDoubleTap?.call();
-                }
-              }
-              ..onSerialTapCancel = (details) {
-                onTapCancel?.call();
-                if (details.count.isEven) onDoubleTapCancel?.call();
-              },
-          );
-    }
+    gestures[TapGestureRecognizer] =
+        GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+          () => TapGestureRecognizer(
+            debugOwner: this,
+            allowedButtonsFilter: (buttons) => true,
+          ),
+          (recognizer) => recognizer
+            ..gestureSettings = gestureSettings
+            ..supportedDevices = supportedDevices
+            ..onTapDown = null
+            ..onTapUp = null
+            ..onTapMove = null
+            ..onTapCancel = null
+            ..onSecondaryTap = onSecondaryTap
+            ..onSecondaryTapDown = onSecondaryTapDown
+            ..onSecondaryTapUp = onSecondaryTapUp
+            ..onSecondaryTapCancel = onSecondaryTapCancel
+            ..onTertiaryTapDown = onTertiaryTapDown
+            ..onTertiaryTapUp = onTertiaryTapUp
+            ..onTertiaryTapCancel = onTertiaryTapCancel,
+        );
+    gestures[_ImmediateTapRecognizer] =
+        GestureRecognizerFactoryWithHandlers<_ImmediateTapRecognizer>(
+          () => _ImmediateTapRecognizer(debugOwner: this),
+          (recognizer) => recognizer
+            ..gestureSettings = gestureSettings
+            ..supportedDevices = supportedDevices
+            ..onFirstDown = onTapDown
+            ..onFirstUp = onTapUp
+            ..onFirstCancel = onTapCancel
+            ..onFirst = onTap
+            ..onDoubleDown = onDoubleTapDown
+            ..onDouble = onDoubleTap
+            ..onDoubleCancel = onDoubleTapCancel,
+        );
     final detector = RawGestureDetector(
       behavior: raw.behavior,
       excludeFromSemantics: raw.excludeFromSemantics,
@@ -399,60 +277,87 @@ class SemiGestureDetector extends StatelessWidget {
       child: raw.child,
     );
     // RawGestureDetector's default delegate only exposes regular taps.
-    if (excludeFromSemantics || onTap == null) return detector;
+    if (excludeFromSemantics) return detector;
     return Semantics(onTap: onTap, child: detector);
   }
 }
 
-class _FilteredTapRecognizer extends TapGestureRecognizer {
-  _FilteredTapRecognizer({super.debugOwner});
-
-  bool Function(PointerDownEvent)? tapFilter;
-
-  @override
-  bool isPointerAllowed(PointerDownEvent event) =>
-      super.isPointerAllowed(event) && (tapFilter?.call(event) ?? true);
-}
-
-class _PrimarySerialTapRecognizer extends SerialTapGestureRecognizer {
-  _PrimarySerialTapRecognizer({super.debugOwner})
+/// Ordinary tap arena rules; counts taps locally so the first tap is not
+/// delayed and a nested tappable child still wins over this parent.
+class _ImmediateTapRecognizer extends TapGestureRecognizer {
+  _ImmediateTapRecognizer({super.debugOwner})
     : super(allowedButtonsFilter: (buttons) => buttons == kPrimaryButton);
 
-  bool Function(PointerDownEvent)? tapFilter;
-  GestureTapMoveCallback? onMove;
-  int? _movePointer;
+  GestureTapDownCallback? onFirstDown;
+  GestureTapUpCallback? onFirstUp;
+  GestureTapCancelCallback? onFirstCancel;
+  GestureTapCallback? onFirst;
+  GestureTapDownCallback? onDoubleDown;
+  GestureTapCallback? onDouble;
+  GestureTapCancelCallback? onDoubleCancel;
+
+  Offset? _firstPosition;
+  Timer? _minTimer;
+  Timer? _doubleTimer;
+  bool _second = false;
 
   @override
   bool isPointerAllowed(PointerDownEvent event) =>
-      super.isPointerAllowed(event) && (tapFilter?.call(event) ?? true);
+      event.buttons == kPrimaryButton &&
+      (onFirstDown != null ||
+          onFirst != null ||
+          onFirstUp != null ||
+          onFirstCancel != null ||
+          onDoubleDown != null ||
+          onDouble != null ||
+          onDoubleCancel != null);
 
   @override
-  void addAllowedPointer(PointerDownEvent event) {
-    _stopMove();
-    super.addAllowedPointer(event);
-    if (onMove != null) {
-      _movePointer = event.pointer;
-      GestureBinding.instance.pointerRouter.addRoute(
-        event.pointer,
-        _handleMove,
-        event.transform,
-      );
+  void handleTapDown({required PointerDownEvent down}) {
+    super.handleTapDown(down: down);
+    if (_second) {
+      if (onDoubleDown != null) {
+        invokeCallback<void>('onDoubleTapDown', () {
+          onDoubleDown!(
+            TapDownDetails(
+              globalPosition: down.position,
+              localPosition: down.localPosition,
+              kind: down.kind,
+            ),
+          );
+        });
+      }
+      return;
     }
-  }
-
-  void _handleMove(PointerEvent event) {
-    if (!isTrackingPointer ||
-        event is PointerUpEvent ||
-        event is PointerCancelEvent) {
-      _stopMove();
-    } else if (event is PointerMoveEvent) {
-      invokeCallback<void>('onTapMove', () {
-        onMove?.call(
-          TapMoveDetails(
-            kind: event.kind,
-            globalPosition: event.position,
-            localPosition: event.localPosition,
-            delta: event.localDelta,
+    if (_firstPosition != null) {
+      final within =
+          (down.position - _firstPosition!).distance <= kDoubleTapSlop;
+      if (within && _minTimer == null && _doubleTimer != null) {
+        _second = true;
+        if (onDoubleDown != null) {
+          invokeCallback<void>('onDoubleTapDown', () {
+            onDoubleDown!(
+              TapDownDetails(
+                globalPosition: down.position,
+                localPosition: down.localPosition,
+                kind: down.kind,
+              ),
+            );
+          });
+        }
+        return;
+      }
+      // Out of bounds, too soon, or past the window: start a new pair.
+      _resetFirst();
+    }
+    _firstPosition = down.position;
+    if (onFirstDown != null) {
+      invokeCallback<void>('onTapDown', () {
+        onFirstDown!(
+          TapDownDetails(
+            globalPosition: down.position,
+            localPosition: down.localPosition,
+            kind: down.kind,
           ),
         );
       });
@@ -460,21 +365,87 @@ class _PrimarySerialTapRecognizer extends SerialTapGestureRecognizer {
   }
 
   @override
-  void rejectGesture(int pointer) {
-    if (_movePointer == pointer) _stopMove();
-    super.rejectGesture(pointer);
+  void handleTapUp({
+    required PointerDownEvent down,
+    required PointerUpEvent up,
+  }) {
+    super.handleTapUp(down: down, up: up);
+    final details = TapUpDetails(
+      kind: up.kind,
+      globalPosition: up.position,
+      localPosition: up.localPosition,
+    );
+    if (_second) {
+      _second = false;
+      _resetFirst();
+      if (onFirstUp != null) {
+        invokeCallback<void>('onTapUp', () {
+          onFirstUp!.call(details);
+        });
+      }
+      if (onFirst != null) {
+        invokeCallback<void>('onTap', () {
+          onFirst!.call();
+        });
+      }
+      if (onDouble != null) {
+        invokeCallback<void>('onDoubleTap', () {
+          onDouble!.call();
+        });
+      }
+      return;
+    }
+    _firstPosition = up.position;
+    _minTimer = Timer(kDoubleTapMinTime, () {
+      _minTimer = null;
+    });
+    _doubleTimer = Timer(kDoubleTapTimeout, _resetFirst);
+    if (onFirstUp != null) {
+      invokeCallback<void>('onTapUp', () {
+        onFirstUp!.call(details);
+      });
+    }
+    if (onFirst != null) {
+      invokeCallback<void>('onTap', () {
+        onFirst!.call();
+      });
+    }
   }
 
-  void _stopMove() {
-    final pointer = _movePointer;
-    if (pointer == null) return;
-    _movePointer = null;
-    GestureBinding.instance.pointerRouter.removeRoute(pointer, _handleMove);
+  @override
+  void handleTapCancel({
+    required PointerDownEvent down,
+    PointerCancelEvent? cancel,
+    required String reason,
+  }) {
+    final second = _second;
+    super.handleTapCancel(down: down, cancel: cancel, reason: reason);
+    _second = false;
+    _resetFirst();
+    if (second) {
+      if (onDoubleCancel != null) {
+        invokeCallback<void>('onDoubleTapCancel', () {
+          onDoubleCancel!.call();
+        });
+      }
+    } else if (onFirstCancel != null) {
+      invokeCallback<void>('onTapCancel', () {
+        onFirstCancel!.call();
+      });
+    }
+  }
+
+  void _resetFirst() {
+    _minTimer?.cancel();
+    _minTimer = null;
+    _doubleTimer?.cancel();
+    _doubleTimer = null;
+    _firstPosition = null;
   }
 
   @override
   void dispose() {
-    _stopMove();
+    _resetFirst();
     super.dispose();
   }
 }

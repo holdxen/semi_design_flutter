@@ -2236,15 +2236,6 @@ class _TreeRowState extends State<_TreeRow> {
   /// 水平滚动背景 painter 需要行/标题的 RenderBox 矩形（标题可自定义 widget）。
   final GlobalKey _rowKey = GlobalKey();
   final GlobalKey _labelKey = GlobalKey();
-  final GlobalKey _arrowTapRegion = GlobalKey();
-  final GlobalKey _checkboxTapRegion = GlobalKey();
-
-  bool _isInside(GlobalKey region, Offset globalPosition) {
-    final box = region.currentContext?.findRenderObject();
-    return box is RenderBox &&
-        box.hasSize &&
-        (Offset.zero & box.size).contains(box.globalToLocal(globalPosition));
-  }
 
   void _setPressed(bool pressed) {
     if (mounted && _pressed != pressed) setState(() => _pressed = pressed);
@@ -2371,13 +2362,10 @@ class _TreeRowState extends State<_TreeRow> {
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: SemiGestureDetector.serialTap(
+      child: SemiGestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
-        // 直接拒绝箭头和复选框的指针，不让行识别器抢占这些控件的手势。
-        tapFilter: (event) =>
-            !_isInside(_arrowTapRegion, event.position) &&
-            !_isInside(_checkboxTapRegion, event.position),
+        immediateTap: true,
         onTapDown: (_) => _setPressed(true),
         onTapUp: (_) => _setPressed(false),
         onTapCancel: () => _setPressed(false),
@@ -2471,7 +2459,7 @@ class _TreeRowState extends State<_TreeRow> {
         child: checkbox,
       );
     }
-    return KeyedSubtree(key: _checkboxTapRegion, child: checkbox);
+    return checkbox;
   }
 
   Widget _buildLabelText(
@@ -2597,17 +2585,13 @@ class _TreeRowState extends State<_TreeRow> {
     final expandIcon = widget.expandIcon;
     if (expandIcon is Widget) {
       return SemiGestureDetector(
-        key: _arrowTapRegion,
         behavior: HitTestBehavior.opaque,
         onTap: widget.onToggleExpand,
         child: expandIcon,
       );
     }
     if (expandIcon is SemiTreeExpandIconBuilder) {
-      return KeyedSubtree(
-        key: _arrowTapRegion,
-        child: expandIcon(widget.props.expanded, widget.onToggleExpand),
-      );
+      return expandIcon(widget.props.expanded, widget.onToggleExpand);
     }
     // treeNode.tsx:231-238 默认 IconTreeTriangleDown size="small"，收起旋转
     //（tree.scss:131-135 `transform: rotate(270deg)`；rtl.scss:31-35 rotate(90deg)）。
@@ -2622,7 +2606,6 @@ class _TreeRowState extends State<_TreeRow> {
         ? t.colorTreeOptionIconHover
         : t.colorTreeOptionIconDefault;
     return MouseRegion(
-      key: _arrowTapRegion,
       onEnter: (_) => setState(() => _arrowHover = true),
       onExit: (_) => setState(() => _arrowHover = false),
       child: SemiGestureDetector(

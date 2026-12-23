@@ -1223,9 +1223,23 @@ void main() {
       expect(find.text('B'), findsOneWidget);
       expect(selects, isEmpty);
       await tester.tap(find.byKey(const ValueKey('tree-checkbox-a')));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 70));
       expect(selects, ['a']);
-      expect(doubles, isEmpty);
+      expect(find.text('B'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 70));
+      await tester.tap(expandArrow('a'));
+      await tester.pumpAndSettle();
+      expect(find.text('B'), findsNothing);
+      expect(selects, ['a']);
+      await tester.pump(const Duration(milliseconds: 70));
+      await tester.tap(find.text('A'));
+      expect(selects, ['a', 'a']);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('A'));
+      expect(doubles, ['a']);
+      expect(selects, ['a', 'a', 'a']);
+      await tester.pumpAndSettle();
+      expect(find.text('B'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

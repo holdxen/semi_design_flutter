@@ -12,189 +12,138 @@ Widget _host(Widget child) => Directionality(
 );
 
 void main() {
-  testWidgets('serial taps fire immediately, pair up and reset on timeout', (
-    tester,
-  ) async {
+  testWidgets('immediateTap fires two taps and one double tap', (tester) async {
     final events = <String>[];
     await tester.pumpWidget(
       _host(
-        SemiGestureDetector.serialTap(
+        SemiGestureDetector(
           key: _target,
-          behavior: HitTestBehavior.opaque,
-          onTap: () => events.add('tap'),
-          onDoubleTap: () => events.add('double'),
-          child: const SizedBox.square(dimension: 300),
-        ),
-      ),
-    );
-    final target = find.byKey(_target);
-    expect(find.byType(GestureDetector), findsNothing);
-    expect(find.byType(RawGestureDetector), findsOneWidget);
-    await tester.tap(target, kind: PointerDeviceKind.mouse);
-    expect(events, ['tap']);
-    for (var i = 0; i < 3; i++) {
-      await tester.pump(const Duration(milliseconds: 70));
-      await tester.tap(target, kind: PointerDeviceKind.mouse);
-    }
-    expect(events, ['tap', 'double', 'tap', 'double']);
-
-    await tester.pump(kDoubleTapTimeout);
-    await tester.tap(target);
-    expect(events.last, 'tap');
-    await tester.pump(const Duration(milliseconds: 70));
-    final distant = tester.getTopLeft(target) + const Offset(10, 10);
-    await tester.tapAt(distant);
-    expect(events, ['tap', 'double', 'tap', 'double', 'tap', 'tap']);
-    await tester.pump(kDoubleTapTimeout);
-  });
-
-  testWidgets('serial mode without a double callback handles every tap', (
-    tester,
-  ) async {
-    var taps = 0;
-    await tester.pumpWidget(
-      _host(
-        SemiGestureDetector.serialTap(
-          key: _target,
-          behavior: HitTestBehavior.opaque,
-          onTap: () => taps++,
-          child: const SizedBox.square(dimension: 100),
-        ),
-      ),
-    );
-    await tester.tap(find.byKey(_target));
-    await tester.tap(find.byKey(_target));
-    expect(taps, 2);
-  });
-
-  testWidgets('serial mode keeps press, right click and drag callbacks', (
-    tester,
-  ) async {
-    final events = <String>[];
-    var drags = 0;
-    await tester.pumpWidget(
-      _host(
-        SemiGestureDetector.serialTap(
-          key: _target,
+          immediateTap: true,
           behavior: HitTestBehavior.opaque,
           onTapDown: (_) => events.add('down'),
-          onTapMove: (_) => events.add('move'),
           onTapUp: (_) => events.add('up'),
-          onTapCancel: () => events.add('cancel'),
           onTap: () => events.add('tap'),
           onDoubleTapDown: (_) => events.add('double down'),
           onDoubleTap: () => events.add('double'),
-          onDoubleTapCancel: () => events.add('double cancel'),
-          onSecondaryTapDown: (_) => events.add('right down'),
-          onSecondaryTapUp: (_) => events.add('right up'),
-          onSecondaryTap: () => events.add('right tap'),
-          onHorizontalDragUpdate: (_) => drags++,
           child: const SizedBox.square(dimension: 100),
         ),
       ),
     );
     final target = find.byKey(_target);
-    final center = tester.getCenter(target);
-    final first = await tester.startGesture(center);
-    expect(events, ['down']);
-    await first.moveBy(const Offset(2, 0));
-    await first.up();
-    expect(events, ['down', 'move', 'up', 'tap']);
-
+    await tester.tap(target, kind: PointerDeviceKind.mouse);
+    expect(events, ['down', 'up', 'tap']);
     await tester.pump(const Duration(milliseconds: 70));
-    final second = await tester.startGesture(center);
-    expect(events.sublist(4), ['down', 'double down']);
-    await second.cancel();
-    expect(events.sublist(6), ['cancel', 'double cancel']);
-
-    events.clear();
-    await tester.tap(
-      target,
-      buttons: kSecondaryMouseButton,
-      kind: PointerDeviceKind.mouse,
-    );
-    expect(events, ['right down', 'right up', 'right tap']);
-
-    events.clear();
-    await tester.drag(target, const Offset(100, 0));
-    expect(events, ['down', 'cancel']);
-    expect(drags, greaterThan(0));
-    await tester.pump(kDoubleTapMinTime);
+    final second = await tester.startGesture(tester.getCenter(target));
+    expect(events, ['down', 'up', 'tap', 'double down']);
+    await second.up();
+    expect(events, ['down', 'up', 'tap', 'double down', 'up', 'tap', 'double']);
+    await tester.pump(kDoubleTapTimeout);
   });
 
-  testWidgets('serial mode keeps a semantic tap and wins over a parent tap', (
+  testWidgets('immediateTap resets after timeout and out-of-bounds taps', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
-    var taps = 0;
-    var parentTaps = 0;
+    final events = <String>[];
+    await tester.pumpWidget(
+      _host(
+        SemiGestureDetector(
+          key: _target,
+          immediateTap: true,
+          behavior: HitTestBehavior.opaque,
+          onTap: () => events.add('tap'),
+          onDoubleTap: () => events.add('double'),
+          child: const SizedBox.square(dimension: 150),
+        ),
+      ),
+    );
+    final target = find.byKey(_target);
+    final origin = tester.getCenter(target);
+    await tester.tapAt(origin);
+    await tester.pump(const Duration(milliseconds: 25));
+    await tester.tapAt(origin);
+    expect(events, ['tap', 'tap']);
+    await tester.pump(kDoubleTapTimeout);
+    await tester.tapAt(origin);
+    expect(events, ['tap', 'tap', 'tap']);
+    await tester.pump(kDoubleTapTimeout);
+  });
+
+  testWidgets('immediateTap keeps right click and ordinary child priority', (
+    tester,
+  ) async {
+    final events = <String>[];
     await tester.pumpWidget(
       _host(
         GestureDetector(
-          onTap: () => parentTaps++,
-          excludeFromSemantics: true,
-          child: SemiGestureDetector.serialTap(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => events.add('parent'),
+          child: SemiGestureDetector(
             key: _target,
-            onTap: () => taps++,
-            onDoubleTap: () {},
+            immediateTap: true,
             behavior: HitTestBehavior.opaque,
-            child: Semantics(
-              label: 'Target',
-              child: const SizedBox.square(dimension: 100),
-            ),
+            onTap: () => events.add('row'),
+            onDoubleTap: () => events.add('double'),
+            onSecondaryTapDown: (_) => events.add('right down'),
+            onSecondaryTapUp: (_) => events.add('right up'),
+            onSecondaryTap: () => events.add('right'),
+            child: const SizedBox.square(dimension: 100),
           ),
         ),
       ),
     );
     final target = find.byKey(_target);
-    final node = tester.getSemantics(target);
-    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-    node.owner!.performAction(node.id, SemanticsAction.tap);
-    expect(taps, 1);
-    await tester.tap(target, kind: PointerDeviceKind.mouse);
-    expect(taps, 2);
-    expect(parentTaps, 0);
     await tester.tap(
       target,
       buttons: kSecondaryMouseButton,
       kind: PointerDeviceKind.mouse,
     );
-    expect(taps, 2);
+    expect(events, ['right down', 'right up', 'right']);
+    await tester.tap(target, kind: PointerDeviceKind.mouse);
+    expect(events, ['right down', 'right up', 'right', 'row']);
     await tester.pump(kDoubleTapTimeout);
-    semantics.dispose();
   });
 
-  testWidgets('default constructor preserves horizontal drag and right tap', (
-    tester,
-  ) async {
-    var drags = 0;
-    var secondaryTaps = 0;
+  testWidgets('immediateTap keeps Flutter semantics', (tester) async {
+    final semantics = tester.ensureSemantics();
+    var taps = 0;
     await tester.pumpWidget(
       _host(
         SemiGestureDetector(
           key: _target,
-          behavior: HitTestBehavior.opaque,
-          dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragUpdate: (_) => drags++,
-          onSecondaryTap: () => secondaryTaps++,
+          immediateTap: true,
+          onTap: () => taps++,
+          onDoubleTap: () {},
           child: const SizedBox.square(dimension: 100),
         ),
       ),
     );
     final target = find.byKey(_target);
-    expect(tester.widget(target), isNot(isA<GestureDetector>()));
-    final inner = tester.widget<GestureDetector>(
-      find.descendant(of: target, matching: find.byType(GestureDetector)),
+    final node = tester.getSemantics(target);
+    node.owner!.performAction(node.id, SemanticsAction.tap);
+    expect(taps, 1);
+    await tester.pump(kDoubleTapTimeout);
+    semantics.dispose();
+  });
+
+  testWidgets('defaults to Flutter GestureDetector including delayed taps', (
+    tester,
+  ) async {
+    final events = <String>[];
+    await tester.pumpWidget(
+      _host(
+        SemiGestureDetector(
+          key: _target,
+          behavior: HitTestBehavior.opaque,
+          onTap: () => events.add('tap'),
+          onDoubleTap: () => events.add('double'),
+          child: const SizedBox.square(dimension: 100),
+        ),
+      ),
     );
-    expect(inner.behavior, HitTestBehavior.opaque);
-    expect(inner.dragStartBehavior, DragStartBehavior.down);
-    await tester.drag(target, const Offset(100, 0));
-    await tester.tap(
-      target,
-      buttons: kSecondaryMouseButton,
-      kind: PointerDeviceKind.mouse,
-    );
-    expect(drags, greaterThan(0));
-    expect(secondaryTaps, 1);
+    final target = find.byKey(_target);
+    await tester.tap(target);
+    expect(events, isEmpty);
+    await tester.pump(kDoubleTapTimeout);
+    expect(events, ['tap']);
   });
 }

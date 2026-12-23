@@ -13,8 +13,7 @@ When the user asks about VS Code or Monaco Editor source code, look in these dir
 
 # Component gestures
 
-- Use `SemiGestureDetector` for new or updated component call sites instead of invoking Flutter's `GestureDetector` directly. Use its default constructor when migrating an existing call site to preserve gesture behavior.
-- Use `SemiGestureDetector.serialTap` only when the first tap must run immediately and the next tap in the same pair triggers a separate action. Keep independently tappable controls outside its hit region.
+- Use `SemiGestureDetector` for new or updated component call sites instead of invoking Flutter's `GestureDetector` directly. Use its default constructor to preserve Flutter behavior; set `immediateTap: true` only when the first tap must run immediately and a later tap should trigger `onDoubleTap`. It uses ordinary tap competition, so independently tappable children keep priority.
 
 # Diff editor maintenance policy
 
