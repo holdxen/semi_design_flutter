@@ -1160,6 +1160,7 @@ void main() {
       );
       await tester.pump();
       await tester.tap(find.text('A'));
+      expect(changes, ['a']); // 不等双击判定窗口。
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('B'), findsNothing);
       await tester.tap(find.text('A'));
@@ -1201,23 +1202,55 @@ void main() {
       expect(changes, ['a']);
     });
 
-    testWidgets('checkbox tap does not double-fire the row select', (
+    testWidgets('arrow and checkbox keep their taps in double-click mode', (
       tester,
     ) async {
       final selects = <String>[];
+      final doubles = <String>[];
       await pumpHost(
         tester,
         SemiTree(
           treeData: data,
           multiple: true,
+          expandAction: SemiTreeExpandAction.doubleClick,
           onSelect: (key, selected, node) => selects.add(key),
+          onDoubleClick: (node) => doubles.add(node.key),
         ),
       );
       await tester.pump();
+      await tester.tap(expandArrow('a'));
+      await tester.pumpAndSettle();
+      expect(find.text('B'), findsOneWidget);
+      expect(selects, isEmpty);
       await tester.tap(find.byKey(const ValueKey('tree-checkbox-a')));
       await tester.pump();
       expect(selects, ['a']);
+      expect(doubles, isEmpty);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('serial row press highlights and cancellation clears it', (
+      tester,
+    ) async {
+      final selects = <String>[];
+      final resolved = const SemiTreeThemeData().resolve(
+        const SemiThemeData.light(),
+      );
+      await pumpTree(
+        tester,
+        SemiTree(
+          treeData: data,
+          expandAction: SemiTreeExpandAction.doubleClick,
+          onSelect: (key, _, _) => selects.add(key),
+        ),
+      );
+      final press = await tester.startGesture(tester.getCenter(find.text('A')));
+      await tester.pumpAndSettle();
+      expect(rowBg(tester, 'A'), resolved.colorTreeOptionSelectedBgDefault);
+      await press.cancel();
+      await tester.pumpAndSettle();
+      expect(rowBg(tester, 'A'), const Color(0x00000000));
+      expect(selects, isEmpty);
     });
 
     testWidgets('right click reports the context menu callback', (
@@ -1226,11 +1259,21 @@ void main() {
       final menus = <String>[];
       await pumpHost(
         tester,
-        SemiTree(treeData: data, onContextMenu: (node) => menus.add(node.key)),
+        SemiTree(
+          treeData: data,
+          expandAction: SemiTreeExpandAction.doubleClick,
+          onContextMenu: (node) => menus.add(node.key),
+        ),
       );
       await tester.pump();
-      await tester.tap(find.text('D'), buttons: kSecondaryMouseButton);
+      final right = await tester.createGesture(
+        kind: ui.PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await right.down(tester.getCenter(find.text('D')));
       await tester.pump();
+      expect(menus, ['d']);
+      await right.up();
       expect(menus, ['d']);
       expect(tester.takeException(), isNull);
     });

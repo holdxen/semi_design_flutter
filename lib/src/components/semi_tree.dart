@@ -15,7 +15,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show setEquals;
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 
@@ -2234,16 +2233,28 @@ class _TreeRowState extends State<_TreeRow> {
   bool _arrowHover = false;
   bool _arrowPressed = false;
 
-  /// 子槽（箭头/checkbox）抢占有指针 → 行点击不触发（上游 stopPropagation）。
-  bool _childClaimed = false;
-  bool _rowCandidate = false;
-  Duration? _lastTapAt;
-  Duration? _rowTapAt;
-  Offset? _downPosition;
-
   /// 水平滚动背景 painter 需要行/标题的 RenderBox 矩形（标题可自定义 widget）。
   final GlobalKey _rowKey = GlobalKey();
   final GlobalKey _labelKey = GlobalKey();
+  final GlobalKey _arrowTapRegion = GlobalKey();
+  final GlobalKey _checkboxTapRegion = GlobalKey();
+
+  bool _isInside(GlobalKey region, Offset globalPosition) {
+    final box = region.currentContext?.findRenderObject();
+    return box is RenderBox &&
+        box.hasSize &&
+        (Offset.zero & box.size).contains(box.globalToLocal(globalPosition));
+  }
+
+  void _setPressed(bool pressed) {
+    if (mounted && _pressed != pressed) setState(() => _pressed = pressed);
+  }
+
+  void _setArrowPressed(bool pressed) {
+    if (mounted && _arrowPressed != pressed) {
+      setState(() => _arrowPressed = pressed);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2360,54 +2371,23 @@ class _TreeRowState extends State<_TreeRow> {
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: Listener(
+      child: SemiGestureDetector.serialTap(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (event) {
-          _rowTapAt = null;
-          // 子槽 Listener 先于行 Listener 收到 down（命中链叶子先）——它把
-          // `_childClaimed` 置 true 后，行不再把这次按下当作行点击。
-          _rowCandidate = !_childClaimed;
-          _childClaimed = false;
-          _downPosition = _rowCandidate ? event.position : null;
-          if (_rowCandidate && event.buttons & kSecondaryMouseButton != 0) {
-            _rowCandidate = false;
-            widget.onContextMenu();
-            return;
-          }
-          if (_rowCandidate && event.buttons & kPrimaryButton != 0) {
-            setState(() => _pressed = true);
-          }
-        },
-        onPointerMove: (event) {
-          // 拖动（横向/纵向滚动）超过阈值即取消这次行点击，避免松手误选。
-          final down = _downPosition;
-          if (_rowCandidate &&
-              down != null &&
-              (event.position - down).distance > kTouchSlop) {
-            _rowCandidate = false;
-            _downPosition = null;
-            if (_pressed) {
-              setState(() => _pressed = false);
-            }
-          }
-        },
-        onPointerUp: (event) {
-          if (!_rowCandidate) {
-            return;
-          }
-          _rowCandidate = false;
-          _downPosition = null;
-          setState(() => _pressed = false);
-          if (event.buttons == 0) {
-            _rowTapAt = event.timeStamp;
-          }
-        },
-        onPointerCancel: (_) {
-          _rowCandidate = false;
-          _rowTapAt = null;
-          _downPosition = null;
-          setState(() => _pressed = false);
-        },
+        excludeFromSemantics: true,
+        // 直接拒绝箭头和复选框的指针，不让行识别器抢占这些控件的手势。
+        tapFilter: (event) =>
+            !_isInside(_arrowTapRegion, event.position) &&
+            !_isInside(_checkboxTapRegion, event.position),
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: widget.onTap,
+        onDoubleTap:
+            widget.hasDoubleClick ||
+                widget.expandAction == SemiTreeExpandAction.doubleClick
+            ? widget.onDoubleTap
+            : null,
+        onSecondaryTapDown: (_) => widget.onContextMenu(),
         // 不管有没有横向滚动，背景都走同一条 CustomPaint 路径：
         // 不滚动时视口 = 行宽（等价于原来的整行圆角底色）。
         child: _buildRowBackground(
@@ -2419,45 +2399,12 @@ class _TreeRowState extends State<_TreeRow> {
         ),
       ),
     );
-    body = SemiGestureDetector(
-      // Listener 只记录指针状态；行赢得手势后才选中，避免外层也响应同一次点击。
-      excludeFromSemantics: true,
-      onTap: () {
-        final timeStamp = _rowTapAt;
-        _rowTapAt = null;
-        if (timeStamp != null) {
-          _handleRowTap(timeStamp);
-        }
-      },
-      child: body,
-    );
     body = Transform.scale(
       scaleX: t.transformScaleTreeOption.scaleX,
       scaleY: t.transformScaleTreeOption.scaleY,
       child: body,
     );
     return Semantics(selected: props.selected, enabled: !disabled, child: body);
-  }
-
-  /// 单击立即触发（上游 onClick 即时；仅双击动作存在时按 300ms 窗口识别双击）。
-  void _handleRowTap(Duration timeStamp) {
-    final doubleAction =
-        widget.hasDoubleClick ||
-        widget.expandAction == SemiTreeExpandAction.doubleClick;
-    if (doubleAction && _lastTapAt != null) {
-      final delta = timeStamp - _lastTapAt!;
-      if (delta <= const Duration(milliseconds: 300)) {
-        _lastTapAt = null;
-        widget.onDoubleTap();
-        return;
-      }
-    }
-    _lastTapAt = timeStamp;
-    widget.onTap();
-  }
-
-  void _claimChild() {
-    _childClaimed = true;
   }
 
   /// 行状态背景：**统一**走 [SemiTreeRowBackgroundPainter]。
@@ -2524,7 +2471,7 @@ class _TreeRowState extends State<_TreeRow> {
         child: checkbox,
       );
     }
-    return Listener(onPointerDown: (_) => _claimChild(), child: checkbox);
+    return KeyedSubtree(key: _checkboxTapRegion, child: checkbox);
   }
 
   Widget _buildLabelText(
@@ -2649,18 +2596,16 @@ class _TreeRowState extends State<_TreeRow> {
     }
     final expandIcon = widget.expandIcon;
     if (expandIcon is Widget) {
-      return Listener(
-        onPointerDown: (_) => _claimChild(),
-        child: SemiGestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onToggleExpand,
-          child: expandIcon,
-        ),
+      return SemiGestureDetector(
+        key: _arrowTapRegion,
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onToggleExpand,
+        child: expandIcon,
       );
     }
     if (expandIcon is SemiTreeExpandIconBuilder) {
-      return Listener(
-        onPointerDown: (_) => _claimChild(),
+      return KeyedSubtree(
+        key: _arrowTapRegion,
         child: expandIcon(widget.props.expanded, widget.onToggleExpand),
       );
     }
@@ -2677,32 +2622,27 @@ class _TreeRowState extends State<_TreeRow> {
         ? t.colorTreeOptionIconHover
         : t.colorTreeOptionIconDefault;
     return MouseRegion(
+      key: _arrowTapRegion,
       onEnter: (_) => setState(() => _arrowHover = true),
       onExit: (_) => setState(() => _arrowHover = false),
-      child: Listener(
-        onPointerDown: (_) {
-          // 箭头命中即抢行点击（上游 onClick stopPropagation）。
-          _claimChild();
-          setState(() => _arrowPressed = true);
-        },
-        onPointerUp: (_) => setState(() => _arrowPressed = false),
-        onPointerCancel: (_) => setState(() => _arrowPressed = false),
-        child: SemiGestureDetector(
-          key: ValueKey('tree-expand-${widget.eventKey}'),
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onToggleExpand,
-          child: SizedBox(
-            // 同上：箭头放大时这里也要跟着放，否则会被 12px 卡住。
-            width: math.max(t.widthTreeEmptyIcon, widget.expandIconSize ?? 0),
-            child: Center(
-              child: SemiIconTheme(
-                data: SemiIconThemeData(color: arrowColor),
-                child: SemiIcon(
-                  SemiIcons.treeTriangleDown,
-                  size: SemiIconSize.small,
-                  customSize: widget.expandIconSize,
-                  rotate: rotate,
-                ),
+      child: SemiGestureDetector(
+        key: ValueKey('tree-expand-${widget.eventKey}'),
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _setArrowPressed(true),
+        onTapUp: (_) => _setArrowPressed(false),
+        onTapCancel: () => _setArrowPressed(false),
+        onTap: widget.onToggleExpand,
+        child: SizedBox(
+          // 同上：箭头放大时这里也要跟着放，否则会被 12px 卡住。
+          width: math.max(t.widthTreeEmptyIcon, widget.expandIconSize ?? 0),
+          child: Center(
+            child: SemiIconTheme(
+              data: SemiIconThemeData(color: arrowColor),
+              child: SemiIcon(
+                SemiIcons.treeTriangleDown,
+                size: SemiIconSize.small,
+                customSize: widget.expandIconSize,
+                rotate: rotate,
               ),
             ),
           ),

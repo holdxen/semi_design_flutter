@@ -65,6 +65,61 @@ void main() {
     expect(taps, 2);
   });
 
+  testWidgets('serial mode keeps press, right click and drag callbacks', (
+    tester,
+  ) async {
+    final events = <String>[];
+    var drags = 0;
+    await tester.pumpWidget(
+      _host(
+        SemiGestureDetector.serialTap(
+          key: _target,
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => events.add('down'),
+          onTapMove: (_) => events.add('move'),
+          onTapUp: (_) => events.add('up'),
+          onTapCancel: () => events.add('cancel'),
+          onTap: () => events.add('tap'),
+          onDoubleTapDown: (_) => events.add('double down'),
+          onDoubleTap: () => events.add('double'),
+          onDoubleTapCancel: () => events.add('double cancel'),
+          onSecondaryTapDown: (_) => events.add('right down'),
+          onSecondaryTapUp: (_) => events.add('right up'),
+          onSecondaryTap: () => events.add('right tap'),
+          onHorizontalDragUpdate: (_) => drags++,
+          child: const SizedBox.square(dimension: 100),
+        ),
+      ),
+    );
+    final target = find.byKey(_target);
+    final center = tester.getCenter(target);
+    final first = await tester.startGesture(center);
+    expect(events, ['down']);
+    await first.moveBy(const Offset(2, 0));
+    await first.up();
+    expect(events, ['down', 'move', 'up', 'tap']);
+
+    await tester.pump(const Duration(milliseconds: 70));
+    final second = await tester.startGesture(center);
+    expect(events.sublist(4), ['down', 'double down']);
+    await second.cancel();
+    expect(events.sublist(6), ['cancel', 'double cancel']);
+
+    events.clear();
+    await tester.tap(
+      target,
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    expect(events, ['right down', 'right up', 'right tap']);
+
+    events.clear();
+    await tester.drag(target, const Offset(100, 0));
+    expect(events, ['down', 'cancel']);
+    expect(drags, greaterThan(0));
+    await tester.pump(kDoubleTapMinTime);
+  });
+
   testWidgets('serial mode keeps a semantic tap and wins over a parent tap', (
     tester,
   ) async {
