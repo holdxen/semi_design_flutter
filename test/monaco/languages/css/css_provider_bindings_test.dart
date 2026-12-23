@@ -170,6 +170,50 @@ void main() {
       ]);
     });
 
+    test('displayName is structural, absent by default and usable for the '
+        'outline label', () async {
+      // Upstream `DocumentSymbolProvider.displayName`
+      // (`editor/common/languages.ts:1766`) is read by
+      // `outlineModel.ts:204` (`provider.displayName ?? 'Unknown Outline
+      // Provider'`). CSS symbols come from the CSS language server, so this
+      // port has no built-in label: both providers default to null, expose a
+      // supplied one structurally, and a registration label is the other way
+      // to set it.
+      final CssDocumentSymbolProvider hierarchical = CssDocumentSymbolProvider(
+        service,
+      );
+      final CssSymbolInformationProvider flat = CssSymbolInformationProvider(
+        service,
+      );
+      expect(hierarchical.displayName, isNull);
+      expect(flat.displayName, isNull);
+      expect(documentSymbolProviderDisplayName(hierarchical), isNull);
+      expect(documentSymbolProviderDisplayName(flat), isNull);
+
+      final DocumentSymbolService symbols = DocumentSymbolService();
+      symbols.registerDocumentSymbolProvider(
+        hierarchical,
+        selector: const LanguageSelector.language('css'),
+      );
+      symbols.registerSymbolInformationProvider(
+        flat,
+        selector: const LanguageSelector.language('css'),
+        label: 'CSS Flat',
+      );
+      expect(
+        symbols
+            .orderedOutlineProviders('css')
+            .map((OutlineProviderEntry e) => e.displayName),
+        <String?>['CSS Flat', null],
+      );
+      expect(
+        documentSymbolProviderDisplayName(
+          CssDocumentSymbolProvider(service, displayName: 'CSS'),
+        ),
+        'CSS',
+      );
+    });
+
     test('respects cancellation', () async {
       final CssDocumentSymbolProvider provider =
           CssDocumentSymbolProvider(service);

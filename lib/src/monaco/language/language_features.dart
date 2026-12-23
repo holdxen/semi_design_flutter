@@ -127,12 +127,22 @@ class LanguageSelector {
 }
 
 class _RegisteredProvider<T> {
-  _RegisteredProvider(this.selector, this.provider, this.priority, this.order);
+  _RegisteredProvider(
+    this.selector,
+    this.provider,
+    this.priority,
+    this.order, [
+    this.label,
+  ]);
 
   final LanguageSelector selector;
   final T provider;
   final int priority;
   final int order;
+
+  /// Registration metadata label (upstream
+  /// `DocumentSymbolProviderMetadata.label`); null when the host passed none.
+  final String? label;
 }
 
 /// One matching provider together with the registration metadata that orders
@@ -154,6 +164,7 @@ class LanguageFeatureEntry<T> {
     required this.provider,
     required this.priority,
     required this.registrationOrder,
+    this.label,
   });
 
   final T provider;
@@ -163,6 +174,20 @@ class LanguageFeatureEntry<T> {
 
   /// Registration sequence (`Entry._time`); higher means registered later.
   final int registrationOrder;
+
+  /// Registration metadata label.
+  ///
+  /// Upstream `LanguageFeatureRegistry.register(selector, provider)` stores no
+  /// label (`languageFeatureRegistry.ts:66-73`); the document-symbol label is a
+  /// property of the provider object itself
+  /// (`common/languages.ts:1766-1772` `DocumentSymbolProvider.displayName`).
+  /// The port additionally lets a host pass a label at registration time
+  /// (`DocumentSymbolProviderMetadata.label` in the extension-host flow:
+  /// `extHostLanguageFeatures.ts:2314-2319` resolves
+  /// `(metadata && metadata.label) || _extLabel(extension)` and
+  /// `mainThreadLanguageFeatures.ts:179-185` stores it on the registered
+  /// provider). See `documentSymbolProviderLabel` for the resolution order.
+  final String? label;
 }
 
 /// A priority-ordered set of providers selected by language id.
@@ -214,16 +239,27 @@ class LanguageFeatureRegistry<T> {
   /// ([providersFor], [highestPriorityGroupFor], [topPriorityProvidersFor]),
   /// mirroring upstream `LanguageFeatureRegistry._compareByScoreAndTime`
   /// (`languageFeatureRegistry.ts:206-227`).
+  ///
+  /// [label] is optional registration metadata. Upstream's registry has no
+  /// such parameter (the document-symbol label lives on the provider as
+  /// `displayName`); the port accepts it so hosts can supply the extension
+  /// flow's `(metadata.label) || extLabel(extension)` label without wrapping
+  /// the provider, and [orderedEntriesFor] exposes it as
+  /// [LanguageFeatureEntry.label]. Consumers resolve it against the provider's
+  /// structural `displayName` with `documentSymbolProviderLabel` (registration
+  /// label wins, empty string kept, null falls back to the provider label).
   MonacoDisposable register({
     required LanguageSelector selector,
     required T provider,
     int priority = 0,
+    String? label,
   }) {
     final _RegisteredProvider<T> entry = _RegisteredProvider<T>(
       selector,
       provider,
       priority,
       _registrationClock++,
+      label,
     );
     _entries.add(entry);
     _notifyChanged();
@@ -265,6 +301,7 @@ class LanguageFeatureRegistry<T> {
           provider: entry.provider,
           priority: entry.priority,
           registrationOrder: entry.order,
+          label: entry.label,
         ),
     ];
   }

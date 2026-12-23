@@ -392,6 +392,51 @@ String? documentSymbolProviderDisplayName(Object provider) {
   return value is String ? value : null;
 }
 
+/// Resolves the outline label a document-symbol provider is registered with,
+/// the port counterpart of upstream
+/// `extHostLanguageFeatures.registerDocumentSymbolProvider`
+/// (`extHostLanguageFeatures.ts:2314-2319`):
+///
+/// ```ts
+/// const displayName = (metadata && metadata.label) || ExtHostLanguageFeatures._extLabel(extension);
+/// this._proxy.$registerDocumentSymbolProvider(handle, selector, displayName);
+/// ```
+///
+/// The extension flow always resolves a label (metadata label, else the
+/// extension's `displayName || name`), so upstream only reaches
+/// `OutlineModel.create`'s `provider.displayName ?? 'Unknown Outline
+/// Provider'` fallback (`contrib/documentSymbols/browser/outlineModel.ts:204`)
+/// when the provider object itself carries no `displayName` — for example a
+/// provider registered through `monaco.languages.registerDocumentSymbolProvider`
+/// (which has no metadata parameter,
+/// `standalone/browser/standaloneLanguages.ts:515`).
+///
+/// The port has no `IExtensionDescription`, so the extension half of the
+/// resolution is the caller's job (pass it through
+/// [LanguageFeatureRegistry.register]'s `label` or
+/// [DocumentSymbolService.labelResolver]). This helper implements the `||`
+/// chain over what is available:
+///
+///  * [registrationLabel] wins when it is non-empty (`||` semantics: an empty
+///    metadata label falls through to the extension label upstream);
+///  * else [extensionLabel] when supplied (returned verbatim, including an
+///    empty string — upstream does not coalesce falsy extension labels here);
+///  * else the provider's structural `displayName`
+///    ([documentSymbolProviderDisplayName]), empty string included (upstream
+///    only coalesces null/undefined at `outlineModel.ts:204`);
+///  * else null: callers apply the `'Unknown Outline Provider'` fallback.
+String? documentSymbolProviderLabel({
+  required Object provider,
+  String? registrationLabel,
+  String? extensionLabel,
+}) {
+  if (registrationLabel != null && registrationLabel.isNotEmpty) {
+    return registrationLabel;
+  }
+  if (extensionLabel != null) return extensionLabel;
+  return documentSymbolProviderDisplayName(provider);
+}
+
 /// One provider in the merged outline provider list that corresponds to
 /// upstream `documentSymbolProvider.ordered(model)`.
 ///
@@ -436,9 +481,11 @@ class OutlineProviderEntry {
   /// later.
   final int registrationOrder;
 
-  /// Upstream `DocumentSymbolProvider.displayName`; null when the provider
-  /// exposes no label (callers apply the `'Unknown Outline Provider'`
-  /// fallback).
+  /// Upstream `DocumentSymbolProvider.displayName`, resolved through
+  /// [documentSymbolProviderLabel]: the registration label
+  /// (`DocumentSymbolProviderMetadata.label` counterpart) when one was passed,
+  /// else the provider's structural `displayName`. Null when neither exists
+  /// (callers apply the `'Unknown Outline Provider'` fallback).
   final String? displayName;
 
   @override
@@ -461,6 +508,7 @@ class DocumentSymbolService {
     LanguageFeatureRegistry<DocumentSymbolProvider>? registry,
     LanguageFeatureRegistry<SymbolInformationProvider>?
     symbolInformationRegistry,
+    this.labelResolver,
   ]) : registry = registry ?? LanguageFeatureRegistry<DocumentSymbolProvider>(),
        symbolInformationRegistry =
            symbolInformationRegistry ??
@@ -473,6 +521,56 @@ class DocumentSymbolService {
   final LanguageFeatureRegistry<SymbolInformationProvider>
   symbolInformationRegistry;
 
+  /// Resolves the extension/manifest label upstream uses when a provider is
+  /// registered without a `DocumentSymbolProviderMetadata.label`, i.e. the
+  /// `_extLabel(extension)` half of
+  /// `extHostLanguageFeatures.ts:2316`
+  /// (`(metadata && metadata.label) || _extLabel(extension)`).
+  ///
+  /// The port's service is not bound to one extension, so the host supplies
+  /// this hook; it receives the provider object and returns the label to use
+  /// (for example the extension's `displayName || name`). It is only consulted
+  /// for providers registered without a registration label; a null return
+  /// falls through to the provider's structural `displayName`.
+  final String? Function(Object provider)? labelResolver;
+
+  /// Registers a hierarchical [DocumentSymbolProvider] with an optional
+  /// upstream `DocumentSymbolProviderMetadata.label`
+  /// (`vscode.d.ts:3654-3660`), the extension-flow registration counterpart.
+  ///
+  /// [label] semantics follow [documentSymbolProviderLabel]: it wins over the
+  /// provider's structural `displayName` and is kept verbatim; an empty label
+  /// falls through to [labelResolver]/`displayName`, like upstream's `||`.
+  MonacoDisposable registerDocumentSymbolProvider(
+    DocumentSymbolProvider provider, {
+    required LanguageSelector selector,
+    int priority = 0,
+    String? label,
+  }) => registry.register(
+    selector: selector,
+    provider: provider,
+    priority: priority,
+    label: label,
+  );
+
+  /// Registers a legacy flat [SymbolInformationProvider]; [label] has the same
+  /// semantics as [registerDocumentSymbolProvider].
+  ///
+  /// Upstream has no legacy registry (the extension host normalises flat
+  /// `SymbolInformation[]` into `DocumentSymbol[]` before registration), so
+  /// the label is stored in the same way as for hierarchical providers.
+  MonacoDisposable registerSymbolInformationProvider(
+    SymbolInformationProvider provider, {
+    required LanguageSelector selector,
+    int priority = 0,
+    String? label,
+  }) => symbolInformationRegistry.register(
+    selector: selector,
+    provider: provider,
+    priority: priority,
+    label: label,
+  );
+
   /// The single ordered outline provider list upstream's
   /// `OutlineModel.create` reads from `documentSymbolProvider.ordered(model)`.
   ///
@@ -483,8 +581,9 @@ class DocumentSymbolService {
   /// hierarchical provider can interleave exactly like providers in upstream's
   /// one registry. [OutlineProviderEntry.index] is assigned after sorting,
   /// matching upstream's provider index (used for `root/provider_<index>` and
-  /// `OutlineGroup.order`); [OutlineProviderEntry.displayName] is read
-  /// structurally from each provider (`documentSymbolProviderDisplayName`).
+  /// `OutlineGroup.order`); [OutlineProviderEntry.displayName] is resolved
+  /// through [documentSymbolProviderLabel] (registration label, else
+  /// [labelResolver], else the provider's structural `displayName`).
   List<OutlineProviderEntry> orderedOutlineProviders(String languageId) {
     final List<_OutlineProviderCandidate> merged = <_OutlineProviderCandidate>[
       for (final LanguageFeatureEntry<DocumentSymbolProvider> entry
@@ -494,7 +593,7 @@ class DocumentSymbolService {
           isLegacy: false,
           priority: entry.priority,
           registrationOrder: entry.registrationOrder,
-          displayName: documentSymbolProviderDisplayName(entry.provider),
+          displayName: _labelFor(entry.provider, entry.label),
         ),
       for (final LanguageFeatureEntry<SymbolInformationProvider> entry
           in symbolInformationRegistry.orderedEntriesFor(languageId))
@@ -503,7 +602,7 @@ class DocumentSymbolService {
           isLegacy: true,
           priority: entry.priority,
           registrationOrder: entry.registrationOrder,
-          displayName: documentSymbolProviderDisplayName(entry.provider),
+          displayName: _labelFor(entry.provider, entry.label),
         ),
     ];
     merged.sort((_OutlineProviderCandidate a, _OutlineProviderCandidate b) {
@@ -523,6 +622,16 @@ class DocumentSymbolService {
         ),
     ];
   }
+
+  /// Resolves the upstream label for one registration: the
+  /// `(metadata.label) || _extLabel(extension)` equivalent of
+  /// `extHostLanguageFeatures.ts:2316`, falling back to `provider.displayName`.
+  String? _labelFor(Object provider, String? registrationLabel) =>
+      documentSymbolProviderLabel(
+        provider: provider,
+        registrationLabel: registrationLabel,
+        extensionLabel: labelResolver?.call(provider),
+      );
 
   /// Merges all matching providers in the same single ordered list as
   /// [orderedOutlineProviders] (upstream `documentSymbolProvider.ordered`),

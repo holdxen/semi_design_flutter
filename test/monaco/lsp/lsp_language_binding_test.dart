@@ -415,6 +415,135 @@ void main() {
       },
     );
   });
+
+  group('document symbol label', () {
+    // Upstream `DocumentSymbolProvider.displayName` is assigned by the
+    // extension host (`extHostLanguageFeatures.ts:2316`
+    // `(metadata && metadata.label) || _extLabel(extension)`) and stored on the
+    // registered provider (`mainThreadLanguageFeatures.ts:179-185`). The LSP
+    // protocol itself has no label field: neither `textDocument/documentSymbol`
+    // nor the `initialize` `documentSymbolProvider` capability carries one, so
+    // this binding only registers a label when a host supplies one.
+    test(
+      'no label by default: the provider exposes none and the outline group '
+      'uses the Unknown fallback',
+      () async {
+        final _Manual m = _Manual();
+        addTearDown(m.dispose);
+        m.binding.attach();
+        await m.client.start();
+        await waitFor(() => m.binding.isRegistered);
+
+        expect(m.binding.documentSymbolLabel, isNull);
+        final LspDocumentSymbolProvider provider = m.features.documentSymbols;
+        expect(provider.displayName, isNull);
+        expect(documentSymbolProviderDisplayName(provider), isNull);
+        final List<OutlineProviderEntry> ordered = m.documentSymbols
+            .orderedOutlineProviders('dart');
+        expect(ordered.single.provider, same(provider));
+        expect(ordered.single.displayName, isNull);
+        // No label on the registration entry either.
+        expect(
+          m.documentSymbols.registry.orderedEntriesFor('dart').single.label,
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'the binding passes documentSymbolLabel as the registration label',
+      () async {
+        final _Manual m = _Manual();
+        final LspLanguageFeatureBinding binding = LspLanguageFeatureBinding(
+          features: m.features,
+          services: m.services,
+          documentSymbolLabel: 'Dart Language Server',
+        );
+        addTearDown(binding.detach);
+        addTearDown(m.dispose);
+        binding.attach();
+        await m.client.start();
+        await waitFor(() => binding.isRegistered);
+
+        expect(binding.documentSymbolLabel, 'Dart Language Server');
+        expect(
+          m.documentSymbols.registry.orderedEntriesFor('dart').single.label,
+          'Dart Language Server',
+        );
+        expect(
+          m.documentSymbols.orderedOutlineProviders('dart').single.displayName,
+          'Dart Language Server',
+        );
+        // Only the document-symbol feature has a label upstream.
+        expect(m.hover.registry.orderedEntriesFor('dart').single.label, isNull);
+      },
+    );
+
+    test(
+      'the label defaults to LspLanguageFeatures.documentSymbolDisplayName',
+      () async {
+        final _Manual m = _Manual();
+        final LspLanguageFeatures features = LspLanguageFeatures(
+          client: m.client,
+          documentSymbolDisplayName: 'Configured',
+        );
+        final LspLanguageFeatureBinding binding = LspLanguageFeatureBinding(
+          features: features,
+          services: m.services,
+        );
+        addTearDown(binding.detach);
+        addTearDown(m.dispose);
+        expect(features.documentSymbols.displayName, 'Configured');
+        binding.attach();
+        await m.client.start();
+        await waitFor(() => binding.isRegistered);
+        expect(binding.documentSymbolLabel, 'Configured');
+        expect(
+          m.documentSymbols.orderedOutlineProviders('dart').single.displayName,
+          'Configured',
+        );
+      },
+    );
+
+    test('a label is kept verbatim across the registration lifecycle', () async {
+      final _Manual m = _Manual();
+      final LspLanguageFeatureBinding binding = LspLanguageFeatureBinding(
+        features: m.features,
+        services: m.services,
+        documentSymbolLabel: '',
+      );
+      addTearDown(binding.detach);
+      addTearDown(m.dispose);
+      binding.attach();
+      await m.client.start();
+      await waitFor(() => binding.isRegistered);
+      // An explicitly empty label is stored verbatim; the provider's own
+      // displayName stays null (the label lives on the registration).
+      expect(
+        m.documentSymbols.registry.orderedEntriesFor('dart').single.label,
+        '',
+      );
+      expect(m.features.documentSymbols.displayName, isNull);
+      // `documentSymbolProviderLabel` treats an empty registration label as
+      // `'' || x` (falls through), so with no other source the group keeps the
+      // Unknown fallback.
+      expect(
+        m.documentSymbols.orderedOutlineProviders('dart').single.displayName,
+        isNull,
+      );
+
+      // detach/shutdown drop the registration, so the label disappears with it
+      // and re-attaching restores it.
+      binding.detach();
+      expect(m.documentSymbols.registry.hasProvidersFor('dart'), isFalse);
+      binding.attach();
+      expect(m.documentSymbols.registry.hasProvidersFor('dart'), isTrue);
+      expect(
+        m.documentSymbols.registry.orderedEntriesFor('dart').single.label,
+        '',
+      );
+    });
+  });
 }
 
 /// A controller over the fixture's tracked document, so the provider under

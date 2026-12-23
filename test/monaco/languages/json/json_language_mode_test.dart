@@ -340,6 +340,42 @@ void main() {
     );
 
     test(
+      'the document-symbol label follows the provider and register override',
+      () {
+        // Upstream `DocumentSymbolProvider.displayName`
+        // (`editor/common/languages.ts:1766`) is assigned by the extension host
+        // (`extHostLanguageFeatures.ts:2316`
+        // `(metadata && metadata.label) || _extLabel(extension)`). The JSON
+        // symbols come from the JSON language server, so this port has no
+        // built-in label: the provider starts without one and a host can pass
+        // the label it registered with.
+        final JsonLanguageMode mode = JsonLanguageMode(markers: MarkerService());
+        addTearDown(mode.dispose);
+        final DocumentSymbolService documentSymbols = DocumentSymbolService();
+        expect(mode.documentSymbolProvider.displayName, isNull);
+
+        mode.register(documentSymbols: documentSymbols);
+        expect(
+          documentSymbols.orderedOutlineProviders('json').single.displayName,
+          isNull,
+          reason: 'no label, so outline groups use the Unknown fallback',
+        );
+
+        mode.register(
+          documentSymbols: documentSymbols,
+          documentSymbolLabel: 'JSON Language Features',
+        );
+        // Later registration first: the labelled one leads.
+        expect(
+          documentSymbols
+              .orderedOutlineProviders('json')
+              .map((OutlineProviderEntry e) => e.displayName),
+          <String?>['JSON Language Features', null],
+        );
+      },
+    );
+
+    test(
       'unregister removes only its own registration; subsets are supported',
       () {
         final DocumentSymbolService documentSymbols = DocumentSymbolService();

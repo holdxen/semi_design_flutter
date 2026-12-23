@@ -290,10 +290,27 @@ MonacoTextEdit htmlToMonacoTextEdit(HtmlFormatEdit edit) {
 
 /// [DocumentSymbolProvider] backed by [HtmlLanguageService] (hierarchical
 /// `findDocumentSymbols2` shape).
+///
+/// [displayName] is the port's `DocumentSymbolProvider.displayName`
+/// (`editor/common/languages.ts:1766`) exposed structurally (read by
+/// `documentSymbolProviderDisplayName`). Upstream has no built-in HTML
+/// document-symbol provider with a label of its own: HTML symbols come from the
+/// `vscode-html-language-server` through `vscode-languageclient`, whose
+/// extension-host label is the localized `html-language-features` extension
+/// display name (`extHostLanguageFeatures.ts:2316`
+/// `(metadata.label) || _extLabel(extension)`), which this port cannot
+/// reproduce stably. The field therefore defaults to null and a host may pass
+/// the label it registered with via the registration
+/// (`LanguageFeatureRegistry.register(label:)`); with no label the outline
+/// group falls back to `'Unknown Outline Provider'`.
 class HtmlDocumentSymbolProvider implements DocumentSymbolProvider {
-  HtmlDocumentSymbolProvider(this.service);
+  HtmlDocumentSymbolProvider(this.service, {this.displayName});
 
   final HtmlLanguageService service;
+
+  /// Upstream optional `DocumentSymbolProvider.displayName`; null by default
+  /// (see the class comment).
+  String? displayName;
 
   @override
   Future<List<DocumentSymbol>?> provideDocumentSymbols(
@@ -321,10 +338,19 @@ class HtmlDocumentSymbolProvider implements DocumentSymbolProvider {
 
 /// Legacy flat [SymbolInformationProvider] matching the upstream HTML worker's
 /// `findDocumentSymbols` output.
+///
+/// [displayName] is the same optional structural label as
+/// [HtmlDocumentSymbolProvider.displayName]: upstream normalises flat
+/// `SymbolInformation[]` into `DocumentSymbol[]` in the extension host and has
+/// no separate labelled legacy registration, so it defaults to null and a host
+/// supplies it through the registration label.
 class HtmlSymbolInformationProvider implements SymbolInformationProvider {
-  HtmlSymbolInformationProvider(this.service);
+  HtmlSymbolInformationProvider(this.service, {this.displayName});
 
   final HtmlLanguageService service;
+
+  /// Upstream optional `DocumentSymbolProvider.displayName`; null by default.
+  String? displayName;
 
   @override
   Future<List<SymbolInformation>?> provideSymbolInformation(

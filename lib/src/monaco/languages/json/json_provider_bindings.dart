@@ -443,17 +443,42 @@ class JsonDocumentSymbolProvider implements DocumentSymbolProvider {
     this.resultLimit,
     JsonLanguageExecutor? executor,
     this.policy = const JsonExecutorPolicy(),
+    String? label,
   }) {
     _runner = JsonLanguageExecutorRunner(
       executor: executor ?? SynchronousJsonLanguageExecutor(service),
       policy: policy,
     );
+    displayName = label;
   }
 
   final JsonLanguageService service;
   final int? resultLimit;
   final JsonExecutorPolicy policy;
   late final JsonLanguageExecutorRunner _runner;
+
+  /// Optional outline label, i.e. the port's `DocumentSymbolProvider.displayName`
+  /// (`editor/common/languages.ts:1766`).
+  ///
+  /// Upstream has no built-in JSON document-symbol provider with a label of
+  /// its own: JSON symbols come from the `vscode-json-language-server` through
+  /// `vscode-languageclient`, whose document-symbol feature registers
+  /// without a `DocumentSymbolProviderMetadata`, so the extension host labels
+  /// it `(metadata.label) || _extLabel(extension)` =
+  /// `%displayName%` of the `json-language-features` extension — a localized
+  /// manifest string, not a stable label this port can reproduce (see
+  /// `LspLanguageFeatures.documentSymbolDisplayName`). The provider therefore
+  /// defaults to no displayName (null) and callers that know the registration
+  /// context pass one via [label] or the registration
+  /// (`LanguageFeatureRegistry.register(label:)`). Upstream's built-in
+  /// configuration editor registers a *separate* `launch.json` provider with
+  /// no label (`configuration-editing/src/configurationEditingMain.ts:151`,
+  /// so that one falls back to the extension label), which has no counterpart
+  /// in this port.
+  ///
+  /// Structurally matches upstream `DocumentSymbolProvider.displayName`, read
+  /// by `documentSymbolProviderDisplayName`.
+  String? displayName;
 
   @override
   Future<List<DocumentSymbol>?> provideDocumentSymbols(

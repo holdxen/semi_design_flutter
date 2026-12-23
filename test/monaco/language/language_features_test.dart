@@ -118,6 +118,107 @@ void main() {
     });
   });
 
+  group('LanguageFeatureRegistry registration label', () {
+    // Upstream `LanguageFeatureRegistry.register(selector, provider)`
+    // (`languageFeatureRegistry.ts:66-73`) has no label parameter; the
+    // document-symbol label is the provider's own
+    // `DocumentSymbolProvider.displayName` (`common/languages.ts:1766-1772`),
+    // assigned by the extension host as
+    // `(metadata.label) || _extLabel(extension)`
+    // (`extHostLanguageFeatures.ts:2314-2319`) and stored on the registered
+    // provider object (`mainThreadLanguageFeatures.ts:179-185`). The port's
+    // optional `label` is the equivalent storage so a host can supply that
+    // label without wrapping the provider.
+    test('register stores the label on the ordered entry', () {
+      final LanguageFeatureRegistry<String> registry =
+          LanguageFeatureRegistry<String>();
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'labelled',
+        label: 'Dart Language Server',
+      );
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'unlabelled',
+      );
+      final List<LanguageFeatureEntry<String>> entries = registry
+          .orderedEntriesFor('dart');
+      // Equal priorities: later registration first.
+      expect(entries.map((LanguageFeatureEntry<String> e) => e.provider), <
+        String
+      >['unlabelled', 'labelled']);
+      // A missing label stays null (no fallback is invented at registration
+      // time); an empty label is stored verbatim, like a non-null upstream
+      // `displayName` that `outlineModel.ts:204` does not coalesce.
+      expect(entries.map((LanguageFeatureEntry<String> e) => e.label), <
+        String?
+      >[null, 'Dart Language Server']);
+
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'empty',
+        label: '',
+      );
+      expect(
+        registry
+            .orderedEntriesFor('dart')
+            .firstWhere((LanguageFeatureEntry<String> e) => e.provider == 'empty')
+            .label,
+        '',
+      );
+    });
+
+    test('the label does not affect selection or ordering', () {
+      final LanguageFeatureRegistry<String> registry =
+          LanguageFeatureRegistry<String>();
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'low',
+        priority: 1,
+        label: 'High Label',
+      );
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'high',
+        priority: 5,
+        label: 'Low Label',
+      );
+      // `_compareByScoreAndTime` only reads the score (priority) and the
+      // registration time; labels are metadata.
+      expect(registry.providersFor('dart'), <String>['high', 'low']);
+      expect(registry.topPriorityProvidersFor('dart'), <String>['high']);
+    });
+
+    test('orderedEntriesFor only reports matching providers and their '
+        'labels', () {
+      final LanguageFeatureRegistry<String> registry =
+          LanguageFeatureRegistry<String>();
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'dart',
+        label: 'Dart',
+      );
+      registry.register(
+        selector: LanguageSelector.pattern(RegExp(r'^json')),
+        provider: 'json',
+        label: 'JSON',
+      );
+      expect(
+        registry
+            .orderedEntriesFor('dart')
+            .map((LanguageFeatureEntry<String> e) => e.label),
+        <String?>['Dart'],
+      );
+      expect(
+        registry
+            .orderedEntriesFor('jsonc')
+            .map((LanguageFeatureEntry<String> e) => e.label),
+        <String?>['JSON'],
+      );
+      expect(registry.orderedEntriesFor('rust'), isEmpty);
+    });
+  });
+
   group('LanguageFeatureRegistry.topPriorityProvidersFor', () {
     test('returns every provider sharing the highest priority, later '
         'registration first', () {

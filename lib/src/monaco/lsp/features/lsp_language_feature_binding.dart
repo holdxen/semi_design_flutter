@@ -129,7 +129,9 @@ class LspLanguageFeatureBinding {
     this.selector,
     this.priority = 100,
     this.requireServerCapability = true,
-  });
+    String? documentSymbolLabel,
+  }) : documentSymbolLabel =
+           documentSymbolLabel ?? features.documentSymbolDisplayName;
 
   final LspLanguageFeatures features;
   final LspLanguageServiceSet services;
@@ -146,6 +148,22 @@ class LspLanguageFeatureBinding {
   /// When `true` (default), a feature is only registered when the server
   /// advertised the corresponding capability in `initialize`.
   final bool requireServerCapability;
+
+  /// Outline label registered for the document-symbol feature, i.e. the
+  /// port's `DocumentSymbolProviderMetadata.label` counterpart
+  /// (`vscode.d.ts:3654-3660`).
+  ///
+  /// Upstream's document-symbol label is assigned by the extension host
+  /// (`extHostLanguageFeatures.ts:2314-2319`,
+  /// `(metadata && metadata.label) || _extLabel(extension)`) and stored on the
+  /// registered provider by `mainThreadLanguageFeatures.ts:179-185`; neither
+  /// `textDocument/documentSymbol` nor the `initialize` capability carries a
+  /// label. This constructor parameter therefore defaults to
+  /// [LspLanguageFeatures.documentSymbolDisplayName] (itself null unless the
+  /// host configured one), so the LSP registration keeps reporting no label
+  /// and outline groups use the `'Unknown Outline Provider'` fallback until a
+  /// host opts in.
+  final String? documentSymbolLabel;
 
   final List<MonacoDisposable> _registrations = <MonacoDisposable>[];
   final List<LspDisposable> _documentListeners = <LspDisposable>[];
@@ -294,6 +312,7 @@ class LspLanguageFeatureBinding {
       provider: f.documentSymbols,
       feature: LspLanguageFeature.documentSymbol,
       selector: languageSelector,
+      registrationLabel: documentSymbolLabel,
     );
     _registerFeature(
       registry: s.foldingRanges?.registry,
@@ -393,11 +412,21 @@ class LspLanguageFeatureBinding {
     );
   }
 
+  /// Registers [provider] into [registry] when both exist and the server
+  /// advertised [feature].
+  ///
+  /// [registrationLabel] is stored as the registration's label
+  /// (`LanguageFeatureRegistry.register(label:)`): the port counterpart of the
+  /// label upstream stores on a registered provider object
+  /// (`mainThreadLanguageFeatures.ts:179-185` passes `displayName` into the
+  /// provider literal it registers). Only the document-symbol registration
+  /// passes one; the other features upstream carry no per-registration label.
   void _registerFeature<T>({
     required LanguageFeatureRegistry<T>? registry,
     required T? provider,
     required LspLanguageFeature feature,
     required LanguageSelector selector,
+    String? registrationLabel,
   }) {
     if (registry == null || provider == null) return;
     if (requireServerCapability && !features.supports(feature)) return;
@@ -406,6 +435,7 @@ class LspLanguageFeatureBinding {
         selector: selector,
         provider: provider,
         priority: priority,
+        label: registrationLabel,
       ),
     );
   }

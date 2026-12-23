@@ -155,6 +155,42 @@ void main() {
       expect(flat.last.containerName, 'div');
     });
 
+    test('displayName is structural, absent by default and usable for the '
+        'outline label', () async {
+      // Same `DocumentSymbolProvider.displayName`
+      // (`editor/common/languages.ts:1766`) contract as CSS: no built-in HTML
+      // label exists (the symbols come from the HTML language server), so the
+      // field defaults to null and hosts supply it directly or through the
+      // registration label.
+      final HtmlDocumentSymbolProvider hierarchical =
+          HtmlDocumentSymbolProvider(service);
+      final HtmlSymbolInformationProvider flat = HtmlSymbolInformationProvider(
+        service,
+      );
+      expect(hierarchical.displayName, isNull);
+      expect(flat.displayName, isNull);
+      expect(documentSymbolProviderDisplayName(hierarchical), isNull);
+      expect(documentSymbolProviderDisplayName(flat), isNull);
+
+      final DocumentSymbolService symbols = DocumentSymbolService();
+      symbols.registerDocumentSymbolProvider(
+        HtmlDocumentSymbolProvider(service, displayName: 'HTML'),
+        selector: const LanguageSelector.language('html'),
+      );
+      symbols.registerSymbolInformationProvider(
+        flat,
+        selector: const LanguageSelector.language('html'),
+        label: 'HTML Flat',
+      );
+      // Later registration first (equal priority): the flat one leads.
+      expect(
+        symbols
+            .orderedOutlineProviders('html')
+            .map((OutlineProviderEntry e) => e.displayName),
+        <String?>['HTML Flat', 'HTML'],
+      );
+    });
+
     test('providers respect cancellation', () async {
       final CancellationTokenSource source = CancellationTokenSource()
         ..cancel();

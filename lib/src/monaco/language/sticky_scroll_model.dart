@@ -50,7 +50,14 @@
 //    .orderedOutlineProviders` reads a provider's `displayName` getter
 //    structurally and the outline provider applies upstream's
 //    `?? 'Unknown Outline Provider'` fallback (`null`/absent only; `''` is
-//    kept).
+//    kept). Upstream assigns the label in the extension host
+//    (`extHostLanguageFeatures.ts:2316`
+//    `(metadata.label) || _extLabel(extension)`), so the port also accepts a
+//    registration label (`LanguageFeatureRegistry.register(label:)`,
+//    `DocumentSymbolService.registerDocumentSymbolProvider(..., label:)`,
+//    `DocumentSymbolService.labelResolver`); registration label > extension
+//    label > provider `displayName` > null, resolved by
+//    `documentSymbolProviderLabel`.
 //  * `OutlineModel.create` cancels an internal token and retries when the
 //    ordered provider list changes while providers are still running. The
 //    outline provider mirrors that retry itself (`computeOutlineGroups`); the

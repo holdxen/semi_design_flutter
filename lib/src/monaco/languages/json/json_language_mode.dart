@@ -460,6 +460,18 @@ class JsonLanguageMode {
   ///
   /// Calling [register] more than once adds independent registrations; each
   /// handle removes only its own entries.
+  ///
+  /// [documentSymbolLabel] is the outline label stored on the document-symbol
+  /// registration (the port's `DocumentSymbolProviderMetadata.label` /
+  /// `DocumentSymbolProvider.displayName` counterpart). It defaults to the
+  /// provider's own `JsonDocumentSymbolProvider.displayName`, which is null
+  /// unless a host set it: upstream's built-in JSON symbols come from the
+  /// `vscode-json-language-server` through `vscode-languageclient`, whose
+  /// extension-host label is the localized `json-language-features` extension
+  /// display name, so this port has no stable built-in label to reproduce
+  /// (see `JsonDocumentSymbolProvider.displayName`). With no label, outline
+  /// groups fall back to `'Unknown Outline Provider'`, exactly like upstream
+  /// does for a provider without `displayName`.
   JsonLanguageModeRegistration register({
     DocumentSymbolService? documentSymbols,
     FoldingRangeService? foldingRanges,
@@ -470,6 +482,7 @@ class JsonLanguageMode {
     CompletionService? completion,
     HoverService? hover,
     int priority = 0,
+    String? documentSymbolLabel,
   }) {
     if (_disposed) {
       throw StateError('JsonLanguageMode is disposed');
@@ -480,10 +493,11 @@ class JsonLanguageMode {
     final List<MonacoDisposable> disposables = <MonacoDisposable>[];
     if (documentSymbols != null) {
       disposables.add(
-        documentSymbols.registry.register(
+        documentSymbols.registerDocumentSymbolProvider(
+          documentSymbolProvider,
           selector: languageSelector,
-          provider: documentSymbolProvider,
           priority: priority,
+          label: documentSymbolLabel ?? documentSymbolProvider.displayName,
         ),
       );
     }

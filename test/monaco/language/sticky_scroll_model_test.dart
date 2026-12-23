@@ -37,6 +37,8 @@ import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controll
 import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/sticky_scroll_model.dart';
+import 'package:semi_design_flutter/src/monaco/languages/css/css_bindings.dart';
+import 'package:semi_design_flutter/src/monaco/languages/css/css_language_service.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/folding_model.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
@@ -904,6 +906,102 @@ void main() {
         expect(model!.outlineProviderId, 'root/provider_1');
         expect(model.element!.children.single.range!.startLineNumber, 1);
         expect(model.element!.children.single.range!.endLineNumber, 20);
+      },
+    );
+
+    test(
+      'a production CSS provider feeds a sticky group with its label',
+      () async {
+        // The real `CssDocumentSymbolProvider` through the real
+        // `DocumentSymbolService`, with the label a host would pass at
+        // registration (`LanguageFeatureRegistry.register(label:)`); the group
+        // gets it verbatim, like upstream's registered `displayName`.
+        final DocumentSymbolService service = DocumentSymbolService();
+        service.registerDocumentSymbolProvider(
+          CssDocumentSymbolProvider(
+            CssLanguageService(),
+            displayName: 'CSS',
+          ),
+          selector: const LanguageSelector.language('css'),
+          label: 'CSS Language Features',
+        );
+        final MonacoEditorController controller = MonacoEditorController(
+          text: '@media screen {\n  .a { color: red; }\n}\n',
+          languageId: 'css',
+        );
+        addTearDown(controller.dispose);
+        final StickyModelFromOutlineProvider provider = _outlineProvider(
+          service,
+          controller,
+        );
+        final List<StickyOutlineGroup> groups = await provider
+            .computeOutlineGroups(_newToken());
+        expect(groups, hasLength(1));
+        expect(groups.single.id, 'root/provider_0');
+        expect(groups.single.displayName, 'CSS Language Features');
+        expect(groups.single.symbols.single.name, '@media screen');
+      },
+    );
+
+    test(
+      'registration labels reach the sticky groups like the extension-flow '
+      'displayName',
+      () async {
+        // Upstream: the extension host registers
+        // `(metadata.label) || _extLabel(extension)` as the provider's
+        // `displayName` (`extHostLanguageFeatures.ts:2316`,
+        // `mainThreadLanguageFeatures.ts:179-185`), and
+        // `OutlineModel.create` labels each group with
+        // `provider.displayName ?? 'Unknown Outline Provider'`
+        // (`outlineModel.ts:204`). The port stores that label on the
+        // registration (`DocumentSymbolService.registerDocumentSymbolProvider`)
+        // and `computeOutlineGroups` must report it on the group.
+        final DocumentSymbolService service = DocumentSymbolService();
+        // Priority 2 is the TypeScript-style metadata label, priority 1 has
+        // no label at all (fallback), priority 0 carries an own displayName.
+        service.registerDocumentSymbolProvider(
+          _MutableSymbolProvider(
+            <DocumentSymbol>[_symbol('labelled', startLine: 1, endLine: 10)],
+          ),
+          selector: const LanguageSelector.language('dart'),
+          priority: 2,
+          label: 'TypeScript',
+        );
+        service.registerDocumentSymbolProvider(
+          _MutableSymbolProvider(
+            <DocumentSymbol>[_symbol('unlabelled', startLine: 1, endLine: 8)],
+          ),
+          selector: const LanguageSelector.language('dart'),
+          priority: 1,
+        );
+        service.registerDocumentSymbolProvider(
+          _MutableSymbolProvider(
+            <DocumentSymbol>[_symbol('own', startLine: 1, endLine: 6)],
+            displayName: 'Own Display Name',
+          ),
+          selector: const LanguageSelector.language('dart'),
+          priority: 0,
+        );
+        final StickyModelFromOutlineProvider provider = _outlineProvider(
+          service,
+          _controller(),
+        );
+        final List<StickyOutlineGroup> groups = await provider
+            .computeOutlineGroups(_newToken());
+        expect(groups.map((StickyOutlineGroup g) => g.id), <String>[
+          'root/provider_0',
+          'root/provider_1',
+          'root/provider_2',
+        ]);
+        expect(groups.map((StickyOutlineGroup g) => g.displayName), <String>[
+          'TypeScript',
+          unknownOutlineProviderLabel,
+          'Own Display Name',
+        ]);
+        expect(
+          groups.map((StickyOutlineGroup g) => g.label),
+          groups.map((StickyOutlineGroup g) => g.displayName),
+        );
       },
     );
 

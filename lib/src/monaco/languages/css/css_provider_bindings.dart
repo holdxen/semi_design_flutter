@@ -398,10 +398,27 @@ class CssHoverProvider implements HoverProvider {
 
 /// [DocumentSymbolProvider] backed by [CssLanguageService] (hierarchical
 /// `findDocumentSymbols2` shape).
+///
+/// [displayName] is the port's `DocumentSymbolProvider.displayName`
+/// (`editor/common/languages.ts:1766`) exposed structurally (read by
+/// `documentSymbolProviderDisplayName`). Upstream has no built-in CSS
+/// document-symbol provider with a label of its own: CSS/SCSS/LESS symbols come
+/// from the `vscode-css-language-server` through `vscode-languageclient`, whose
+/// extension-host label is the localized `css-language-features` extension
+/// display name (`extHostLanguageFeatures.ts:2316`
+/// `(metadata.label) || _extLabel(extension)`), which this port cannot
+/// reproduce stably. The field therefore defaults to null and a host may pass
+/// the label it registered with via the registration
+/// (`LanguageFeatureRegistry.register(label:)`); with no label the outline
+/// group falls back to `'Unknown Outline Provider'`.
 class CssDocumentSymbolProvider implements DocumentSymbolProvider {
-  CssDocumentSymbolProvider(this.service);
+  CssDocumentSymbolProvider(this.service, {this.displayName});
 
   final CssLanguageService service;
+
+  /// Upstream optional `DocumentSymbolProvider.displayName`; null by default
+  /// (see the class comment).
+  String? displayName;
 
   @override
   Future<List<DocumentSymbol>?> provideDocumentSymbols(
@@ -429,10 +446,19 @@ class CssDocumentSymbolProvider implements DocumentSymbolProvider {
 
 /// Legacy flat [SymbolInformationProvider] matching the upstream CSS worker's
 /// `findDocumentSymbols` output.
+///
+/// [displayName] is the same optional structural label as
+/// [CssDocumentSymbolProvider.displayName]: upstream normalises flat
+/// `SymbolInformation[]` into `DocumentSymbol[]` in the extension host and has
+/// no separate labelled legacy registration, so it defaults to null and a host
+/// supplies it through the registration label.
 class CssSymbolInformationProvider implements SymbolInformationProvider {
-  CssSymbolInformationProvider(this.service);
+  CssSymbolInformationProvider(this.service, {this.displayName});
 
   final CssLanguageService service;
+
+  /// Upstream optional `DocumentSymbolProvider.displayName`; null by default.
+  String? displayName;
 
   @override
   Future<List<SymbolInformation>?> provideSymbolInformation(

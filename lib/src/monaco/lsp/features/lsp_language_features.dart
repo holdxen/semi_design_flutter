@@ -171,6 +171,7 @@ class LspLanguageFeatures {
     required this.client,
     this.options = const LspLanguageFeatureOptions(),
     this.uriResolver,
+    this.documentSymbolDisplayName,
   });
 
   final LspClient client;
@@ -179,6 +180,27 @@ class LspLanguageFeatures {
   /// Host-supplied URI resolution; consulted before the tracked document
   /// registry. Returning `null`/empty falls back to the registry.
   final String? Function(Document model)? uriResolver;
+
+  /// Host-supplied outline label for [documentSymbols], i.e. the port's half
+  /// of upstream `DocumentSymbolProvider.displayName`
+  /// (`editor/common/languages.ts:1766-1772`).
+  ///
+  /// Upstream's label comes from the extension flow
+  /// (`extHostLanguageFeatures.ts:2314-2319`
+  /// `(metadata && metadata.label) || _extLabel(extension)`), not from the LSP
+  /// protocol: `textDocument/documentSymbol` and the `initialize`
+  /// `documentSymbolProvider` capability carry no label, and the
+  /// `vscode-languageclient` middleware only filters results. The port's
+  /// [LspDocumentSymbolProvider] therefore has no label source of its own and
+  /// this option stays optional:
+  ///
+  ///  * `null` (default): the provider exposes no `displayName`, so outline
+  ///    groups registered through [LspLanguageFeatureBinding] keep the
+  ///    `'Unknown Outline Provider'` fallback unless the host passes a
+  ///    registration label to `LspLanguageFeatureBinding.documentSymbolLabel`;
+  ///  * a string: [LspDocumentSymbolProvider.displayName] reports it (an empty
+  ///    string is kept verbatim, like upstream's non-null labels).
+  final String? documentSymbolDisplayName;
 
   /// Completion provider (also advertises server trigger characters).
   late final LspCompletionProvider completion = LspCompletionProvider(this);
@@ -207,7 +229,7 @@ class LspLanguageFeatures {
   /// `renameProvider.prepareProvider`).
   late final LspRenameProvider rename = LspRenameProvider(this);
 
-  /// Document-symbol provider.
+  /// Document-symbol provider (see [documentSymbolDisplayName] for its label).
   late final LspDocumentSymbolProvider documentSymbols =
       LspDocumentSymbolProvider(this);
 
@@ -1095,10 +1117,23 @@ class LspRenameProvider implements RenameProvider, RenamePrepareProvider {
 /// Accepts both hierarchical `DocumentSymbol[]` and flat `SymbolInformation[]`
 /// responses; see [lspDocumentSymbolsFromJson] for the mapping and the
 /// `SymbolInformation` URI filter.
+///
+/// Upstream `DocumentSymbolProvider.displayName` (`common/languages.ts:1766`
+/// `displayName?: string`) is read structurally by
+/// `documentSymbolProviderDisplayName`; this provider exposes it from
+/// [LspLanguageFeatures.documentSymbolDisplayName] and keeps it null by
+/// default, because neither `textDocument/documentSymbol` nor the `initialize`
+/// `documentSymbolProvider` capability carries a label (the label is assigned
+/// by the extension host, see `LspLanguageFeatures.documentSymbolDisplayName`).
 class LspDocumentSymbolProvider implements DocumentSymbolProvider {
   LspDocumentSymbolProvider(this._features);
 
   final LspLanguageFeatures _features;
+
+  /// Upstream `DocumentSymbolProvider.displayName`; null when the host
+  /// supplied no label (`LspLanguageFeatures.documentSymbolDisplayName`), in
+  /// which case outline groups fall back to `'Unknown Outline Provider'`.
+  String? get displayName => _features.documentSymbolDisplayName;
 
   @override
   Future<List<DocumentSymbol>?> provideDocumentSymbols(
