@@ -65,7 +65,13 @@
 //     per-model `uriOf` resolver) plus optional `workspaceFolders` /
 //     `documentContext`, and calls [CssLanguageService.findDocumentLinks2]
 //     through the service's configured `fileSystemProvider` and
-//     `importAliases`;
+//     `importAliases`. `MonacoLanguageRuntime` wires this through
+//     `CssDocumentLinksRuntimeBinding`: it registers css/scss/less providers
+//     with `uriOf: runtime.uriForModel`, workspace folders from runtime
+//     options (`cssWorkspaceFolders` / `workspaceRoot`), and
+//     `cssImportAliases` / `cssFileSystemProvider`;
+//     `runtime.configureCssDocumentLinks(...)` rebuilds them because
+//     `CssLanguageService` settings are construction-time only;
 //   * upstream `findReferences` is derived from document highlights and
 //     therefore always includes the declaring occurrence;
 //     [CssReferenceProvider] accepts `includeDeclaration` for the existing
@@ -868,6 +874,10 @@ class CssRenameProvider implements RenameProvider, RenamePrepareProvider {
 /// `file:///untitled.<languageId>` matches the HTML link provider's
 /// convention. [context] overrides the VS Code `getDocumentContext` port built
 /// from the resolved document URI + [workspaceFolders].
+///
+/// `MonacoLanguageRuntime` registers one provider per `css`/`scss`/`less`
+/// language id with `uriOf: runtime.uriForModel` (see
+/// `CssDocumentLinksRuntimeBinding` in `runtime/css_document_links_runtime.dart`).
 ///
 /// Like the other CSS providers the request is version-guarded and returns
 /// `null` when the token was cancelled before/after the work.

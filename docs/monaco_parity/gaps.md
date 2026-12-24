@@ -3,6 +3,8 @@
 > 由 `tool/monaco_parity/gen_gaps.py` 从 `docs/monaco_upstream_appearance_behavior_diff.md` 生成；**不要自动覆盖**，
 > 后续由人工维护 Status / Test / Evidence 列。状态取值：`open` / `in_progress` / `verified` / `partial` / `wontfix`。`partial` = 主症状已修但复核 §8 指出明确残余。
 > `wontfix` 只能对应计划 §8 显式例外。
+>
+> **口径说明（2026-12-24）：** 本表是 2026-12-16 复核口径的**旧 78 条 gap registry**，不是当前 86 条独立审计（后者 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE，见 `docs/monaco_parity/status.md` 与 `docs/porting_audit/monaco_summary.md`）。状态计数与 `tool/monaco_parity/gaps_report.py` 一致（36 verified / 42 partial / 0 open）；后续 wave 只同步了个别计数（如 G-7.2 的 189 spec），未把每条后续修复回填到各行（例如 G-6.11 的 inline completion 多候选循环与提示工具栏在 wave145 已接线，当前状态见 `status.md`）。当前能力与残余以 `status.md`、`phase2_backlog.md` 和独立审计为准。
 
 共 **78** 条。按严重度：P0 13、P1 52、P2 13。按类型：A 71、B 6、C 1。按状态：verified 36、partial 42（2026-12-16 复核 §8 降级；本轮 E4/E5/E8 关闭了 2 条残余）。
 

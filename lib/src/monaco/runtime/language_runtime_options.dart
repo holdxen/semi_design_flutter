@@ -4,6 +4,7 @@
 
 import '../controller/monaco_editor_controller.dart';
 import '../language/marker_service.dart';
+import '../languages/css/css_document_links.dart' show CssFileSystemProvider;
 import '../languages/json/json.dart';
 import '../lsp/lsp.dart';
 import '../textbuffer/document.dart';
@@ -58,6 +59,11 @@ class MonacoLanguageRuntimeOptions {
     this.jsonDocumentSymbolLabel,
     this.jsoncDocumentSymbolLabel,
     this.documentSymbolLabelResolver,
+    this.cssPriority = 0,
+    this.enableCssDocumentLinks = true,
+    this.cssImportAliases = const <String, String>{},
+    this.cssFileSystemProvider,
+    this.cssWorkspaceFolders = const <String>[],
     this.lspPriority = 100,
     this.bindJsonDiagnostics = true,
     this.jsonDiagnosticsDebounce = const Duration(milliseconds: 500),
@@ -162,6 +168,57 @@ class MonacoLanguageRuntimeOptions {
   /// (returned verbatim, including an empty string), then the provider's
   /// structural `displayName`, then `'Unknown Outline Provider'`.
   final String? Function(Object provider)? documentSymbolLabelResolver;
+
+  /// Registration priority for the built-in CSS/SCSS/LESS document-link
+  /// providers (design default `0`; LSP providers register at [lspPriority] =
+  /// `100` and win overlapping links).
+  final int cssPriority;
+
+  /// Register the built-in `css` / `scss` / `less` document-link providers
+  /// (`CssDocumentLinkProvider` through `CssDocumentLinksRuntimeBinding`)
+  /// into the runtime's `services.documentLinks` registry. Default `true`.
+  ///
+  /// This is the port's host wiring of VS Code CSS server
+  /// `connection.onDocumentLinks` (`cssServer.ts:261-271`): each provider
+  /// resolves its document URI through `MonacoLanguageRuntime.uriForModel`
+  /// (`uriOf`), uses the workspace folders below for `/`-rooted references
+  /// (`CssWorkspaceDocumentContext`), and runs the async
+  /// `findDocumentLinks2` path (SCSS path variations, `sass:` drop,
+  /// `node_modules` resolution, `importAliases`). When `false` no CSS
+  /// document-link providers are registered; a host can still register
+  /// `CssDocumentLinkProvider` manually.
+  final bool enableCssDocumentLinks;
+
+  /// Upstream CSS `configure({ importAliases })` settings
+  /// (`vscode-css-languageservice` `LanguageSettings.importAliases`) passed to
+  /// every built-in CSS/SCSS/LESS document-link service.
+  ///
+  /// Because `CssLanguageService` keeps its alias map at construction time,
+  /// hosts change it later through `MonacoLanguageRuntime.
+  /// configureCssDocumentLinks(importAliases: ...)` (which rebuilds and
+  /// re-registers the link providers).
+  final Map<String, String> cssImportAliases;
+
+  /// Optional upstream CSS `fileSystemProvider`
+  /// (`LanguageServiceOptions.fileSystemProvider`, `stat`-only) used by the
+  /// built-in document-link services' `findDocumentLinks2` probes. `null`
+  /// (default) mirrors upstream without a provider: every `fileExists` probe
+  /// is false, so SCSS path variations and `node_modules` resolution are
+  /// skipped. Can be replaced later through
+  /// `MonacoLanguageRuntime.configureCssDocumentLinks(fileSystemProvider: ...)`
+  /// or cleared with `clearFileSystemProvider: true`.
+  final CssFileSystemProvider? cssFileSystemProvider;
+
+  /// Workspace folder URIs passed to `CssWorkspaceDocumentContext` for
+  /// `/`-rooted CSS reference resolution (upstream `initialize` params
+  /// `workspaceFolders`, `cssServer.ts:55-85`).
+  ///
+  /// Entries may be directory URIs (`file:///repo/`) or filesystem paths;
+  /// each is normalized with [normalizeWorkspaceRootUri] to a directory URI
+  /// ending in `/`. When empty or omitted, the runtime's normalized
+  /// [workspaceRoot] is used as the single workspace folder (and when no
+  /// workspace root is configured there are no workspace folders).
+  final List<String> cssWorkspaceFolders;
 
   /// Registration priority for LSP providers (design default `100`).
   final int lspPriority;

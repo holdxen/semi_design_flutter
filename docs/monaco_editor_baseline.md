@@ -1,4 +1,17 @@
-# Monaco Editor — M0 基线记录（2026-12-16）
+# Monaco Editor — M0 基线记录（2026-12-16 快照；当前状态见文首）
+
+> **当前状态（2026-12-24，wave145 后；验证记录）**：`flutter test test/monaco` =
+> **21173 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave145.log`）；
+> options 注册表 **189 spec = 180 editor（82 implemented / 17 partial / 81 explicitException）
+> + 7 model（4/1/2）+ 2 standalone（1/1/0）= 87 implemented / 19 partial / 83 explicitException**；
+> 独立审计 **86 条（84 行为项 + 2 support 库存项）：29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE /
+> 2 NOT_APPLICABLE / 0 MISSING / 0 UNVERIFIED**（`PORTING_MONACO_MANIFEST.json` /
+> `docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry **36 verified / 42 partial /
+> 0 open**（`tool/monaco_parity/gaps_report.py`）。
+>
+> 本文其余测试计数、analyze 计数与性能数字均为 **M0/M1/M9 的 2026-12-16 历史快照**（标题已标注），
+> 不代表当前数字；当前能力/残余以 `docs/monaco_parity/status.md`、`docs/monaco_parity/phase2_backlog.md`、
+> `docs/monaco_upstream_remaining_diff.md` 与独立审计为准。
 
 ## 环境
 
@@ -7,7 +20,7 @@
 - 机器：macOS arm64，10 核
 - 上游源码：VS Code 1.148.0 @ `bfbf12b35b9`，monaco-editor 0.57.0 @ `85549d055d7`
 
-## 现有测试与静态检查基线
+## 现有测试与静态检查基线（M0，2026-12-16 快照）
 
 | 命令 | 结果 |
 |---|---|
@@ -71,7 +84,7 @@ TextInput 差异。这部分必须在 M2 开始前用真实 `flutter run` 手测
 
 继续 M1 剩余项（见 `docs/monaco_parity/status.md`）。
 
-## M1 中途复测（2026-12-16，增量 identity 路径落地后）
+## M1 中途复测（2026-12-16 快照，增量 identity 路径落地后）
 
 同一 benchmark 文件、同一环境，在 `ViewModel` 加入 identity 投影的增量更新后复测：
 
@@ -106,7 +119,7 @@ TextInput 差异。这部分必须在 M2 开始前用真实 `flutter run` 手测
 
 本地近期结果：create ~10 ms、edit ~0.09 ms、identity 更新 ~0.15 ms、build ~18 ms。
 
-## M9 复测（2026-12-16，发布候选 0.1.0）
+## M9 复测（2026-12-16 快照，发布候选 0.1.0）
 
 环境同上（macOS arm64，Flutter stable，debug/JIT）。
 
@@ -120,7 +133,7 @@ TextInput 差异。这部分必须在 M2 开始前用真实 `flutter run` 手测
 | `bash tool/monaco_ci.sh` | exit 0（test / options report / analyze / benchmark / example analyze / gaps） |
 | `flutter test tool/monaco_parity/options_report.dart` | 180/180 keys，默认值 0 diff（82 implemented / 17 partial / 81 explicit exceptions；另有 7 个模型/派生 spec：4 implemented / 1 partial / 2 explicit exceptions，与 2 个 standalone spec：1 implemented / 1 partial / 0 exceptions，合计 189 spec：87 / 19 / 83。计数按 2026-12-23 当前注册表同步；本表其余数字仍为 2026-12-16 M9 基线快照） |
 | `python3 tool/monaco_parity/check_drift.py` | VS Code `bfbf12b35b9` / monaco-editor `85549d055d7` 均 OK |
-| `python3 tool/monaco_parity/gaps_report.py` | 78 verified / 0 open / P0 0 |
+| `python3 tool/monaco_parity/gaps_report.py` | 78 verified / 0 open / P0 0（2026-12-16 快照；当前为 36 verified / 42 partial / 0 open，见文首） |
 
 ### 模型基准（`benchmark/monaco_benchmark_test.dart`，100k 行）
 

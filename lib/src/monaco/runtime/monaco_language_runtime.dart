@@ -91,11 +91,13 @@ import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/rename.dart';
 import '../language/structural_diff.dart';
+import '../languages/css/css_document_links.dart' show CssFileSystemProvider;
 import '../languages/json/json_bindings.dart';
 import '../lsp/lsp.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/selection.dart';
+import 'css_document_links_runtime.dart';
 import 'language_runtime_options.dart';
 import 'language_runtime_services.dart';
 import 'lsp_runtime_bridge.dart';
@@ -190,6 +192,16 @@ class MonacoLanguageRuntime {
         priority: options.jsonPriority,
       );
     }
+    if (options.enableCssDocumentLinks) {
+      _cssDocumentLinks = CssDocumentLinksRuntimeBinding(
+        documentLinks: this.services.documentLinks,
+        uriOf: uriForModel,
+        workspaceFolders: _cssWorkspaceFolders(),
+        importAliases: options.cssImportAliases,
+        fileSystemProvider: options.cssFileSystemProvider,
+        priority: options.cssPriority,
+      );
+    }
     for (final MonacoLspServerConfig config in lspServers) {
       addLspServer(config);
     }
@@ -216,6 +228,14 @@ class MonacoLanguageRuntime {
   /// registration order.
   final Map<Document, _RegisteredModel> _registeredModels =
       <Document, _RegisteredModel>{};
+
+  /// Explicit model→URI bindings for models the runtime neither attaches nor
+  /// registers with [registerModel] (see [registerModelUri]).
+  final Map<Document, String> _modelUris = <Document, String>{};
+
+  /// Built-in CSS/SCSS/LESS document-link providers, or `null` when
+  /// `options.enableCssDocumentLinks` is `false`.
+  CssDocumentLinksRuntimeBinding? _cssDocumentLinks;
 
   /// Controllers the runtime created in the default marker opener for a
   /// registered model. The runtime owns them: [detach] and [dispose] dispose
@@ -247,6 +267,12 @@ class MonacoLanguageRuntime {
   /// `registerProvider` and then
   /// `structuralDiff.compute(structuralDiffTextDiffComputer(...), ...)`.
   StructuralDiffService get structuralDiff => services.structuralDiff;
+
+  /// Built-in CSS/SCSS/LESS document-link providers registered in
+  /// `services.documentLinks`, or `null` when `options.enableCssDocumentLinks`
+  /// is `false`. Exposes the per-language services/providers and the
+  /// [CssDocumentLinksRuntimeBinding.configure] / `dispose` hooks.
+  CssDocumentLinksRuntimeBinding? get cssDocumentLinks => _cssDocumentLinks;
 
   /// Normalised workspace root URI, or `null` when no root is configured.
   Uri? get workspaceRootUri => _workspaceRootUri;
@@ -295,8 +321,40 @@ class MonacoLanguageRuntime {
   MonacoLanguageRuntimeBinding? bindingForModel(Document model) =>
       _byModel[model];
 
-  /// URI assigned to [model] while attached, or `null`.
-  String? uriForModel(Document model) => _byModel[model]?.uri;
+  /// URI assigned to [model] by this runtime, or `null` when the runtime has
+  /// no URI for it.
+  ///
+  /// Resolution order:
+  ///   1. the attached controller binding ([attachTo] / [createController]);
+  ///   2. a [registerModel] registration;
+  ///   3. an explicit [registerModelUri] / [setModelUri] binding;
+  ///   4. `options.uriResolver` (called with a `null` document name, like
+  ///      `_jsonUriResolver` and the marker resource name resolver).
+  ///
+  /// A disposed model has no URI: its explicit/registration mappings are
+  /// dropped lazily and `null` is returned (an attached binding stays in
+  /// `attachedModels` until [detach], but the disposed model no longer
+  /// resolves). This is the resolver the built-in `CssDocumentLinkProvider`s
+  /// use as `uriOf` (`runtime.cssDocumentLinks`); when it returns `null` the
+  /// provider falls back to `file:///untitled.<languageId>` (upstream always
+  /// has `document.uri`; see `CssDocumentLinkProvider`).
+  String? uriForModel(Document model) {
+    if (model.isDisposed) {
+      _dropDisposedModelMappings(model);
+      return null;
+    }
+    final MonacoLanguageRuntimeBinding? binding = _byModel[model];
+    if (binding != null) return binding.uri;
+    final _RegisteredModel? registered = _registeredModels[model];
+    if (registered != null) return registered.uri;
+    final String? explicit = _modelUris[model];
+    if (explicit != null) return explicit;
+    final String? fromResolver = options.uriResolver?.call(model, null);
+    if (fromResolver != null && fromResolver.trim().isNotEmpty) {
+      return fromResolver.trim();
+    }
+    return null;
+  }
 
   /// URI assigned to [controller] while attached, or `null`.
   String? uriForController(MonacoEditorController controller) =>
@@ -304,13 +362,108 @@ class MonacoLanguageRuntime {
 
   /// Documents registered with [registerModel] that still have no attached
   /// controller, in registration order.
-  List<Document> get registeredModels =>
-      List<Document>.unmodifiable(_registeredModels.keys);
+  /// Disposed models are pruned lazily.
+  List<Document> get registeredModels {
+    _registeredModels.removeWhere(
+      (Document model, _RegisteredModel registration) => model.isDisposed,
+    );
+    return List<Document>.unmodifiable(_registeredModels.keys);
+  }
 
   /// URI assigned to [model] by [registerModel], or `null` when [model] is not
   /// registered (an attached model's URI is [uriForModel]).
-  String? uriForRegisteredModel(Document model) =>
-      _registeredModels[model]?.uri;
+  String? uriForRegisteredModel(Document model) {
+    if (model.isDisposed) {
+      _dropDisposedModelMappings(model);
+      return null;
+    }
+    return _registeredModels[model]?.uri;
+  }
+
+  /// Records an explicit URI for [model] in the runtime's model→URI registry,
+  /// for models the runtime neither attaches nor registers with
+  /// [registerModel] (for example a `Document` used with a detached controller
+  /// or a link provider).
+  ///
+  /// [uriForModel] consults the mapping after attached/registered assignments
+  /// and before `options.uriResolver`; [attachTo] / [createController] /
+  /// [registerModel] also use it when they resolve [model]'s URI (the mapping
+  /// is then consumed by that binding/registration).
+  ///
+  /// Throws [ArgumentError] when [uri] is empty, [StateError] when the runtime
+  /// is disposed, [model] is disposed, [model] is already attached to this
+  /// runtime or registered with [registerModel], or another model already uses
+  /// [uri] (case-insensitive, like the runtime's other URI guards).
+  String registerModelUri(Document model, String uri) {
+    _checkNotDisposed();
+    if (model.isDisposed) {
+      _dropDisposedModelMappings(model);
+      throw StateError('Document model is disposed.');
+    }
+    final String resolvedUri = uri.trim();
+    if (resolvedUri.isEmpty) {
+      throw ArgumentError.value(uri, 'uri', 'must not be empty');
+    }
+    if (_byModel.containsKey(model)) {
+      throw StateError(
+        'Document model is already attached to this runtime; its URI is '
+        'assigned by attachTo / createController.',
+      );
+    }
+    if (_registeredModels.containsKey(model)) {
+      throw StateError(
+        'Document model is already registered with registerModel; its URI is '
+        'the registration URI.',
+      );
+    }
+    _assertUriUnused(resolvedUri, except: model);
+    _modelUris[model] = resolvedUri;
+    return resolvedUri;
+  }
+
+  /// Sets ([uri] non-null) or clears ([uri] `null`) the explicit model→URI
+  /// binding for [model] and returns the stored URI (`null` when cleared).
+  /// Convenience around [registerModelUri] / [unregisterModelUri].
+  String? setModelUri(Document model, String? uri) {
+    if (uri == null) {
+      unregisterModelUri(model);
+      return null;
+    }
+    return registerModelUri(model, uri);
+  }
+
+  /// Removes an explicit [registerModelUri] mapping for [model]; returns
+  /// whether one was present. Attached/registered URI assignments are not
+  /// affected. Safe after [dispose].
+  bool unregisterModelUri(Document model) => _modelUris.remove(model) != null;
+
+  void _assertUriUnused(String uri, {Document? except}) {
+    final String uriKey = uri.toLowerCase();
+    void check(String trackedUri, Document owner) {
+      if (identical(owner, except)) return;
+      if (trackedUri.toLowerCase() == uriKey) {
+        throw StateError('URI "$uri" is already tracked by this runtime.');
+      }
+    }
+
+    for (final MapEntry<Document, MonacoLanguageRuntimeBinding> entry
+        in _byModel.entries) {
+      check(entry.value.uri, entry.key);
+    }
+    for (final MapEntry<Document, _RegisteredModel> entry
+        in _registeredModels.entries) {
+      check(entry.value.uri, entry.key);
+    }
+    for (final MapEntry<Document, String> entry in _modelUris.entries) {
+      check(entry.value, entry.key);
+    }
+  }
+
+  void _dropDisposedModelMappings(Document model) {
+    if (!model.isDisposed) return;
+    _modelUris.remove(model);
+    _registeredModels.remove(model);
+  }
 
   /// Registers [model] as a runtime-known document without a controller and
   /// returns its resolved URI.
@@ -323,9 +476,10 @@ class MonacoLanguageRuntime {
   /// demand (`gotoError.ts:155-166`'s `openCodeEditor`).
   ///
   /// The URI is resolved like [attachTo]'s: explicit [uri], an existing
-  /// registration, `options.uriResolver`, then [documentName] (workspace root /
-  /// absolute path / `inmemory://model/<name>`), else
-  /// `inmemory://model/<n>`. Registered documents are *not* LSP-tracked or
+  /// registration, an explicit [registerModelUri] mapping, `options.uriResolver`,
+  /// then [documentName] (workspace root / absolute path /
+  /// `inmemory://model/<name>`), else `inmemory://model/<n>`. Registered
+  /// documents are *not* LSP-tracked or
   /// JSON-validated until a controller is attached (the default opener's
   /// on-demand controller attaches with the registered language, at which
   /// point both bindings are made).
@@ -362,26 +516,34 @@ class MonacoLanguageRuntime {
         );
       }
     }
+    _assertUriUnused(resolvedUri, except: model);
     _registeredModels[model] = _RegisteredModel(
       model: model,
       uri: resolvedUri,
       languageId: languageId,
       documentName: documentName,
     );
+    // The explicit model URI (if any) is now the registration's identity.
+    _modelUris.remove(model);
     return resolvedUri;
   }
 
   /// Removes [model]'s registration (see [registerModel]); returns whether it
-  /// was registered. An attached controller is not affected.
-  bool unregisterModel(Document model) =>
-      _registeredModels.remove(model) != null;
+  /// was registered. An attached controller is not affected. Also drops an
+  /// explicit [registerModelUri] mapping for [model] (cleanup for a model that
+  /// was never registered returns `false`).
+  bool unregisterModel(Document model) {
+    final bool removed = _registeredModels.remove(model) != null;
+    _modelUris.remove(model);
+    return removed;
+  }
 
   /// Models a runtime-created multi-file marker list spans: attached models
   /// followed by registered controller-less models, deduplicated by identity.
   List<Object> _markerModels() {
     final List<Object> models = <Object>[
       ...attachedModels,
-      for (final Document model in _registeredModels.keys)
+      for (final Document model in registeredModels)
         if (!_byModel.containsKey(model)) model,
     ];
     return models;
@@ -563,6 +725,7 @@ class MonacoLanguageRuntime {
         'URI "$resolvedUri" is already tracked by this runtime.',
       );
     }
+    _assertUriUnused(resolvedUri, except: controller.model);
     final MonacoLanguageRuntimeBinding binding = MonacoLanguageRuntimeBinding._(
       runtime: this,
       controller: controller,
@@ -606,6 +769,7 @@ class MonacoLanguageRuntime {
     _byModel[controller.model] = binding;
     _byUriKey[uriKey] = binding;
     _registeredModels.remove(controller.model);
+    _modelUris.remove(controller.model);
     _languages[controller.model] = controller.languageId;
     // Multi-file marker lists are sorted by `resource.toString()` upstream
     // (`compareMarker`, `markerNavigationService.ts:52-60`) and `_initIdx`
@@ -889,13 +1053,49 @@ class MonacoLanguageRuntime {
     await handle.dispose();
   }
 
-  /// Detaches all bindings and servers, unregisters JSON/LSP providers, clears
-  /// markers, shuts down runtime-owned LSP clients and disposes the JSON
-  /// modes. Attached controllers are not disposed, except controllers the
-  /// runtime itself created in the default marker opener for a registered
-  /// model (which are runtime-owned and disposed here); the model registry is
-  /// cleared. Calling it twice is harmless; after it the runtime must not be
-  /// reused.
+  /// Reconfigures the built-in CSS/SCSS/LESS document-link providers
+  /// (runtime-level counterpart of upstream
+  /// `CssLanguageService.configure({ importAliases })` plus a replacement
+  /// `fileSystemProvider`; the port rebuilds because `CssLanguageService`
+  /// keeps those settings at construction time).
+  ///
+  /// Passing `null` leaves a setting unchanged; pass
+  /// `clearFileSystemProvider: true` to drop the current file system provider.
+  /// [workspaceFolders] entries are normalized with
+  /// [normalizeWorkspaceRootUri] like `options.cssWorkspaceFolders`.
+  ///
+  /// Throws [StateError] when the runtime is disposed or when
+  /// `options.enableCssDocumentLinks` is `false`.
+  void configureCssDocumentLinks({
+    Map<String, String>? importAliases,
+    CssFileSystemProvider? fileSystemProvider,
+    bool clearFileSystemProvider = false,
+    List<String>? workspaceFolders,
+  }) {
+    _checkNotDisposed();
+    final CssDocumentLinksRuntimeBinding? binding = _cssDocumentLinks;
+    if (binding == null) {
+      throw StateError(
+        'CSS document links are disabled (enableCssDocumentLinks: false).',
+      );
+    }
+    binding.configure(
+      importAliases: importAliases,
+      fileSystemProvider: fileSystemProvider,
+      clearFileSystemProvider: clearFileSystemProvider,
+      workspaceFolders: workspaceFolders == null
+          ? null
+          : _normalizeWorkspaceFolders(workspaceFolders),
+    );
+  }
+
+  /// Detaches all bindings and servers, unregisters JSON/LSP/CSS
+  /// document-link providers, clears the model URI registry and markers, shuts
+  /// down runtime-owned LSP clients and disposes the JSON modes. Attached
+  /// controllers are not disposed, except controllers the runtime itself
+  /// created in the default marker opener for a registered model (which are
+  /// runtime-owned and disposed here); the model registry is cleared. Calling
+  /// it twice is harmless; after it the runtime must not be reused.
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
@@ -910,6 +1110,7 @@ class MonacoLanguageRuntime {
       controller.dispose();
     }
     _registeredModels.clear();
+    _modelUris.clear();
     final List<MonacoLspClientHandle> handles = List<MonacoLspClientHandle>.of(
       _lspHandles,
     );
@@ -923,6 +1124,8 @@ class MonacoLanguageRuntime {
     _jsoncRegistration = null;
     _jsonMode?.dispose();
     _jsoncMode?.dispose();
+    _cssDocumentLinks?.dispose();
+    _cssDocumentLinks = null;
     _languages.clear();
   }
 
@@ -942,6 +1145,24 @@ class MonacoLanguageRuntime {
     return base;
   }
 
+  List<String> _normalizeWorkspaceFolders(Iterable<String> folders) {
+    final List<String> normalized = <String>[];
+    for (final String raw in folders) {
+      final Uri? uri = normalizeWorkspaceRootUri(raw);
+      if (uri != null) normalized.add(uri.toString());
+    }
+    return normalized;
+  }
+
+  List<String> _cssWorkspaceFolders() {
+    final List<String> configured = _normalizeWorkspaceFolders(
+      options.cssWorkspaceFolders,
+    );
+    if (configured.isNotEmpty) return configured;
+    final Uri? root = _workspaceRootUri;
+    return root == null ? const <String>[] : <String>[root.toString()];
+  }
+
   String _resolveUri(
     Document? model,
     String? documentName,
@@ -956,6 +1177,11 @@ class MonacoLanguageRuntime {
         ? null
         : _registeredModels[model];
     if (registered != null) return registered.uri;
+    // An explicit model→URI binding (`registerModelUri` / `setModelUri`) is
+    // the model's identity until it is consumed by the attach/registration
+    // below.
+    final String? explicit = model == null ? null : _modelUris[model];
+    if (explicit != null) return explicit;
     final String? fromResolver = model == null
         ? null
         : options.uriResolver?.call(model, documentName);

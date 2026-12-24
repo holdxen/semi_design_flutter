@@ -97,67 +97,59 @@
 //
 // The rendering half lives in `inline_completions_hints_widget.dart`.
 //
-// Host wiring remaining (SemiCodeEditor is owned by another wave-143 agent;
-// none of this is wired by the standalone files):
-//   1. Own one `InlineCompletionsHintsModel` per editor state, created with
-//      the current `_options.inlineSuggest.showToolbar`, disposed with the
-//      state:
-//        onExecuteCommand: (id, args) => _runViewCommand(id,
-//            args.isEmpty ? null : (args.length == 1 ? args.single : args)),
-//        onTriggerExplicitly: () => _scheduleInlineCompletion(explicit: true),
-//        keybindingLabelFor: (id) => monacoCommandKeybindingLabel(id,
-//            os: ..., extraKeybindings: ...),
-//        onRelayout: ... // no-op for always; hover re-layout for onHover.
-//   2. After every state write that changes `_inlineCompletion`,
-//      `_inlineCompletionItems`, `_inlineCompletionIndex` or
-//      `_inlineCompletionListExplicit` (request answer, typing consumption,
-//      partial accept, hide, cycle), call `updateGhostText(...)` and
-//      `updateCompletions(...)`.
-//      - Anchor is null when `_inlineCompletion == null ||
-//        insertText.isEmpty`; otherwise it is
-//        `InlineGhostTextHintAnchor(lineNumber: p.lineNumber,
-//        firstColumn: p.column)` where
-//        `p = model.getPositionAt(_inlineGhostDisplayOffset(item))`
-//        (upstream `primaryGhostText.lineNumber` / `parts[0].column`).
-//      - `lastTriggerKind`: `_inlineCompletionListExplicit ? Explicit :
-//        (_inlineCompletion != null ? Automatic : null)`.
-//      - `itemCount`: `_inlineCompletionItems.length`; `selectedIndex`:
-//        `_inlineCompletionIndex`.
-//      Call `updateShowToolbar(_options.inlineSuggest.showToolbar)` on option
-//      changes. Do not call these mutators from inside `build` (they notify
-//      listeners).
-//   3. onHover: the ghost overlay is currently wrapped in `IgnorePointer`;
-//      the host must report `controller.shouldShowHoverAt(range)` (the
-//      pointer is over ghost text) through `updateHover(true/false)` and
-//      render the hover form when `model.hoverToolbarVisible` (the wrapper
-//      `InlineCompletionsHintsWidget` renders `withBorder: false`
-//      automatically). Hover rendering triggers `onTriggerExplicitly`.
-//   4. always: mount the toolbar at `model.position` with preferences
-//      `[ABOVE, BELOW]`, upstream `positionAffinity:
-//      PositionAffinity.LeftOfInjectedText` (the port's `PositionAffinity`
-//      enum only has left/right, see `content_widgets.dart`),
-//      `allowEditorOverflow: true`, `suppressMouseDown: false` (upstream
-//      `InlineSuggestionHintsContentWidget.getPosition()`). Either register
-//      an `EditorContentWidget` (see `content_widgets.dart`) while
-//      `model.alwaysToolbarActive` and re-layout on model notifications, or
-//      put `InlineCompletionsHintsWidget` in the editor overlay stack.
-//      Pass `colors: InlineCompletionsHintsColors.fromTheme(_theme)`.
-//   5. Blur gating: `InlineCompletionsController.onDidBlurEditorWidget`
-//      (`controller/inlineCompletionsController.ts:281-283`) returns early
-//      while `InlineSuggestionHintsContentWidget.dropDownVisible`; add
-//      `|| model.dropDownVisible` to the port's keep-on-blur condition
-//      (`_options.inlineSuggest.keepOnBlur`, semi_code_editor.dart:6641).
+// Host wiring — done in wave145 (2026-12-24; `SemiCodeEditor`), covered by
+// `test/monaco/editor_view/inline_completions_hints_wiring_test.dart` (19):
+//   1. Owned per state: `_SemiCodeEditorState` creates one
+//      `InlineCompletionsHintsModel` with `_options.inlineSuggest.showToolbar`
+//      and the `_executeInlineHintsCommand` / `_onInlineHintsTriggerExplicitly`
+//      / `_inlineHintsKeybindingLabel` / `_relayoutInlineHints` callbacks
+//      (`semi_code_editor.dart:2057-2087`, created `:4749-4758`), and disposes
+//      it together with its `ContentWidgetRegistry` (`:5836-5843`).
+//   2. State sync: `_syncInlineHintsModel` (`:18038-18095`) runs after every
+//      write of `_inlineCompletion`, `_inlineCompletionItems`,
+//      `_inlineCompletionIndex` or `_inlineCompletionListExplicit` (request
+//      answer, cycling, typing consumption, partial accept, hide). It builds
+//      the anchor from `_inlineGhostDisplayOffset`, `lastTriggerKind` from
+//      `_inlineCompletionListExplicit` / `_inlineCompletion`, `itemCount` and
+//      `selectedIndex`; `updateShowToolbar` is also called on live option
+//      changes (`:7049`). An `onTriggerExplicitly` raised during the sync is
+//      coalesced and only fires while an anchor exists (`:18089-18094`).
+//   3. Hover: `_updateInlineHintsHover` (`:18127-18137`) reports
+//      `controller.shouldShowHoverAt(range)` (plus the toolbar MouseRegion
+//      keep-alive, `_inlineHintsPointerOver`) through `updateHover`; the
+//      borderless hover form is a registered content widget while
+//      `hoverToolbarVisible` (`:18101-18148`, `:27931-28000`).
+//   4. Always toolbar: `_InlineHintsContentWidget` (`:27931-28000`) is an
+//      `EditorContentWidget` in `_inlineHintsRegistry` while
+//      `alwaysToolbarActive`, at `model.position` with preferences
+//      `[ABOVE, BELOW]`, `allowEditorOverflow: true`, `suppressMouseDown:
+//      false`, re-laid out on model notifications (`:18160-18242`), with
+//      `InlineCompletionsHintsColors.fromTheme(_theme)` resolved per editor.
+//   5. Blur gating: the keep-on-blur condition includes
+//      `_inlineHintsModel?.dropDownVisible` (`:6739-6743`), so an open
+//      more-actions dropdown keeps the suggestion alive.
+//
+// Remaining / approximations:
 //   6. showCollapsed: no effect on ghost text (`showCollapsed` is false);
-//      once inline-edit state exists, build `InlineCompletionsShowCollapsed`
+//      once inline-edit (NES) state exists, build `InlineCompletionsShowCollapsed`
 //      from `_inlineEditsShowCollapsed`, model version ids, jumpedToId,
-//      semanticId and accept flow and use `showCollapsed` /
-//      `isCollapsedInView(indicatorIsHoverVisible: ...)`.
+//      semanticId and the accept flow and use `showCollapsed` /
+//      `isCollapsedInView(indicatorIsHoverVisible: ...)`. `inlineSuggest.edits`
+//      is still untyped: the toggle writes the dotted `extraOptions` key
+//      (`:18244-18290`).
 //   7. Provider gaps: `MonacoInlineCompletion` carries neither `warning` nor
-//      `commands`, and `InlineCompletionList` carries no `commands`; the
-//      model accepts both (`updateWarning`, `updateExtraCommands`), but the
-//      host can only pass empty values until the language layer exposes
-//      them. Likewise `inlineCompletionsCount` counts visible candidates
-//      (`isVisible` filtering), which the port has not ported yet.
+//      `commands`, and `InlineCompletionList` carries no `commands`; the model
+//      accepts warning / extra commands (`updateWarning`,
+//      `updateExtraCommands`; callbacks and command routing are wired), but
+//      the host cannot feed them from the language layer yet. `isVisible`
+//      filtering is not ported either: `itemCount` is every candidate the host
+//      cycles through (see [suggestionItemCount]).
+//   8. Other known approximations: `triggerExplicitly` does not reuse
+//      `UpdateRequest.satisfies` (an explicit trigger always re-requests; see
+//      `_scheduleInlineCompletion`, `:17833-17867`); the hover toolbar is
+//      anchored through the content-widget registry instead of a hover part
+//      and `PositionAffinity` only models left/right; `dropDownVisible` is per
+//      model rather than one static shared by all editors.
 
 import 'dart:async';
 import 'dart:math' as math;

@@ -18,6 +18,29 @@
 //     `12/15`, `charDataLight` by `50/60`; `useLighterFont =
 //     tokensColorTracker.backgroundIsLight()` picks the lighter bitmap on
 //     light backgrounds (`minimap.ts:2178,2385`).
+//   * `common/config/editorOptions.ts:3512-3534,3576-3586,3703-3710` —
+//     `editor.minimap.size` (`proportional|fill|fit`, default `proportional`),
+//     `side` (`left|right`, default `right`), `showSlider`
+//     (`always|mouseover`, default `mouseover`) and `autohide`
+//     (`none|mouseover|scroll`, default `none`), validated by `stringSet`;
+//   * `common/config/editorOptions.ts:2805-2824,2837-3005` —
+//     `computeContainedMinimapLineCount` and `_computeMinimapLayout`: the
+//     `fill`/`fit` height/line-height/scale math, `minimapHeightIsEditorHeight`
+//     / `minimapIsSampling`, and `minimapLeft` (`0` on the left,
+//     `outerWidth - minimapWidth - verticalScrollbarWidth` on the right);
+//   * `browser/viewParts/minimap/minimap.ts:358-497` — `MinimapLayout.create`:
+//     the slider geometry (`sliderHeight`, `sliderTop`, `sliderNeeded`,
+//     `computedSliderRatio`) and the `fill`/`fit` (editor-height) branch;
+//   * `minimap.ts:1375-1397,1437-1450,1510-1528,1608-1621` and
+//     `minimap.css:8-19,38-55` — `showSlider: always` vs `mouseover`
+//     (`.minimap-slider` opacity on hover / `.slider-scrolling` for 500ms
+//     after a scroll / `.active` while dragging) and `autohide`
+//     (`mouseover` → visible only while hovered; `scroll` → visible for 500ms
+//     after a scroll while not hovered; `pointer-events: none` while hidden);
+//   * `minimap.ts:925-942,1065-1110,1126-1163,1239-1242` and
+//     `MinimapSamplingState` (`:713-807`) — `fill`/`fit` sampling for very
+//     long documents (`minimapLineHeight == 1`, every row draws one sampled
+//     view line).
 //
 // Port adaptation: `renderCharacters: true` paints **character glyphs** from
 // the ported upstream prebaked atlas (`MinimapCharRenderer`) at
@@ -30,12 +53,14 @@
 // the glyph renderer paints the line in `colors.foreground`.
 // It is intentionally a view over (document, scrollState) so it works with both
 // the read-only viewer and the editable editor.
+import 'dart:async' show Timer;
 import 'dart:math' as math;
 import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, listEquals, TargetPlatform;
-import 'package:flutter/gestures.dart' show kPrimaryButton, PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show kPrimaryButton, PointerDeviceKind, PointerEnterEvent, PointerExitEvent;
 import 'package:flutter/widgets.dart';
 
 import '../language/tokenization/tokenization_types.dart' show TokenizedToken;
@@ -101,6 +126,358 @@ const double kMinimapSectionHeaderGutterWidth = 8;
 
 /// Vertical fill behind a section header label, relative to the font size.
 const double kMinimapSectionHeaderFillFactor = 1.5;
+
+// ---------------------------------------------------------------------------
+// `editor.minimap` option values (`editorOptions.ts:3512-3534,3576-3586`).
+// ---------------------------------------------------------------------------
+
+/// `editor.minimap.size` — upstream default `proportional`
+/// (`editorOptions.ts:3579`):
+///   * [proportional] — "the minimap has the same size as the editor contents
+///     (and might scroll)"; the port's pre-existing scroll-window behaviour;
+///   * [fill] — "the minimap will stretch or shrink as necessary to fill the
+///     height of the editor (no scrolling)";
+///   * [fit] — "the minimap will shrink as necessary to never be larger than
+///     the editor (no scrolling)".
+enum MinimapSize {
+  proportional('proportional'),
+  fill('fill'),
+  fit('fit');
+
+  const MinimapSize(this.optionValue);
+
+  /// The upstream string form (`editor.minimap.size`).
+  final String optionValue;
+}
+
+/// `editor.minimap.side` — upstream default `right` (`editorOptions.ts:3576`).
+enum MinimapSide {
+  left('left'),
+  right('right');
+
+  const MinimapSide(this.optionValue);
+
+  final String optionValue;
+}
+
+/// `editor.minimap.showSlider` — upstream default `mouseover`
+/// (`editorOptions.ts:3585`).
+enum MinimapShowSlider {
+  always('always'),
+  mouseover('mouseover');
+
+  const MinimapShowSlider(this.optionValue);
+
+  final String optionValue;
+}
+
+/// `editor.minimap.autohide` — upstream default `none`
+/// (`editorOptions.ts:3586`).
+enum MinimapAutohide {
+  none('none'),
+  mouseover('mouseover'),
+  scroll('scroll');
+
+  const MinimapAutohide(this.optionValue);
+
+  final String optionValue;
+}
+
+/// `stringSet` validation for `editor.minimap.size` (`editorOptions.ts:3705`):
+/// an unknown/absent value falls back to the default `proportional`.
+MinimapSize minimapSizeFromOption(Object? value) => switch (value) {
+  'fill' => MinimapSize.fill,
+  'fit' => MinimapSize.fit,
+  _ => MinimapSize.proportional,
+};
+
+/// `stringSet` validation for `editor.minimap.side` (`editorOptions.ts:3706`,
+/// default `right`).
+MinimapSide minimapSideFromOption(Object? value) =>
+    value == 'left' ? MinimapSide.left : MinimapSide.right;
+
+/// `stringSet` validation for `editor.minimap.showSlider`
+/// (`editorOptions.ts:3706`, default `mouseover`).
+MinimapShowSlider minimapShowSliderFromOption(Object? value) =>
+    value == 'always' ? MinimapShowSlider.always : MinimapShowSlider.mouseover;
+
+/// `stringSet` validation for `editor.minimap.autohide`
+/// (`editorOptions.ts:3703`, default `none`).
+MinimapAutohide minimapAutohideFromOption(Object? value) => switch (value) {
+  'mouseover' => MinimapAutohide.mouseover,
+  'scroll' => MinimapAutohide.scroll,
+  _ => MinimapAutohide.none,
+};
+
+/// Resolved minimap geometry, porting upstream
+/// `EditorLayoutInfoComputer._computeMinimapLayout`
+/// (`editorOptions.ts:2840-3005`) into the port's logical pixels
+/// (`pixelRatio == 1`).
+///
+/// The port's host computes the strip width (`SemiCodeEditor._minimapWidth`)
+/// and passes it as [minimapWidth]; the height/scale/sampling math here is
+/// upstream's. [minimapLeft] mirrors upstream's placement: `0` when the
+/// minimap is on the left, `outerWidth - minimapWidth - verticalScrollbarWidth`
+/// when it is on the right.
+class MinimapLayoutInfo {
+  const MinimapLayoutInfo({
+    required this.size,
+    required this.side,
+    required this.minimapLeft,
+    required this.minimapWidth,
+    required this.minimapHeight,
+    required this.minimapCanvasInnerHeight,
+    required this.minimapCanvasOuterHeight,
+    required this.minimapHeightIsEditorHeight,
+    required this.minimapIsSampling,
+    required this.minimapScale,
+    required this.minimapLineHeight,
+    required this.minimapCharWidth,
+    required this.minimapWidthMultiplier,
+    required this.topPaddingLineCount,
+    required this.minimapLineCount,
+    required this.samplingLineCount,
+    required this.samplingRatio,
+    required this.editorLineHeight,
+    required this.paddingTop,
+    required this.paddingBottom,
+    required this.scrollBeyondLastLine,
+  });
+
+  /// `editor.minimap.size` used for this layout.
+  final MinimapSize size;
+
+  /// `editor.minimap.side` used for this layout.
+  final MinimapSide side;
+
+  /// `minimapLeft` (`editorOptions.ts:2999`).
+  final double minimapLeft;
+
+  /// Layout width the host assigned to the minimap.
+  final double minimapWidth;
+
+  /// `layoutInfo.height` — the editor/viewport height. Upstream keeps the
+  /// minimap DOM node at this height in every mode (`minimap.ts:131`).
+  final double minimapHeight;
+
+  /// `minimapCanvasInnerHeight`: logical content height. `outerHeight` for
+  /// `proportional`, `ceil(max(typicalViewportLineCount, extraBefore +
+  /// viewLineCount + extraAfter) * minimapLineHeight)` for `fill`/`fit`.
+  final double minimapCanvasInnerHeight;
+
+  /// `minimapCanvasOuterHeight` (always the editor height in the port).
+  final double minimapCanvasOuterHeight;
+
+  /// `minimapHeightIsEditorHeight`: `true` in `fill`/`fit` (whole document is
+  /// drawn statically; the minimap does not scroll).
+  final bool minimapHeightIsEditorHeight;
+
+  /// `minimapIsSampling`: `true` when `ratio > 1`; every minimap row is 1px
+  /// tall and represents a sampled view line (`MinimapSamplingState`).
+  final bool minimapIsSampling;
+
+  /// `minimapScale` (upstream `fontScale`): the render scale used for glyph
+  /// cells and for `minimapLineHeight` / `minimapCharWidth`.
+  final int minimapScale;
+
+  /// `minimapLineHeight`: logical pixels per minimap row.
+  final double minimapLineHeight;
+
+  /// `minimapCharWidth` (logical px): `minimapScale /
+  /// minimapWidthMultiplier`, the horizontal advance one column occupies in
+  /// the minimap.
+  final double minimapCharWidth;
+
+  /// `minimapWidthMultiplier`: `1` normally; when `fill` raises the scale
+  /// above the configured scale it is `min(2, scale / configured)` and the
+  /// minimap canvas buffer is stretched horizontally by this factor.
+  final double minimapWidthMultiplier;
+
+  /// `floor(paddingTop / lineHeight)`: empty rows above line 1
+  /// (`MinimapLayout.topPaddingLineCount`).
+  final int topPaddingLineCount;
+
+  /// `floor(minimapCanvasInnerHeight / minimapLineHeight)` — rows the content
+  /// area can show (`MinimapLayout.create`'s `minimapLinesFitting`).
+  final int minimapLineCount;
+
+  /// `MinimapSamplingState.minimapLines.length` when sampling, otherwise `0`.
+  final int samplingLineCount;
+
+  /// `viewLineCount / samplingLineCount` when sampling, otherwise `0`.
+  final double samplingRatio;
+
+  /// Editor default line height used in the size math.
+  final double editorLineHeight;
+
+  /// `editor.padding.top` / `bottom` used in the size math.
+  final double paddingTop;
+  final double paddingBottom;
+
+  /// `editor.scrollBeyondLastLine` used in the size math.
+  final bool scrollBeyondLastLine;
+
+  /// Shorthand for [minimapHeightIsEditorHeight].
+  bool get isContained => minimapHeightIsEditorHeight;
+
+  @override
+  String toString() =>
+      'MinimapLayoutInfo(size: ${size.optionValue}, side: ${side.optionValue}, '
+      'left: $minimapLeft, width: $minimapWidth, '
+      'canvasHeight: $minimapCanvasInnerHeight, '
+      'lineHeight: $minimapLineHeight, scale: $minimapScale, '
+      'editorHeight: $minimapHeightIsEditorHeight, sampling: $minimapIsSampling)';
+}
+
+/// Port of upstream `computeContainedMinimapLineCount`
+/// (`editorOptions.ts:2805-2824`) + `_computeMinimapLayout`
+/// (`editorOptions.ts:2840-3005`) for the port's logical-pixel minimap.
+///
+/// [viewLineCount] is the number of view lines (the minimap draws view lines,
+/// `minimap.ts:1126-1135`). [outerWidth]/[outerHeight] are the editor size;
+/// [minimapWidth] is the strip width the host reserved. [lineHeight] is the
+/// editor's default row height, in logical pixels. [renderCharacters] picks
+/// upstream's `baseCharHeight` (`2` for text glyphs, `3` for blocks).
+///
+/// The upstream `pixelRatio` is the port's logical `1`; [scrollBeyondLastLine]
+/// keeps its upstream default `true` (`editorOptions.ts:6810`).
+MinimapLayoutInfo computeMinimapLayout({
+  MinimapSize size = MinimapSize.proportional,
+  MinimapSide side = MinimapSide.right,
+  required double outerWidth,
+  required double outerHeight,
+  required double lineHeight,
+  required int viewLineCount,
+  required double minimapWidth,
+  int scale = kMinimapDefaultScale,
+  bool renderCharacters = true,
+  bool scrollBeyondLastLine = true,
+  double paddingTop = 0,
+  double paddingBottom = 0,
+  double verticalScrollbarWidth = 14,
+}) {
+  final int configuredScale = scale.clamp(1, 3);
+  final double editorLineHeight = lineHeight.isFinite && lineHeight > 0
+      ? lineHeight
+      : 1;
+  final double height = outerHeight.isFinite && outerHeight > 0
+      ? outerHeight
+      : 0;
+  final int baseCharHeight = renderCharacters ? 2 : 3;
+  int minimapScale = configuredScale;
+  // Port adaptation: the solid-block stand-in keeps its legacy 2px rows in
+  // `proportional` mode (`MinimapVerticalMapping` never used 3px rows); the
+  // `fill`/`fit` math below uses upstream's `baseCharHeight` (3 for blocks).
+  double minimapLineHeight = kMinimapLineHeight * minimapScale;
+  double minimapCharWidth = minimapScale.toDouble();
+  double widthMultiplier = 1;
+  double canvasInnerHeight = height;
+  bool heightIsEditorHeight = false;
+  bool isSampling = false;
+  int samplingLineCount = 0;
+  double samplingRatio = 0;
+  final int extraBefore = (paddingTop / editorLineHeight).floor();
+  int extraAfter = (paddingBottom / editorLineHeight).floor();
+  final double typicalViewportLineCount = height / editorLineHeight;
+
+  if ((size == MinimapSize.fill || size == MinimapSize.fit) &&
+      viewLineCount > 0 &&
+      height > 0) {
+    final double containedBaseLineHeight = (baseCharHeight * minimapScale)
+        .toDouble();
+    if (scrollBeyondLastLine) {
+      extraAfter = math.max(extraAfter, (typicalViewportLineCount - 1).floor());
+    }
+    final double desiredRatio =
+        (extraBefore + viewLineCount + extraAfter) / height;
+    final int containedLineCount = (viewLineCount / desiredRatio).floor();
+    final double ratio = containedLineCount > 0
+        ? viewLineCount / containedLineCount
+        : double.infinity;
+    if (ratio > 1) {
+      // Even one pixel per view line does not fit: sample the document at
+      // 1px rows (`minimap.ts:925-942`, `MinimapSamplingState`).
+      heightIsEditorHeight = true;
+      isSampling = true;
+      minimapScale = 1;
+      minimapLineHeight = 1;
+      minimapCharWidth = 1;
+      samplingLineCount = containedLineCount;
+      samplingRatio = ratio;
+    } else {
+      bool fitBecomesFill = false;
+      final int maxMinimapScale = configuredScale + 1;
+      if (size == MinimapSize.fit) {
+        // `fit` keeps the base line height unless the whole document would be
+        // taller than the editor; then it behaves like `fill`
+        // (`editorOptions.ts:2932-2945`).
+        final double effectiveMinimapHeight =
+            ((extraBefore + viewLineCount + extraAfter) *
+                    containedBaseLineHeight)
+                .ceilToDouble();
+        fitBecomesFill = effectiveMinimapHeight > canvasInnerHeight;
+      }
+      if (size == MinimapSize.fill || fitBecomesFill) {
+        heightIsEditorHeight = true;
+        final int configuredMinimapScale = minimapScale;
+        minimapLineHeight = math.min(
+          editorLineHeight,
+          math.max(1.0, (1 / desiredRatio).floorToDouble()),
+        );
+        minimapScale = math.min(
+          maxMinimapScale,
+          math.max(1, (minimapLineHeight / baseCharHeight).floor()),
+        );
+        if (minimapScale > configuredMinimapScale) {
+          widthMultiplier = math.min(
+            2.0,
+            minimapScale / configuredMinimapScale,
+          );
+        }
+        minimapCharWidth = minimapScale / widthMultiplier;
+        final double maxLines = math.max(
+          typicalViewportLineCount,
+          (extraBefore + viewLineCount + extraAfter).toDouble(),
+        );
+        canvasInnerHeight = (maxLines * minimapLineHeight).ceilToDouble();
+      } else {
+        // `fit` that stays fit: upstream's base row height (2px text / 3px
+        // blocks, times the configured scale).
+        minimapLineHeight = containedBaseLineHeight;
+      }
+    }
+  }
+
+  final int minimapLineCount = minimapLineHeight > 0
+      ? (canvasInnerHeight / minimapLineHeight).floor()
+      : 0;
+  final double minimapLeft = side == MinimapSide.left
+      ? 0
+      : outerWidth - minimapWidth - verticalScrollbarWidth;
+  return MinimapLayoutInfo(
+    size: size,
+    side: side,
+    minimapLeft: minimapLeft,
+    minimapWidth: minimapWidth,
+    minimapHeight: height,
+    minimapCanvasInnerHeight: canvasInnerHeight,
+    minimapCanvasOuterHeight: height,
+    minimapHeightIsEditorHeight: heightIsEditorHeight,
+    minimapIsSampling: isSampling,
+    minimapScale: minimapScale,
+    minimapLineHeight: minimapLineHeight,
+    minimapCharWidth: minimapCharWidth,
+    minimapWidthMultiplier: widthMultiplier,
+    topPaddingLineCount: extraBefore,
+    minimapLineCount: minimapLineCount,
+    samplingLineCount: samplingLineCount,
+    samplingRatio: samplingRatio,
+    editorLineHeight: editorLineHeight,
+    paddingTop: paddingTop,
+    paddingBottom: paddingBottom,
+    scrollBeyondLastLine: scrollBeyondLastLine,
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Character glyph atlas (`minimapCharSheet.ts`, `minimapPreBaked.ts`,
@@ -429,6 +806,7 @@ class MinimapVerticalMapping {
     required this.layout,
     required this.viewModel,
     required this.lineCount,
+    required this.layoutInfo,
   });
 
   /// Resolves the mapping for the current frame.
@@ -437,6 +815,16 @@ class MinimapVerticalMapping {
   /// has them; otherwise a minimal `EditorLineMetrics` is derived from
   /// [lineHeight]. [documentLineCount] is the identity row count used when there
   /// is no [viewModel].
+  ///
+  /// [size] selects the upstream `editor.minimap.size` math
+  /// (`computeMinimapLayout`): `fill`/`fit` draw the whole document statically
+  /// at the resolved [MinimapLayoutInfo.minimapLineHeight] instead of the
+  /// proportional scroll window. [renderCharacters] selects the upstream
+  /// `baseCharHeight` (2 for text, 3 for blocks); [scrollBeyondLastLine] and
+  /// [paddingTop]/[paddingBottom] feed the `fill`/`fit` line-count math.
+  /// [outerHeight] is the minimap box height (`viewportHeight` when absent);
+  /// [layoutInfo] lets the caller reuse a layout it already resolved (the
+  /// widget does so to keep slider and painter geometry in lockstep).
   factory MinimapVerticalMapping.resolve({
     required double lineHeight,
     required double scrollTop,
@@ -447,27 +835,23 @@ class MinimapVerticalMapping {
     ViewZoneController? viewZoneController,
     ViewModel? viewModel,
     double fontScale = 1,
+    MinimapSize size = MinimapSize.proportional,
+    bool renderCharacters = true,
+    bool scrollBeyondLastLine = true,
+    double paddingTop = 0,
+    double paddingBottom = 0,
+    double? outerHeight,
+    MinimapSide side = MinimapSide.right,
+    double minimapWidth = 0,
+    double outerWidth = 0,
+    MinimapLayoutInfo? layoutInfo,
   }) {
     final double resolvedFontScale = fontScale.clamp(1.0, 3.0).toDouble();
-    final double rowHeight = kMinimapLineHeight * resolvedFontScale;
     final bool dynamic =
         lineHeights != null || viewZoneController != null || viewModel != null;
     final double fallbackLineHeight = metrics != null && metrics.lineHeight > 0
         ? metrics.lineHeight
         : (lineHeight > 0 ? lineHeight : 20);
-    if (!dynamic) {
-      return MinimapVerticalMapping._(
-        lineHeight: fallbackLineHeight,
-        scrollTop: scrollTop,
-        viewportHeight: viewportHeight,
-        fontScale: resolvedFontScale,
-        rowHeight: rowHeight,
-        scale: fallbackLineHeight > 0 ? rowHeight / fallbackLineHeight : 0,
-        layout: null,
-        viewModel: null,
-        lineCount: documentLineCount,
-      );
-    }
     final EditorLineMetrics effectiveMetrics =
         metrics ??
         EditorLineMetrics(
@@ -477,7 +861,9 @@ class MinimapVerticalMapping {
           letterSpacing: 0,
         );
     final double height = viewportHeight > 0 ? viewportHeight : 1;
-    final ViewLayout layout = viewModel != null
+    final ViewLayout? layout = !dynamic
+        ? null
+        : viewModel != null
         ? ViewLayout.compute(
             metrics: effectiveMetrics,
             viewModel: viewModel,
@@ -496,19 +882,52 @@ class MinimapVerticalMapping {
             lineHeights: lineHeights,
             viewZoneController: viewZoneController,
           );
-    final double resolvedHeight = layout.defaultLineHeight > 0
+    final double resolvedHeight = layout != null && layout.defaultLineHeight > 0
         ? layout.defaultLineHeight
         : fallbackLineHeight;
+    final int viewLineCount = layout != null
+        ? layout.viewLineCount
+        : (viewModel?.viewLineCount ?? documentLineCount);
+    final MinimapLayoutInfo info =
+        layoutInfo ??
+        computeMinimapLayout(
+          size: size,
+          side: side,
+          outerWidth: outerWidth > 0 ? outerWidth : minimapWidth,
+          outerHeight: outerHeight ?? viewportHeight,
+          lineHeight: resolvedHeight,
+          viewLineCount: viewLineCount,
+          minimapWidth: minimapWidth,
+          scale: resolvedFontScale.round(),
+          renderCharacters: renderCharacters,
+          scrollBeyondLastLine: scrollBeyondLastLine,
+          paddingTop: paddingTop,
+          paddingBottom: paddingBottom,
+        );
+    // `fill`/`fit` always draw the whole document statically (also when a
+    // `fit` stays fit and `minimapHeightIsEditorHeight` is false); only
+    // `proportional` keeps the scrolling window.
+    final bool staticRows = info.size != MinimapSize.proportional;
+    final double effectiveFontScale = staticRows
+        ? info.minimapScale.toDouble()
+        : resolvedFontScale;
+    final double rowHeight = staticRows
+        ? info.minimapLineHeight
+        : kMinimapLineHeight * resolvedFontScale;
+    final double effectiveLineHeight = staticRows && info.editorLineHeight > 0
+        ? info.editorLineHeight
+        : resolvedHeight;
     return MinimapVerticalMapping._(
-      lineHeight: resolvedHeight,
+      lineHeight: effectiveLineHeight,
       scrollTop: scrollTop,
       viewportHeight: viewportHeight,
-      fontScale: resolvedFontScale,
+      fontScale: effectiveFontScale,
       rowHeight: rowHeight,
-      scale: resolvedHeight > 0 ? rowHeight / resolvedHeight : 0,
+      scale: effectiveLineHeight > 0 ? rowHeight / effectiveLineHeight : 0,
       layout: layout,
       viewModel: viewModel,
-      lineCount: layout.viewLineCount,
+      lineCount: viewLineCount,
+      layoutInfo: info,
     );
   }
 
@@ -540,14 +959,65 @@ class MinimapVerticalMapping {
   /// Number of rows the mapping covers (view lines in dynamic mode).
   final int lineCount;
 
+  /// The upstream minimap layout resolved for this frame (`size`, `side`,
+  /// `minimapLeft`, effective line height / scale, sampling).
+  final MinimapLayoutInfo layoutInfo;
+
   /// Whether custom line heights / view zones / a view model drive this mapping.
   bool get isDynamic => layout != null;
 
+  /// Whether the minimap draws the whole document statically (`fill`/`fit`,
+  /// including a `fit` that stays fit), rather than the `proportional`
+  /// scrolling window.
+  bool get isContained => layoutInfo.size != MinimapSize.proportional;
+
+  /// Whether `fill`/`fit` samples view lines at 1px rows.
+  bool get isSampling => layoutInfo.minimapIsSampling;
+
+  /// Empty rows reserved above line 1 in contained modes
+  /// (`floor(paddingTop / lineHeight)`).
+  int get topPaddingLineCount =>
+      isContained ? layoutInfo.topPaddingLineCount : 0;
+
+  /// `MinimapSamplingState.minimapLines[row - 1]` (`minimap.ts:739-752`) for
+  /// a 1-based sampled minimap row: `result[i] = round(i * ratio + ratio / 2)`
+  /// for 0-based `i` (the loop overwrites the initial `result[0] = 1`), and
+  /// the last row is always the last view line.
+  int sampledViewLineForRow(int row) {
+    final int count = layoutInfo.samplingLineCount;
+    final int maxLine = lineCount < 1 ? 1 : lineCount;
+    if (count <= 0) return 1;
+    // A single sampled row keeps `result[0] = 1` (the loop below is only
+    // entered when `minimapLineCount > 1`).
+    if (count == 1) return 1;
+    if (row >= count) return maxLine;
+    final double ratio = layoutInfo.samplingRatio;
+    // `MinimapSamplingState.compute`: `result[i] = Math.round(i * ratio +
+    // halfRatio)` for i = 0..minimapLineCount-2; note i = 0 overwrites the
+    // initial `result[0] = 1` with `round(ratio / 2)`.
+    return ((row - 1) * ratio + ratio / 2).round().clamp(1, maxLine);
+  }
+
+  /// `MinimapSamplingState.modelLineToMinimapLine`
+  /// (`minimap.ts:838-840`): the sampled row that represents [viewLine].
+  int minimapRowForViewLine(int viewLine) {
+    final double ratio = layoutInfo.samplingRatio;
+    if (!isSampling || ratio <= 0) return viewLine;
+    return (viewLine / ratio).round().clamp(
+      1,
+      math.max(1, layoutInfo.samplingLineCount),
+    );
+  }
+
   /// Minimap-space offset of the editor's top edge.
-  double get scrollOffset => scrollTop * scale;
+  double get scrollOffset => isContained ? 0 : scrollTop * scale;
 
   /// Minimap-space top edge of [viewLine] (1-based).
   double yForViewLine(int viewLine) {
+    if (isContained) {
+      final int row = isSampling ? minimapRowForViewLine(viewLine) : viewLine;
+      return yForContainedRow(row);
+    }
     final ViewLayout? resolved = layout;
     if (resolved != null) {
       return (resolved.lineTop(viewLine) - scrollTop) * scale;
@@ -555,8 +1025,15 @@ class MinimapVerticalMapping {
     return (viewLine - 1) * rowHeight - scrollOffset;
   }
 
+  /// Minimap-space top edge of 1-based contained [row]: `(row - 1 +
+  /// topPaddingLineCount) * minimapLineHeight` (`MinimapLayout
+  /// .getYForLineNumber`, `minimap.ts:278-280`).
+  double yForContainedRow(int row) =>
+      (row - 1 + topPaddingLineCount) * layoutInfo.minimapLineHeight;
+
   /// Minimap-space height of [viewLine]'s bar.
   double rowHeightForViewLine(int viewLine) {
+    if (isContained) return layoutInfo.minimapLineHeight;
     final ViewLayout? resolved = layout;
     if (resolved != null) {
       return resolved.lineHeightFor(viewLine) * scale;
@@ -578,6 +1055,17 @@ class MinimapVerticalMapping {
 
   /// View line whose minimap row contains [localY].
   int viewLineAtY(double localY) {
+    if (isContained) {
+      final double rowHeight = layoutInfo.minimapLineHeight > 0
+          ? layoutInfo.minimapLineHeight
+          : 1;
+      final int row = (localY / rowHeight).floor() + 1 - topPaddingLineCount;
+      final int maxLine = lineCount < 1 ? 1 : lineCount;
+      if (isSampling) {
+        return sampledViewLineForRow(row).clamp(1, maxLine);
+      }
+      return row.clamp(1, maxLine);
+    }
     final ViewLayout? resolved = layout;
     if (resolved != null && scale > 0) {
       final double contentY = scrollTop + localY / scale;
@@ -843,6 +1331,11 @@ class EditorMinimap extends StatefulWidget {
     this.scale = kMinimapDefaultScale,
     this.tabSize = kMinimapDefaultTabSize,
     this.themeColors,
+    this.size = MinimapSize.proportional,
+    this.side = MinimapSide.right,
+    this.showSlider = MinimapShowSlider.mouseover,
+    this.autohide = MinimapAutohide.none,
+    this.scrollBeyondLastLine = true,
   });
 
   final Document document;
@@ -984,6 +1477,50 @@ class EditorMinimap extends StatefulWidget {
   /// without the key (or a legacy palette without a table) resolves to `255`.
   final Map<String, int>? themeColors;
 
+  /// `editor.minimap.size` (default `proportional`, `editorOptions.ts:3579`):
+  /// `proportional` keeps the scrolling content-height window; `fill`/`fit`
+  /// stretch/shrink the whole document into the editor height using upstream's
+  /// `_computeMinimapLayout` math (`computeMinimapLayout`), leaving the
+  /// minimap static (no scroll window). See [MinimapSize].
+  final MinimapSize size;
+
+  /// `editor.minimap.side` (default `right`, `editorOptions.ts:3576`).
+  ///
+  /// Upstream places the minimap node at `minimapLeft = side == 'left' ? 0 :
+  /// outerWidth - minimapWidth - verticalScrollbarWidth`
+  /// (`editorOptions.ts:2999`). The port widget does not own the editor's
+  /// outer layout, so [side] aligns the minimap strip inside the box the
+  /// parent gives it: leading edge for [MinimapSide.left], trailing edge for
+  /// [MinimapSide.right]. When the box is exactly one minimap wide (the
+  /// editor's Row slot) this is a no-op; the host's wiring must place the
+  /// slot itself (left → before the gutter) and
+  /// `MinimapLayoutInfo.minimapLeft` carries upstream's offset for that.
+  final MinimapSide side;
+
+  /// `editor.minimap.showSlider` (default `mouseover`, `editorOptions.ts:3585`):
+  /// `always` paints the slider permanently; `mouseover` paints it while the
+  /// pointer is over the minimap, while dragging (`active`) and for 500ms
+  /// after a scroll (`.slider-scrolling`, `minimap.css:8-19`). The slider
+  /// stays hit-testable while hidden (upstream only sets its opacity).
+  final MinimapShowSlider showSlider;
+
+  /// `editor.minimap.autohide` (default `none`, `editorOptions.ts:3586`):
+  /// `none` always shows the map; `mouseover` shows it only while the pointer
+  /// is over the minimap; `scroll` shows it for 500ms after a scroll
+  /// (`scrollTop`/content-height change) and keeps it while hovered
+  /// (`minimap.css:38-55`, `minimap.ts:1437-1450,1612-1619`). The settled
+  /// states are rendered (the upstream 0.5s opacity transition is not
+  /// animated); in `scroll` mode the hidden map ignores pointer input, like
+  /// upstream's `pointer-events: none`.
+  final MinimapAutohide autohide;
+
+  /// `editor.scrollBeyondLastLine` (upstream default `true`,
+  /// `editorOptions.ts:6810`): adds `max(0, viewportHeight - lineHeight -
+  /// paddingBottom)` extra lines to the `fill`/`fit` line-count math
+  /// (`computeContainedMinimapLineCount`, `editorOptions.ts:2815-2820`) and
+  /// to the contained slider's `logicalScrollHeight` (`minimap.ts:379-384`).
+  final bool scrollBeyondLastLine;
+
   @override
   State<EditorMinimap> createState() => _EditorMinimapState();
 }
@@ -1016,26 +1553,416 @@ class EditorMinimap extends StatefulWidget {
   );
 }
 
+/// Resolved slider geometry for one frame: upstream `MinimapLayout`'s
+/// `sliderNeeded`, `sliderTop`, `sliderHeight` and `computedSliderRatio`
+/// (`minimap.ts:358-497`).
+class MinimapSliderLayout {
+  const MinimapSliderLayout({
+    required this.rect,
+    required this.sliderNeeded,
+    required this.editorPixelsPerPixel,
+    required this.sliderTop,
+    required this.sliderHeight,
+  });
+
+  /// Slider rectangle in minimap coordinates (full minimap width).
+  final Rect rect;
+
+  /// `MinimapLayout.sliderNeeded`.
+  final bool sliderNeeded;
+
+  /// Editor pixels per minimap pixel: `1 / computedSliderRatio`
+  /// (`MinimapLayout.getDesiredScrollTopFromDelta`).
+  final double editorPixelsPerPixel;
+
+  /// `MinimapLayout.sliderTop`.
+  final double sliderTop;
+
+  /// `MinimapLayout.sliderHeight`.
+  final double sliderHeight;
+}
+
+/// Resolves the minimap slider for the current frame.
+///
+/// `proportional` keeps the port's pre-existing `_minimapSlider` geometry (a
+/// window over the content, the slider spanning the visible viewport rows).
+/// `fill`/`fit` (`layoutInfo.minimapHeightIsEditorHeight`) use upstream's
+/// editor-height branch (`minimap.ts:377-395`):
+///
+/// ```text
+/// logicalScrollHeight = lineCount * lineHeight + paddingTop + paddingBottom
+///                       (+ max(0, viewportHeight - lineHeight - paddingBottom)
+///                          when scrollBeyondLastLine)
+/// sliderHeight        = max(1, floor(viewportHeight² / logicalScrollHeight))
+/// maxSliderTop        = max(0, minimapHeight - sliderHeight)
+/// computedSliderRatio = maxSliderTop / (scrollHeight - viewportHeight)
+/// sliderTop           = scrollTop * computedSliderRatio
+/// sliderNeeded        = maxSliderTop > 0
+/// ```
+///
+/// The port uses its actual scroll range (`contentHeight - viewportHeight`, the
+/// same extent [scrollTop] is clamped against) for `scrollHeight`; upstream
+/// remaps to the zone-free scroll position in `fill`/`fit`
+/// (`MinimapLayout.getZoneFreeScrollPosition`, `minimap.ts:286-331`).
+MinimapSliderLayout resolveMinimapSlider({
+  required MinimapLayoutInfo layoutInfo,
+  required MinimapVerticalMapping mapping,
+  required Size size,
+  required double contentHeight,
+  required double viewportHeight,
+  required double scrollTop,
+  required double maxScrollTop,
+}) {
+  if (!layoutInfo.minimapHeightIsEditorHeight) {
+    final (
+      rect: Rect rect,
+      editorPixelsPerPixel: double ratio,
+    ) = _minimapSlider(
+      size: size,
+      scale: mapping.scale,
+      contentHeight: contentHeight,
+      viewportHeight: viewportHeight,
+      scrollTop: scrollTop,
+      maxScrollTop: maxScrollTop,
+    );
+    return MinimapSliderLayout(
+      rect: rect,
+      sliderNeeded: ratio > 0 && !rect.isEmpty,
+      editorPixelsPerPixel: ratio,
+      sliderTop: rect.top,
+      sliderHeight: rect.height,
+    );
+  }
+  if (size.height <= 0 || viewportHeight <= 0) {
+    return const MinimapSliderLayout(
+      rect: Rect.zero,
+      sliderNeeded: false,
+      editorPixelsPerPixel: 0,
+      sliderTop: 0,
+      sliderHeight: 0,
+    );
+  }
+  final double logicalScrollHeight =
+      mapping.lineCount * layoutInfo.editorLineHeight +
+      layoutInfo.paddingTop +
+      layoutInfo.paddingBottom +
+      (layoutInfo.scrollBeyondLastLine
+          ? math.max(
+              0.0,
+              viewportHeight -
+                  layoutInfo.editorLineHeight -
+                  layoutInfo.paddingBottom,
+            )
+          : 0);
+  final double sliderHeight = logicalScrollHeight > 0
+      ? math.max(
+          1.0,
+          (viewportHeight * viewportHeight / logicalScrollHeight)
+              .floorToDouble(),
+        )
+      : math.max(1.0, viewportHeight);
+  final double maxSliderTop = math.max(0.0, size.height - sliderHeight);
+  final double scrollRange = contentHeight - viewportHeight;
+  final bool sliderNeeded = maxSliderTop > 0 && scrollRange > 0;
+  if (!sliderNeeded) {
+    return MinimapSliderLayout(
+      rect: Rect.zero,
+      sliderNeeded: false,
+      editorPixelsPerPixel: 0,
+      sliderTop: 0,
+      sliderHeight: sliderHeight,
+    );
+  }
+  final double computedSliderRatio = maxSliderTop / scrollRange;
+  final double sliderTop = (scrollTop * computedSliderRatio).clamp(
+    0.0,
+    maxSliderTop,
+  );
+  return MinimapSliderLayout(
+    rect: Rect.fromLTWH(0, sliderTop, size.width, sliderHeight),
+    sliderNeeded: true,
+    editorPixelsPerPixel: 1 / computedSliderRatio,
+    sliderTop: sliderTop,
+    sliderHeight: sliderHeight,
+  );
+}
+
 class _EditorMinimapState extends State<EditorMinimap> {
   ({int pointer, Offset origin, double scrollTop, double ratio, bool touch})?
   _drag;
 
+  /// Pointer is over the minimap (upstream `_isMouseOverMinimap`).
+  bool _pointerOver = false;
+
+  /// The slider is being dragged (upstream `.minimap-slider.active`).
+  bool _sliderActive = false;
+
+  /// A scroll happened within the last 500ms
+  /// (upstream `.slider-scrolling`, `minimap.ts:1616-1618`).
+  bool _sliderScrolling = false;
+
+  /// `minimap-autohide-scroll.active`: a scroll happened within the last
+  /// 500ms (kept visible while the pointer is over the minimap,
+  /// `minimap.ts:1612-1615,1437-1450`).
+  bool _autohideScrollActive = false;
+
+  Timer? _sliderScrollingTimer;
+  Timer? _autohideScrollTimer;
+
+  double _lastScrollTop = 0;
+  double _lastContentHeight = 0;
+
+  /// `_hideSliderAfterScrollScheduler` / `_hideDelayedScheduler` delay
+  /// (`minimap.ts:1355-1356`).
+  static const Duration _scrollVisibilityDuration = Duration(milliseconds: 500);
+
+  @override
+  void initState() {
+    super.initState();
+    _lastScrollTop = widget.scroll.scrollTop;
+    _lastContentHeight = widget.scroll.contentHeight;
+    widget.scroll.addListener(_onScrollChanged);
+  }
+
   @override
   void didUpdateWidget(EditorMinimap oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.scroll != widget.scroll) {
+      oldWidget.scroll.removeListener(_onScrollChanged);
+      widget.scroll.addListener(_onScrollChanged);
+      _lastScrollTop = widget.scroll.scrollTop;
+      _lastContentHeight = widget.scroll.contentHeight;
+      _cancelTimers();
+    }
     if (oldWidget.scroll != widget.scroll ||
         oldWidget.document != widget.document) {
       _drag = null;
+      _sliderActive = false;
+      _sliderScrolling = false;
+      _autohideScrollActive = false;
+    }
+    if (oldWidget.autohide != widget.autohide) {
+      _autohideScrollTimer?.cancel();
+      if (widget.autohide != MinimapAutohide.scroll) {
+        _autohideScrollActive = false;
+      }
+    }
+    if (oldWidget.showSlider != widget.showSlider &&
+        widget.showSlider == MinimapShowSlider.always) {
+      _sliderScrollingTimer?.cancel();
+      _sliderScrolling = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.scroll.removeListener(_onScrollChanged);
+    _cancelTimers();
+    super.dispose();
+  }
+
+  void _cancelTimers() {
+    _sliderScrollingTimer?.cancel();
+    _sliderScrollingTimer = null;
+    _autohideScrollTimer?.cancel();
+    _autohideScrollTimer = null;
+  }
+
+  /// `Minimap.onScrollChanged` (`minimap.ts:1612-1619`): a scroll keeps the
+  /// slider visible for 500ms in `showSlider: mouseover`
+  /// (`.slider-scrolling`), and activates the minimap for 500ms in
+  /// `autohide: scroll` (`.active` + `_hideSoon`).
+  void _onScrollChanged() {
+    final EditorScrollState scroll = widget.scroll;
+    final bool scrollTopChanged = scroll.scrollTop != _lastScrollTop;
+    final bool scrollHeightChanged = scroll.contentHeight != _lastContentHeight;
+    _lastScrollTop = scroll.scrollTop;
+    _lastContentHeight = scroll.contentHeight;
+    if (!scrollTopChanged && !scrollHeightChanged) return;
+    if (widget.showSlider == MinimapShowSlider.mouseover && scrollTopChanged) {
+      _sliderScrolling = true;
+      _scheduleSliderScrollingHide();
+    }
+    if (widget.autohide == MinimapAutohide.scroll) {
+      _autohideScrollActive = true;
+      _scheduleAutohideScrollHide();
+    }
+  }
+
+  void _scheduleSliderScrollingHide() {
+    _sliderScrollingTimer?.cancel();
+    _sliderScrollingTimer = Timer(_scrollVisibilityDuration, () {
+      if (!mounted || !_sliderScrolling) return;
+      setState(() => _sliderScrolling = false);
+    });
+  }
+
+  /// `_hideSoon` + `_hideImmediatelyIfMouseIsOutside`
+  /// (`minimap.ts:1437-1450`): 500ms after the last scroll, hide the minimap
+  /// unless the pointer is still over it; if it is, re-check 500ms later.
+  void _scheduleAutohideScrollHide() {
+    _autohideScrollTimer?.cancel();
+    _autohideScrollTimer = Timer(_scrollVisibilityDuration, () {
+      if (!mounted) return;
+      if (_pointerOver) {
+        _scheduleAutohideScrollHide();
+      } else if (_autohideScrollActive) {
+        setState(() => _autohideScrollActive = false);
+      }
+    });
+  }
+
+  /// `minimap-autohide-*` visibility: whether the minimap (and therefore its
+  /// slider) is painted for the current state.
+  bool get _isMinimapVisible => switch (widget.autohide) {
+    MinimapAutohide.none => true,
+    MinimapAutohide.mouseover => _pointerOver,
+    MinimapAutohide.scroll => _autohideScrollActive,
+  };
+
+  void _handleMouseEnter(PointerEnterEvent event) {
+    if (widget.autohide == MinimapAutohide.scroll && !_autohideScrollActive) {
+      // Hidden `autohide: scroll` has `pointer-events: none` upstream, so it
+      // does not receive hover either.
+      return;
+    }
+    if (_pointerOver) return;
+    setState(() => _pointerOver = true);
+    if (widget.autohide == MinimapAutohide.scroll && _autohideScrollActive) {
+      _scheduleAutohideScrollHide();
+    }
+  }
+
+  void _handleMouseExit(PointerExitEvent event) {
+    if (!_pointerOver) return;
+    setState(() => _pointerOver = false);
+    if (widget.autohide == MinimapAutohide.scroll && _autohideScrollActive) {
+      _scheduleAutohideScrollHide();
     }
   }
 
   void _endDrag(PointerEvent event) {
-    if (_drag?.pointer == event.pointer) _drag = null;
+    if (_drag?.pointer != event.pointer) return;
+    setState(() {
+      _drag = null;
+      _sliderActive = false;
+    });
   }
 
   void _scrollToTouch(double y, Rect slider, double ratio) {
     widget.scroll.setScrollPosition(
       top: ((y - slider.height / 2) * ratio).roundToDouble(),
+    );
+  }
+
+  void _handlePointerDown(
+    PointerDownEvent event, {
+    required double height,
+    required MinimapLayoutInfo layoutInfo,
+    required MinimapVerticalMapping mapping,
+    required Rect slider,
+    required double ratio,
+  }) {
+    if (height <= 0 || _drag != null || event.buttons != kPrimaryButton) {
+      return;
+    }
+    if (widget.autohide == MinimapAutohide.scroll && !_autohideScrollActive) {
+      // Hidden `autohide: scroll` has `pointer-events: none` upstream.
+      return;
+    }
+    final bool touch = event.kind == PointerDeviceKind.touch;
+    if (!touch && !_pointerOver) _pointerOver = true;
+    final bool onSlider =
+        ratio > 0 && (touch || slider.contains(event.localPosition));
+    final EditorScrollState scroll = widget.scroll;
+    if (layoutInfo.minimapHeightIsEditorHeight) {
+      // `fill`/`fit`: upstream pretends a left click occurred in the centre of
+      // the slider and starts slider dragging (`minimap.ts:1375-1385`). Touch
+      // places the slider centre under the finger (`getDesiredScrollTopFrom
+      // TouchLocation`); mouse clicks move the slider centre to the pointer.
+      if (ratio <= 0) return;
+      _drag = (
+        pointer: event.pointer,
+        origin: event.position,
+        scrollTop: scroll.scrollTop,
+        ratio: ratio,
+        touch: touch,
+      );
+      _sliderActive = true;
+      if (touch) {
+        _scrollToTouch(event.localPosition.dy, slider, ratio);
+      } else if (!onSlider) {
+        final double center = slider.top + slider.height / 2;
+        scroll.setScrollPosition(
+          top: scroll.scrollTop + (event.localPosition.dy - center) * ratio,
+        );
+        // Subsequent drag deltas are measured from the adjusted position.
+        _drag = (
+          pointer: event.pointer,
+          origin: event.position,
+          scrollTop: scroll.scrollTop,
+          ratio: ratio,
+          touch: touch,
+        );
+      }
+      setState(() {});
+      return;
+    }
+    if (onSlider) {
+      _drag = (
+        pointer: event.pointer,
+        origin: event.position,
+        scrollTop: scroll.scrollTop,
+        ratio: ratio,
+        touch: touch,
+      );
+      _sliderActive = true;
+      if (touch) {
+        _scrollToTouch(event.localPosition.dy, slider, ratio);
+      }
+      setState(() {});
+      return;
+    }
+    // In proportional mode the background reveals a line once on pointer
+    // down; it does not start a thumb drag (`minimap.ts:1387-1397`).
+    scroll.setScrollPosition(
+      top: mapping.scrollTopToCenterViewLine(
+        mapping.viewLineAtY(event.localPosition.dy),
+        maxScrollTop: scroll.maxScrollTop,
+      ),
+    );
+    if (!touch) setState(() {});
+  }
+
+  void _handlePointerMove(
+    PointerMoveEvent event, {
+    required double mapWidth,
+    required Rect slider,
+    required double ratio,
+  }) {
+    final drag = _drag;
+    if (drag == null || drag.pointer != event.pointer) return;
+    if ((event.buttons & kPrimaryButton) == 0) {
+      _endDrag(event);
+      return;
+    }
+    if (drag.touch) {
+      if (ratio > 0) {
+        _scrollToTouch(event.localPosition.dy, slider, ratio);
+      }
+      return;
+    }
+    final Offset delta = event.position - drag.origin;
+    final double x = event.localPosition.dx;
+    // Like upstream, Windows resets when the pointer strays more than 140px
+    // from both the grab point and the map edges.
+    final bool reset =
+        defaultTargetPlatform == TargetPlatform.windows &&
+        math.min(delta.dx.abs(), math.min(x.abs(), (x - mapWidth).abs())) > 140;
+    widget.scroll.setScrollPosition(
+      top: reset || delta.dy == 0
+          ? drag.scrollTop
+          : (drag.scrollTop + delta.dy * drag.ratio).roundToDouble(),
     );
   }
 
@@ -1063,177 +1990,210 @@ class _EditorMinimapState extends State<EditorMinimap> {
       :scale,
       :tabSize,
       :themeColors,
+      :size,
+      :side,
+      :showSlider,
+      :autohide,
+      :scrollBeyondLastLine,
     ) = widget;
     final Widget body = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double height = constraints.maxHeight;
-        return ListenableBuilder(
-          // Rebuild the painter on scroll / view-zone changes and on the
-          // tracker's `onDidChange` (a colour-map change must repaint with
-          // the rebuilt table). The model's tokenization part mirrors upstream
-          // `Minimap.onTokensChanged` / `onTokensColorsChanged`
-          // (`minimap.ts:1631-1641`): once a line's token store entry becomes
-          // accurate (or a token change fires), the minimap repaints so the
-          // line switches from the fallback bar to token-coloured runs.
-          listenable: Listenable.merge(<Listenable?>[
-            scroll,
-            viewZoneController,
-            tokensColorTracker,
-            viewModel?.model.tokenization,
-          ]),
-          builder: (BuildContext context, Widget? child) {
-            final MinimapVerticalMapping mapping =
-                MinimapVerticalMapping.resolve(
-                  lineHeight: lineHeight,
-                  scrollTop: scroll.scrollTop,
-                  viewportHeight: scroll.viewportHeight,
-                  documentLineCount: document.getLineCount(),
-                  metrics: metrics,
-                  lineHeights: lineHeights,
-                  viewZoneController: viewZoneController,
-                  viewModel: viewModel,
+        // Upstream positions the minimap node at `minimapLeft`; the port's
+        // widget aligns its strip to the left/right edge of the box the
+        // parent gives it. A Row slot (the editor's use) is exactly one
+        // minimap wide, so this is a no-op there.
+        final double stripWidth =
+            constraints.hasBoundedWidth && constraints.maxWidth < width
+            ? constraints.maxWidth
+            : width;
+        final double boxWidth =
+            constraints.hasBoundedWidth && constraints.maxWidth > stripWidth
+            ? constraints.maxWidth
+            : stripWidth;
+        final double outerWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : width;
+        final Widget strip = SizedBox(
+          width: stripWidth,
+          height: height.isFinite ? height : null,
+          child: MouseRegion(
+            onEnter: _handleMouseEnter,
+            onExit: _handleMouseExit,
+            child: ListenableBuilder(
+              // Rebuild the painter on scroll / view-zone changes and on the
+              // tracker's `onDidChange` (a colour-map change must repaint with
+              // the rebuilt table). The model's tokenization part mirrors
+              // upstream `Minimap.onTokensChanged` / `onTokensColorsChanged`
+              // (`minimap.ts:1631-1641`): once a line's token store entry
+              // becomes accurate (or a token change fires), the minimap
+              // repaints so the line switches from the fallback bar to
+              // token-coloured runs.
+              listenable: Listenable.merge(<Listenable?>[
+                scroll,
+                viewZoneController,
+                tokensColorTracker,
+                viewModel?.model.tokenization,
+              ]),
+              builder: (BuildContext context, Widget? child) {
+                final MinimapLayoutInfo layoutInfo = computeMinimapLayout(
+                  size: size,
+                  side: side,
+                  outerWidth: outerWidth,
+                  outerHeight: height,
+                  lineHeight: metrics?.lineHeight ?? lineHeight,
+                  viewLineCount:
+                      viewModel?.viewLineCount ?? document.getLineCount(),
+                  minimapWidth: width,
+                  scale: scale,
+                  renderCharacters: renderCharacters,
+                  scrollBeyondLastLine: scrollBeyondLastLine,
+                  paddingTop: metrics?.paddingTop ?? 0,
+                  paddingBottom: metrics?.paddingBottom ?? 0,
                 );
-            final Size mapSize = Size(constraints.maxWidth, height);
-            final (rect: slider, editorPixelsPerPixel: ratio) = _minimapSlider(
-              size: mapSize,
-              scale: mapping.scale,
-              contentHeight: scroll.contentHeight,
-              viewportHeight: scroll.viewportHeight,
-              scrollTop: scroll.scrollTop,
-              maxScrollTop: scroll.maxScrollTop,
-            );
-            return Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: (PointerDownEvent event) {
-                if (height <= 0 ||
-                    _drag != null ||
-                    event.buttons != kPrimaryButton) {
-                  return;
-                }
-                final bool touch = event.kind == PointerDeviceKind.touch;
-                if (ratio > 0 &&
-                    (touch || slider.contains(event.localPosition))) {
-                  _drag = (
-                    pointer: event.pointer,
-                    origin: event.position,
-                    scrollTop: scroll.scrollTop,
-                    ratio: ratio,
-                    touch: touch,
-                  );
-                  if (touch) {
-                    _scrollToTouch(event.localPosition.dy, slider, ratio);
-                  }
-                  return;
-                }
-                // In proportional mode the background reveals a line once
-                // on pointer down; it does not start a thumb drag.
-                scroll.setScrollPosition(
-                  top: mapping.scrollTopToCenterViewLine(
-                    mapping.viewLineAtY(event.localPosition.dy),
-                    maxScrollTop: scroll.maxScrollTop,
+                final MinimapVerticalMapping mapping =
+                    MinimapVerticalMapping.resolve(
+                      lineHeight: lineHeight,
+                      scrollTop: scroll.scrollTop,
+                      viewportHeight: scroll.viewportHeight,
+                      documentLineCount: document.getLineCount(),
+                      metrics: metrics,
+                      lineHeights: lineHeights,
+                      viewZoneController: viewZoneController,
+                      viewModel: viewModel,
+                      fontScale: scale.toDouble(),
+                      size: size,
+                      renderCharacters: renderCharacters,
+                      scrollBeyondLastLine: scrollBeyondLastLine,
+                      paddingTop: metrics?.paddingTop ?? 0,
+                      paddingBottom: metrics?.paddingBottom ?? 0,
+                      outerHeight: height,
+                      side: side,
+                      minimapWidth: width,
+                      outerWidth: outerWidth,
+                      layoutInfo: layoutInfo,
+                    );
+                final Size mapSize = Size(stripWidth, height);
+                final MinimapSliderLayout sliderLayout = resolveMinimapSlider(
+                  layoutInfo: layoutInfo,
+                  mapping: mapping,
+                  size: mapSize,
+                  contentHeight: scroll.contentHeight,
+                  viewportHeight: scroll.viewportHeight,
+                  scrollTop: scroll.scrollTop,
+                  maxScrollTop: scroll.maxScrollTop,
+                );
+                return Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (PointerDownEvent event) => _handlePointerDown(
+                    event,
+                    height: height,
+                    layoutInfo: layoutInfo,
+                    mapping: mapping,
+                    slider: sliderLayout.rect,
+                    ratio: sliderLayout.editorPixelsPerPixel,
+                  ),
+                  onPointerMove: (PointerMoveEvent event) => _handlePointerMove(
+                    event,
+                    mapWidth: mapSize.width,
+                    slider: sliderLayout.rect,
+                    ratio: sliderLayout.editorPixelsPerPixel,
+                  ),
+                  onPointerUp: _endDrag,
+                  onPointerCancel: _endDrag,
+                  child: CustomPaint(
+                    key: const ValueKey<String>('monaco-minimap'),
+                    painter: MinimapPainter(
+                      document: document,
+                      colors: colors,
+                      width: width,
+                      height: height,
+                      versionId: document.getVersionId(),
+                      scrollTop: scroll.scrollTop,
+                      maxScrollTop: scroll.maxScrollTop,
+                      contentHeight: scroll.contentHeight,
+                      viewportHeight: scroll.viewportHeight,
+                      lineHeight: lineHeight,
+                      metrics: metrics,
+                      lineHeights: lineHeights,
+                      viewZoneController: viewZoneController,
+                      viewModel: viewModel,
+                      sectionHeaders: sectionHeaders,
+                      sectionHeaderFontSize: sectionHeaderFontSize,
+                      sectionHeaderLetterSpacing: sectionHeaderLetterSpacing,
+                      tokensColorTracker: tokensColorTracker,
+                      tokenTheme: tokenTheme,
+                      tokenThemeProvider: tokenThemeProvider,
+                      tokenThemeColorMap: tokenThemeColorMap,
+                      renderCharacters: renderCharacters,
+                      maxColumn: maxColumn,
+                      scale: scale,
+                      tabSize: tabSize,
+                      themeColors: themeColors,
+                      size: size,
+                      side: side,
+                      showSlider: showSlider,
+                      autohide: autohide,
+                      scrollBeyondLastLine: scrollBeyondLastLine,
+                      pointerOver: _pointerOver,
+                      sliderActive: _sliderActive,
+                      sliderScrolling: _sliderScrolling,
+                      autohideScrollActive: _autohideScrollActive,
+                      outerWidth: outerWidth,
+                    ),
                   ),
                 );
               },
-              onPointerMove: (PointerMoveEvent event) {
-                final drag = _drag;
-                if (drag == null || drag.pointer != event.pointer) return;
-                if ((event.buttons & kPrimaryButton) == 0) {
-                  _endDrag(event);
-                  return;
-                }
-                if (drag.touch) {
-                  if (ratio > 0) {
-                    _scrollToTouch(event.localPosition.dy, slider, ratio);
-                  }
-                  return;
-                }
-                final Offset delta = event.position - drag.origin;
-                final double x = event.localPosition.dx;
-                // Like upstream, Windows resets when the pointer strays
-                // more than 140px from both the grab point and the map edges.
-                final bool reset =
-                    defaultTargetPlatform == TargetPlatform.windows &&
-                    math.min(
-                          delta.dx.abs(),
-                          math.min(x.abs(), (x - mapSize.width).abs()),
-                        ) >
-                        140;
-                scroll.setScrollPosition(
-                  top: reset || delta.dy == 0
-                      ? drag.scrollTop
-                      : (drag.scrollTop + delta.dy * drag.ratio)
-                            .roundToDouble(),
-                );
-              },
-              onPointerUp: _endDrag,
-              onPointerCancel: _endDrag,
-              child: CustomPaint(
-                key: const ValueKey<String>('monaco-minimap'),
-                painter: MinimapPainter(
-                  document: document,
-                  colors: colors,
-                  width: width,
-                  height: height,
-                  versionId: document.getVersionId(),
-                  scrollTop: scroll.scrollTop,
-                  maxScrollTop: scroll.maxScrollTop,
-                  contentHeight: scroll.contentHeight,
-                  viewportHeight: scroll.viewportHeight,
-                  lineHeight: lineHeight,
-                  metrics: metrics,
-                  lineHeights: lineHeights,
-                  viewZoneController: viewZoneController,
-                  viewModel: viewModel,
-                  sectionHeaders: sectionHeaders,
-                  sectionHeaderFontSize: sectionHeaderFontSize,
-                  sectionHeaderLetterSpacing: sectionHeaderLetterSpacing,
-                  tokensColorTracker: tokensColorTracker,
-                  tokenTheme: tokenTheme,
-                  tokenThemeProvider: tokenThemeProvider,
-                  tokenThemeColorMap: tokenThemeColorMap,
-                  renderCharacters: renderCharacters,
-                  maxColumn: maxColumn,
-                  scale: scale,
-                  tabSize: tabSize,
-                  themeColors: themeColors,
-                ),
-              ),
+            ),
+          ),
+        );
+        Widget content = strip;
+        final MinimapTokensColorTracker? tracker = tokensColorTracker;
+        if (tracker == null) {
+          if (colors.minimapBackground == null) {
+            // Pre-tracker behaviour, unchanged.
+            content = ColoredBox(color: colors.background, child: strip);
+          } else {
+            // A theme `minimap.background` override does not depend on a
+            // tracker (upstream `_getMinimapBackground` always has one, the
+            // port's tracker is optional): the theme colour wins.
+            content = _minimapBackgroundBox(
+              _minimapBackground(colors, null),
+              strip,
             );
-          },
+          }
+        } else {
+          // The tracker is a Listenable whose notification is upstream
+          // `MinimapTokensColorTracker.onDidChange`: a colour-map change
+          // rebuilds the background box and (through the inner
+          // ListenableBuilder) the painter.
+          content = ListenableBuilder(
+            listenable: tracker,
+            builder: (BuildContext context, Widget? child) =>
+                _minimapBackgroundBox(
+                  _minimapBackground(colors, tracker),
+                  child!,
+                ),
+            child: strip,
+          );
+        }
+        if (autohide != MinimapAutohide.none) {
+          // `.minimap-autohide-mouseover` / `-scroll` set `opacity: 0` on the
+          // minimap node (the upstream 0.5s transition is not animated here).
+          content = Opacity(opacity: _isMinimapVisible ? 1 : 0, child: content);
+        }
+        return SizedBox(
+          width: boxWidth,
+          child: Align(
+            alignment: side == MinimapSide.left
+                ? Alignment.topLeft
+                : Alignment.topRight,
+            child: content,
+          ),
         );
       },
     );
-    final MinimapTokensColorTracker? tracker = tokensColorTracker;
-    if (tracker == null) {
-      if (colors.minimapBackground == null) {
-        // Pre-tracker behaviour, unchanged.
-        return SizedBox(
-          width: width,
-          child: ColoredBox(color: colors.background, child: body),
-        );
-      }
-      // A theme `minimap.background` override does not depend on a tracker
-      // (upstream `_getMinimapBackground` always has one, the port's tracker
-      // is optional): the theme colour wins.
-      return SizedBox(
-        width: width,
-        child: _minimapBackgroundBox(_minimapBackground(colors, null), body),
-      );
-    }
-    // The tracker is a Listenable whose notification is upstream
-    // `MinimapTokensColorTracker.onDidChange`: a colour-map change rebuilds the
-    // background box and (through the inner ListenableBuilder) the painter.
-    return ListenableBuilder(
-      listenable: tracker,
-      builder: (BuildContext context, Widget? child) => SizedBox(
-        width: width,
-        child: _minimapBackgroundBox(
-          _minimapBackground(colors, tracker),
-          child!,
-        ),
-      ),
-      child: body,
-    );
+    return body;
   }
 
   /// Wraps [child] in the minimap's DOM-node background, matching upstream
@@ -1274,10 +2234,21 @@ class MinimapPainter extends CustomPainter {
     int scale = kMinimapDefaultScale,
     int tabSize = kMinimapDefaultTabSize,
     Map<String, int>? themeColors,
+    this.size = MinimapSize.proportional,
+    this.side = MinimapSide.right,
+    this.showSlider = MinimapShowSlider.mouseover,
+    this.autohide = MinimapAutohide.none,
+    this.scrollBeyondLastLine = true,
+    this.pointerOver = false,
+    this.sliderActive = false,
+    this.sliderScrolling = false,
+    this.autohideScrollActive = false,
+    double? outerWidth,
   }) : tokenTheme = tokenTheme ?? MonacoThemes.currentTheme.tokenTheme,
        maxColumn = maxColumn.clamp(1, 10000),
        scale = scale.clamp(1, 3),
        tabSize = tabSize < 1 ? 1 : tabSize,
+       outerWidth = outerWidth ?? width,
        themeColors =
            themeColors ?? MonacoThemes.currentTheme.semiTheme.themeColors,
        foregroundAlpha = minimapForegroundAlphaFromThemeColors(
@@ -1358,8 +2329,87 @@ class MinimapPainter extends CustomPainter {
   /// `_renderLines`/`_renderLine`).
   final int foregroundAlpha;
 
+  /// `editor.minimap.size` (see [EditorMinimap.size]).
+  final MinimapSize size;
+
+  /// `editor.minimap.side` (see [EditorMinimap.side]).
+  final MinimapSide side;
+
+  /// `editor.minimap.showSlider` (see [EditorMinimap.showSlider]).
+  final MinimapShowSlider showSlider;
+
+  /// `editor.minimap.autohide` (see [EditorMinimap.autohide]).
+  final MinimapAutohide autohide;
+
+  /// `editor.scrollBeyondLastLine` (see [EditorMinimap.scrollBeyondLastLine]).
+  final bool scrollBeyondLastLine;
+
+  /// Pointer is over the minimap (`.slider-mouseover:hover` and
+  /// `.minimap-autohide-mouseover:hover`).
+  final bool pointerOver;
+
+  /// Slider is being dragged (`.minimap-slider.active`).
+  final bool sliderActive;
+
+  /// A scroll happened within the last 500ms (`.slider-scrolling`).
+  final bool sliderScrolling;
+
+  /// `autohide: scroll` is active (a scroll happened within the last 500ms and
+  /// the pointer is not keeping it open).
+  final bool autohideScrollActive;
+
+  /// Editor outer width, used only to mirror upstream's `minimapLeft`
+  /// (`outerWidth - minimapWidth - verticalScrollbarWidth`) in
+  /// [layoutInfoFor]. Defaults to [width] for standalone painters.
+  final double outerWidth;
+
+  /// Whether the minimap is painted for the current autohide state: upstream
+  /// applies `opacity: 0` to the whole minimap node for
+  /// `.minimap-autohide-mouseover` (while not hovered) and
+  /// `.minimap-autohide-scroll` (while not `.active`).
+  bool get isMinimapVisible => switch (autohide) {
+    MinimapAutohide.none => true,
+    MinimapAutohide.mouseover => pointerOver,
+    MinimapAutohide.scroll => autohideScrollActive,
+  };
+
+  /// Whether the slider is painted: `showSlider: always`, or — while the
+  /// minimap itself is visible — the `mouseover` conditions: the pointer is
+  /// over the minimap, the slider is `.active`, or a scroll happened within
+  /// the last 500ms (`minimap.css:8-19,38-55`). Hiding only affects painting;
+  /// the slider stays hit-testable (upstream only toggles opacity).
+  bool get isSliderVisible =>
+      isMinimapVisible &&
+      (showSlider == MinimapShowSlider.always ||
+          pointerOver ||
+          sliderActive ||
+          sliderScrolling);
+
+  /// Resolves upstream's minimap layout for a minimap box of [size].
+  ///
+  /// The painter does not know the editor's outer width, so
+  /// [MinimapLayoutInfo.minimapLeft] is computed against [width]; the
+  /// height/scale/sampling math only depends on [size]'s height and the
+  /// editor's line metrics.
+  MinimapLayoutInfo layoutInfoFor(Size boxSize) => computeMinimapLayout(
+    size: size,
+    side: side,
+    outerWidth: outerWidth,
+    outerHeight: boxSize.height,
+    lineHeight: metrics?.lineHeight ?? lineHeight,
+    viewLineCount: viewModel?.viewLineCount ?? document.getLineCount(),
+    minimapWidth: width,
+    scale: scale,
+    renderCharacters: renderCharacters,
+    scrollBeyondLastLine: scrollBeyondLastLine,
+    paddingTop: metrics?.paddingTop ?? 0,
+    paddingBottom: metrics?.paddingBottom ?? 0,
+  );
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (!isMinimapVisible) return;
+    final MinimapLayoutInfo layoutInfo = layoutInfoFor(size);
     final MinimapVerticalMapping mapping = MinimapVerticalMapping.resolve(
       lineHeight: lineHeight,
       scrollTop: scrollTop,
@@ -1370,6 +2420,15 @@ class MinimapPainter extends CustomPainter {
       viewZoneController: viewZoneController,
       viewModel: viewModel,
       fontScale: scale.toDouble(),
+      size: this.size,
+      renderCharacters: renderCharacters,
+      scrollBeyondLastLine: scrollBeyondLastLine,
+      paddingTop: metrics?.paddingTop ?? 0,
+      paddingBottom: metrics?.paddingBottom ?? 0,
+      outerHeight: size.height,
+      side: side,
+      minimapWidth: width,
+      layoutInfo: layoutInfo,
     );
     final int lineCount = mapping.lineCount;
     if (lineCount <= 0 || size.height <= 0) return;
@@ -1389,10 +2448,11 @@ class MinimapPainter extends CustomPainter {
       canvas.drawRect(Offset.zero & size, Paint()..color = background);
     }
 
-    // 1:1: `minimapLineHeight` — a 2px line (`2 * minimap.scale`), not the
-    // document stretched to fill the whole minimap height. The minimap window
-    // follows the editor's scroll position (it is a window into the document,
-    // not the whole file).
+    // `proportional`: `minimapLineHeight` is a 2px line (`2 * minimap.scale`)
+    // and the minimap window follows the editor's scroll position (it is a
+    // window into the document, not the whole file). `fill`/`fit`: the whole
+    // document is drawn statically at the layout's resolved line height
+    // (`mapping.isContained`, `MinimapVerticalMapping`).
     final ViewModel? vm = mapping.viewModel;
     final TextModel? model = vm?.model;
     // Per-token glyphs/runs need a colour tracker with a usable colour table
@@ -1438,27 +2498,31 @@ class MinimapPainter extends CustomPainter {
     } else {
       // `editor.minimap.renderCharacters: false` — the port's pre-existing
       // solid token runs / foreground bars (Blocks stand-in). Sample lines so
-      // very large documents do not paint one rect per line.
-      final int step = math.max(1, (lineCount / size.height).ceil());
-      final int firstLine = mapping.viewLineAtY(0);
-      final int firstSample = ((firstLine - 1) ~/ step) * step + 1;
+      // very large documents do not paint one rect per line (only
+      // `proportional`; `fill`/`fit` draw at most one row per minimap pixel
+      // and sampling already selects one line per row).
+      final bool contained = mapping.isContained;
+      final int step = contained
+          ? 1
+          : math.max(1, (lineCount / size.height).ceil());
       final Paint linePaint = Paint()
         ..color = colors.foreground.withValues(
           alpha: kMinimapRunOpacity * foregroundAlpha / 255,
         );
-      for (int line = firstSample; line <= lineCount; line += step) {
+      void paintBlocksLine(int line, {double? lineY, double? lineRowHeight}) {
         final ViewLine? viewLine = vm?.getLine(line);
         final String content = viewLine != null
             ? viewLine.content
             : document.getLineContent(line);
-        if (content.trim().isEmpty) continue;
+        if (content.trim().isEmpty) return;
         // In dynamic mode the bar rises and falls with the row's real height
         // (custom line height) and the row's offset includes any zones above
-        // it.
-        final double y = mapping.yForViewLine(line);
-        final double rowHeight = mapping.rowHeightForViewLine(line);
-        if (y + rowHeight < 0) continue;
-        if (y > size.height) break;
+        // it. `fill`/`fit` map each view line to its static row.
+        final double y = lineY ?? mapping.yForViewLine(line);
+        final double rowHeight =
+            lineRowHeight ?? mapping.rowHeightForViewLine(line);
+        if (y + rowHeight < 0) return;
+        if (y > size.height) return;
         final MinimapTokenColorResolver? resolver = tokenColorResolver;
         if (resolver != null && viewLine != null && model != null) {
           // `model.tokenization.getLineTokens` is the port counterpart of
@@ -1491,7 +2555,7 @@ class MinimapPainter extends CustomPainter {
                 useLighterFont: useLighterFont,
                 foregroundAlpha: foregroundAlpha,
               );
-              continue;
+              return;
             }
           }
         }
@@ -1505,19 +2569,37 @@ class MinimapPainter extends CustomPainter {
           linePaint,
         );
       }
+
+      if (contained && mapping.isSampling) {
+        final int rows = layoutInfo.samplingLineCount;
+        for (int row = 1; row <= rows; row++) {
+          paintBlocksLine(
+            mapping.sampledViewLineForRow(row),
+            lineY: mapping.yForContainedRow(row),
+            lineRowHeight: layoutInfo.minimapLineHeight,
+          );
+        }
+      } else {
+        final int firstLine = contained ? 1 : mapping.viewLineAtY(0);
+        final int firstSample = ((firstLine - 1) ~/ step) * step + 1;
+        for (int line = firstSample; line <= lineCount; line += step) {
+          paintBlocksLine(line);
+        }
+      }
     }
 
     _paintSectionHeaders(canvas, size, mapping, background);
 
-    final Rect slider = _minimapSlider(
+    final Rect slider = resolveMinimapSlider(
+      layoutInfo: layoutInfo,
+      mapping: mapping,
       size: size,
-      scale: mapping.scale,
       contentHeight: contentHeight,
       viewportHeight: viewportHeight,
       scrollTop: scrollTop,
       maxScrollTop: maxScrollTop,
     ).rect;
-    if (!slider.isEmpty) {
+    if (!slider.isEmpty && isSliderVisible) {
       final Paint sliderPaint = Paint()
         ..color =
             colors.minimapSlider ?? colors.foreground.withValues(alpha: 0.10);
@@ -1631,18 +2713,29 @@ class MinimapPainter extends CustomPainter {
       tracker,
     );
     final Rgba8 fallbackColor = _minimapRgba8(colors.foreground);
-    final int firstLine = mapping.viewLineAtY(0);
     final int lineCount = mapping.lineCount;
-    for (int line = firstLine; line <= lineCount; line++) {
+    final bool contained = mapping.isContained;
+    final MinimapLayoutInfo layoutInfo = mapping.layoutInfo;
+    // Upstream `_renderLines`: `fontScale` (the layout's `minimapScale`) sizes
+    // the glyph cell; `minimapCharWidth = fontScale / widthMultiplier` is the
+    // logical advance, matching the horizontally stretched canvas buffer
+    // (`minimap.ts:145-146`, `editorOptions.ts:2962-2966`).
+    final double glyphScale = mapping.fontScale;
+    final double horizontalScale = layoutInfo.minimapWidthMultiplier > 0
+        ? 1 / layoutInfo.minimapWidthMultiplier
+        : 1;
+
+    void paintCharacterLine(int line, {double? lineY, double? lineRowHeight}) {
       final ViewLine? viewLine = vm?.getLine(line);
       final String content = viewLine != null
           ? viewLine.content
           : document.getLineContent(line);
-      if (content.trim().isEmpty) continue;
-      final double y = mapping.yForViewLine(line);
-      final double rowHeight = mapping.rowHeightForViewLine(line);
-      if (y + rowHeight < 0) continue;
-      if (y > size.height) break;
+      if (content.trim().isEmpty) return;
+      final double y = lineY ?? mapping.yForViewLine(line);
+      final double rowHeight =
+          lineRowHeight ?? mapping.rowHeightForViewLine(line);
+      if (y + rowHeight < 0) return;
+      if (y > size.height) return;
       List<TokenizedToken>? tokens;
       if (tokenColorResolver != null && viewLine != null && model != null) {
         final int modelLine = viewLine.modelLineNumber;
@@ -1667,7 +2760,27 @@ class MinimapPainter extends CustomPainter {
         renderBackground: renderBackground,
         fallbackColor: fallbackColor,
         backgroundAlpha: backgroundAlpha,
+        glyphScale: glyphScale,
+        horizontalScale: horizontalScale,
       );
+    }
+
+    if (contained && mapping.isSampling) {
+      // `fill`/`fit` sampling: row r draws `MinimapSamplingState.minimapLines
+      // [r - 1]` at 1px rows (`minimap.ts:747-760,1151-1158`).
+      final int rows = layoutInfo.samplingLineCount;
+      for (int row = 1; row <= rows; row++) {
+        paintCharacterLine(
+          mapping.sampledViewLineForRow(row),
+          lineY: mapping.yForContainedRow(row),
+          lineRowHeight: layoutInfo.minimapLineHeight,
+        );
+      }
+      return;
+    }
+    final int firstLine = contained ? 1 : mapping.viewLineAtY(0);
+    for (int line = firstLine; line <= lineCount; line++) {
+      paintCharacterLine(line);
     }
   }
 
@@ -1732,9 +2845,16 @@ class MinimapPainter extends CustomPainter {
     required Rgba8 renderBackground,
     required Rgba8 fallbackColor,
     required int backgroundAlpha,
+    required double glyphScale,
+    double horizontalScale = 1,
   }) {
-    final MinimapCharRenderer renderer = MinimapCharRenderer.forScale(scale);
-    final double charWidth = renderer.charWidth.toDouble();
+    final MinimapCharRenderer renderer = MinimapCharRenderer.forScale(
+      glyphScale.round(),
+    );
+    // The glyph cell advances by `fontScale / widthMultiplier` logical pixels;
+    // `widthMultiplier` is 1 except when `fill` raised the render scale
+    // (`editorOptions.ts:2962-2966`).
+    final double charWidth = renderer.charWidth.toDouble() * horizontalScale;
     final double cellHeight = renderer.charHeight.toDouble();
     final double maxDx =
         math.min(
@@ -1810,6 +2930,7 @@ class MinimapPainter extends CustomPainter {
             size: size,
             useLighterFont: useLighterFont,
             force1pxHeight: force1pxHeight,
+            horizontalScale: horizontalScale,
           );
           dx += charWidth;
           if (dx > maxDx) return; // hit edge of minimap
@@ -1839,8 +2960,10 @@ class MinimapPainter extends CustomPainter {
     required Size size,
     required bool useLighterFont,
     required bool force1pxHeight,
+    double horizontalScale = 1,
   }) {
-    final double charWidth = renderer.charWidth.toDouble();
+    final double pixelWidth = horizontalScale > 0 ? horizontalScale : 1;
+    final double charWidth = renderer.charWidth.toDouble() * pixelWidth;
     final double renderHeight = force1pxHeight
         ? 1.0
         : renderer.charHeight.toDouble();
@@ -1859,7 +2982,7 @@ class MinimapPainter extends CustomPainter {
           useLighterFont: useLighterFont,
         );
         if (coverage == 0) continue;
-        final double pixelX = dx + x;
+        final double pixelX = dx + x * pixelWidth;
         if (pixelX < 0 || pixelX >= size.width) continue;
         final Rgba8 pixel = minimapGlyphPixel(
           background: background,
@@ -1869,7 +2992,7 @@ class MinimapPainter extends CustomPainter {
           backgroundAlpha: backgroundAlpha,
         );
         canvas.drawRect(
-          Rect.fromLTWH(pixelX, pixelY, 1, 1),
+          Rect.fromLTWH(pixelX, pixelY, pixelWidth, 1),
           Paint()..color = Color(pixel.argb),
         );
       }
@@ -1995,5 +3118,15 @@ class MinimapPainter extends CustomPainter {
       oldDelegate.maxColumn != maxColumn ||
       oldDelegate.scale != scale ||
       oldDelegate.tabSize != tabSize ||
-      oldDelegate.foregroundAlpha != foregroundAlpha;
+      oldDelegate.foregroundAlpha != foregroundAlpha ||
+      oldDelegate.size != size ||
+      oldDelegate.side != side ||
+      oldDelegate.showSlider != showSlider ||
+      oldDelegate.autohide != autohide ||
+      oldDelegate.scrollBeyondLastLine != scrollBeyondLastLine ||
+      oldDelegate.pointerOver != pointerOver ||
+      oldDelegate.sliderActive != sliderActive ||
+      oldDelegate.sliderScrolling != sliderScrolling ||
+      oldDelegate.autohideScrollActive != autohideScrollActive ||
+      oldDelegate.outerWidth != outerWidth;
 }

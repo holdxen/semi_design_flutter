@@ -1032,6 +1032,8 @@ void main() {
   testWidgets('no-result count is red and replace history is independent', (
     WidgetTester tester,
   ) async {
+    SemiCodeEditor.resetFindHistoryForTesting();
+    addTearDown(SemiCodeEditor.resetFindHistoryForTesting);
     final MonacoEditorController controller = MonacoEditorController(
       text: 'foo bar',
     );
@@ -1081,12 +1083,35 @@ void main() {
     expect(count.data, '无结果');
     expect(count.style!.color, isNot(const Color(0x00000000)));
 
-    await tester.tap(find.text('替换历史'));
+    // The replace row's history button opens the newest-first history
+    // dropdown (`HistoryInputBox`); selecting an entry fills the replace
+    // input and updates the find state's replaceString.
+    await tester.tap(
+      find.byKey(const ValueKey<String>('monaco-find-replace-history')),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(
+        const ValueKey<String>('monaco-find-replace-history-dropdown'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('monaco-find-replace-history-entry-0'),
+      ),
+    );
     await tester.pump();
     final TextField replace = tester.widget<TextField>(
       find.byKey(const ValueKey<String>('monaco-find-replace')),
     );
     expect(replace.controller!.text, 'baz');
+    expect(
+      find.byKey(
+        const ValueKey<String>('monaco-find-replace-history-dropdown'),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets(
@@ -1467,9 +1492,11 @@ void main() {
     expect(find.text('撤销'), findsNothing);
   });
 
-  testWidgets('find history cycles through previous searches', (
+  testWidgets('find history dropdown recalls a previous search', (
     WidgetTester tester,
   ) async {
+    SemiCodeEditor.resetFindHistoryForTesting();
+    addTearDown(SemiCodeEditor.resetFindHistoryForTesting);
     final MonacoEditorController controller = MonacoEditorController(
       text: 'foo bar baz',
     );
@@ -1510,10 +1537,28 @@ void main() {
     await tester.tap(find.text('↓'));
     await tester.pump();
 
-    await tester.tap(find.text('历史'));
+    // The history button opens the newest-first list ['bar', 'foo']; picking
+    // the older term fills the input and re-runs the search.
+    await tester.tap(
+      find.byKey(const ValueKey<String>('monaco-find-history')),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-find-history-dropdown')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('monaco-find-history-entry-1')),
+    );
     await tester.pump();
     final TextField search = tester.widget<TextField>(searchField);
     expect(search.controller!.text, 'foo');
+    expect(
+      find.byKey(const ValueKey<String>('monaco-find-history-dropdown')),
+      findsNothing,
+    );
+    // The recalled term is searched again: `foo` has one match in the text.
+    expect(find.text('1/1'), findsOneWidget);
   });
 
   testWidgets('glyph margin is shown when enabled and renders markers', (

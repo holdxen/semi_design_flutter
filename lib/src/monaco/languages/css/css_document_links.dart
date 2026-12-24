@@ -74,6 +74,18 @@
 //   * the existing `language/` `DocumentLinkProvider` interface receives no
 //     URI; `CssDocumentLinkProvider` in `css_provider_bindings.dart` takes a
 //     `documentUri` (or a per-model `uriOf` resolver) and workspace folders.
+//     `MonacoLanguageRuntime` registers css/scss/less `CssDocumentLinkProvider`s
+//     through `CssDocumentLinksRuntimeBinding` with
+//     `uriOf: runtime.uriForModel` and workspace folders from the runtime
+//     (`cssWorkspaceFolders` / `workspaceRoot`); models without any URI
+//     fall back to `file:///untitled.<languageId>`.
+//   * `importAliases` and `fileSystemProvider` are construction-time settings
+//     of `CssLanguageService` (the pure core has no configure mutator);
+//     `MonacoLanguageRuntime.configureCssDocumentLinks` (or
+//     `CssDocumentLinksRuntimeBinding.configure`) rebuilds and re-registers the
+//     link providers to apply new aliases / file system provider / workspace
+//     folders, mirroring upstream `LanguageService.configure` +
+//     `fileSystemProvider` options.
 //   * URI math is the `vscode-uri@3.0.8` subset in `css_uri.dart` (no Windows
 //     drive / UNC `fsPath` handling, no `UriError` throwing on `with()`).
 //

@@ -10,12 +10,14 @@ modified; the runtime is additive.
 | Symbol | Purpose |
 | --- | --- |
 | `MonacoLanguageRuntime` | Owns `MonacoLanguageServiceSet`, JSON/JSONC modes, LSP clients, URI/doc tracking and diagnostics bindings. |
-| `MonacoLanguageRuntimeOptions` | `workspaceRoot`, `schemas`, `enableJson`, `enableJsonc`, `bindJsonDiagnostics`, `jsonDiagnosticsDebounce`, `jsonDiagnostics`/`jsoncDiagnostics`, `jsonFormatting`/`jsoncFormatting`, marker owners, priorities, optional `uriResolver`, optional `onMarkerControllerOpened`. |
+| `MonacoLanguageRuntimeOptions` | `workspaceRoot`, `schemas`, `enableJson`, `enableJsonc`, `bindJsonDiagnostics`, `jsonDiagnosticsDebounce`, `jsonDiagnostics`/`jsoncDiagnostics`, `jsonFormatting`/`jsoncFormatting`, marker owners, priorities, optional `uriResolver`, optional `onMarkerControllerOpened`, and CSS document-link options (`enableCssDocumentLinks`, `cssPriority`, `cssImportAliases`, `cssFileSystemProvider`, `cssWorkspaceFolders`). |
 | `MonacoLspServerConfig` | Declarative LSP server: `id`, `createTransport`, optional `languageIds`, `rootUri`, `initializationOptions`, `restartPolicy`, `featureOptions`, callbacks/logger. |
 | `MonacoLanguageServiceSet` | All existing feature services + shared `MarkerService` + `StructuralDiffService`; `toLspServiceSet()` feeds `LspLanguageFeatureBinding`. |
 | `MonacoLspClientHandle` | One attached server: `client`, `features`, `binding`, `track/untrack/setLanguageId`, `start/restart/shutdown/dispose`, `trackedUris`. |
 | `MonacoLanguageRuntimeBinding` | Per-controller handle: `uri`, `jsonMode`, `jsonDiagnostics`, `initialJsonValidation`, `validateJsonNow()`, `isLspTracked`, `detach()`. |
 | `registerModel` / `unregisterModel` / `registeredModels` | Controller-less documents (model-service style): a resource URI + language, no attached controller. They join runtime multi-file marker lists under that URI and the default marker opener creates + attaches a controller for them on demand. |
+| `uriForModel` / `registerModelUri` / `setModelUri` / `unregisterModelUri` | Per-model URI registry resolver: attached binding → `registerModel` registration → explicit model→URI mapping → `options.uriResolver`. Used as `uriOf` by the built-in CSS document-link providers. `registerModelUri` maps a detached/untracked `Document` (with attach/registration/duplicate/empty/disposed guards); `setModelUri(model, null)` clears. |
+| `cssDocumentLinks` / `configureCssDocumentLinks` | Built-in CSS/SCSS/LESS document-link binding (when `enableCssDocumentLinks`, default `true`): registers one `CssDocumentLinkProvider` per language in `services.documentLinks` with `uriOf: uriForModel`, workspace folders, `importAliases`, optional `fileSystemProvider`. `configureCssDocumentLinks(importAliases:, fileSystemProvider:, clearFileSystemProvider:, workspaceFolders:)` rebuilds/re-registers the providers (runtime-level mutator, because `CssLanguageService` settings are construction-time only). |
 | `attachTo(controller, ...)` | Top-level one-liner: creates a runtime (adopting the controller's existing `MarkerService`, or installing the runtime's), attaches the controller, optionally registers `lspServers`. Call `binding.startLsp()` to start them. |
 
 ## Wiring a controller
@@ -82,6 +84,23 @@ when wiring the widget layer.
   `rangeFormatting`, `selectionRange`, `documentColors`, `completion`, `hover`)
   register at priority 0 (LSP at 100). They are enabled by default
   (`enableJson`/`enableJsonc`).
+* CSS/SCSS/LESS document links (`MON-F-56`): enabled by default
+  (`enableCssDocumentLinks`, opt-out) as three `CssDocumentLinkProvider`s in
+  `services.documentLinks` at `cssPriority` (`0`; LSP providers at `100` win
+  overlaps through `DocumentLinkService._union`). The provider's `uriOf` is
+  `runtime.uriForModel`, so attached controllers, `registerModel`
+  registrations, explicit `registerModelUri`/`setModelUri` mappings and
+  `options.uriResolver` all feed link target resolution; a model with no URI
+  falls back to the provider's `file:///untitled.<languageId>`. Workspace
+  folders for `/`-rooted references come from `cssWorkspaceFolders`
+  (normalized directory URIs) or the runtime `workspaceRoot`;
+  `cssImportAliases` / `cssFileSystemProvider` map to upstream
+  `configure({ importAliases })` / `LanguageServiceOptions.fileSystemProvider`.
+  Because the pure CSS core keeps those settings at construction time,
+  `runtime.configureCssDocumentLinks(...)` rebuilds and re-registers the
+  providers for each language (no duplicate registrations; old ones removed).
+  `runtime.dispose()` drops the CSS registrations, the model URI registry and
+  the binding.
 * Attached documents get JSON diagnostics under `builtin:json` /
   `builtin:jsonc`: immediate validation on attach, debounced validation on
   content changes, old owner cleared on language switch/detach/dispose.
@@ -137,3 +156,11 @@ structural-diff service in the service set/runtime: default and adopted
 identity, provider registration and compute through the real
 `DocumentDiffProvider`, modified-model language selection, priority,
 registration disposal and service-set/runtime dispose ownership.
+`css_document_links_runtime_test.dart` covers the CSS document-link host
+wiring: provider registration per `css`/`scss`/`less` (priority, opt-out,
+dispose, higher-priority override), `uriForModel` resolution through attached
+models / `registerModel` / `registerModelUri` / `setModelUri` /
+`options.uriResolver` / no-URI fallback, workspace folders, import aliases
+(exact + prefix), SCSS path variations + `sass:` drop with the injected
+`CssFileSystemProvider`, the `configureCssDocumentLinks` mutator and model
+dispose/unregister/guard cleanup.

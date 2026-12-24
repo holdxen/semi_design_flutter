@@ -8,8 +8,13 @@
 //    "selection start == body end" skip, the same-start-line flattening, and
 //    the `(selectionRange.start, range.end)` element range;
 //  * the folding builder (`_fromFoldingRegions`): nesting through the parent
-//    index and the `endLine + 1` range end;
-//  * the indentation model (`computeIndentationScopes`);
+//    index and the `endLine + 1` range end, with containment matching
+//    `FoldingRegions.getParentIndex` (siblings are not chained);
+//  * the indentation model (`computeIndentationScopes`): the upstream
+//    `IndentRangeProvider`/`RangesCollector` range computation, offSide,
+//    region markers, indentation-depth limits and the sibling/forest tree
+//    structure (the exhaustive upstream fixtures live in
+//    `sticky_indentation_range_provider_test.dart`);
 //  * the candidate walk (`getCandidateStickyLinesIntersectingFromStickyModel`):
 //    binary-searched child windows, the intersection test, the depth `top`,
 //    the `end - 1` candidate end, and the `isValidRange` guard;
@@ -35,6 +40,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
+import 'package:semi_design_flutter/src/monaco/language/language_configuration.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/sticky_scroll_model.dart';
 import 'package:semi_design_flutter/src/monaco/languages/css/css_bindings.dart';
@@ -310,6 +316,26 @@ void main() {
       expect(inner.children.single.range!.startLineNumber, 5);
       expect(identical(inner.parent, outer), isTrue);
     });
+
+    test('a parent must contain the whole range, not just its start', () {
+      // Upstream `FoldingRegions.ensureParentIndices`: `(2,5)` starts before
+      // `(3,8)` but does not contain its end, so `(3,8)` is a sibling under
+      // `(1,10)`. The old start-only stack parented it under `(2,5)`.
+      final List<FoldingRegion> regions = <FoldingRegion>[
+        const FoldingRegion(startLine: 1, endLine: 10),
+        const FoldingRegion(startLine: 2, endLine: 5),
+        const FoldingRegion(startLine: 3, endLine: 8),
+      ];
+      final StickyElement root = stickyElementFromFoldingRegions(regions);
+      final StickyElement outer = root.children.single;
+      expect(outer.range!.startLineNumber, 1);
+      expect(
+        outer.children.map((StickyElement e) => e.range!.startLineNumber),
+        <int>[2, 3],
+      );
+      expect(outer.children[1].children, isEmpty);
+      expect(identical(outer.children[1].parent, outer), isTrue);
+    });
   });
 
   group('indentation model', () {
@@ -382,6 +408,297 @@ void main() {
       expect(candidates[0].endLineNumber, 10);
       expect(candidates[1].endLineNumber, 9);
       expect(candidates[1].top, 19);
+    });
+
+    // Wave146: the indentation model now mirrors upstream
+    // `IndentRangeProvider` (`computeRanges` + `FoldingRegions` parent
+    // indices) instead of the old per-line heuristic. These model-level tests
+    // cover the shapes that differ from the heuristic: sibling scopes under a
+    // parent, the single-body-line minimum, offSide, markers and the limit.
+    test('upstream Fold Java scopes are siblings under their class, not a '
+        'chain', () {
+      const List<String> lines = <String>[
+        /* 1*/ 'class A {',
+        /* 2*/ '  void foo() {',
+        /* 3*/ '    console.log();',
+        /* 4*/ '    console.log();',
+        /* 5*/ '  }',
+        /* 6*/ '',
+        /* 7*/ '  void bar() {',
+        /* 8*/ '    console.log();',
+        /* 9*/ '  }',
+        /*10*/ '}',
+        /*11*/ 'interface B {',
+        /*12*/ '  void bar();',
+        /*13*/ '}',
+      ];
+      final List<StickyRange> scopes = computeIndentationScopes(
+        lines,
+        tabSize: 4,
+      );
+      expect(
+        scopes.map((StickyRange s) => (s.startLineNumber, s.endLineNumber)),
+        <(int, int)>[(1, 9), (2, 4), (7, 8), (11, 12)],
+        reason: 'upstream `Fold Java` ranges',
+      );
+      final StickyElement root = stickyElementFromIndentationScopes(scopes);
+      expect(
+        root.children.map((StickyElement e) => e.range!.startLineNumber),
+        <int>[1, 11],
+        reason: 'two root scopes: the class and the interface',
+      );
+      final StickyElement outer = root.children.first;
+      expect(outer.range!.endLineNumber, 10, reason: 'sticky end is 9 + 1');
+      expect(
+        outer.children.map((StickyElement e) => e.range!.startLineNumber),
+        <int>[2, 7],
+        reason: 'the two methods are siblings under the class, not nested',
+      );
+      expect(
+        outer.children.map((StickyElement e) => e.range!.endLineNumber),
+        <int>[5, 9],
+      );
+      expect(
+        outer.children.every((StickyElement e) => e.children.isEmpty),
+        isTrue,
+      );
+      expect(root.children.last.range!.endLineNumber, 13);
+
+      final StickyLineCandidateProvider candidates =
+          StickyLineCandidateProvider(
+            model: _modelWith(root),
+            lineCount: 13,
+            lineHeight: 19,
+          );
+      expect(
+        _candidateTuples(
+          candidates.getCandidateStickyLinesIntersecting(
+            const StickyRange(8, 8),
+          ),
+        ),
+        <(int, int, double, double)>[(1, 9, 0, 19), (7, 8, 19, 19)],
+        reason: 'inside the second method only the class and that method stick',
+      );
+      expect(
+        _candidateTuples(
+          candidates.getCandidateStickyLinesIntersecting(
+            const StickyRange(3, 3),
+          ),
+        ),
+        <(int, int, double, double)>[(1, 9, 0, 19), (2, 4, 19, 19)],
+        reason: 'inside the first method the first method sticks at depth 1',
+      );
+    });
+
+    test('a single body line is enough for an indentation scope', () {
+      // Upstream `endLineNumber - line >= 1`: `(1, 2)` is retained; the old
+      // heuristic required `end > start + 1` and dropped this shape.
+      final List<StickyRange> scopes = computeIndentationScopes(const <String>[
+        'A',
+        '  B',
+      ], tabSize: 4);
+      expect(scopes, hasLength(1));
+      expect(scopes.single.startLineNumber, 1);
+      expect(scopes.single.endLineNumber, 2);
+      final StickyElement root = stickyElementFromIndentationScopes(scopes);
+      expect(root.children.single.range!.endLineNumber, 3);
+      final StickyLineCandidateProvider candidates =
+          StickyLineCandidateProvider(
+            model: _modelWith(root),
+            lineCount: 2,
+            lineHeight: 19,
+          );
+      expect(
+        _candidateTuples(
+          candidates.getCandidateStickyLinesIntersecting(
+            const StickyRange(2, 2),
+          ),
+        ),
+        <(int, int, double, double)>[(1, 2, 0, 19)],
+        reason: 'upstream keeps a scope that hides its one body line',
+      );
+    });
+
+    test('offSide ends the block above the blank run in the sticky model', () {
+      const List<String> lines = <String>[
+        /* 1*/ 'def a:',
+        /* 2*/ '  pass',
+        /* 3*/ '   ',
+        /* 4*/ '  def b:',
+        /* 5*/ '    pass',
+        /* 6*/ '  ',
+        /* 7*/ '      ',
+        /* 8*/ 'def c: # since there was a deintent here',
+      ];
+      final StickyElement offSideRoot = stickyElementFromIndentationScopes(
+        computeIndentationScopes(
+          lines,
+          tabSize: 4,
+          foldingRules: const FoldingRules(offSide: true),
+        ),
+      );
+      final StickyElement defaultRoot = stickyElementFromIndentationScopes(
+        computeIndentationScopes(lines, tabSize: 4),
+      );
+      // Upstream `Fold Whitespace Python` (offSide true): `(1,5)` and
+      // `(4,5)`. Without offSide the trailing blanks stay inside => `(1,7)`
+      // and `(4,7)`.
+      expect(offSideRoot.children.single.range!.endLineNumber, 6);
+      expect(
+        offSideRoot.children.single.children.single.range!.endLineNumber,
+        6,
+      );
+      expect(defaultRoot.children.single.range!.endLineNumber, 8);
+      expect(
+        defaultRoot.children.single.children.single.range!.endLineNumber,
+        8,
+      );
+      expect(
+        _candidateTuples(
+          StickyLineCandidateProvider(
+            model: _modelWith(offSideRoot),
+            lineCount: 8,
+            lineHeight: 19,
+          ).getCandidateStickyLinesIntersecting(const StickyRange(4, 4)),
+        ),
+        <(int, int, double, double)>[(1, 5, 0, 19), (4, 5, 19, 19)],
+      );
+      expect(
+        _candidateTuples(
+          StickyLineCandidateProvider(
+            model: _modelWith(defaultRoot),
+            lineCount: 8,
+            lineHeight: 19,
+          ).getCandidateStickyLinesIntersecting(const StickyRange(4, 4)),
+        ),
+        <(int, int, double, double)>[(1, 7, 0, 19), (4, 7, 19, 19)],
+      );
+    });
+
+    test('foldingMaximumRegions keeps the shallow indentation levels in the '
+        'sticky model', () {
+      const List<String> lines = <String>[
+        'class A {',
+        '  void foo() {',
+        '    console.log();',
+        '    console.log();',
+        '  }',
+        '',
+        '  void bar() {',
+        '    console.log();',
+        '  }',
+        '}',
+        'interface B {',
+        '  void bar();',
+        '}',
+      ];
+      final StickyElement limited = stickyElementFromIndentationScopes(
+        computeIndentationScopes(lines, tabSize: 4, foldingMaximumRegions: 2),
+      );
+      expect(
+        limited.children.map((StickyElement e) => e.range!.startLineNumber),
+        <int>[1, 11],
+      );
+      expect(
+        limited.children.every((StickyElement e) => e.children.isEmpty),
+        isTrue,
+        reason: 'limit 2 drops both indent-2 methods',
+      );
+      expect(
+        _candidateTuples(
+          StickyLineCandidateProvider(
+            model: _modelWith(limited),
+            lineCount: 13,
+            lineHeight: 19,
+          ).getCandidateStickyLinesIntersecting(const StickyRange(8, 8)),
+        ),
+        <(int, int, double, double)>[(1, 9, 0, 19)],
+      );
+
+      final StickyElement three = stickyElementFromIndentationScopes(
+        computeIndentationScopes(lines, tabSize: 4, foldingMaximumRegions: 3),
+      );
+      expect(
+        three.children.map((StickyElement e) => e.range!.startLineNumber),
+        <int>[1, 11],
+      );
+      expect(
+        three.children.first.children.map(
+          (StickyElement e) => e.range!.startLineNumber,
+        ),
+        <int>[2],
+        reason: 'limit 3 keeps the first boundary-indent method as a child',
+      );
+      expect(
+        _candidateTuples(
+          StickyLineCandidateProvider(
+            model: _modelWith(three),
+            lineCount: 13,
+            lineHeight: 19,
+          ).getCandidateStickyLinesIntersecting(const StickyRange(3, 3)),
+        ),
+        <(int, int, double, double)>[(1, 9, 0, 19), (2, 4, 19, 19)],
+      );
+    });
+
+    test('region markers become sticky scopes through the folding-region '
+        'model', () {
+      const List<String> lines = <String>[
+        /* 1*/ 'class A {',
+        /* 2*/ '  #region',
+        /* 3*/ '  void foo() {',
+        /* 4*/ '     ',
+        /* 5*/ '     return 0;',
+        /* 6*/ '  }',
+        /* 7*/ '  #endregion',
+        /* 8*/ '}',
+      ];
+      const FoldingRules rules = FoldingRules(
+        markers: FoldingMarkers(
+          start: r'^\s*#region\b',
+          end: r'^\s*#endregion\b',
+        ),
+      );
+      final List<StickyRange> scopes = computeIndentationScopes(
+        lines,
+        tabSize: 4,
+        foldingRules: rules,
+      );
+      expect(
+        scopes.map((StickyRange s) => (s.startLineNumber, s.endLineNumber)),
+        <(int, int)>[(1, 7), (2, 7), (3, 5)],
+        reason: 'upstream `Inside region, indented`',
+      );
+      final StickyElement root = stickyElementFromIndentationScopes(scopes);
+      expect(root.children.single.range!.endLineNumber, 8);
+      expect(root.children.single.children.single.range!.endLineNumber, 8);
+      expect(
+        root
+            .children
+            .single
+            .children
+            .single
+            .children
+            .single
+            .range!
+            .endLineNumber,
+        6,
+      );
+      expect(
+        _candidateTuples(
+          StickyLineCandidateProvider(
+            model: _modelWith(root),
+            lineCount: 8,
+            lineHeight: 19,
+          ).getCandidateStickyLinesIntersecting(const StickyRange(4, 4)),
+        ),
+        <(int, int, double, double)>[
+          (1, 7, 0, 19),
+          (2, 7, 19, 19),
+          (3, 5, 38, 19),
+        ],
+        reason: 'the class, the #region marker and the method all stick',
+      );
     });
   });
 
@@ -918,10 +1235,7 @@ void main() {
         // gets it verbatim, like upstream's registered `displayName`.
         final DocumentSymbolService service = DocumentSymbolService();
         service.registerDocumentSymbolProvider(
-          CssDocumentSymbolProvider(
-            CssLanguageService(),
-            displayName: 'CSS',
-          ),
+          CssDocumentSymbolProvider(CssLanguageService(), displayName: 'CSS'),
           selector: const LanguageSelector.language('css'),
           label: 'CSS Language Features',
         );
@@ -943,67 +1257,63 @@ void main() {
       },
     );
 
-    test(
-      'registration labels reach the sticky groups like the extension-flow '
-      'displayName',
-      () async {
-        // Upstream: the extension host registers
-        // `(metadata.label) || _extLabel(extension)` as the provider's
-        // `displayName` (`extHostLanguageFeatures.ts:2316`,
-        // `mainThreadLanguageFeatures.ts:179-185`), and
-        // `OutlineModel.create` labels each group with
-        // `provider.displayName ?? 'Unknown Outline Provider'`
-        // (`outlineModel.ts:204`). The port stores that label on the
-        // registration (`DocumentSymbolService.registerDocumentSymbolProvider`)
-        // and `computeOutlineGroups` must report it on the group.
-        final DocumentSymbolService service = DocumentSymbolService();
-        // Priority 2 is the TypeScript-style metadata label, priority 1 has
-        // no label at all (fallback), priority 0 carries an own displayName.
-        service.registerDocumentSymbolProvider(
-          _MutableSymbolProvider(
-            <DocumentSymbol>[_symbol('labelled', startLine: 1, endLine: 10)],
-          ),
-          selector: const LanguageSelector.language('dart'),
-          priority: 2,
-          label: 'TypeScript',
-        );
-        service.registerDocumentSymbolProvider(
-          _MutableSymbolProvider(
-            <DocumentSymbol>[_symbol('unlabelled', startLine: 1, endLine: 8)],
-          ),
-          selector: const LanguageSelector.language('dart'),
-          priority: 1,
-        );
-        service.registerDocumentSymbolProvider(
-          _MutableSymbolProvider(
-            <DocumentSymbol>[_symbol('own', startLine: 1, endLine: 6)],
-            displayName: 'Own Display Name',
-          ),
-          selector: const LanguageSelector.language('dart'),
-          priority: 0,
-        );
-        final StickyModelFromOutlineProvider provider = _outlineProvider(
-          service,
-          _controller(),
-        );
-        final List<StickyOutlineGroup> groups = await provider
-            .computeOutlineGroups(_newToken());
-        expect(groups.map((StickyOutlineGroup g) => g.id), <String>[
-          'root/provider_0',
-          'root/provider_1',
-          'root/provider_2',
-        ]);
-        expect(groups.map((StickyOutlineGroup g) => g.displayName), <String>[
-          'TypeScript',
-          unknownOutlineProviderLabel,
-          'Own Display Name',
-        ]);
-        expect(
-          groups.map((StickyOutlineGroup g) => g.label),
-          groups.map((StickyOutlineGroup g) => g.displayName),
-        );
-      },
-    );
+    test('registration labels reach the sticky groups like the extension-flow '
+        'displayName', () async {
+      // Upstream: the extension host registers
+      // `(metadata.label) || _extLabel(extension)` as the provider's
+      // `displayName` (`extHostLanguageFeatures.ts:2316`,
+      // `mainThreadLanguageFeatures.ts:179-185`), and
+      // `OutlineModel.create` labels each group with
+      // `provider.displayName ?? 'Unknown Outline Provider'`
+      // (`outlineModel.ts:204`). The port stores that label on the
+      // registration (`DocumentSymbolService.registerDocumentSymbolProvider`)
+      // and `computeOutlineGroups` must report it on the group.
+      final DocumentSymbolService service = DocumentSymbolService();
+      // Priority 2 is the TypeScript-style metadata label, priority 1 has
+      // no label at all (fallback), priority 0 carries an own displayName.
+      service.registerDocumentSymbolProvider(
+        _MutableSymbolProvider(<DocumentSymbol>[
+          _symbol('labelled', startLine: 1, endLine: 10),
+        ]),
+        selector: const LanguageSelector.language('dart'),
+        priority: 2,
+        label: 'TypeScript',
+      );
+      service.registerDocumentSymbolProvider(
+        _MutableSymbolProvider(<DocumentSymbol>[
+          _symbol('unlabelled', startLine: 1, endLine: 8),
+        ]),
+        selector: const LanguageSelector.language('dart'),
+        priority: 1,
+      );
+      service.registerDocumentSymbolProvider(
+        _MutableSymbolProvider(<DocumentSymbol>[
+          _symbol('own', startLine: 1, endLine: 6),
+        ], displayName: 'Own Display Name'),
+        selector: const LanguageSelector.language('dart'),
+        priority: 0,
+      );
+      final StickyModelFromOutlineProvider provider = _outlineProvider(
+        service,
+        _controller(),
+      );
+      final List<StickyOutlineGroup> groups = await provider
+          .computeOutlineGroups(_newToken());
+      expect(groups.map((StickyOutlineGroup g) => g.id), <String>[
+        'root/provider_0',
+        'root/provider_1',
+        'root/provider_2',
+      ]);
+      expect(groups.map((StickyOutlineGroup g) => g.displayName), <String>[
+        'TypeScript',
+        unknownOutlineProviderLabel,
+        'Own Display Name',
+      ]);
+      expect(
+        groups.map((StickyOutlineGroup g) => g.label),
+        groups.map((StickyOutlineGroup g) => g.displayName),
+      );
+    });
 
     test(
       'equal-priority providers are grouped later-registration first',

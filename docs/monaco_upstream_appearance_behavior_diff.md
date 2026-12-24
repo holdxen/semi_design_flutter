@@ -1,5 +1,9 @@
 # 我方 Monaco 编辑器与上游的外观 / 行为差异审计
 
+> **历史 / 过期审计（2026-12-24 标注；审计日期 2026-12-16，修复前）**：本文是修复前基线审计，**不是当前状态**。文中“默认外观不一致”“系统性问题”等结论在后续 wave 修复后多数已不成立，行号与文件引用也停留在当时源码；请勿据此判断现状或直接按文施工。
+> 当前状态 / 逐条残余以 `docs/monaco_parity/status.md`、`docs/monaco_parity/phase2_backlog.md`、`docs/monaco_upstream_remaining_diff.md` 为准；旧 78 条 gap registry（`docs/monaco_parity/gaps.md` / `tool/monaco_parity/gaps_report.py`）现为 36 verified / 42 partial / 0 open；独立审计 86 条为 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`PORTING_MONACO_MANIFEST.json` / `docs/porting_audit/monaco_summary.md`）。
+> 紧接其后的“基线说明（2026-12-16 后续更新）”是 2026-12-16 当时的复核快照（当时记 34 verified / 44 partial），历史保留；之后 `gaps.md` 口径修正为 36 / 42。
+
 > **基线说明（2026-12-16 后续更新）**：本文是修复前基线审计（审计日期 2026-12-16），其结论在大批修复后多数已不成立，**已被 `docs/monaco_upstream_remaining_diff.md`（当日剩余差异复核）取代**。文中 78 条发现的当前状态（34 条 verified、44 条按复核 §8 降为 partial）跟踪于 `docs/monaco_parity/gaps.md`；Phase 2 逐条差异与工作包见 `docs/monaco_parity/phase2_backlog.md`。请勿把本文结论当作现状。
 >
 > 审计日期：2026-12-16

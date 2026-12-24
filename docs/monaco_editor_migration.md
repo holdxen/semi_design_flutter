@@ -1,7 +1,7 @@
 # Monaco 编辑器迁移指南（0.0.1 → 0.1.0）
 
-> 适用版本：`semi_design_flutter 0.1.0`（2026-12-16）。本版本将 Monaco 对拍从 M0 推进到 M8：
-> 78 条审计 gap 全部 verified/显式例外，选项注册表 180 key，公开 facade 覆盖 38 导出。
+> 适用版本：`semi_design_flutter 0.1.0`（行为变更基线 2026-12-16；当前状态与计数于 2026-12-24 同步）。本版本将 Monaco 对拍从 M0 推进到 M8，迁移动作表保留当时口径。
+> 当前对拍状态见 `docs/monaco_parity/status.md`：独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry = 36 verified / 42 partial / 0 open；选项注册表 189 spec = 180 editor（82 implemented / 17 partial / 81 explicitException）+ 7 model（4/1/2）+ 2 standalone（1/1/0）= 87 / 19 / 83；公开 facade 覆盖 38 导出。
 > 实现状态与已知例外见 `docs/monaco_editor_api.md` §9 与 `docs/monaco_upstream_parity_plan.md` §8。
 
 ## 1. 需要检查的破坏性/行为变更
@@ -55,7 +55,7 @@ final options = MonacoEditorOptions(
 controller.options = options;
 ```
 
-- 180 个 key 的默认值/状态/覆盖测试见 `docs/monaco_parity/options_matrix.md`；未接入行为的 key 为 `explicit exception`，不会静默生效。
+- 189 个 spec（180 editor key + 7 model + 2 standalone；87 implemented / 19 partial / 83 explicitException）的默认值/状态/覆盖测试见 `docs/monaco_parity/options_matrix.md`；未接入行为的 key 为 `explicit exception`，不会静默生效。
 - 未建模的显式例外可写 `extraOptions: {'smoothScrolling': true}`，通过 `options.optionValue('smoothScrolling')` 读取。
 - 值域越界会被 clamp；如需诊断宿主配置，请先用 `MonacoOptionSpec`（`options_registry.dart`）校验。
 
@@ -89,12 +89,13 @@ python3 tool/monaco_parity/gaps_report.py
 flutter test benchmark/monaco_interaction_benchmark_test.dart --reporter expanded
 ```
 
-当前 0.1.0 基线：`flutter test` 全仓 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；analyze 0 errors / 0 warnings；options 180/180 默认值 0 diff；gaps 78 verified / 0 open。
+当前基线（2026-12-24，wave145 后）：`flutter test test/monaco` **21173 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave145.log`）；options 189 spec = 87 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
+2026-12-16 M9 快照（历史）：`flutter test` 全仓 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；analyze 0 errors / 0 warnings；options 180/180 默认值 0 diff；gaps 78 verified / 0 open。
 
 若需回滚：本版本无存储/序列化格式变更；controller、widget 与 options 均无外部持久化状态。主要风险来自上面表格中的行为/默认值差异，按版本回退代码即可。
 
 ## 7. 已知限制（发布说明须保留）
 
-- 83 个选项为显式例外（当前注册表 189 spec = 180 editor：82 implemented / 17 partial / 81 explicitException + 7 model：4/1/2 + 2 standalone：1/1/0 = 87/19/83，见 `docs/monaco_parity/options_matrix.md`）；真实设备 IME 矩阵、触摸长按/选区手柄、颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、EditableDiff 编辑态 spacer、LSP adapter 未完成。
+- 83 个选项为显式例外（当前注册表 189 spec = 180 editor：82 implemented / 17 partial / 81 explicitException + 7 model：4/1/2 + 2 standalone：1/1/0 = 87/19/83，见 `docs/monaco_parity/options_matrix.md`）；真实设备 IME 矩阵、触摸长按/选区手柄、颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、可编辑 diff（`EditableDiffEditor` 已按维护者决定移除，现仅只读 `SemiDiffEditor`）、LSP adapter 未完成。
 - 默认键位仅核心子集，未与 379 条快照做全量 diff。
 - `createWebWorker`/`colorizeElement` 在 Flutter 侧不可用，调用会抛 `UnsupportedError`。

@@ -77,14 +77,24 @@
 //    never returns null): zero scopes produce a valid empty sticky model.
 //    It is computed from the latest document content each time the chain runs
 //    (no stale scope snapshot); the editor recomputes on content/language/tab
-//    size changes and refreshes the sticky model after an edit. It is
-//    computed directly from line indentation (`computeIndentationScopes`)
-//    because the port has no `IndentRangeProvider`.
+//    size changes and refreshes the sticky model after an edit.
+//    `computeIndentationScopes` is a faithful port of upstream
+//    `IndentRangeProvider.compute` -> `computeRanges` +
+//    `RangesCollector.toIndentRanges`
+//    (`contrib/folding/browser/indentRangeProvider.ts:29-225`): the bottom-up
+//    indentation scan, `computeIndentLevel`, `offSide`, `foldingRules.markers`
+//    (`#region`/`#endregion`), the `editor.foldingMaximumRegions` cap, and the
+//    `FoldingRegions` parent indices (see [stickyElementFromIndentationScopes]).
+//    Wiring residual: the editor view's `_stickyIndentationScopes` calls
+//    `computeIndentationScopes(lines, tabSize: tabSize)` without the language's
+//    `foldingRules` or the editor's `foldingMaximumRegions`, so the live editor
+//    currently uses upstream's defaults (offSide false, no markers, 5000).
 import 'dart:async';
 
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/folding_model.dart';
 import 'document_symbol.dart';
+import 'language_configuration.dart';
 import 'language_features.dart';
 
 /// Upstream `StickyRange`: the line span a sticky element covers.
@@ -414,22 +424,36 @@ StickyElement _stickyElementFromOutlineSymbol(
   );
 }
 
-/// Upstream `StickyModelFromCandidateFoldingProvider._fromFoldingRegions`:
-/// every fold region becomes a child of its enclosing region (or of the root),
-/// with the range `[startLine, endLine + 1]` (the folding model's end line is
-/// inclusive, the sticky model's is not).
-StickyElement stickyElementFromFoldingRegions(List<FoldingRegion> regions) {
+/// Upstream `FoldingRegions.getParentIndex` / `ensureParentIndices`
+/// (`contrib/folding/browser/foldingRanges.ts:85-108, 194-201`) plus
+/// `StickyModelFromCandidateFoldingProvider._fromFoldingRegions`
+/// (`stickyScrollModelProvider.ts:330-367`): every region becomes a child of
+/// the innermost earlier region that contains it (`parent.start <= start &&
+/// parent.end >= end`, inclusive), or of the root, and the sticky range is
+/// `[start, end + 1]` (the folding model's end line is inclusive, the sticky
+/// model's is not).
+///
+/// The containment test matters for siblings: a parent with an earlier start
+/// but a smaller end does not contain a later region even though its start
+/// line precedes it, so the region becomes a sibling (or belongs to a higher
+/// ancestor) instead of nesting under it.
+StickyElement _stickyElementFromInclusiveRanges(List<StickyRange> ranges) {
   final StickyElement root = StickyElement();
   final List<StickyElement> ordered = <StickyElement>[];
   final List<int> open = <int>[];
-  for (int i = 0; i < regions.length; i++) {
-    final FoldingRegion region = regions[i];
-    while (open.isNotEmpty && regions[open.last].endLine < region.startLine) {
+  for (int i = 0; i < ranges.length; i++) {
+    final StickyRange range = ranges[i];
+    while (open.isNotEmpty) {
+      final StickyRange candidate = ranges[open.last];
+      if (candidate.startLineNumber <= range.startLineNumber &&
+          candidate.endLineNumber >= range.endLineNumber) {
+        break;
+      }
       open.removeLast();
     }
     final StickyElement parent = open.isEmpty ? root : ordered[open.last];
     final StickyElement child = StickyElement(
-      range: StickyRange(region.startLine, region.endLine + 1),
+      range: StickyRange(range.startLineNumber, range.endLineNumber + 1),
       parent: parent,
     );
     parent.children.add(child);
@@ -439,86 +463,325 @@ StickyElement stickyElementFromFoldingRegions(List<FoldingRegion> regions) {
   return root;
 }
 
-/// Indentation model: `scopes` are nested (`startLine` ascending, each scope
-/// containing the next), so they form a single chain below the root.
+/// Upstream `StickyModelFromCandidateFoldingProvider._fromFoldingRegions`:
+/// every fold region becomes a child of its enclosing region (or of the root),
+/// with the range `[startLine, endLine + 1]` (the folding model's end line is
+/// inclusive, the sticky model's is not).
+StickyElement stickyElementFromFoldingRegions(List<FoldingRegion> regions) {
+  return _stickyElementFromInclusiveRanges(<StickyRange>[
+    for (final FoldingRegion region in regions)
+      StickyRange(region.startLine, region.endLine),
+  ]);
+}
+
+/// Indentation model: `scopes` come from [computeIndentationScopes], which
+/// mirrors upstream `IndentRangeProvider` + `FoldingRegions`: `startLine`
+/// ascending and `endLineNumber` inclusive. Upstream feeds those folding
+/// regions through `_fromFoldingRegions`, which stores the sticky range as
+/// `[startLine, endLine + 1]` and derives each region's parent from the
+/// `FoldingRegions` parent index ([_stickyElementFromInclusiveRanges]); this
+/// builder applies the same half-open conversion and nesting so the candidate
+/// provider (`endLineNumber - 1`) and `findScrollWidgetState` (`end + 1`) see
+/// the same scope boundaries as the folding model.
 ///
-/// `scopes` come from [computeIndentationScopes], which stands in for upstream
-/// `IndentRangeProvider` + `FoldingRegions`: `endLineNumber` is the last line
-/// of the indented block, inclusive. Upstream feeds those folding regions
-/// through `_fromFoldingRegions`, which stores the sticky range as
-/// `[startLine, endLine + 1]`; this builder applies the same half-open
-/// conversion so the candidate provider (`endLineNumber - 1`) and
-/// `findScrollWidgetState` (`end + 1`) see the same scope boundary as the
-/// folding model.
+/// In particular, indentation ranges are a forest, not a single chain: with
+/// upstream `Fold Java` (`(1,9), (2,4), (7,8), (11,12)`) the methods `(2,4)`
+/// and `(7,8)` are siblings under `(1,9)`, and `(11,12)` is another root
+/// child. The previous implementation chained every scope below the previous
+/// one, which mis-parented those siblings.
 StickyElement stickyElementFromIndentationScopes(List<StickyRange> scopes) {
-  final StickyElement root = StickyElement();
-  StickyElement parent = root;
-  for (final StickyRange scope in scopes) {
-    final StickyElement child = StickyElement(
-      range: StickyRange(scope.startLineNumber, scope.endLineNumber + 1),
-      parent: parent,
-    );
-    parent.children.add(child);
-    parent = child;
-  }
-  return root;
+  return _stickyElementFromInclusiveRanges(scopes);
 }
 
-/// Indentation-based scope detection, standing in for
-/// `IndentRangeProvider` + `FoldingRegions` (see the file header).
+/// Upstream `MAX_FOLDING_REGIONS_FOR_INDENT_DEFAULT`
+/// (`contrib/folding/browser/indentRangeProvider.ts:14`): the default
+/// indentation-provider region limit (upstream's `foldingRangesLimitDefault`;
+/// the editor passes `editor.foldingMaximumRegions`, default 5000).
+const int maxIndentationRegionsDefault = 5000;
+
+/// Upstream `MAX_LINE_NUMBER` (`contrib/folding/browser/foldingRanges.ts:34`):
+/// `RangesCollector.insertFirst` drops regions past this line.
+const int _maxIndentationLineNumber = 0xFFFFFF;
+
+/// Upstream `RangesCollector` (`contrib/folding/browser/indentRangeProvider.ts:
+/// 38-112`), "public only for testing".
 ///
-/// A scope starts on a non-blank line whose next non-blank line is more
-/// indented, and ends on the last non-blank line still more indented than the
-/// header. Scopes that would not hide at least one line end (`endLine <=
-/// startLine + 1`) are dropped like short folding ranges are, and ranges are
-/// returned in ascending start order so they nest.
-List<StickyRange> computeIndentationScopes(
-  List<String> lines, {
-  required int tabSize,
-}) {
-  final int lineCount = lines.length;
-  if (lineCount <= 1) return const <StickyRange>[];
-  final List<int?> indents = List<int?>.filled(lineCount + 1, null);
-  for (int line = 1; line <= lineCount; line++) {
-    final String content = lines[line - 1];
-    if (content.trim().isEmpty) continue;
-    indents[line] = _indentOf(content, tabSize);
-  }
-  final List<StickyRange> scopes = <StickyRange>[];
-  for (int line = 1; line < lineCount; line++) {
-    final int? indent = indents[line];
-    if (indent == null) continue;
-    int next = line + 1;
-    while (next <= lineCount && indents[next] == null) {
-      next++;
+/// Regions are inserted bottom-up by [insertFirst] and reversed by
+/// [toIndentRanges] (upstream `insertFirst` writes at increasing indexes and
+/// the conversion walks them backwards). When more than [limit] regions were
+/// collected, `toIndentRanges` keeps the shallowest indentation levels:
+/// every region whose start-line indent is below `maxIndent`, plus as many
+/// `maxIndent` regions as still fit (`maxIndent` is found with the
+/// `_indentOccurrences` histogram, and each start-line indent is recomputed
+/// from the line content rather than looked up in the histogram — exactly
+/// upstream's limit branch, including its `indent < 1000` histogram guard).
+class IndentRangeCollector {
+  IndentRangeCollector({this.limit = maxIndentationRegionsDefault});
+
+  /// `foldingRangesLimit.limit`: the editor's `editor.foldingMaximumRegions`.
+  final int limit;
+
+  final List<int> _startIndexes = <int>[];
+  final List<int> _endIndexes = <int>[];
+  final List<int> _indentOccurrences = <int>[];
+  int _length = 0;
+
+  /// Number of inserted regions (upstream `this._length`).
+  int get length => _length;
+
+  /// Upstream `RangesCollector.insertFirst`: appends one region in bottom-up
+  /// collection order. Regions past `MAX_LINE_NUMBER` are dropped, and
+  /// indentation values at or above 1000 are not counted in the histogram.
+  void insertFirst(int startLineNumber, int endLineNumber, int indent) {
+    if (startLineNumber > _maxIndentationLineNumber ||
+        endLineNumber > _maxIndentationLineNumber) {
+      return;
     }
-    if (next > lineCount || indents[next]! <= indent) continue;
-    int end = next;
-    for (int scan = next; scan <= lineCount; scan++) {
-      final int? scanIndent = indents[scan];
-      if (scanIndent == null) continue;
-      if (scanIndent <= indent) break;
-      end = scan;
+    final int index = _length;
+    if (index == _startIndexes.length) {
+      _startIndexes.add(startLineNumber);
+      _endIndexes.add(endLineNumber);
+    } else {
+      _startIndexes[index] = startLineNumber;
+      _endIndexes[index] = endLineNumber;
     }
-    if (end <= line + 1) continue;
-    scopes.add(StickyRange(line, end));
+    _length++;
+    if (indent >= 0 && indent < 1000) {
+      while (_indentOccurrences.length <= indent) {
+        _indentOccurrences.add(0);
+      }
+      _indentOccurrences[indent] = _indentOccurrences[indent] + 1;
+    }
   }
-  return scopes;
+
+  /// Upstream `RangesCollector.toIndentRanges(model)`: the collected regions
+  /// in ascending start order. [lines] is the document content, so
+  /// `model.getLineContent(line)` is `lines[line - 1]`, and [tabSize] is the
+  /// model's `tabSize` option (used to recompute start-line indents in the
+  /// limit branch).
+  List<StickyRange> toIndentRanges(List<String> lines, {required int tabSize}) {
+    final int effectiveLimit = limit < 0 ? 0 : limit;
+    if (_length <= effectiveLimit) {
+      final List<StickyRange> result = <StickyRange>[];
+      for (int i = _length - 1; i >= 0; i--) {
+        result.add(StickyRange(_startIndexes[i], _endIndexes[i]));
+      }
+      return result;
+    }
+    int entries = 0;
+    int maxIndent = _indentOccurrences.length;
+    for (int i = 0; i < _indentOccurrences.length; i++) {
+      final int n = _indentOccurrences[i];
+      if (n == 0) continue;
+      if (n + entries > effectiveLimit) {
+        maxIndent = i;
+        break;
+      }
+      entries += n;
+    }
+    final List<StickyRange> result = <StickyRange>[];
+    for (int i = _length - 1; i >= 0; i--) {
+      final int startIndex = _startIndexes[i];
+      final String lineContent = lines[startIndex - 1];
+      final int indent = computeIndentationLevel(lineContent, tabSize);
+      if (indent < maxIndent ||
+          (indent == maxIndent && entries++ < effectiveLimit)) {
+        result.add(StickyRange(startIndex, _endIndexes[i]));
+      }
+    }
+    return result;
+  }
 }
 
-int _indentOf(String content, int tabSize) {
-  int width = 0;
-  for (int i = 0; i < content.length; i++) {
-    final int code = content.codeUnitAt(i);
-    if (code == 0x20) {
-      width++;
-    } else if (code == 0x09) {
-      width += tabSize - (width % tabSize);
+/// Upstream `computeIndentLevel` (`common/model/utils.ts:13-35`): leading
+/// spaces count one column, tabs advance to the next `tabSize` stop, and the
+/// first non-space/non-tab character ends the scan. Returns `-1` when the whole
+/// line consists only of spaces and tabs (whitespace-only).
+int computeIndentationLevel(String line, int tabSize) {
+  int indent = 0;
+  int i = 0;
+  final int len = line.length;
+  while (i < len) {
+    final int chCode = line.codeUnitAt(i);
+    if (chCode == 0x20) {
+      indent++;
+    } else if (chCode == 0x09) {
+      indent = indent - indent % tabSize + tabSize;
     } else {
       break;
     }
+    i++;
   }
-  return width;
+  if (i == len) {
+    return -1; // line only consists of whitespace
+  }
+  return indent;
+}
+
+/// Upstream `IndentRangeProvider.compute` -> `computeRanges(model, offSide,
+/// markers, foldingRangesLimit)` (`contrib/folding/browser/
+/// indentRangeProvider.ts:29-34, 126-225`), which is the provider sticky
+/// scroll's `StickyModelFromCandidateIndentationFoldingProvider` uses
+/// (`stickyScrollModelProvider.ts:369-388`).
+///
+/// [lines] is the document content, one entry per line (`model.getLineContent`),
+/// and [tabSize] is `model.getOptions().tabSize`. [foldingRules] is the
+/// language's `foldingRules`: `offSide` and `markers` (the `#region` /
+/// `#endregion` regexes); null means upstream's defaults (`offSide: false`,
+/// no markers). [foldingMaximumRegions] is the editor's
+/// `editor.foldingMaximumRegions` option (upstream `RangesLimitReporter.limit`,
+/// default 5000; `foldingRangesLimitDefault` when the sticky provider is not
+/// attached to an editor).
+///
+/// The document is walked bottom-up (upstream `computeRanges`):
+///  * `computeIndentationLevel` returns `-1` for whitespace-only lines. With
+///    `offSide: false` they are skipped, so they stay inside the enclosing
+///    block; with `offSide: true` they belong to the following block (the
+///    off-side rule, as in Python), so the block before them ends above the
+///    blank run and the open region's `endAbove` is moved to the blank line
+///    (upstream `Fold Whitespace Python`; the scan is bottom-up, which is why
+///    upstream calls it the "previous" block).
+///  * Indentation regions: a dedent (`previous.indent > indent`) pops regions
+///    with a larger indent and records a new region starting at this line. It
+///    ends at `previous.endAbove - 1`, where `previous` is the first remaining
+///    region on the stack whose indent is `<= indent` (the sentinel makes
+///    top-level blocks end at the document's last line). Only regions that
+///    span at least one body line are kept (`endLineNumber - line >= 1`), so
+///    `(line, line + 1)` is kept — the old heuristic incorrectly required two
+///    body lines. Whitespace-only lines do not end a block: with `offSide:
+///    false` they stay in the block that encloses them, including trailing
+///    whitespace (`Fold Whitespace Java`: `(1,7)` covers line 7's blank
+///    tail).
+///  * Region markers: upstream combines `markers.start`/`markers.end` into one
+///    alternation regex (`(start)|(?:end)`) when their flags match; the port's
+///    [FoldingMarkers] carries regex sources only (no flags), so the combined
+///    branch is used. A start marker closes the regions above it and records a
+///    marker region ending at its matching end marker; an end marker pushes an
+///    `indent: -2` marker region; a start marker with no end marker below it
+///    is treated as a regular line (`Incomplete Regions`).
+///  * Ranges past `MAX_LINE_NUMBER` are dropped and more than
+///    [foldingMaximumRegions] raw regions are reduced by upstream
+///    `RangesCollector.toIndentRanges` (shallowest indentation levels first).
+///
+/// Returned ranges are 1-based, inclusive (upstream `FoldingRegions`
+/// convention), ordered by start line.
+List<StickyRange> computeIndentationScopes(
+  List<String> lines, {
+  required int tabSize,
+  FoldingRules? foldingRules,
+  int foldingMaximumRegions = maxIndentationRegionsDefault,
+}) {
+  final IndentRangeCollector result = IndentRangeCollector(
+    limit: foldingMaximumRegions,
+  );
+  final bool offSide = foldingRules?.offSide ?? false;
+  final FoldingMarkers? markers = foldingRules?.markers;
+  RegExp? pattern;
+  if (markers != null) {
+    // Upstream `computeRanges`: equal flags -> combined alternation
+    // `new RegExp(`(${start.source})|(?:${end.source})`, start.flags)`.
+    // The port's `FoldingMarkers` carries regex sources only, so the
+    // combined branch is used; group 1 identifies a start match.
+    pattern = RegExp('(${markers.start})|(?:${markers.end})');
+  }
+  final int lineCount = lines.length;
+  // Upstream sentinel: it keeps at least one entry on the stack and makes the
+  // top-level block end at the document's last line.
+  final List<_IndentationRegion> previousRegions = <_IndentationRegion>[
+    _IndentationRegion(
+      indent: -1,
+      endAbove: lineCount + 1,
+      line: lineCount + 1,
+    ),
+  ];
+  for (int line = lineCount; line > 0; line--) {
+    final String lineContent = lines[line - 1];
+    final int indent = computeIndentationLevel(lineContent, tabSize);
+    _IndentationRegion previous = previousRegions.last;
+    if (indent == -1) {
+      if (offSide) {
+        // Off-side languages associate empty lines with the following block,
+        // so the block before the blank run ends above it. The following block
+        // is already written to the result; moving the open region's
+        // `endAbove` to the blank line only changes the end of the block
+        // before it.
+        previous.endAbove = line;
+      }
+      continue; // only whitespace
+    }
+    bool isStartMatch = false;
+    bool isEndMatch = false;
+    if (pattern != null) {
+      final RegExpMatch? match = pattern.firstMatch(lineContent);
+      if (match != null) {
+        isStartMatch = match.group(1) != null;
+        isEndMatch = !isStartMatch;
+      }
+    }
+    if (isStartMatch || isEndMatch) {
+      if (isStartMatch) {
+        // Discard all regions until the folding pattern.
+        int i = previousRegions.length - 1;
+        while (i > 0 && previousRegions[i].indent != -2) {
+          i--;
+        }
+        if (i > 0) {
+          previousRegions.removeRange(i + 1, previousRegions.length);
+          previous = previousRegions[i];
+          // New folding range from the pattern, including the end line.
+          result.insertFirst(line, previous.line, indent);
+          previous.line = line;
+          previous.indent = indent;
+          previous.endAbove = line;
+          continue;
+        }
+        // No end marker found: treat the line as a regular line.
+      } else {
+        previousRegions.add(
+          _IndentationRegion(indent: -2, endAbove: line, line: line),
+        );
+        continue;
+      }
+    }
+    if (previous.indent > indent) {
+      // Discard all regions with a larger indent.
+      do {
+        previousRegions.removeLast();
+        previous = previousRegions.last;
+      } while (previous.indent > indent);
+      // New folding range.
+      final int endLineNumber = previous.endAbove - 1;
+      if (endLineNumber - line >= 1) {
+        // Needs at least one body line.
+        result.insertFirst(line, endLineNumber, indent);
+      }
+    }
+    if (previous.indent == indent) {
+      previous.endAbove = line;
+    } else {
+      // New region with a bigger indent.
+      previousRegions.add(
+        _IndentationRegion(indent: indent, endAbove: line, line: line),
+      );
+    }
+  }
+  return result.toIndentRanges(lines, tabSize: tabSize);
+}
+
+/// One open region while scanning bottom-up (upstream `PreviousRegion`):
+/// `indent` is the indentation level (or `-2` for a marker region), `endAbove`
+/// is the end line number of the region above it, and `line` is the region's
+/// start line (used for marker regions).
+class _IndentationRegion {
+  _IndentationRegion({
+    required this.indent,
+    required this.endAbove,
+    required this.line,
+  });
+
+  int indent;
+  int endAbove;
+  int line;
 }
 
 // ---------------------------------------------------------------------------

@@ -22,7 +22,8 @@
 //     visible and selects it when it differs.
 //   * `findWidget.ts:988-1017`: the find/replace inputs' history is the
 //     workspace history only while `history` / `replaceHistory` is
-//     `'workspace'`; `'never'` gives an empty history.
+//     `'workspace'`; `'never'` passes `new Set([])`, a throwaway session
+//     history that still records for Up/Down recall but never persists.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,6 +77,7 @@ String _searchText(WidgetTester tester) =>
 void main() {
   setUp(() {
     findTextClipboard.clear();
+    SemiCodeEditor.resetFindHistoryForTesting();
   });
 
   group('FindController.getGlobalBufferTerm / setGlobalBufferTerm', () {
@@ -313,37 +315,70 @@ void main() {
   });
 
   group('widget: history / replaceHistory option', () {
-    testWidgets('history: never does not record the search history', (
-      WidgetTester tester,
-    ) async {
-      await _pumpEditor(
-        tester,
-        options: MonacoEditorOptions(
-          find: MonacoFindOptions(history: MonacoFindHistory.never),
-        ),
-      );
-      final MonacoEditorController controller = tester
-          .widget<SemiCodeEditor>(find.byType(SemiCodeEditor))
-          .controller!;
-      controller.executeCommand('actions.find');
-      await tester.pump();
-      await tester.enterText(find.byKey(_searchKey), 'foo');
-      await tester.pump();
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
-      await tester.enterText(find.byKey(_searchKey), 'bar');
-      await tester.pump();
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
-      // Submit records the term into the history only with `'workspace'`;
-      // with `'never'` the history stays empty so the history button is a
-      // no-op (it must not replace the typed term with an older one).
-      await tester.tap(find.bySemanticsLabel('查找历史'));
-      await tester.pump();
-      expect(_searchText(tester), 'bar');
-    });
+    testWidgets(
+      'history: never records only in the session Set (recall works) and '
+      'persists nothing',
+      (WidgetTester tester) async {
+        await _pumpEditor(
+          tester,
+          options: MonacoEditorOptions(
+            find: MonacoFindOptions(history: MonacoFindHistory.never),
+          ),
+        );
+        final MonacoEditorController controller = tester
+            .widget<SemiCodeEditor>(find.byType(SemiCodeEditor))
+            .controller!;
+        controller.executeCommand('actions.find');
+        await tester.pump();
+        await tester.enterText(find.byKey(_searchKey), 'foo');
+        await tester.pump();
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        await tester.enterText(find.byKey(_searchKey), 'bar');
+        await tester.pump();
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        // Upstream `findWidget.ts:1016` passes `new Set([])` for `'never'`:
+        // the throwaway Set still records during this session (Up recall and
+        // the history dropdown work), but nothing is written to workspace
+        // storage. `TextInputAction.done` blurs the field (Flutter's submit
+        // contract), so focus it again before pressing the history key.
+        await tester.tap(find.byKey(_searchKey));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump();
+        expect(_searchText(tester), 'foo');
+        expect(SemiCodeEditor.defaultHistoryStorage.values, isEmpty);
 
-    testWidgets('history: workspace records and cycles the search history', (
+        // The dropdown lists this session's terms, newest first: bar, foo.
+        await tester.tap(find.bySemanticsLabel('查找历史'));
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey<String>('monaco-find-history-dropdown')),
+          findsOneWidget,
+        );
+        final Text newest = tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(
+              const ValueKey<String>('monaco-find-history-entry-0'),
+            ),
+            matching: find.byType(Text),
+          ),
+        );
+        final Text older = tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(
+              const ValueKey<String>('monaco-find-history-entry-1'),
+            ),
+            matching: find.byType(Text),
+          ),
+        );
+        expect(<String?>[newest.data, older.data], <String>['bar', 'foo']);
+        expect(SemiCodeEditor.defaultHistoryStorage.values, isEmpty);
+      },
+    );
+
+    testWidgets('history: workspace records and selects the search history', (
       WidgetTester tester,
     ) async {
       final _Harness harness = await _pumpEditor(tester);
@@ -357,11 +392,35 @@ void main() {
       await tester.pump();
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
+
+      // Workspace history persists the terms (oldest → newest) under the
+      // upstream storage key.
+      expect(
+        SemiCodeEditor.defaultHistoryStorage.values['workbench.find.history'],
+        '["foo","bar"]',
+      );
+
       await tester.tap(find.bySemanticsLabel('查找历史'));
       await tester.pump();
-      // The history contains 'foo', 'bar'; the first tap (index -1) selects
-      // the older term ('foo') when the current input equals the last term.
+      expect(
+        find.byKey(
+          const ValueKey<String>('monaco-find-history-dropdown'),
+        ),
+        findsOneWidget,
+      );
+      // Newest first: 'bar' then 'foo'; selecting 'foo' fills the field and
+      // re-runs the search (the wave105 cycle button did both on one tap).
+      await tester.tap(
+        find.byKey(const ValueKey<String>('monaco-find-history-entry-1')),
+      );
+      await tester.pump();
       expect(_searchText(tester), 'foo');
+      expect(
+        find.byKey(
+          const ValueKey<String>('monaco-find-history-dropdown'),
+        ),
+        findsNothing,
+      );
     });
   });
 }

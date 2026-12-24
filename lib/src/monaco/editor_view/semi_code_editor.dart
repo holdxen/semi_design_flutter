@@ -80,6 +80,7 @@ import '../controller/unusual_line_terminators.dart';
 import '../find/find_controller.dart';
 import '../find/find_commands.dart';
 import '../find/find_start.dart';
+import '../find/history_input_box_model.dart';
 import '../input/flutter_keymap.dart';
 import '../input/tab_key_bridge.dart';
 import '../language/code_action.dart';
@@ -167,6 +168,7 @@ import 'editor_glyph_margin.dart';
 import 'editor_gutter.dart';
 import 'editor_layer.dart';
 import 'goto_error_widget.dart';
+import 'history_input_box.dart';
 import 'inline_completions_hints_widget.dart'
     show InlineCompletionsHintsColors, InlineCompletionsHintsWidget;
 import 'inline_suggest_hints.dart'
@@ -667,6 +669,24 @@ abstract final class MonacoRenameCommands {
   ];
 }
 
+/// Adapts the host's [SemiCodeEditor.onHistoryLoad] /
+/// [SemiCodeEditor.onHistoryStore] callbacks to the [HistoryStorage] surface
+/// the workspace find/replace histories read and write. A missing half is a
+/// no-op (load returns null / store does nothing), mirroring the independent
+/// `onSuggestMemoryLoad` / `onSuggestMemorySave` pair.
+class _CallbackHistoryStorage implements HistoryStorage {
+  const _CallbackHistoryStorage(this._load, this._store);
+
+  final String? Function(String key)? _load;
+  final void Function(String key, String value)? _store;
+
+  @override
+  String? get(String key) => _load?.call(key);
+
+  @override
+  void store(String key, String value) => _store?.call(key, value);
+}
+
 class SemiCodeEditor extends StatefulWidget {
   const SemiCodeEditor({
     super.key,
@@ -718,6 +738,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.renameService,
     this.onSuggestMemorySave,
     this.onSuggestMemoryLoad,
+    this.onHistoryLoad,
+    this.onHistoryStore,
     this.newSymbolNameService,
     this.onOpenLocation,
     this.onOpenLocationToSide,
@@ -1025,6 +1047,44 @@ class SemiCodeEditor extends StatefulWidget {
   /// nothing stored).
   final void Function(String mode, String json)? onSuggestMemorySave;
   final String? Function(String mode)? onSuggestMemoryLoad;
+
+  /// Host storage for the find / replace input history
+  /// (`editor.find.history` / `editor.find.replaceHistory`). Upstream
+  /// `FindWidgetSearchHistory` and `ReplaceWidgetHistory` read and write one
+  /// workspace-storage key each (`workbench.find.history` /
+  /// `workbench.replace.history`) through `IStorageService`; the port models
+  /// that service with [HistoryStorage] and exposes the two halves to the
+  /// host. [onHistoryLoad] returns the raw stored value for [key] (null when
+  /// nothing is stored), [onHistoryStore] receives the serialized JSON array.
+  /// When both are omitted every editor in the process shares
+  /// [defaultHistoryStorage], like upstream's single storage service.
+  final String? Function(String key)? onHistoryLoad;
+  final void Function(String key, String value)? onHistoryStore;
+
+  /// Process-wide [HistoryStorage] for workspace find/replace history when a
+  /// host supplies no [onHistoryLoad] / [onHistoryStore].
+  ///
+  /// Upstream `FindWidgetSearchHistory.getOrCreate` and
+  /// `ReplaceWidgetHistory.getOrCreate` are process-wide singletons backed by
+  /// the same `IStorageService`, so editors without a host seam share this
+  /// store: one editor's recorded searches are visible to the next.
+  ///
+  /// Test-visible: seed/clear it directly, or reset it together with the
+  /// workspace history singletons through [resetFindHistoryForTesting].
+  @visibleForTesting
+  static final InMemoryHistoryStorage defaultHistoryStorage =
+      InMemoryHistoryStorage();
+
+  /// Clears [defaultHistoryStorage] and resets the process-wide
+  /// `FindWidgetSearchHistory` / `ReplaceWidgetHistory` singletons (upstream
+  /// tests likewise start from a fresh in-memory storage service), so each
+  /// test case starts with an empty workspace history.
+  @visibleForTesting
+  static void resetFindHistoryForTesting() {
+    defaultHistoryStorage.clear();
+    FindWidgetSearchHistory.resetInstanceForTesting();
+    ReplaceWidgetHistory.resetInstanceForTesting();
+  }
 
   /// Optional new-symbol-name service; the rename input lists its suggestions
   /// (`renameWidget.ts` `RenameCandidateListView`).
@@ -1596,6 +1656,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   final TextEditingController _findReplaceController = TextEditingController();
   final FocusNode _findFocus = FocusNode();
   final FocusNode _replaceFocus = FocusNode();
+  // `findWidget.ts` `_buildDomNode` history wiring: the find/replace inputs
+  // each get one `HistoryInputBoxModel` (`history: findSearchHistoryConfig ===
+  // 'workspace' ? FindWidgetSearchHistory.getOrCreate(storageService) : new
+  // Set([])`), built once by [_syncFindHistoryModels] from
+  // [_createFindController] and kept across rebuilds and controller swaps.
+  HistoryInputBoxModel? _findHistoryModel;
+  HistoryInputBoxModel? _replaceHistoryModel;
+  // Whether each model currently uses the workspace store (`'workspace'`)
+  // rather than the throwaway per-session `Set` (`'never'`), so only an option
+  // change rebuilds the affected model.
+  bool _findHistoryUsesWorkspace = false;
+  bool _replaceHistoryUsesWorkspace = false;
+  // Resolved lazily when the history models are first built: the host seam
+  // callbacks when supplied, otherwise [SemiCodeEditor.defaultHistoryStorage].
+  HistoryStorage? _historyStorage;
 
   /// `findWidget.ts` `dom.trackFocus(this._domNode)` — the whole find widget,
   /// the source of `CONTEXT_FIND_WIDGET_FOCUSED`. `FocusNode.hasFocus` is true
@@ -1618,10 +1693,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _findPreserveCase = false;
   bool _findInSelection = false;
   List<Range> _findSelectionSeeds = const <Range>[];
-  final List<String> _findHistory = <String>[];
-  int _findHistoryIndex = -1;
-  final List<String> _replaceHistory = <String>[];
-  int _replaceHistoryIndex = -1;
 
   /// `MoveToMatchFindAction.run`'s `quickInputService.createInputBox()`:
   /// the port renders a minimal inline input box for the match number.
@@ -5360,6 +5431,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         );
       }
       if (previous != _options) _scheduleUnicodeHighlights();
+      if (previous.find.history != _options.find.history ||
+          previous.find.replaceHistory != _options.find.replaceHistory) {
+        // `editor.find.history` / `replaceHistory` select the history store
+        // the input boxes were built with (`workspace` vs a throwaway Set);
+        // rebuild only the affected model when the option flips.
+        _syncFindHistoryModels();
+      }
     }
     if (controllerChanged) {
       _measureMetrics();
@@ -5617,6 +5695,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _createFindController() {
+    _syncFindHistoryModels();
     _hideFindOptionsWidget();
     _findController = FindController(
       _controller,
@@ -5632,6 +5711,64 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     )..addListener(_onFindChanged);
     // `CommonFindController.get(editor)` upstream; hosts drive find through it.
     _controller.findController = _findController;
+  }
+
+  /// Resolves the [HistoryStorage] the workspace histories read/write: the
+  /// host's [SemiCodeEditor.onHistoryLoad] / [SemiCodeEditor.onHistoryStore]
+  /// seam when either is supplied (a missing half is a no-op), otherwise the
+  /// process-wide [SemiCodeEditor.defaultHistoryStorage].
+  HistoryStorage _resolveHistoryStorage() {
+    final String? Function(String key)? load = widget.onHistoryLoad;
+    final void Function(String key, String value)? store = widget.onHistoryStore;
+    if (load == null && store == null) {
+      return SemiCodeEditor.defaultHistoryStorage;
+    }
+    return _CallbackHistoryStorage(load, store);
+  }
+
+  /// Builds / reconfigures the find and replace [HistoryInputBoxModel]s.
+  ///
+  /// 1:1: `findWidget.ts:988-1017` — a `'workspace'` option passes
+  /// `FindWidgetSearchHistory.getOrCreate(storageService)` /
+  /// `ReplaceWidgetHistory.getOrCreate(storageService)` to the input;
+  /// `'never'` passes `new Set([])`. Upstream builds these once with the
+  /// find widget, so the models are created once here (initState via
+  /// [_createFindController]) and kept; only an option change rebuilds the
+  /// affected model.
+  ///
+  /// With `'never'` the throwaway [SetStringHistory] still records within
+  /// this editor's session — Up/Down recall and the history dropdown work —
+  /// but nothing is persisted; only `'workspace'` writes through
+  /// [HistoryStorage].
+  void _syncFindHistoryModels() {
+    final HistoryStorage storage = _historyStorage ??= _resolveHistoryStorage();
+    final bool findWorkspace =
+        _options.find.history == MonacoFindHistory.workspace;
+    if (_findHistoryModel == null ||
+        _findHistoryUsesWorkspace != findWorkspace) {
+      _findHistoryModel?.dispose();
+      _findHistoryModel = HistoryInputBoxModel(
+        history: findWorkspace
+            ? FindWidgetSearchHistory.getOrCreate(storage)
+            : SetStringHistory(),
+        initialValue: _findSearchController.text,
+      );
+      _findHistoryModel!.validator = findRegexValidator(() => _findRegex);
+      _findHistoryUsesWorkspace = findWorkspace;
+    }
+    final bool replaceWorkspace =
+        _options.find.replaceHistory == MonacoFindHistory.workspace;
+    if (_replaceHistoryModel == null ||
+        _replaceHistoryUsesWorkspace != replaceWorkspace) {
+      _replaceHistoryModel?.dispose();
+      _replaceHistoryModel = HistoryInputBoxModel(
+        history: replaceWorkspace
+            ? ReplaceWidgetHistory.getOrCreate(storage)
+            : SetStringHistory(),
+        initialValue: _findReplaceController.text,
+      );
+      _replaceHistoryUsesWorkspace = replaceWorkspace;
+    }
   }
 
   /// `CommonFindController.highlightFindOptions(ignoreWhenVisible)` —
@@ -5801,6 +5938,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _ownedDropController = null;
     _findFocus.dispose();
     _replaceFocus.dispose();
+    // `HistoryInputBox`'s navigator is a disposable upstream; release the
+    // history listeners with the host-owned focus nodes.
+    _findHistoryModel?.dispose();
+    _findHistoryModel = null;
+    _replaceHistoryModel?.dispose();
+    _replaceHistoryModel = null;
     _findWidgetFocus.dispose();
     _findGotoMatchController.dispose();
     _findGotoMatchFocus.dispose();
@@ -7016,6 +7159,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
     }
     if (change.options) {
+      // `editor.find.history` / `replaceHistory` select the history store the
+      // find/replace input boxes were built with (`workspace` vs a throwaway
+      // Set); follow a live option change on the controller.
+      _syncFindHistoryModels();
       // `CommandsHistory.updateConfiguration`: the configuration service
       // notifies on `workbench.commandPalette.history`; the port's live option
       // surface is `controller.options.extraOptions`, applied before the
@@ -9089,49 +9236,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _rememberFind() {
-    // 1:1: `findWidget.ts:988-1016` — the find input's history is the
+    // 1:1: `findWidget.ts:988-1016,444-455` — the input's history is the
     // workspace history only while `editor.find.history === 'workspace'`
     // (`history: findSearchHistoryConfig === 'workspace' ? ... : new Set([])`).
-    if (_options.find.history != MonacoFindHistory.workspace) return;
-    final String text = _findSearchController.text;
-    if (text.isEmpty) return;
-    if (_findHistory.isEmpty || _findHistory.last != text) {
-      _findHistory.add(text);
-      if (_findHistory.length > 20) _findHistory.removeAt(0);
-    }
-    _findHistoryIndex = _findHistory.length - 1;
+    // The `'never'` throwaway Set still records for this editor's session
+    // (Up/Down recall), it just never reaches [HistoryStorage].
+    final HistoryInputBoxModel? model = _findHistoryModel;
+    if (model == null) return;
+    model.value = _findSearchController.text;
+    model.addToHistory();
   }
 
   void _rememberReplace() {
-    // 1:1: `findWidget.ts:1017` — `replaceHistory === 'workspace'` gates the
-    // replace input's history the same way.
-    if (_options.find.replaceHistory != MonacoFindHistory.workspace) return;
-    final String text = _findReplaceController.text;
-    if (text.isEmpty) return;
-    if (_replaceHistory.isEmpty || _replaceHistory.last != text) {
-      _replaceHistory.add(text);
-      if (_replaceHistory.length > 20) _replaceHistory.removeAt(0);
-    }
-    _replaceHistoryIndex = _replaceHistory.length - 1;
-  }
-
-  void _cycleReplaceHistory() {
-    if (_replaceHistory.isEmpty) return;
-    int next;
-    if (_replaceHistoryIndex < 0) {
-      next = _replaceHistory.length - 1;
-    } else {
-      next =
-          (_replaceHistoryIndex - 1 + _replaceHistory.length) %
-          _replaceHistory.length;
-    }
-    _replaceHistoryIndex = next;
-    final String value = _replaceHistory[next];
-    _findReplaceController.value = TextEditingValue(
-      text: value,
-      selection: TextSelection(baseOffset: 0, extentOffset: value.length),
-    );
-    _findController?.setReplaceString(value);
+    // 1:1: `findWidget.ts:1017` — `replaceHistory === 'workspace'` selects the
+    // ReplaceWidgetHistory store; `'never'` gets the throwaway Set.
+    final HistoryInputBoxModel? model = _replaceHistoryModel;
+    if (model == null) return;
+    model.value = _findReplaceController.text;
+    model.addToHistory();
   }
 
   void _selectAllMatches() {
@@ -9139,28 +9261,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // match while keeping the editor selection as the primary selection
     // (issue #14143).
     _findController?.selectAllMatches();
-  }
-
-  void _cycleFindHistory() {
-    if (_findHistory.isEmpty) return;
-    int next;
-    if (_findHistoryIndex < 0) {
-      next = _findHistory.length - 1;
-      if (_findHistory[next] == _findSearchController.text &&
-          _findHistory.length > 1) {
-        next--;
-      }
-    } else {
-      next =
-          (_findHistoryIndex - 1 + _findHistory.length) % _findHistory.length;
-    }
-    _findHistoryIndex = next;
-    final String text = _findHistory[next];
-    _findSearchController.value = TextEditingValue(
-      text: text,
-      selection: TextSelection(baseOffset: 0, extentOffset: text.length),
-    );
-    _applyFindOptions(selectFirst: true);
   }
 
   void _onSearchSubmitted(String _) {
@@ -12960,24 +13060,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         : (total == 0 ? '无结果' : '${current < 0 ? 0 : current + 1}/$total');
     final bool noResult = _findSearchController.text.isNotEmpty && total == 0;
     final Color fg = _theme.colors.foreground;
-    final TextStyle fieldStyle = TextStyle(color: fg, fontSize: 12);
-    final Color focusColor = _theme.color(
-      'focusBorder',
-      fallback: const Color(0xFF007ACC),
-    );
-    final InputDecoration decoration = InputDecoration(
-      isDense: true,
-      border: InputBorder.none,
-      enabledBorder: UnderlineInputBorder(
-        borderSide: BorderSide(color: fg.withValues(alpha: 0.15)),
-      ),
-      focusedBorder: UnderlineInputBorder(
-        borderSide: BorderSide(color: focusColor, width: 1.5),
-      ),
-      hintText: '查找',
-      hintStyle: TextStyle(color: fg.withValues(alpha: 0.4), fontSize: 12),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-    );
+    final HistoryInputBoxPalette historyPalette =
+        HistoryInputBoxPalette.fromColors(
+          background: _theme.colors.background,
+          foreground: fg,
+          selection: _theme.colors.selection,
+          themeColors: _theme.themeColors,
+        );
+    final HistoryInputBoxModel? findHistoryModel = _findHistoryModel;
+    final HistoryInputBoxModel? replaceHistoryModel = _replaceHistoryModel;
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -12996,23 +13087,37 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey<String>('monaco-find-search'),
-                      controller: _findSearchController,
-                      focusNode: _findFocus,
-                      style: fieldStyle,
-                      decoration: decoration,
-                      onChanged: (_) {
-                        _findHistoryIndex = -1;
-                        _applyFindOptions(
+                  if (findHistoryModel != null)
+                    Expanded(
+                      // `ContextScopedFindInput` -> `HistoryInputBox`
+                      // (`findWidget.ts:988-1016`): the field, its history
+                      // button, newest-first dropdown and regex validation
+                      // message now come from the upstream-derived widget.
+                      child: HistoryInputBox(
+                        model: findHistoryModel,
+                        controller: _findSearchController,
+                        focusNode: _findFocus,
+                        placeholder: '查找',
+                        keys: const HistoryInputBoxKeys(
+                          field: ValueKey<String>('monaco-find-search'),
+                          historyButton: ValueKey<String>('monaco-find-history'),
+                          dropdown: ValueKey<String>(
+                            'monaco-find-history-dropdown',
+                          ),
+                          entryKeyPrefix: 'monaco-find-history-entry-',
+                        ),
+                        palette: historyPalette,
+                        onChanged: (_) => _applyFindOptions(
                           selectFirst: _options.find.findOnType,
-                        );
-                      },
-                      onSubmitted: _onSearchSubmitted,
+                        ),
+                        onSubmitted: _onSearchSubmitted,
+                        onHistorySelected: (_) =>
+                            _applyFindOptions(selectFirst: true),
+                        onEscape: _closeFind,
+                      ),
                     ),
-                  ),
                   SizedBox(
                     width: 40,
                     child: Text(
@@ -13042,7 +13147,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   ),
                   _findButton('↑', _findPrevious, semanticLabel: '上一个匹配'),
                   _findButton('↓', _findNext, semanticLabel: '下一个匹配'),
-                  _findButton('历史', _cycleFindHistory, semanticLabel: '查找历史'),
                   _findButton(
                     '选区',
                     _toggleFindInSelection,
@@ -13082,19 +13186,39 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               if (_findReplaceVisible) ...<Widget>[
                 const SizedBox(height: 4),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey<String>('monaco-find-replace'),
-                        controller: _findReplaceController,
-                        focusNode: _replaceFocus,
-                        style: fieldStyle,
-                        decoration: decoration.copyWith(hintText: '替换'),
-                        onChanged: (String value) =>
-                            _findController?.setReplaceString(value),
-                        onSubmitted: _onReplaceSubmitted,
+                    if (replaceHistoryModel != null)
+                      Expanded(
+                        // `ContextScopedReplaceInput` -> `HistoryInputBox`
+                        // (`findWidget.ts:1017`): the replace history uses the
+                        // separate `ReplaceWidgetHistory` store.
+                        child: HistoryInputBox(
+                          model: replaceHistoryModel,
+                          controller: _findReplaceController,
+                          focusNode: _replaceFocus,
+                          placeholder: '替换',
+                          keys: const HistoryInputBoxKeys(
+                            field: ValueKey<String>('monaco-find-replace'),
+                            historyButton: ValueKey<String>(
+                              'monaco-find-replace-history',
+                            ),
+                            dropdown: ValueKey<String>(
+                              'monaco-find-replace-history-dropdown',
+                            ),
+                            entryKeyPrefix: 'monaco-find-replace-history-entry-',
+                          ),
+                          palette: historyPalette,
+                          historyButtonLabel: '替换历史',
+                          historyButtonSemanticLabel: '替换历史',
+                          onChanged: (String value) =>
+                              _findController?.setReplaceString(value),
+                          onSubmitted: _onReplaceSubmitted,
+                          onHistorySelected: (String value) =>
+                              _findController?.setReplaceString(value),
+                          onEscape: _closeFind,
+                        ),
                       ),
-                    ),
                     // `findWidget.ts` `_replaceInput =
                     // ContextScopedReplaceInput(...)` -> `replaceInput.ts`
                     // `PreserveCaseToggle` (icon `Codicon.preserveCase`,
@@ -13119,11 +13243,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                     ),
                     _findButton('替换', _replaceCurrent, semanticLabel: '替换当前'),
                     _findButton('全部', _replaceAll, semanticLabel: '全部替换'),
-                    _findButton(
-                      '替换历史',
-                      _cycleReplaceHistory,
-                      semanticLabel: '替换历史',
-                    ),
                   ],
                 ),
               ],

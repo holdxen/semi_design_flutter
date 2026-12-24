@@ -1,15 +1,15 @@
 # Monaco 对拍状态
 
-> **审计警示（2026-12-16）：** 本页是里程碑自评，**不是独立移植审计结论**。
+> **审计警示（2026-12-16 范围决定；计数 2026-12-24 复核）：** 本页是里程碑自评，**不是独立移植审计结论**。
 > 独立的阶段 1 审计见仓库根目录 `PORTING_AUDIT.md` 与
-> `PORTING_MONACO_MANIFEST.json`：Monaco 专项 86 条（84 行为项 + 2 support 库存项）中
-> 29 条 VERIFIED，0 MISSING / 54 PARTIAL / 1 APPROXIMATE / 0 UNVERIFIED / 2 NOT_APPLICABLE
+> `PORTING_MONACO_MANIFEST.json` / `docs/porting_audit/monaco_summary.md`：Monaco 专项 86 条（84 行为项 + 2 support 库存项）中
+> **29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE / 0 MISSING / 0 UNVERIFIED / 0 STUB / 0 BLOCKED**
 > （84 条行为项为 52 PARTIAL；support 两项 `MON-SUP-01/02` 已由初始 UNVERIFIED 转为 PARTIAL，计入 54 PARTIAL）；已有 find 38、options 20、keybindings 20、diff 15、
 > tokenization 15 场景及 caret/line/wordPart 等 Upstream 行为测试，但多数条目仍以回归测试为主。
 > 下文的“完成”不得再用于对外声明完整移植。
 > 2026-12-16 用户确认：不要求 JS API 形状兼容；功能/行为等价仍是验收要求。
 
-> 最后更新：2026-12-23（选项计数同步为 189 spec；M0–M7 完成、M8 部分仍为 2026-12-16 自评；自动清单见 `options.md`/`commands.md`/`contribs.md`/`view_parts.md`/`providers.md`/`standalone_api.md`）。
+> 最后更新：2026-12-24（wave145 后：选项 189 spec = 87/19/83、`test/monaco` 21173 passed / 137 skipped、审计 86 条 29/54/1/2、旧 gaps 78 条 36/42；M0–M7 完成、M8 部分仍为 2026-12-16 自评；自动清单见 `options.md`/`commands.md`/`contribs.md`/`view_parts.md`/`providers.md`/`standalone_api.md`）。
 > 剩余差异见 `docs/monaco_upstream_remaining_diff.md`（2026-12-16 复核，95 条 + 3 条低置信项）与 `docs/monaco_parity/phase2_backlog.md`（逐条 WP / 状态 / 证据）；旧 backlog 见 `docs/monaco_parity/gaps.md`（78 条，当前 **36 verified / 42 partial / 0 in_progress / 0 open**，另有 2 条在本轮输入修正后复核关闭）。
 > 上游基线：VS Code `bfbf12b35b9`（1.148.0）/ monaco-editor `85549d05`（0.57.0）。
 
@@ -45,7 +45,7 @@
 | InlayHint | 已支持（有例外） | 注入行文本占位/列映射/主题色；折行续行不注入 |
 | CodeLens | 已支持（有例外） | resolveCodeLens；顶部 lens 条展示，未实现按行 view zone |
 | 文档颜色/链接 | 部分 | 色块+下划线、链接 tooltip/悬停高亮；取色器为 §8 例外 |
-| InlineCompletion | 部分 | range/filterText/部分接受；只取第一项、无多候选循环、ghost text 不参与折行/行高（U10）；IME 组合输入未单独覆盖 |
+| InlineCompletion | 部分 | range/filterText/部分接受；多候选循环（Alt+]/Alt+[，`inline_suggest_cycle_test.dart`）与 showToolbar 提示工具栏（always/onHover/never、Accept/Accept Word/Accept Line、更多操作下拉与 blur gating，`inline_completions_hints_wiring_test.dart` 19）已接线；仍未接 provider warning/commands 与 `isVisible` 过滤，无 NES inline-edit/`showCollapsed`，ghost text 不参与折行/行高（U10）；IME 组合输入未单独覆盖 |
 | Diff | 部分 | 只读 SemiDiffEditor 完整；可编辑 diff 组件已按维护者决定移除（上游无对应组件，上游用 `readOnly`/`originalEditable` 选项）；此后只维护 SemiDiffEditor |
 | 折叠/括号 | 部分 | gutter 折叠控件、宿主 `foldingRegions`；无内置折叠 provider；括号匹配高亮/彩虹着色 |
 | 选项体系 | 部分 | 180 editor key：82 implemented、17 partial、81 explicit exceptions；另 7 model key：4 implemented、1 partial、2 exceptions；2 standalone key：1 implemented、1 partial、0 exceptions；合计 189 spec：87 / 19 / 83；generator 已产出 standalone specs（`build_options_reference.py`）；窄化实现与剩余差距在 `options_matrix.md` 标注（复核 O5） |
