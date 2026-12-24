@@ -418,7 +418,11 @@ class _SemiMenuRowState extends State<SemiMenuRow> {
               child: item.icon!,
             ),
           ),
+        // Submenu rows have upstream `margin-left: auto` on the chevron: let
+        // the label take the remaining width so the trailing icon reaches the
+        // row's end instead of following the text.
         Flexible(
+          fit: item.trailingIcon == null ? FlexFit.loose : FlexFit.tight,
           child: DefaultTextStyle.merge(
             style: TextStyle(
               color: textColor,
@@ -443,10 +447,7 @@ class _SemiMenuRowState extends State<SemiMenuRow> {
                   color: textColor,
                   customSize: theme.sizeDropdownIconWidth,
                 ),
-                child: SemiIcon(
-                  item.trailingIcon!,
-                  excludeFromSemantics: true,
-                ),
+                child: SemiIcon(item.trailingIcon!, excludeFromSemantics: true),
               ),
             ),
           ),

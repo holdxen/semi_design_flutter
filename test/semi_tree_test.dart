@@ -1286,8 +1286,9 @@ void main() {
       );
       await right.down(tester.getCenter(find.text('D')));
       await tester.pump();
-      expect(menus, ['d']);
+      expect(menus, isEmpty);
       await right.up();
+      await tester.pump();
       expect(menus, ['d']);
       expect(tester.takeException(), isNull);
     });

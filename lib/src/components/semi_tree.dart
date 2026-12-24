@@ -2374,7 +2374,7 @@ class _TreeRowState extends State<_TreeRow> {
                 widget.expandAction == SemiTreeExpandAction.doubleClick
             ? widget.onDoubleTap
             : null,
-        onSecondaryTapDown: (_) => widget.onContextMenu(),
+        onSecondaryTap: () => widget.onContextMenu(),
         // 不管有没有横向滚动，背景都走同一条 CustomPaint 路径：
         // 不滚动时视口 = 行宽（等价于原来的整行圆角底色）。
         child: _buildRowBackground(

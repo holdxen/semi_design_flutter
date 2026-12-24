@@ -468,6 +468,48 @@ void main() {
       SemiDropdownItemData(name: 'Tail', onTap: () => hits.add('tail')),
     ];
 
+    testWidgets('submenu chevron sits at the end of the row', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          _menu(
+            nodes: <SemiDropdownNode>[
+              const SemiDropdownItemData(
+                name: 'A noticeably longer plain menu item than the rest',
+              ),
+              const SemiDropdownSubmenuItemData(
+                name: 'Open more',
+                children: <SemiDropdownNode>[
+                  SemiDropdownItemData(name: 'Nested'),
+                ],
+              ),
+            ],
+            child: _trigger(),
+          ),
+        ),
+      );
+      await _rightClickAt(
+        tester,
+        const Offset(150, 120),
+        kind: PointerDeviceKind.touch,
+      );
+
+      final row = find.ancestor(
+        of: find.text('Open more'),
+        matching: find.byType(SemiMenuRow),
+      );
+      final arrow = find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SemiIcon && widget.data == SemiIcons.chevronRight,
+        ),
+      );
+      expect(arrow, findsOneWidget);
+      // Upstream `IconChevronRight style={{ marginLeft: 'auto' }}` pins the
+      // chevron to the row end: only the 16px row end padding is left.
+      expect(tester.getRect(row).right - tester.getRect(arrow).right, 16);
+    });
+
     testWidgets('hovering a submenu row opens it after 100ms', (tester) async {
       final hits = <String>[];
       await tester.pumpWidget(
