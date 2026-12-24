@@ -184,19 +184,42 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     _entry?.markNeedsBuild();
   }
 
+  /// Temporary positioning diagnostics. Assert-guarded so release builds stay
+  /// silent; remove once the re-anchor issue is verified.
+  void _debugLog(String message) {
+    assert(() {
+      debugPrint(
+        '[SemiContextMenu#${identityHashCode(this).toRadixString(16)}] '
+        '$message',
+      );
+      return true;
+    }());
+  }
+
   /// Applies [SemiContextMenu.onShowAt] when a show has no gesture anchor to
   /// override. Null leaves the existing anchor (or the trigger-centre fallback)
   /// in place.
   void _applyOnShowAt() {
-    final point = widget.onShowAt?.call();
-    if (point == null) return;
-    _anchor = point;
+    final showAt = widget.onShowAt?.call();
+    _debugLog(
+      'onShowAt(programmatic) -> $showAt; '
+      'widgetVisible=${widget.visible} entry=${_entry != null} '
+      'showScheduled=$_showScheduled',
+    );
+    if (showAt == null) return;
+    _anchor = showAt;
     _anchorSet = true;
   }
 
   /// Resolves the anchor for a gesture-driven show/re-anchor.
   Offset _resolveShowAnchor(Offset fallback) {
-    final point = widget.onShowAt?.call() ?? fallback;
+    final showAt = widget.onShowAt?.call();
+    final point = showAt ?? fallback;
+    _debugLog(
+      'onShowAt(show) -> $showAt; fallback=$fallback; chosen=$point; '
+      'effectiveVisible=$_effectiveVisible widgetVisible=${widget.visible} '
+      'entry=${_entry != null} showScheduled=$_showScheduled',
+    );
     _anchor = point;
     _anchorSet = true;
     return point;
@@ -232,6 +255,12 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       }
     }
     if (oldWidget.visible != widget.visible) {
+      _debugLog(
+        'didUpdate visible ${oldWidget.visible} -> ${widget.visible}; '
+        'effective=$_effectiveVisible entry=${_entry != null} '
+        'showScheduled=$_showScheduled showAtPendingHide='
+        '$_hideNotifiedToControlledParent',
+      );
       _hideNotifiedToControlledParent = false;
       final wasVisible = oldWidget.visible ?? _visible;
       if (_effectiveVisible) {
@@ -295,6 +324,12 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   // -- visibility -----------------------------------------------------------
 
   void _show() {
+    _debugLog(
+      'show: entry=${_entry != null} showScheduled=$_showScheduled '
+      'effective=$_effectiveVisible anchor=$_anchor '
+      'topLeft=${_levels.isEmpty ? null : _levels.first.topLeft} '
+      'controller=${_controller.value.toStringAsFixed(3)}',
+    );
     if (_entry != null) {
       // Re-shown during the hide animation: keep the entry, but a new show may
       // have a new anchor (onShowAt or a second gesture) and should not restore
@@ -318,6 +353,11 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _insertOverlay() {
+    _debugLog(
+      'insertOverlay(before): anchor=$_anchor anchorSet=$_anchorSet '
+      'entryOrigin=$_entryOrigin viewport=$_viewport '
+      'effective=$_effectiveVisible',
+    );
     _captured = InheritedTheme.capture(
       from: context,
       to: Overlay.of(context).context,
@@ -327,8 +367,10 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       final box = _triggerKey.currentContext?.findRenderObject() as RenderBox?;
       if (box != null && box.hasSize) {
         _anchor = (box.localToGlobal(Offset.zero) & box.size).center;
+        _debugLog('insertOverlay fallback anchor -> trigger center $_anchor');
       }
     }
+    _debugLog('insertOverlay(anchor): $_anchor, anchorSet=$_anchorSet');
     _disposeLevels();
     _levels.add(_MenuLevel(widget.nodes));
     _keyboardUsed = false;
@@ -353,6 +395,11 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _hide() {
+    _debugLog(
+      'hide: entry=${_entry != null} motion=${widget.motion} '
+      'effective=$_effectiveVisible controller='
+      '${_controller.value.toStringAsFixed(3)}',
+    );
     _cancelTimers();
     if (_entry == null) return;
     if (!widget.motion) {
@@ -367,6 +414,10 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _removeOverlay() {
+    _debugLog(
+      'removeOverlay: anchor=$_anchor anchorSet=$_anchorSet '
+      'effective=$_effectiveVisible levels=${_levels.length}',
+    );
     final focusedInside = _levels.any((level) => level.focus.hasFocus);
     final restoreFocus = _restoreFocus;
     _entry?.remove();
@@ -382,12 +433,20 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _requestShow(Offset point) {
+    _debugLog(
+      'requestShow on=$point effective=$_effectiveVisible '
+      'widgetVisible=${widget.visible} entry=${_entry != null} '
+      'showScheduled=$_showScheduled topLeft='
+      '${_levels.isEmpty ? null : _levels.first.topLeft} '
+      'anchorBefore=$_anchor',
+    );
     if (_effectiveVisible) {
       // Re-anchor while open (Radix issue #2611 behavior). This is also a new
       // show target, so onShowAt still wins over the gesture point.
       _resolveShowAnchor(point);
       if (_isControlled && _hideNotifiedToControlledParent) {
         _hideNotifiedToControlledParent = false;
+        _debugLog('notify visible=true after controlled pending hide');
         widget.onVisibleChange?.call(true);
       }
       _refresh();
@@ -400,21 +459,30 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       _anchor = point;
       _anchorSet = true;
       _hideNotifiedToControlledParent = false;
+      _debugLog('notify visible=true (controlled show request)');
       widget.onVisibleChange?.call(true);
       return;
     }
     _resolveShowAnchor(point);
     _visible = true;
+    _debugLog('notify visible=true (uncontrolled)');
     widget.onVisibleChange?.call(true);
     _show();
   }
 
   void _requestHide({bool outside = false}) {
+    _debugLog(
+      'requestHide outside=$outside controlled=$_isControlled '
+      'widgetVisible=${widget.visible} internalVisible=$_visible '
+      'entry=${_entry != null} motion=${widget.motion} '
+      'controller=${_controller.value.toStringAsFixed(3)}',
+    );
     _cancelTimers();
     if (outside) widget.onClickOutSide?.call();
     if (_isControlled) {
       if (widget.visible != false) {
         _hideNotifiedToControlledParent = true;
+        _debugLog('notify visible=false (controlled outside request)');
         widget.onVisibleChange?.call(false);
       }
       return;
@@ -433,11 +501,13 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   void _handleSecondaryTapUp(TapUpDetails details) {
     _secondaryTapRelease = details.globalPosition;
+    _debugLog('secondaryTapUp release=$_secondaryTapRelease');
   }
 
   void _handleSecondaryTap() {
     final anchor = _secondaryTapRelease;
     _secondaryTapRelease = null;
+    _debugLog('secondaryTap complete release=$anchor');
     if (anchor != null) _requestShow(anchor);
   }
 
@@ -446,6 +516,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _handleLongPressStart(LongPressStartDetails details) {
+    _debugLog('longPressStart position=${details.globalPosition}');
     _requestShow(details.globalPosition);
   }
 
@@ -839,10 +910,32 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   /// Height cap that keeps a long menu inside the viewport: content taller
   /// than this scrolls (mouse wheel / keyboard) inside its own surface instead
-  /// of being clipped at the window edge.
-  double? get _maxMenuHeight {
+  /// of being clipped at the window edge. The root menu is capped to the
+  /// larger of the space above and below its anchor so collision handling
+  /// cannot flip a tall menu to the viewport edge and leave it under/away from
+  /// the pointer.
+  double? _maxMenuHeightFor(_MenuLevel level) {
     if (_viewport.height <= 0) return null;
-    return math.max(0, _viewport.height - 2 * kSemiAnchorPopupMargin);
+    final viewportCap = math.max(
+      0.0,
+      _viewport.height - 2 * kSemiAnchorPopupMargin,
+    );
+    if (level.parent != null) return viewportCap;
+    final anchorY = (_anchor - _entryOrigin).dy
+        .clamp(
+          kSemiAnchorPopupMargin,
+          math.max(
+            kSemiAnchorPopupMargin,
+            _viewport.height - kSemiAnchorPopupMargin,
+          ),
+        )
+        .toDouble();
+    final below =
+        _viewport.height -
+        kSemiAnchorPopupMargin -
+        (anchorY + kSemiContextMenuAnchorGap);
+    final above = anchorY - kSemiAnchorPopupMargin - kSemiContextMenuAnchorGap;
+    return math.max(0.0, math.max(above, below));
   }
 
   void _measure() {
@@ -886,7 +979,16 @@ class _SemiContextMenuState extends State<SemiContextMenu>
         changed = true;
       }
     }
-    if (changed) _refresh();
+    if (changed) {
+      _debugLog(
+        'measure changed: anchor=$_anchor entryOrigin=$_entryOrigin '
+        'viewport=$_viewport sizes='
+        '${_levels.map((level) => level.measured).toList()} topLeft='
+        '${_levels.map((level) => level.topLeft).toList()} '
+        'globalRoot=${_levels.isEmpty ? null : _levels.first.topLeft + _entryOrigin}',
+      );
+      _refresh();
+    }
   }
 
   /// Coalesces scroll-driven measurement to one post-frame pass per frame.
@@ -942,7 +1044,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
           },
           child: SemiMenuSurface(
             theme: theme,
-            maxHeight: _maxMenuHeight,
+            maxHeight: _maxMenuHeightFor(level),
             scrollWrap: widget.scrollWrap,
             children: children,
           ),

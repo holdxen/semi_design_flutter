@@ -70,7 +70,7 @@ SemiContextMenu(
 - **触摸/手写笔长按 500ms** 由 `SemiGestureDetector.onLongPressStart` 打开，锚点为按下位置（上游 `LONG_PRESS` 为 700ms，本移植采用 Flutter 默认）；500ms 前移动超过滑动容差或抬起取消，鼠标左键长按不打开。
 - 根菜单定位：左上角 ≈ 指针 +2px（上游 `side: right, sideOffset: 2`），越界先翻转到指针对侧、再钳制到视口内 8px 边距（`semiPositionAtPoint`，`lib/src/overlay/semi_anchor_popup.dart`）。
 - 子菜单锚定父行矩形：LTR 贴行右缘、RTL 贴左缘、顶对齐（上游 `SubContent align: start`），越界翻边/钳制（`semiPositionAtRect`）。
-- 高度上限：菜单（含子菜单）高度钳制到 `视口高度 - 2×8px`，内容超出时菜单不越过窗口，而是内部滚动（见「溢出滚动」）。
+- 高度上限：根菜单取锚点上方/下方可用空间中较大的一侧作为 `maxHeight`（`anchorY - gap - 8` 与 `视口高度 - anchorY - gap - 8` 的较大值），避免高菜单翻转后被钳到视口顶部；子菜单使用 `视口高度 - 2×8px`。内容超出时菜单不越过窗口，而是内部滚动（见「溢出滚动」）。
 - 关闭：外部按下（菜单树矩形之外）、Escape、选中菜单项。`onClickOutSide` 只对"外部按下"触发。
 - 打开期间再次右键 trigger 按「先关闭旧菜单、抬起后由完整右键单击重新打开」处理（见上）；不再使用 (pointer, timeStamp) claim 解耦。
 
@@ -95,7 +95,7 @@ SemiContextMenu(
 
 ## 溢出滚动
 
-菜单内容高于窗口时不再被窗口边缘裁剪：`SemiMenuSurface` 的 `maxHeight` 由 `SemiContextMenu` 传入 `视口高度 - 2×8px`（`kSemiAnchorPopupMargin`），超出的行在其内部 `SingleChildScrollView` 中滚动。
+菜单内容高于可用空间时不再被窗口边缘裁剪：`SemiMenuSurface` 的 `maxHeight` 由 `SemiContextMenu` 传入，根菜单用锚点上下两侧较大的可用高度，子菜单用 `视口高度 - 2×8px`（`kSemiAnchorPopupMargin`）；超出的行在其内部 `SingleChildScrollView` 中滚动。
 
 - **鼠标滚轮**：在菜单上滚动滚轮即滑动菜单内容，指针下的行仍可正常悬停/点击。
 - **键盘**：↑/↓/Home/End 移动高亮时用 `Scrollable.ensureVisible` 把目标行滚入可见区。

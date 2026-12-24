@@ -1341,6 +1341,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a tall menu caps beside its anchor instead of jumping to top', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          _menu(
+            nodes: manyNodes(),
+            onShowAt: () => const Offset(55.5, 157.9),
+            child: _trigger(),
+          ),
+        ),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+      final rect = tester.getRect(find.byType(SemiMenuSurface));
+      // The cap must come from the larger side beside the anchor, not from the
+      // whole viewport: otherwise the flip+clamp puts a tall menu at y=8 even
+      // though the anchor itself is valid.
+      expect(rect.left, closeTo(57.5, 0.01));
+      expect(rect.top, closeTo(159.9, 0.01));
+      expect(rect.bottom, lessThanOrEqualTo(600 - 8 + 0.01));
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    });
+
     testWidgets('a short menu is not capped and does not scroll', (
       tester,
     ) async {
