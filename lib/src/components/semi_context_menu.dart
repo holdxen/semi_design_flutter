@@ -57,6 +57,7 @@ class SemiContextMenu extends StatefulWidget {
     this.longPressEnabled = true,
     this.visible,
     this.onVisibleChange,
+    this.onShowAt,
     this.onClickOutSide,
     this.onEscKeyDown,
     this.scrollWrap,
@@ -99,6 +100,11 @@ class SemiContextMenu extends StatefulWidget {
 
   /// Reports visibility changes.
   final ValueChanged<bool>? onVisibleChange;
+
+  /// Called every time the menu is shown or re-anchored, including controlled
+  /// `visible: true` transitions. Return a global anchor point to override the
+  /// gesture anchor/fallback, or null to keep using it.
+  final Offset? Function()? onShowAt;
 
   /// Called before closing because of a press outside the menu tree.
   final VoidCallback? onClickOutSide;
@@ -170,12 +176,31 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     _entry?.markNeedsBuild();
   }
 
+  /// Applies [SemiContextMenu.onShowAt] when a show has no gesture anchor to
+  /// override. Null leaves the existing anchor (or the trigger-centre fallback)
+  /// in place.
+  void _applyOnShowAt() {
+    final point = widget.onShowAt?.call();
+    if (point == null) return;
+    _anchor = point;
+    _anchorSet = true;
+  }
+
+  /// Resolves the anchor for a gesture-driven show/re-anchor.
+  Offset _resolveShowAnchor(Offset fallback) {
+    final point = widget.onShowAt?.call() ?? fallback;
+    _anchor = point;
+    _anchorSet = true;
+    return point;
+  }
+
   @override
   void initState() {
     super.initState();
     if (_effectiveVisible) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_effectiveVisible) return;
+        _applyOnShowAt();
         if (_entry == null && !_showScheduled) _show();
       });
     }
@@ -199,12 +224,15 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       }
     }
     if (oldWidget.visible != widget.visible) {
+      final wasVisible = oldWidget.visible ?? _visible;
       if (_effectiveVisible) {
+        if (!wasVisible) _applyOnShowAt();
         if (_entry == null && !_showScheduled) {
           _show();
         } else {
           // May still be animating out; play back in.
           _controller.forward();
+          _scheduleMeasure();
         }
       } else if (_entry != null || _showScheduled) {
         _scheduleHide();
@@ -340,24 +368,23 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _requestShow(Offset point) {
-    _anchor = point;
-    _anchorSet = true;
-    if (_isControlled) {
-      if (widget.visible != true) {
-        widget.onVisibleChange?.call(true);
-      } else {
-        // Controlled and visible: re-anchor and collapse submenus.
-        _refresh();
-        _closeLevelsFrom(1);
-      }
-      return;
-    }
     if (_effectiveVisible) {
-      // Re-anchor while open (Radix issue #2611 behavior).
+      // Re-anchor while open (Radix issue #2611 behavior). This is also a new
+      // show target, so onShowAt still wins over the gesture point.
+      _resolveShowAnchor(point);
       _refresh();
       _closeLevelsFrom(1);
       return;
     }
+    if (_isControlled) {
+      // Wait for the parent to set visible: true. The actual show in
+      // didUpdateWidget applies onShowAt, so it is not called twice.
+      _anchor = point;
+      _anchorSet = true;
+      widget.onVisibleChange?.call(true);
+      return;
+    }
+    _resolveShowAnchor(point);
     _visible = true;
     widget.onVisibleChange?.call(true);
     _show();

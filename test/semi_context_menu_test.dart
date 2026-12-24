@@ -56,6 +56,7 @@ SemiContextMenu _menu({
   bool longPressEnabled = true,
   bool? visible,
   ValueChanged<bool>? onVisibleChange,
+  Offset? Function()? onShowAt,
   VoidCallback? onClickOutSide,
   VoidCallback? onEscKeyDown,
 }) => SemiContextMenu(
@@ -66,6 +67,7 @@ SemiContextMenu _menu({
   longPressEnabled: longPressEnabled,
   visible: visible,
   onVisibleChange: onVisibleChange,
+  onShowAt: onShowAt,
   onClickOutSide: onClickOutSide,
   onEscKeyDown: onEscKeyDown,
   child: child,
@@ -394,6 +396,146 @@ void main() {
       // notify, like SemiDropdown).
       expect(changes, [true]);
     });
+
+    testWidgets('onShowAt overrides the gesture anchor on each show', (
+      tester,
+    ) async {
+      var calls = 0;
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(
+          _menu(
+            nodes: _basicNodes(hits),
+            onShowAt: () {
+              calls += 1;
+              return const Offset(300, 400);
+            },
+            child: _trigger(),
+          ),
+        ),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+      expect(calls, 1);
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(302, 402),
+      );
+      // Re-triggering while open closes on down and opens on up; each new
+      // show consults onShowAt and still uses its returned position.
+      await _rightClickAt(tester, const Offset(300, 200));
+      expect(calls, 2);
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(302, 402),
+      );
+    });
+
+    testWidgets('a null onShowAt result falls back to the gesture anchor', (
+      tester,
+    ) async {
+      var calls = 0;
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(
+          _menu(
+            nodes: _basicNodes(hits),
+            onShowAt: () {
+              calls += 1;
+              return null;
+            },
+            child: _trigger(),
+          ),
+        ),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+      expect(calls, 1);
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(152, 122),
+      );
+    });
+
+    testWidgets('controlled shows call onShowAt once and use its position', (
+      tester,
+    ) async {
+      var calls = 0;
+      final changes = <bool>[];
+      final visible = ValueNotifier<bool>(true);
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, value, _) => _menu(
+              nodes: _basicNodes(hits),
+              visible: value,
+              onVisibleChange: changes.add,
+              onShowAt: () {
+                calls += 1;
+                return calls.isOdd
+                    ? const Offset(300, 400)
+                    : const Offset(200, 300);
+              },
+              child: _trigger(),
+            ),
+          ),
+        ),
+      );
+      await _settle(tester);
+      expect(calls, 1);
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(302, 402),
+      );
+
+      visible.value = false;
+      await _settle(tester);
+      visible.value = true;
+      await _settle(tester);
+      expect(calls, 2);
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(202, 302),
+      );
+      expect(changes, isEmpty);
+    });
+
+    testWidgets(
+      'controlled gesture show calls onShowAt once and overrides it',
+      (tester) async {
+        var calls = 0;
+        final changes = <bool>[];
+        final visible = ValueNotifier<bool>(false);
+        final hits = <String>[];
+        await tester.pumpWidget(
+          _app(
+            ValueListenableBuilder<bool>(
+              valueListenable: visible,
+              builder: (context, value, _) => _menu(
+                nodes: _basicNodes(hits),
+                visible: value,
+                onVisibleChange: (value) {
+                  changes.add(value);
+                  visible.value = value;
+                },
+                onShowAt: () {
+                  calls += 1;
+                  return const Offset(300, 400);
+                },
+                child: _trigger(),
+              ),
+            ),
+          ),
+        );
+        await _rightClickAt(tester, const Offset(150, 120));
+        expect(changes, [true]);
+        expect(calls, 1);
+        expect(
+          tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+          const Offset(302, 402),
+        );
+      },
+    );
 
     testWidgets('controlled hide animates without a build-phase error', (
       tester,
