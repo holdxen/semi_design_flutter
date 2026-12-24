@@ -11,7 +11,7 @@
 
 ## 实施进度
 
-> **口径说明（2026-12-24 复核）：** 本节及全文的“本轮验证/完成”与 1123/1221 passed 等计数均为 **2026-12-16 起的历史执行快照**，不是当前计数。当前验证（2026-12-24，wave146 后）：`flutter test test/monaco` **21275 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave146.log`）；选项注册表 **189 spec = 87/19/83**；独立审计 **86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE**；旧 78 条 gap registry **36 verified / 42 partial / 0 open**。当前计划与状态见 `MONACO_GAP_CLOSURE_PLAN.md`、`docs/monaco_parity/status.md`。
+> **口径说明（2026-12-24 复核）：** 本节及全文的“本轮验证/完成”与 1123/1221 passed 等计数均为 **2026-12-16 起的历史执行快照**，不是当前计数。当前验证（2026-12-24，wave148 后）：`flutter test test/monaco` **21338 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave148.log`）；选项注册表 **189 spec = 87/19/83**；独立审计 **86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE**；旧 78 条 gap registry **36 verified / 42 partial / 0 open**。当前计划与状态见 `MONACO_GAP_CLOSURE_PLAN.md`、`docs/monaco_parity/status.md`。
 
 - **M10 / WP0 初始基线完成（2026-12-16 快照）**：旧 gaps 78 项重新核对为 34 verified / 44 partial；新增 98 行 phase2 backlog（95 个有优先级差异 + 3 个低置信实机项）；确认 Flutter SDK 可运行，Phase 1 `test/monaco` 基线为 1123 passed / 118 skipped（2026-12-16 快照）。
 - **M11 首批（2026-12-16）**：修复 C1 深层括号透明色、E1 自动闭合保护、E2–E12/E15 输入语义主路径；主题按 Monaco 0.57 standalone token rules 重设；新增 Monaco token 主题生成器、空白字符主题色、minimap 长文档滚动窗口/居中点击/拖动、sticky scroll 点击、suggest fuzzy 与组件主题色。

@@ -1,6 +1,6 @@
 # Monaco 编辑器发布检查清单（M9 / 0.1.0；2026-12-16 快照 + 2026-12-24 当前计数）
 
-> **当前状态（2026-12-24，wave145 后；验证记录）**：`flutter test test/monaco` = **21173 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave145.log`）；options **189 spec = 87 implemented / 19 partial / 83 explicitException**（180 editor 82/17/81 + 7 model 4/1/2 + 2 standalone 1/1/0）；独立审计 **86 条：29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE**（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry **36 verified / 42 partial / 0 open**（`gaps_report.py`）。
+> **当前状态（2026-12-24，wave148 后；验证记录）**：`flutter test test/monaco` = **21338 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave148.log`）；options **189 spec = 87 implemented / 19 partial / 83 explicitException**（180 editor 82/17/81 + 7 model 4/1/2 + 2 standalone 1/1/0）；独立审计 **86 条：29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE**（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry **36 verified / 42 partial / 0 open**（`gaps_report.py`）。
 > 下方“已验证/发布前”清单与 2026-12-16 的测试基线、analyze 计数为 **M9 发布候选快照（历史）**；本轮只复跑了 `test/monaco` 全量日志与 options/gaps 报告，全仓 `flutter test`、`flutter analyze`、`tool/monaco_ci.sh` 与 benchmark 未复跑。
 >
 > 更新：2026-12-16（M9 基线快照）；选项计数于 2026-12-23 按当时注册表同步（历史记录）。
@@ -51,4 +51,4 @@ flutter test benchmark/monaco_interaction_benchmark_test.dart --reporter expande
 
 ## 结论
 
-**发布候选 0.1.0 的自动化门槛全部通过**（2026-12-16 M9 记录；2026-12-24 复核仅确认 `test/monaco` 21173/137、options 189=87/19/83 与旧 gaps 36/42，其余门禁沿用 M9 记录）；真实设备矩阵与 IME 人工验证尚未执行，按计划 §8 列为发布前必须人工完成的例外项。是否在未完成真机签字前对外发布由发布负责人决定。
+**发布候选 0.1.0 的自动化门槛全部通过**（2026-12-16 M9 记录；2026-12-24 复核仅确认 `test/monaco` 21338/137（wave148 日志）、options 189=87/19/83 与旧 gaps 36/42，其余门禁沿用 M9 记录）；真实设备矩阵与 IME 人工验证尚未执行，按计划 §8 列为发布前必须人工完成的例外项。是否在未完成真机签字前对外发布由发布负责人决定。

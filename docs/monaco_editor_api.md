@@ -1,8 +1,8 @@
 # Monaco Editor 公开 API 与实现状态
 
-> 最后更新：2026-12-24（wave146 文档同步；能力描述基线为 2026-12-16 M7/M8 自评，计数 2026-12-24 复核）
+> 最后更新：2026-12-24（wave148 后复核；能力描述基线为 2026-12-16 M7/M8 自评，计数 2026-12-24 复核）
 > 上游基线：VS Code `bfbf12b35b9`（1.148.0） / monaco-editor `85549d05`（0.57.0）
-> 当前验证（2026-12-24，wave145 后）：`flutter test test/monaco` **21173 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave145.log`）；options 189 spec = 87 implemented / 19 partial / 83 explicitException；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
+> 当前验证（2026-12-24，wave148 后）：`flutter test test/monaco` **21338 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave148.log`）；options 189 spec = 87 implemented / 19 partial / 83 explicitException；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
 > 对拍状态见 `docs/monaco_parity/status.md`；旧 backlog 见 `docs/monaco_parity/gaps.md`；Phase 2 剩余差异与逐条状态见 `docs/monaco_upstream_remaining_diff.md` 与 `docs/monaco_parity/phase2_backlog.md`；选项矩阵见 `docs/monaco_parity/options_matrix.md`。
 
 ## 1. 导出入口
@@ -92,7 +92,7 @@ python3 tool/monaco_parity/build_options_reference.py # 重新生成 options.jso
 python3 tool/monaco_parity/gaps_report.py
 ```
 
-当前基线（2026-12-24，wave145 后）：`flutter test test/monaco` **21173 passed / 137 skipped**（跳过项为缺 TextMate 语料）；options 189 spec = 87 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE；真实设备矩阵/IME 手测未执行（见发布检查清单）。
+当前基线（2026-12-24，wave148 后）：`flutter test test/monaco` **21338 passed / 137 skipped**（跳过项为缺 TextMate 语料；`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave148.log`）；options 189 spec = 87 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE；真实设备矩阵/IME 手测未执行（见发布检查清单）。
 2026-12-16 快照（历史）：全仓 `flutter test` 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；`flutter analyze` 0 errors/0 warnings；180 个上游 editor option key 默认值 0 diff。
 
 ## 9. 显式例外（摘要）

@@ -407,6 +407,10 @@ class CssNavigationAst {
         for (final CssNode child in part.children) {
           if (child.type == CssNodeType.tagSelector) {
             node.add(_identifierNode(child.start, child.end));
+          } else if (child.type == CssNodeType.identifier) {
+            // SCSS class name with embedded interpolation
+            // (`ClassSelector > Identifier > Interpolation`).
+            node.add(_scssIdentifierPart(child));
           }
         }
         segment.add(node);

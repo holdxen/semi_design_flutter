@@ -1779,14 +1779,25 @@ class _EditorMinimapState extends State<EditorMinimap> {
     _lastScrollTop = scroll.scrollTop;
     _lastContentHeight = scroll.contentHeight;
     if (!scrollTopChanged && !scrollHeightChanged) return;
+    bool visibilityChanged = false;
     if (widget.showSlider == MinimapShowSlider.mouseover && scrollTopChanged) {
+      visibilityChanged = !_sliderScrolling;
       _sliderScrolling = true;
       _scheduleSliderScrollingHide();
     }
     if (widget.autohide == MinimapAutohide.scroll) {
+      visibilityChanged = visibilityChanged || !_autohideScrollActive;
       _autohideScrollActive = true;
       _scheduleAutohideScrollHide();
     }
+    // `.slider-scrolling` / `.active` are widget state: the inner
+    // ListenableBuilder repaints the canvas from the live fields, but the
+    // whole-map `Opacity` (`_isMinimapVisible`) is computed in `State.build`.
+    // Rebuild on the false→true transitions so a standalone `EditorMinimap`
+    // (no host rebuild wrapper) becomes visible on the same frame as the
+    // scroll; further scrolls inside the window only reschedule the 500ms
+    // timers (the merged scroll listenable still repaints the painter).
+    if (visibilityChanged && mounted) setState(() {});
   }
 
   void _scheduleSliderScrollingHide() {

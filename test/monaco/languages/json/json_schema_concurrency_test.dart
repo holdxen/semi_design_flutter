@@ -61,6 +61,20 @@
 //     memo are cleared even when the inline body is unchanged. The port treats
 //     a changed inline body detected on per-call registration as this same
 //     configure, while re-registering unchanged bodies stays incremental.
+//   * (wave148) upstream `JSONValidation.configure` writes both switches on
+//     every configure (`jsonValidation.js:14-19`: `validationEnabled =
+//     raw.validate !== false`, `commentSeverity = raw.allowComments ?
+//     undefined : Error`; Monaco `jsonDefaults` uses `validate: true,
+//     allowComments: true`). `JsonLanguageService.configure(diagnostics:
+//     null)` / omitted therefore resets `validate` and `allowComments` to
+//     `true` instead of keeping a prior override, while the other persisted
+//     diagnostics options stay as configured. The service sync methods keep
+//     the stateless local path: passing the per-service cache conflicts with
+//     two existing sync-local tests (`json_schema_loading_test` publisher sync
+//     expects the no-service error after an async load; `json_schema_bundled_test`
+//     sync validate keeps the bundled body after resetSchema + a failed async
+//     retry). Direct `JsonSchemaResolver.resolve(cache:)` still reuses
+//     completed memos only.
 //
 // Expected step transcripts (requests after every step, reset booleans,
 // diagnostics) are captured from upstream by
@@ -87,6 +101,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
 import 'package:semi_design_flutter/src/monaco/languages/json/json.dart';
 
 const String _project = 'file:///work/project';
@@ -2408,5 +2423,90 @@ void main() {
         expect(service.validate('{'), isNotEmpty);
       },
     );
+
+    test('configure without diagnostics resets validate/allowComments to upstream defaults (wave148)', () {
+      // Upstream `JSONValidation.configure` writes both switches on every
+      // configure: `validate !== false` (default true) and `allowComments`
+      // (Monaco jsonDefaults / JSONValidation field default true). A null or
+      // omitted `diagnostics` must therefore not keep a previous
+      // `validate: false` / `allowComments: false`.
+      final JsonLanguageService service = JsonLanguageService(
+        languageId: 'json',
+        diagnostics: const JsonDiagnosticsOptions(
+          validate: false,
+          allowComments: false,
+          comments: null,
+          trailingCommas: null,
+          schemaValidation: JsonSeverity.ignore,
+          schemaRequest: JsonSeverity.ignore,
+        ),
+      );
+      const String commentText = '// comment\n{"a": 1}';
+      expect(service.validate('{'), isEmpty);
+      // `validate: false` suppresses every diagnostic, comments included.
+      expect(service.validate(commentText), isEmpty);
+
+      // Omitted argument.
+      service.configure();
+      expect(service.diagnosticsOptions.validate, isTrue);
+      expect(service.diagnosticsOptions.allowComments, isTrue);
+      // The remaining persisted options stay as configured (upstream
+      // JSONValidation.configure only writes validationEnabled/commentSeverity).
+      expect(service.diagnosticsOptions.schemaValidation, JsonSeverity.ignore);
+      expect(service.diagnosticsOptions.schemaRequest, JsonSeverity.ignore);
+      expect(service.validate('{'), isNotEmpty);
+      // With `comments` unset and allowComments reset to true, comments are
+      // tolerated again.
+      expect(service.validate(commentText), isEmpty);
+
+      // Explicit `allowComments: false` with validation enabled reports
+      // comments as errors; `diagnostics: null` resets that too.
+      service.configure(
+        diagnostics: const JsonDiagnosticsOptions(
+          validate: true,
+          allowComments: false,
+        ),
+      );
+      expect(service.validate('{'), isNotEmpty);
+      expect(service.validate(commentText), hasLength(1));
+      service.configure(diagnostics: null);
+      expect(service.diagnosticsOptions.validate, isTrue);
+      expect(service.diagnosticsOptions.allowComments, isTrue);
+      expect(service.validate(commentText), isEmpty);
+
+      // Explicit null also resets a previous `validate: false`.
+      service.configure(
+        diagnostics: const JsonDiagnosticsOptions(validate: false),
+      );
+      expect(service.validate('{'), isEmpty);
+      service.configure(diagnostics: null);
+      expect(service.diagnosticsOptions.validate, isTrue);
+      expect(service.validate('{'), isNotEmpty);
+    });
+
+    test('configure without diagnostics keeps the language jsonc defaults for other options', () {
+      final JsonLanguageService service = JsonLanguageService(
+        languageId: 'jsonc',
+        diagnostics: JsonDiagnosticsOptions.jsonc,
+      );
+      const String text = '// comment\n{"a": 1,}';
+      service.configure(
+        diagnostics: JsonDiagnosticsOptions.jsonc.copyWith(
+          validate: false,
+          allowComments: false,
+        ),
+      );
+      expect(service.validate(text), isEmpty);
+      service.configure();
+      expect(service.diagnosticsOptions.validate, isTrue);
+      expect(service.diagnosticsOptions.allowComments, isTrue);
+      // An explicit `comments: ignore` still overrides allowComments, and
+      // the jsonc trailing-comma warning default is preserved.
+      expect(service.diagnosticsOptions.comments, JsonSeverity.ignore);
+      final List<JsonDiagnostic> diagnostics = service.validate(text);
+      expect(diagnostics, hasLength(1));
+      expect(diagnostics.single.code, JsonErrorCode.trailingComma);
+      expect(diagnostics.single.severity, MarkerSeverity.warning);
+    });
   });
 }

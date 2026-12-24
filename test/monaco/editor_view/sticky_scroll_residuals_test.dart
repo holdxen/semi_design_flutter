@@ -155,7 +155,6 @@ void main() {
         SemiCodeEditor(
           controller: controller,
           scrollState: scroll,
-          foldingRegions: const <FoldingRegion>[],
         ),
       ),
     );
@@ -227,7 +226,6 @@ void main() {
         SemiCodeEditor(
           controller: controller,
           scrollState: scroll,
-          foldingRegions: const <FoldingRegion>[],
           documentSymbolService: service,
         ),
       ),
@@ -324,8 +322,9 @@ void main() {
         ),
       ),
     );
-    // Let the scheduled folding-range computation run.
-    await tester.pump();
+    // Let the scheduled folding-range computation run (the provider result now
+    // decides the sticky syntax source's validity, not just the registry).
+    await tester.pump(const Duration(milliseconds: 1));
     await tester.pump();
     scroll.setScrollPosition(top: 100);
     await tester.pump();
@@ -338,22 +337,23 @@ void main() {
   testWidgets('hidden candidates are filtered before the maxLineCount cap', (
     WidgetTester tester,
   ) async {
-    // View model hidden areas come from the collapsed fold 9..17 (hidden model
-    // lines 10..17). Outline: top-level `A` (13..17) and top-level `B`
-    // (15..20). `A`'s candidate (13, 16) is fully inside the hidden area,
-    // while `B`'s candidate (15, 19) spills past it and is kept
-    // (`end <= hiddenEnd + 1` fails for 19). At scrollTop 175 the viewport top
-    // is the fold header view row (view line 9): both candidates pass the
-    // `top`/`getTopForLineNumber` viewport test, so a cap of 1 distinguishes
-    // the two orders: old order lets hidden `A` take the slot and then drops
-    // it (no rows); upstream filters `A` in the candidate provider before the
-    // cap and keeps `B`.
+    // View model hidden areas come from the collapsed fold 2..6 (hidden model
+    // lines 3..6; view line count 16). Outline: top-level `A` (3..5) and
+    // top-level `B` (5..9). `A`'s candidate (3, 4) is fully inside the hidden
+    // area, while `B`'s candidate (5, 8) spills past it and is kept
+    // (`end <= hiddenEnd + 1` fails for 8). At scrollTop 28 the viewport top
+    // is the fold header view row (view line 2): both candidates pass the
+    // `top`/`getTopForLineNumber` viewport test and are valid rows under the
+    // wrapping-aware `viewLineCount` bound (3 and 5 <= 16), so a cap of 1
+    // distinguishes the two orders: old order lets hidden `A` take the slot
+    // and keeps row 3; upstream filters `A` in the candidate provider before
+    // the cap and keeps `B` (row 5).
     final DocumentSymbolService service = DocumentSymbolService();
     service.registry.register(
       selector: const LanguageSelector.language('dart'),
       provider: _FixedSymbolProvider(<DocumentSymbol>[
-        _symbol('A', 13, 17),
-        _symbol('B', 15, 20),
+        _symbol('A', 3, 5),
+        _symbol('B', 5, 9),
       ]),
     );
     final List<String> lines = <String>[
@@ -378,21 +378,21 @@ void main() {
           controller: controller,
           scrollState: scroll,
           foldingRegions: const <FoldingRegion>[
-            FoldingRegion(startLine: 9, endLine: 17, isCollapsed: true),
+            FoldingRegion(startLine: 2, endLine: 6, isCollapsed: true),
           ],
           documentSymbolService: service,
         ),
       ),
     );
     await tester.pump();
-    scroll.setScrollPosition(top: 175);
+    scroll.setScrollPosition(top: 28);
     await tester.pump();
     await _settle(tester);
 
     expect(_stickyRows(), findsNWidgets(1));
-    expect(_stickyRow(15), findsOneWidget);
-    expect(_rowText(15, 'line 15'), findsOneWidget);
-    expect(_stickyRow(13), findsNothing);
+    expect(_stickyRow(5), findsOneWidget);
+    expect(_rowText(5, 'line 5'), findsOneWidget);
+    expect(_stickyRow(3), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -417,7 +417,6 @@ void main() {
         SemiCodeEditor(
           controller: controller,
           scrollState: scroll,
-          foldingRegions: const <FoldingRegion>[],
         ),
       ),
     );
@@ -529,7 +528,6 @@ void main() {
         SemiCodeEditor(
           controller: controller,
           scrollState: scroll,
-          foldingRegions: const <FoldingRegion>[],
         ),
       ),
     );
@@ -569,7 +567,6 @@ void main() {
         SemiCodeEditor(
           controller: controller,
           scrollState: scroll,
-          foldingRegions: const <FoldingRegion>[],
         ),
       ),
     );

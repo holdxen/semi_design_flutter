@@ -89,7 +89,7 @@ python3 tool/monaco_parity/gaps_report.py
 flutter test benchmark/monaco_interaction_benchmark_test.dart --reporter expanded
 ```
 
-当前基线（2026-12-24，wave145 后）：`flutter test test/monaco` **21173 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave145.log`）；options 189 spec = 87 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
+当前基线（2026-12-24，wave148 后）：`flutter test test/monaco` **21338 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave148.log`）；options 189 spec = 87 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
 2026-12-16 M9 快照（历史）：`flutter test` 全仓 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；analyze 0 errors / 0 warnings；options 180/180 默认值 0 diff；gaps 78 verified / 0 open。
 
 若需回滚：本版本无存储/序列化格式变更；controller、widget 与 options 均无外部持久化状态。主要风险来自上面表格中的行为/默认值差异，按版本回退代码即可。

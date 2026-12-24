@@ -6,7 +6,7 @@
 > WP8-B（LSP 核心：分帧/JSON-RPC/传输/生命周期/同步/诊断）见 §1–§5；
 > WP8-F（LSP → 现有 language provider 桥）见 §6。
 
-> **当前验证（2026-12-24，wave146 后）**：`flutter test test/monaco/lsp` **287 passed / 0 failed**；`flutter test test/monaco` **21275 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave146.log`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
+> **当前验证（2026-12-24，wave148 后）**：`flutter test test/monaco/lsp` **287 passed / 0 failed**；`flutter test test/monaco` **21338 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave148.log`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
 
 ## 1. 范围
 

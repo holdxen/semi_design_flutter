@@ -114,7 +114,7 @@ Future<_Harness> _mount(
   String text = 'const a = 1;\nconst b = 2;\nconst c = 3;',
   String languageId = 'plaintext',
   MonacoEditorOptions? options,
-  List<FoldingRegion> foldingRegions = const <FoldingRegion>[],
+  List<FoldingRegion>? foldingRegions,
   LanguageConfigurationService? languageConfigurationService,
   double width = 500,
 }) async {
@@ -868,7 +868,6 @@ void main() {
         text: _pythonText,
         languageId: 'mylang',
         languageConfigurationService: service,
-        foldingRegions: const <FoldingRegion>[],
       );
       expect(registry.get('mylang'), same(_plainConfiguration));
 
@@ -953,7 +952,6 @@ void main() {
           text: _markerText,
           languageId: 'mylang',
           languageConfigurationService: service,
-          foldingRegions: const <FoldingRegion>[],
         );
 
         // The marker ranges are (1..4) and (5..7) with indent 0 throughout. At
@@ -1000,7 +998,6 @@ void main() {
             stickyScroll: true,
             foldingMaximumRegions: 4,
           ),
-          foldingRegions: const <FoldingRegion>[],
         );
         await _scrollToLines(tester, h.scroll, 2.0);
         expect(_stickyRows(), findsNWidgets(2));

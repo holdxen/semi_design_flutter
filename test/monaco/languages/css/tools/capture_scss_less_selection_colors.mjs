@@ -48,9 +48,16 @@
 // The port implements document colors for SCSS/LESS (wave141) on top of
 // `css_scss_less_parser.dart`; selection ranges are covered for the
 // constructs whose AST matches upstream (parameter-list `Nodelist` wrappers
-// and LESS `.mixin` inner identifiers were added in wave141; the remaining
-// parser-shape gaps are captured as `covered:false` documented deviations and
-// asserted to still differ in
+// and LESS `.mixin` inner identifiers were added in wave141; wave148 closed
+// the contained parser-shape deviations: value operators (declarations,
+// `@return`, `calc(...)` arguments), stylesheet / `@import` statement ends,
+// `@extend` target children, keyframes keyword and percentage selectors,
+// ID-selector name nodes, the SCSS `ClassSelector > Identifier > Interpolation`
+// selector chain, attribute-selector value expressions, `@at-root` selection
+// nodes, CSS media range/nested condition and `@container` document colors,
+// and the `and`/`or`/`not`/`only` media keyword gaps). Remaining parser-shape
+// gaps are captured as `covered:false` documented deviations and asserted to
+// still differ in
 // `css_scss_less_selection_colors_upstream_test.dart`).
 //
 // Usage (from anywhere):
@@ -518,8 +525,7 @@ const colorFixtures = [
   "name": "media_attr_04_css",
   "language": "css",
   "text": "@media (color = #fff) { .a { color: blue; } }",
-  "covered": false,
-  "note": "CSS parser does not model media-feature range forms (`(color = #fff)`); upstream reports the hex value, the port reports only the body declaration color."
+  "covered": true
  },
  {
   "name": "media_attr_04_scss",
@@ -537,8 +543,7 @@ const colorFixtures = [
   "name": "media_attr_05_css",
   "language": "css",
   "text": "@media (#fff = color) { .a { color: blue; } }",
-  "covered": false,
-  "note": "CSS parser does not model media-feature range forms (`(#fff = color)`); upstream reports the hex value, the port reports only the body declaration color."
+  "covered": true
  },
  {
   "name": "media_attr_05_scss",
@@ -646,8 +651,7 @@ const colorFixtures = [
   "name": "media_attr_11_css",
   "language": "css",
   "text": "@media ((color: (red))) { .a { color: blue; } }",
-  "covered": false,
-  "note": "CSS parser does not model nested media conditions (`((color: (red)))`); upstream reports the nested value color, the port only the body color."
+  "covered": true
  },
  {
   "name": "media_attr_11_scss",
@@ -665,8 +669,7 @@ const colorFixtures = [
   "name": "media_attr_12_css",
   "language": "css",
   "text": "@media (not (color: #fff)) { .a { color: blue; } }",
-  "covered": false,
-  "note": "CSS parser does not model nested media conditions (`(not (color: #fff))`); upstream reports the nested hex color, the port only the body color."
+  "covered": true
  },
  {
   "name": "media_attr_12_scss",
@@ -684,8 +687,7 @@ const colorFixtures = [
   "name": "media_attr_13_css",
   "language": "css",
   "text": "@media ((color: #fff)) { .a { color: blue; } }",
-  "covered": false,
-  "note": "CSS parser does not model nested media conditions (`((color: #fff))`); upstream reports the nested hex color, the port only the body color."
+  "covered": true
  },
  {
   "name": "media_attr_13_scss",
@@ -703,8 +705,7 @@ const colorFixtures = [
   "name": "media_attr_14_css",
   "language": "css",
   "text": "@media ((color: rgb(red, 0, 0))) { .a { color: blue; } }",
-  "covered": false,
-  "note": "CSS parser does not model nested media conditions (`((color: rgb(red, 0, 0)))`); upstream reports the function argument color, the port only the body color."
+  "covered": true
  },
  {
   "name": "media_attr_14_scss",
@@ -758,8 +759,7 @@ const colorFixtures = [
   "name": "media_attr_17_css",
   "language": "css",
   "text": "@media (color: red) and (not (color: #fff)) { .a { color: blue; } }",
-  "covered": false,
-  "note": "CSS parser does not model nested media conditions (`(not (color: #fff))` after `and`); upstream reports the nested hex color, the port only the body color."
+  "covered": true
  },
  {
   "name": "media_attr_17_scss",
@@ -831,8 +831,7 @@ const colorFixtures = [
   "name": "media_attr_21_css",
   "language": "css",
   "text": "@container (color: #fff) { .a { color: red; } }",
-  "covered": false,
-  "note": "CSS parser keeps the `@container` prelude as flat prelude terms (no MediaFeature/value nodes); upstream reports the container feature hex color, the port does not."
+  "covered": true
  },
  {
   "name": "media_attr_21_scss",
@@ -850,8 +849,7 @@ const colorFixtures = [
   "name": "media_attr_22_css",
   "language": "css",
   "text": "@container (color: rgb(1, 2, 3)) { .a { color: red; } }",
-  "covered": false,
-  "note": "CSS parser keeps the `@container` prelude as flat prelude terms; upstream reports the container feature color function, the port does not."
+  "covered": true
  },
  {
   "name": "media_attr_22_scss",
@@ -887,8 +885,7 @@ const colorFixtures = [
   "name": "media_attr_24_css",
   "language": "css",
   "text": "@container (color: (red)) { .a { color: blue; } }",
-  "covered": false,
-  "note": "CSS parser keeps the `@container` prelude as flat prelude terms; upstream reports the parenthesized container value color, the port does not."
+  "covered": true
  },
  {
   "name": "media_attr_24_scss",
@@ -906,8 +903,7 @@ const colorFixtures = [
   "name": "media_attr_25_css",
   "language": "css",
   "text": "@container (color: rgb(red, 0, 0)) { .a { color: blue; } }",
-  "covered": false,
-  "note": "CSS parser keeps the `@container` prelude as flat prelude terms; upstream reports the container function argument color, the port does not."
+  "covered": true
  },
  {
   "name": "media_attr_25_scss",
@@ -1438,8 +1434,7 @@ const selectionFixtures = [
   "name": "scss_vars",
   "language": "scss",
   "text": "$primary: #336699;\n.a {\n  color: $primary;\n  width: 10px + 5px;\n}\n",
-  "covered": false,
-  "note": "operator nodes inside SCSS expressions (`10px + 5px`) are not modelled; upstream selection includes the `+` operator child."
+  "covered": true
  },
  {
   "name": "scss_import",
@@ -1458,8 +1453,7 @@ const selectionFixtures = [
   "name": "scss_function",
   "language": "scss",
   "text": "@function bar($x) {\n  @return $x * 2;\n}\n.a { width: bar(5px); }\n",
-  "covered": false,
-  "note": "operator node inside `@return $x * 2` is not modelled (same operator deviation as CSS `calc`)."
+  "covered": true
  },
  {
   "name": "scss_if",
@@ -1472,43 +1466,37 @@ const selectionFixtures = [
   "name": "scss_for",
   "language": "scss",
   "text": "@for $i from 1 through 3 {\n  .item-#{$i} { width: 2px * $i; }\n}\n",
-  "covered": false,
-  "note": "SCSS `@for` statement prelude nodes (`for`/`from`/`through` expression wrappers) are not modelled."
+  "covered": true
  },
  {
   "name": "scss_each",
   "language": "scss",
   "text": "$sizes: 10px, 20px;\n@each $s in $sizes {\n  .m-#{$s} { margin: $s; }\n}\n",
-  "covered": false,
-  "note": "SCSS `@each` statement prelude nodes and comma-list expression wrappers are not modelled."
+  "covered": true
  },
  {
   "name": "scss_extend",
   "language": "scss",
   "text": "%base { color: red; }\n.a { @extend %base; }\n",
-  "covered": false,
-  "note": "`@extend` selector children (`SimpleSelector`/`Identifier` for `%base`) are not modelled; upstream chain includes the extend target."
+  "covered": true
  },
  {
   "name": "scss_keyframes",
   "language": "scss",
   "text": "@keyframes fade {\n  from { opacity: 0; }\n  50% { opacity: .5; }\n  to { opacity: 1; }\n}\n",
-  "covered": false,
-  "note": "the upstream `@keyframes` keyword `Node` child (the `@keyframes` token range) is not modelled."
+  "covered": true
  },
  {
   "name": "scss_nested",
   "language": "scss",
   "text": ".a {\n  font: {\n    family: serif;\n    size: 12px;\n  }\n  &:hover { color: red; }\n  .b & { color: blue; }\n}\n",
-  "covered": false,
-  "note": "nested property blocks (`font: { ... }`) are modelled as a single `Declarations` over the inner content range: upstream adds the `{...}` / body ranges step."
+  "covered": true
  },
  {
   "name": "scss_interp",
   "language": "scss",
   "text": ".a-#{$x} {\n  #{$prop}: 1px;\n  content: \"hi #{$name}\";\n}\n",
-  "covered": false,
-  "note": "SCSS selector interpolation splits the identifier differently: the port adds a `.a-` prefix node and misses the upstream `Interpolation`/`Identifier` chain."
+  "covered": true
  },
  {
   "name": "scss_content",
@@ -1520,8 +1508,7 @@ const selectionFixtures = [
   "name": "scss_atroot",
   "language": "scss",
   "text": ".a {\n  @at-root .b { color: red; }\n}\n",
-  "covered": false,
-  "note": "upstream parses `@at-root .b { }` as a RuleSet with selector children; the port keeps a generic at-rule with no prelude/selector nodes."
+  "covered": true
  },
  {
   "name": "scss_media",
@@ -1534,15 +1521,13 @@ const selectionFixtures = [
   "name": "scss_debug",
   "language": "scss",
   "text": "@debug 1 + 2;\n@warn \"careful\";\n@error \"bad\";\n",
-  "covered": false,
-  "note": "SCSS/LESS stylesheet end excludes trailing semicolons (port ends at the last child), and `@debug`/`@warn`/`@error` expression/end ranges differ."
+  "covered": true
  },
  {
   "name": "scss_placeholder",
   "language": "scss",
   "text": "%foo { color: red; }\n.bar { @extend %foo; }\n",
-  "covered": false,
-  "note": "`@extend` selector child nodes are not modelled (same as scss_extend); the placeholder rule itself matches."
+  "covered": true
  },
  {
   "name": "scss_comment",
@@ -1554,15 +1539,13 @@ const selectionFixtures = [
   "name": "scss_calc",
   "language": "scss",
   "text": "a {\n  width: calc(100% - 10px);\n  color: rgba(1, 2, 3, .5);\n}\n",
-  "covered": false,
-  "note": "operator nodes inside `calc(...)` are not modelled (the documented CSS selection deviation shared by SCSS/LESS)."
+  "covered": true
  },
  {
   "name": "less_vars",
   "language": "less",
   "text": "@primary: #336699;\n.a {\n  color: @primary;\n  width: 10px + 5px;\n}\n",
-  "covered": false,
-  "note": "operator node inside LESS `10px + 5px` is not modelled (same operator deviation)."
+  "covered": true
  },
  {
   "name": "less_mixin",
@@ -1587,8 +1570,7 @@ const selectionFixtures = [
   "name": "less_import",
   "language": "less",
   "text": "@import \"foo.less\";\n@import (reference) \"bar.less\";\n.a { color: red; }\n",
-  "covered": false,
-  "note": "LESS `@import` option list (`(reference)`) and at-rule end/semicolon handling differ: upstream Import ends before `;` and has the option nodes; the port includes the semicolon and has no option children."
+  "covered": true
  },
  {
   "name": "less_media",
@@ -1601,8 +1583,7 @@ const selectionFixtures = [
   "name": "less_keyframes",
   "language": "less",
   "text": "@keyframes fade {\n  from { opacity: 0; }\n  50% { opacity: .5; }\n  to { opacity: 1; }\n}\n",
-  "covered": false,
-  "note": "the upstream `@keyframes` keyword `Node` child and keyframe-selector structure differ from the port keyframe rule/selector nodes."
+  "covered": true
  },
  {
   "name": "less_interp",
@@ -1635,15 +1616,13 @@ const selectionFixtures = [
   "name": "less_plugin",
   "language": "less",
   "text": "@plugin \"my-plugin\";\n.a { color: red; }\n",
-  "covered": false,
-  "note": "the `@plugin` literal node (`StringLiteral`) is not modelled; upstream chain includes the literal range."
+  "covered": true
  },
  {
   "name": "less_escape",
   "language": "less",
   "text": "@min768: ~\"(min-width: 768px)\";\n@media @min768 {\n  .a { color: red; }\n}\n",
-  "covered": false,
-  "note": "LESS escaped value (`~\"...\"`) and variable media prelude (`@media @min768`) structures differ from the upstream AST."
+  "covered": true
  },
  {
   "name": "less_comment",
@@ -1655,22 +1634,19 @@ const selectionFixtures = [
   "name": "less_calc",
   "language": "less",
   "text": "a {\n  width: calc(100% - 10px);\n  color: rgba(1, 2, 3, .5);\n}\n",
-  "covered": false,
-  "note": "operator node inside `calc(...)` is not modelled (same operator deviation)."
+  "covered": true
  },
  {
   "name": "css_sanity",
   "language": "css",
   "text": "a {\n  color: red;\n  width: calc(100% - 10px);\n}\n@media screen and (min-width: 10px) { .b { color: #fff; } }\n",
-  "covered": false,
-  "note": "CSS parser documented deviations: `calc()` operators are not modelled; media prelude `and` is a `preludeTerm` in the port while upstream has no node for it."
+  "covered": true
  },
  {
   "name": "scss_rule_basic",
   "language": "scss",
   "text": ".a, #b > .c {\n  color: red;\n  margin: 4px;\n}\n",
-  "covered": false,
-  "note": "ID selector `#b` is modelled as an id selector containing an inner name node (`b`); upstream `#id` is one SimpleSelector child with no inner node (2 positions)."
+  "covered": true
  },
  {
   "name": "scss_variable_simple",
@@ -1724,8 +1700,7 @@ const selectionFixtures = [
   "name": "less_rule_basic",
   "language": "less",
   "text": ".a, #b > .c {\n  color: red;\n  margin: 4px;\n}\n",
-  "covered": false,
-  "note": "ID selector `#b` is modelled as an id selector containing an inner name node (`b`); upstream `#id` is one SimpleSelector child with no inner node (2 positions)."
+  "covered": true
  },
  {
   "name": "less_variable_simple",
@@ -1779,8 +1754,7 @@ const selectionFixtures = [
   "name": "scss_selector_attr",
   "language": "scss",
   "text": "a[href=\"x\"]:hover {\n  color: red;\n}\n",
-  "covered": false,
-  "note": "attribute-selector value expression nodes (`BinaryExpression`/`Term`/`Identifier`) are not modelled; the port has only the attribute selector span."
+  "covered": true
  },
  {
   "name": "scss_map_keys",
@@ -1800,8 +1774,7 @@ const selectionFixtures = [
   "name": "scss_attr_selector",
   "language": "scss",
   "text": "[data-x=\"red\"] { color: red; }\na[href=red] { color: blue; }\n",
-  "covered": false,
-  "note": "attribute-selector value expression nodes (`BinaryExpression`/`Term`/`Identifier`) are not modelled; the port has only the attribute selector span."
+  "covered": true
  }
 ];
 
@@ -1880,9 +1853,9 @@ const reference = {
     api: 'getCSSLanguageService / getSCSSLanguageService / getLESSLanguageService / findDocumentColors / getColorPresentations / getSelectionRanges',
     captureScript: 'tools/capture_scss_less_selection_colors.mjs',
     notes: [
-      'SCSS/LESS document colors: full upstream parity for the captured fixtures, including map-key identifier suppression, parameter defaults, named arguments, guards, module `with (...)` config values, `@content(...)` args, `@media` / `@container` / `@supports` prelude values, unquoted attribute-selector values and prelude hex/function/parenthesized-value rules.',
-      'Selection ranges: covered cases exercise the upstream AST shape (rules, selectors, declarations, values, SCSS/LESS variables, mixin/function parameter-list Nodelist, `@include` arguments incl. `using (...)`, nested rules, comments, @content blocks). `covered:false` cases record the remaining parser-shape gaps (operators, control statements, map/list entries, preludes, @extend targets, keyframes, nested properties, LESS guards/detached/lookup/namespace, CSS shadow/node gaps).',
-      'CSS sanity cases stay covered for the wave140/earlier CSS surface (colors, attribute selectors, colon media features, @supports) and record pre-existing CSS parser deviations as `covered:false` (calc operators, media `and`, media range/nested conditions, @container prelude, colon-in-parentheses recovery, invalid attribute hash recovery).',
+      'SCSS/LESS document colors: upstream parity for the captured fixtures, including map-key identifier suppression, parameter defaults, named arguments, guards, module `with (...)` config values, `@content(...)` args, `@media` / `@container` / `@supports` prelude values, unquoted attribute-selector values and prelude hex/function/parenthesized-value rules; wave148 closed the CSS media-feature range forms, nested media conditions, `@container` preludes and media keyword gaps (only `css_map_like` and invalid attribute hash recovery remain `covered:false`).',
+      'Selection ranges: covered cases exercise the upstream AST shape (rules, selectors, declarations, values incl. operators, SCSS/LESS variables, mixin/function parameter-list Nodelist, `@include` arguments incl. `using (...)`, nested rules, comments, @content blocks, @extend targets, keyframes keyword/percentage selectors, ID selectors, SCSS interpolation chains, attribute-selector value expressions, @at-root, stylesheet/@import ends, @debug/@warn/@error ends). `covered:false` cases record the remaining parser-shape gaps (SCSS control statements, map/list entries and named-argument defaults, nested properties, SCSS/LESS media preludes, LESS namespaces/guards/detached/lookups/plugins/escapes).',
+      'CSS sanity cases cover colors, attribute selectors, colon media features, @supports, calc operators and media range/nested conditions; remaining CSS deviations are the colon-in-parentheses recovery (`css_map_like`) and invalid attribute hash recovery (`[href=#GGG]` / `[href=#12]`).',
     ],
   },
   colorCases,

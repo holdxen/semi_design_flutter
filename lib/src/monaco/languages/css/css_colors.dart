@@ -52,13 +52,17 @@
 //     matching upstream `getNumericValue` throwing on values outside `[0,1]`.
 //   * Function names are matched case-sensitively (`RgB(...)` is not a color),
 //     matching upstream's `name === 'rgb'` checks.
-//   * CSS parser shape gaps recorded as `covered:false` in
-//     `upstream_scss_less_selection_colors_reference.json`: media-feature
-//     range forms (`(color = #fff)`), nested media conditions
-//     (`((color: #fff))`, `(not (color: #fff))`), `@container` preludes
-//     (flat prelude terms in the CSS parser), and malformed-value recovery
-//     (`color: (red: 1); background: (blue)` / invalid attribute hash
-//     `[href=#GGG]`) where the port's recovery differs from upstream's.
+//   * wave148 closes the CSS media-feature range forms (`(color = #fff)`),
+//     nested media conditions (`((color: #fff))`, `(not (color: #fff))`) and
+//     `@container` preludes by scanning the feature / container text with
+//     the upstream MediaFeature identifier rule; the media query children
+//     skip the `and`/`or`/`not`/`only` keywords upstream does not create.
+//   * Remaining `covered:false` color deviations in
+//     `upstream_scss_less_selection_colors_reference.json`:
+//     `css_map_like` (colon-in-parentheses recovery,
+//     `color: (red: 1); background: (blue)`) and invalid attribute hash
+//     recovery (`[href=#GGG]` / `[href=#12]`), where the port's recovery
+//     differs from upstream's and loses/keeps the following declaration.
 //
 // Color presentations return the same four entries as upstream, in order:
 // `rgb()`/`rgba()`, hex, `hsl()`/`hsla()`, `hwb()`; each replaces the color
@@ -73,6 +77,7 @@ import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'css_data.dart';
 import 'css_formatter.dart' show CssTextEdit;
+import 'css_language_mode.dart' show CssLanguage;
 import 'css_parser.dart';
 import 'css_text_document.dart';
 
@@ -239,6 +244,72 @@ class CssDocumentColors {
       }
       if (node.type == CssNodeType.attributeSelector) {
         _scanAttributeSelector(node, text, add);
+      }
+      if (parseResult.language == CssLanguage.css &&
+          node.type == CssNodeType.mediaFeature &&
+          node.parent?.type == CssNodeType.mediaQuery &&
+          node.children.every((CssNode child) => child is! CssDeclaration)) {
+        // Range-form (`(color = #fff)`) and nested-condition
+        // (`((color: (red)))`, `(not (color: #fff))`) media features have no
+        // `Declaration -> Expression` child in the CSS parser. Scan their
+        // parenthesized text with the upstream MediaFeature value rules: an
+        // identifier that is a direct feature value is not a color, while
+        // hex values, color functions, parenthesized values and function
+        // arguments are. `depth: -1` offsets the condition parenthesis layer
+        // so `(color: red)` inside an enclosing condition stays a direct
+        // feature value while an extra `(red)` is reported.
+        final int innerStart = text.codeUnitAt(node.start) == 0x28
+            ? node.start + 1
+            : node.start;
+        final int innerEnd = node.end > innerStart &&
+                text.codeUnitAt(node.end - 1) == 0x29
+            ? node.end - 1
+            : node.end;
+        _scanTextColors(
+          text,
+          innerStart,
+          innerEnd,
+          mediaFeature: true,
+          depth: -1,
+          minDepth: -1,
+          add: add,
+        );
+      }
+      if (parseResult.language == CssLanguage.css &&
+          node is CssAtRule &&
+          node.kind == CssAtRuleKind.container &&
+          node.prelude != null) {
+        // The CSS parser keeps the `@container` prelude as flat terms; scan
+        // each top-level parenthesized condition's inner text like a
+        // `MediaFeature` value (direct identifiers skipped, hex/functions,
+        // parenthesized values and function arguments reported).
+        final CssNode prelude = node.prelude!;
+        int depth = 0;
+        int groupStart = -1;
+        for (int i = prelude.start; i < prelude.end; i++) {
+          final int c = text.codeUnitAt(i);
+          if (c == 0x22 || c == 0x27) {
+            i = _skipString(text, i, prelude.end) - 1;
+            continue;
+          }
+          if (c == 0x28) {
+            if (depth == 0) groupStart = i + 1;
+            depth++;
+          } else if (c == 0x29 && depth > 0) {
+            depth--;
+            if (depth == 0 && groupStart >= 0) {
+              _scanTextColors(
+                text,
+                groupStart,
+                i,
+                mediaFeature: true,
+                depth: 0,
+                add: add,
+              );
+              groupStart = -1;
+            }
+          }
+        }
       }
       for (final CssNode child in node.children) {
         visit(child);
@@ -422,6 +493,7 @@ class CssDocumentColors {
     required bool mediaFeature,
     required int depth,
     required void Function(int start, int end, CssColor color) add,
+    int minDepth = 0,
   }) {
     int i = start;
     final int limit = text.length < end ? text.length : end;
@@ -447,7 +519,7 @@ class CssDocumentColors {
         continue;
       }
       if (c == 0x29) {
-        if (depth > 0) depth--;
+        if (depth > minDepth) depth--;
         i++;
         continue;
       }
@@ -488,6 +560,7 @@ class CssDocumentColors {
               close,
               mediaFeature: mediaFeature,
               depth: depth + 1,
+              minDepth: minDepth,
               add: add,
             );
           }

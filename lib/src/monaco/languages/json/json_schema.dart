@@ -291,14 +291,18 @@
 //     content still matches the current matched ids) when one exists; pending
 //     resolutions cannot be awaited and fall back to the stateless local
 //     subset. The `JsonLanguageService` sync methods do not pass a cache, so
-//     they keep their documented local/no-host behavior.
+//     they keep their documented local/no-host behavior (wave148 tried
+//     passing the per-service cache; existing sync-local tests conflict — see
+//     the `json_language_service.dart` header).
 //     Remaining divergence: the synchronous `resolve` cannot await a pending or
 //     host-loading resolution even with a cache (it reuses only completed
 //     `_resolvedOutcomes` entries); `JsonLanguageService.configure` takes a
 //     `JsonDiagnosticsOptions` for the upstream `validate`/`allowComments`/
-//     `comments` settings and keeps its current defaults when it is omitted;
-//     and the port's per-call association lists are an extension of upstream's
-//     configure-once settings. Per-call registration tracks inline body
+//     `comments` settings; an omitted/null `diagnostics` resets `validate` and
+//     `allowComments` to their upstream `true` defaults (wave148) while the
+//     other options stay as currently configured; and the port's per-call
+//     association lists are an extension of upstream's configure-once
+//     settings. Per-call registration tracks inline body
 //     content only: unchanged bodies (and association metadata edits such as
 //     `fileMatch` changes, or a new remote association) apply incrementally
 //     without clearing external handles, where upstream reconfiguring would

@@ -86,7 +86,7 @@ class _Harness {
   final MonacoEditorController controller;
   final FoldingRangeService? service;
 
-  Future<void> pump({List<FoldingRegion> foldingRegions = const <FoldingRegion>[]}) async {
+  Future<void> pump({List<FoldingRegion>? foldingRegions}) async {
     await tester.pumpWidget(
       _host(
         SemiCodeEditor(

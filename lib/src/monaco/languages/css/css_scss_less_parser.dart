@@ -559,10 +559,7 @@ class CssScssLessParser {
     _rootErrors.clear();
     _errorTokens.clear();
     final CssStylesheet sheet = _parseStylesheet();
-    if (sheet.children.isNotEmpty) {
-      sheet.start = sheet.children.first.start;
-      sheet.end = sheet.children.last.end;
-    } else {
+    if (sheet.children.isEmpty) {
       sheet.start = text.length;
       sheet.end = text.length;
     }
@@ -795,6 +792,12 @@ class CssScssLessParser {
     // once and then consumes following junk tokens without new diagnostics
     // until a statement parses again.
     bool inRecovery = false;
+    // Upstream `finish(Stylesheet)` uses `prevToken`, which only advances for
+    // tokens consumed by a parsed statement or the statement-loop semicolons
+    // (recovery `resync` scans tokens without touching `prevToken`). Track the
+    // end after each successful statement (plus its consumed `;`) so a
+    // trailing statement semicolon is included while recovery junk is not.
+    int lastStatementEnd = -1;
     while (!_atEnd) {
       if (_current.type == CssTokenType.semicolon) {
         // Empty statements between rules are tolerated without diagnostics.
@@ -837,7 +840,16 @@ class CssScssLessParser {
           // and reports `css-lcurlyexpected` at `;`, matching upstream).
           _emitRootError(CssErrorCode.semiColonExpected, _current);
         }
-        _consumeSemicolons();
+        int statementEnd = statement.end;
+        if (statement is CssAtRule && statement.semicolonOffset != null) {
+          statementEnd = laterEnd(
+            statementEnd,
+            statement.semicolonOffset! + 1,
+          );
+        }
+        final int semiEnd = _consumeSemicolons();
+        if (semiEnd > statementEnd) statementEnd = semiEnd;
+        lastStatementEnd = statementEnd;
         inRecovery = false;
       } else if (_index == before) {
         // Upstream `_parseStylesheet` recovery: unexpected top-level token
@@ -852,13 +864,21 @@ class CssScssLessParser {
       }
       if (_index == before) _advance();
     }
+    if (sheet.children.isNotEmpty) {
+      sheet.start = sheet.children.first.start;
+      sheet.end = lastStatementEnd > sheet.start
+          ? lastStatementEnd
+          : sheet.children.last.end;
+    }
     return sheet;
   }
 
-  void _consumeSemicolons() {
+  int _consumeSemicolons() {
+    int end = -1;
     while (_current.type == CssTokenType.semicolon) {
-      _advance();
+      end = _advance().end;
     }
+    return end;
   }
 
   CssNode? _parseStatement({required bool topLevel}) {
@@ -1270,10 +1290,15 @@ class CssScssLessParser {
       }
       _advance();
     }
+    final int contentEnd = laterEnd(at.end, _lastEnd);
     if (_current.type == CssTokenType.semicolon) {
       final CssToken semi = _advance();
       atRule.semicolonOffset = semi.start;
-      atRule.end = semi.end;
+      // Upstream `_parseImport` / `_completeParseImport` finishes before the
+      // terminator: `prevToken` is the last literal/media-query token and the
+      // `;` is consumed by the stylesheet loop, so the Import range excludes
+      // the semicolon (`@use`, which accepts `;` itself, keeps including it).
+      atRule.end = contentEnd;
     } else {
       atRule.end = laterEnd(at.end, _lastEnd);
     }
@@ -1837,7 +1862,10 @@ class CssScssLessParser {
       _emitError(CssErrorCode.stringLiteralExpected, _current);
       return atRule;
     }
-    _advance();
+    final CssToken literal = _advance();
+    // Upstream `_parsePlugin`: `node.addChild(_parseStringLiteral())`, so the
+    // quoted literal is a `StringLiteral` child of the Plugin node.
+    atRule.addChild(CssStringLiteral(literal.start, literal.end));
     if (_current.type == CssTokenType.semicolon) {
       final CssToken semi = _advance();
       atRule.semicolonOffset = semi.start;
@@ -2168,6 +2196,12 @@ class CssScssLessParser {
       lowerName: lower,
       kind: _classifyAtRule(lower),
     );
+    if (atRule.kind == CssAtRuleKind.keyframes) {
+      // Upstream `Keyframe` keeps the at-keyword as a child node after the
+      // identifier (`@keyframes` token range); the port only stores the
+      // identifier for symbols, so add the keyword leaf for selection ranges.
+      atRule.addChild(CssNode(CssNodeType.preludeTerm, at.start, at.end));
+    }
     // Upstream `Media` / `Container` / `Supports` parse their prelude into
     // `MediaFeature` / `Declaration` children; those value nodes contribute
     // document colors (`@media (color: #fff)`, `@supports (color: red)`).
@@ -2180,6 +2214,7 @@ class CssScssLessParser {
     } else if (atRule.kind == CssAtRuleKind.supports) {
       _captureSupportsPrelude(atRule);
     }
+    final int preludeStartIndex = _index;
     int paren = 0;
     int bracket = 0;
     while (!_atEnd) {
@@ -2214,6 +2249,32 @@ class CssScssLessParser {
       }
       _advance();
     }
+    if (atRule.lowerName == 'at-root') {
+      // Upstream parses `@at-root` as a RuleSet whose selector starts with an
+      // `@at-root [(with|without: ...)]` SelectorPlaceholder followed by any
+      // trailing selector. Keep the port's `CssAtRule` node (hover/symbols/
+      // navigation read it as an at-rule) but attach selection-visible
+      // nodes with the upstream ranges under non-selector node types so the
+      // hover node path keeps reaching the at-rule.
+      _addAtRootSelectionNodes(atRule, preludeStartIndex, _index);
+    }
+    if (atRule.kind == CssAtRuleKind.media) {
+      final List<CssToken> preludeTokens =
+          _tokens.sublist(preludeStartIndex, _index);
+      if (preludeTokens.length == 1 &&
+          preludeTokens.first.type == CssTokenType.atKeyword) {
+        // LESS `@media @min768`: upstream `MediaQuery` wraps the
+        // `VariableName` with the same range; selection sees one step before
+        // the at-rule. The tolerant port keeps no prelude node otherwise.
+        atRule.addChild(
+          CssNode(
+            CssNodeType.preludeTerm,
+            preludeTokens.first.start,
+            preludeTokens.first.end,
+          ),
+        );
+      }
+    }
     if (_current.type == CssTokenType.curlyL) {
       final CssDeclarations block = _parseDeclarations(
         keyframesBody: atRule.kind == CssAtRuleKind.keyframes,
@@ -2230,6 +2291,109 @@ class CssScssLessParser {
       atRule.end = _lastEnd > at.end ? _lastEnd : at.end;
     }
     return atRule;
+  }
+
+  /// Adds upstream-shaped selection nodes for SCSS `@at-root`:
+  /// `RuleSet > Selector > SimpleSelector(placeholder) + trailing
+  /// SimpleSelector`. The port keeps the enclosing `CssAtRule`; the attached
+  /// leaf nodes use `preludeTerm` / `compoundSelector` / `classSelector` /
+  /// `tagSelector` types, which hover, completion and symbol collectors do
+  /// not treat as selectors.
+  void _addAtRootSelectionNodes(
+    CssAtRule atRule,
+    int startIndex,
+    int endIndex,
+  ) {
+    final List<CssToken> tokens = _tokens.sublist(startIndex, endIndex);
+    final int keywordEnd = atRule.start + 1 + atRule.name.length;
+    int placeholderEnd = keywordEnd;
+    CssNode? queryIdentifier;
+    int next = 0;
+    if (tokens.isNotEmpty && tokens.first.type == CssTokenType.parenL) {
+      int depth = 0;
+      int close = -1;
+      for (int i = 0; i < tokens.length; i++) {
+        if (tokens[i].type == CssTokenType.parenL) depth++;
+        if (tokens[i].type == CssTokenType.parenR) {
+          depth--;
+          if (depth == 0) {
+            close = i;
+            break;
+          }
+        }
+      }
+      if (close >= 0) {
+        placeholderEnd = tokens[close].end;
+        next = close + 1;
+        for (int i = 0; i < close; i++) {
+          if (tokens[i].type == CssTokenType.colon &&
+              i + 1 < close &&
+              tokens[i + 1].type == CssTokenType.ident) {
+            queryIdentifier = CssNode(
+              CssNodeType.tagSelector,
+              tokens[i + 1].start,
+              tokens[i + 1].end,
+            );
+            break;
+          }
+        }
+      }
+    }
+    final List<CssToken> trailing =
+        next < tokens.length ? tokens.sublist(next) : <CssToken>[];
+    final int wrapperEnd =
+        trailing.isNotEmpty ? trailing.last.end : placeholderEnd;
+    final CssNode wrapper = CssNode(
+      CssNodeType.compoundSelector,
+      atRule.start,
+      wrapperEnd,
+    );
+    final CssNode placeholder = CssNode(
+      CssNodeType.preludeTerm,
+      atRule.start,
+      placeholderEnd,
+    );
+    if (queryIdentifier != null) placeholder.addChild(queryIdentifier);
+    wrapper.addChild(placeholder);
+    int k = 0;
+    while (k < trailing.length) {
+      final CssToken token = trailing[k];
+      if (token.type == CssTokenType.dot &&
+          k + 1 < trailing.length &&
+          trailing[k + 1].type == CssTokenType.ident &&
+          trailing[k + 1].start == token.end) {
+        final CssNode cls = CssNode(
+          CssNodeType.classSelector,
+          token.start,
+          trailing[k + 1].end,
+        );
+        cls.addChild(
+          CssNode(
+            CssNodeType.tagSelector,
+            trailing[k + 1].start,
+            trailing[k + 1].end,
+          ),
+        );
+        wrapper.addChild(cls);
+        k += 2;
+        continue;
+      }
+      if (token.type == CssTokenType.hash) {
+        wrapper.addChild(
+          CssNode(CssNodeType.idSelector, token.start, token.end),
+        );
+      } else if (token.type == CssTokenType.ident ||
+          token.type == CssTokenType.ampersand ||
+          token.type == CssTokenType.percent ||
+          token.type == CssTokenType.pipe ||
+          token.type == CssTokenType.star) {
+        wrapper.addChild(
+          CssNode(CssNodeType.tagSelector, token.start, token.end),
+        );
+      }
+      k++;
+    }
+    atRule.addChild(wrapper);
   }
 
   /// The token index of the first token after the current at-rule's prelude:
@@ -2793,6 +2957,17 @@ class CssScssLessParser {
         _advance();
         int end = token.end;
         CssNode? child;
+        if (_isScss) {
+          // Upstream SCSS `_parseClass` -> `_parseIdent`: the class name
+          // (`a-#{$x}` / `#{$x}-suffix`) is one Identifier node spanning the
+          // identifier segments and adjacent interpolations, wrapped in the
+          // ClassSelector (`ClassSelector > Identifier > Interpolation`).
+          final CssIdentifier? ident = _parseScssSelectorClassIdent();
+          if (ident != null) {
+            end = ident.end;
+            child = ident;
+          }
+        }
         if (_isLess &&
             (_isInterpolationStart() ||
                 (_current.type == CssTokenType.ident &&
@@ -2838,13 +3013,10 @@ class CssScssLessParser {
       if (token.type == CssTokenType.hash) {
         if (parts.isNotEmpty && token.leadingWhitespace) break;
         _advance();
-        final CssNode id = CssNode(CssNodeType.idSelector, token.start, token.end);
-        if (token.end - token.start > 1) {
-          id.addChild(
-            CssNode(CssNodeType.tagSelector, token.start + 1, token.end),
-          );
-        }
-        parts.add(id);
+        // Upstream `_parseHash` creates one IdentifierSelector node for the
+        // whole `#name` hash token (no inner name child), so selection inside
+        // the name resolves directly to the id selector span.
+        parts.add(CssNode(CssNodeType.idSelector, token.start, token.end));
         continue;
       }
       if (token.type == CssTokenType.colon) {
@@ -2893,6 +3065,55 @@ class CssScssLessParser {
       compound.addChild(part);
     }
     return compound;
+  }
+
+  /// SCSS class-name identifier with embedded `#{...}` interpolations
+  /// (`a-#{$x}`, `#{$name}-suffix`, `foo-#{$x}-bar`). Consumes adjacent
+  /// identifier segments, `-` joiners and interpolations with no whitespace
+  /// between them (upstream `_parseIdent` loop). Returns null when the token
+  /// after `.` cannot start a class name.
+  CssIdentifier? _parseScssSelectorClassIdent() {
+    if (!_isScss || _atEnd || _current.leadingWhitespace) return null;
+    if (_current.type != CssTokenType.ident && !_isInterpolationStart()) {
+      return null;
+    }
+    final int start = _current.start;
+    final List<CssNode> interpolations = <CssNode>[];
+    bool hasContent = false;
+    while (!_atEnd) {
+      if (_isInterpolationStart()) {
+        if (hasContent && _current.leadingWhitespace) break;
+        interpolations.add(_parseScssInterpolation());
+        hasContent = true;
+        continue;
+      }
+      if (_current.type == CssTokenType.ident) {
+        if (hasContent && _current.leadingWhitespace) break;
+        _advance();
+        hasContent = true;
+        continue;
+      }
+      if (_current.type == CssTokenType.delimiter &&
+          _current.text == '-' &&
+          !_current.leadingWhitespace &&
+          _isInterpolationStartAt(_index + 1)) {
+        _advance();
+        hasContent = true;
+        continue;
+      }
+      break;
+    }
+    if (!hasContent) return null;
+    final int end = _lastEnd;
+    final CssIdentifier identifier = CssIdentifier(
+      start,
+      end,
+      text.substring(start, end),
+    );
+    for (final CssNode interpolation in interpolations) {
+      identifier.addChild(interpolation);
+    }
+    return identifier;
   }
 
   /// LESS interpolated selector identifier after a `.` (`prefix-@{x}` /
@@ -2988,6 +3209,7 @@ class CssScssLessParser {
       open.start,
       open.end,
     );
+    final List<CssToken> innerTokens = <CssToken>[];
     while (!_atEnd) {
       final CssToken token = _current;
       if (token.type == CssTokenType.bracketR) {
@@ -3003,6 +3225,7 @@ class CssScssLessParser {
         final int interpolationEnd = _interpolationEndIndex(_index);
         while (!_atEnd && _index < interpolationEnd) {
           final CssToken interpolationToken = _advance();
+          innerTokens.add(interpolationToken);
           attribute.end = interpolationToken.end;
         }
         continue;
@@ -3015,9 +3238,90 @@ class CssScssLessParser {
         break;
       }
       _advance();
+      innerTokens.add(token);
       attribute.end = token.end;
     }
+    _addAttributeSelectorChildren(attribute, innerTokens);
     return attribute;
+  }
+
+  /// Adds the upstream `AttributeSelector` children: the attribute name
+  /// `Identifier`, the `Operator` (`=`, `~=`, `|=`, `^=`, `$=`, `*=`) and the
+  /// `BinaryExpression` wrapping the value (the first value token through the
+  /// last token before a trailing `i`/`s` case-sensitivity flag). The value
+  /// node is a single span: upstream's `BinaryExpression > Term > ...` all
+  /// share the value range, so selection collapses them.
+  void _addAttributeSelectorChildren(
+    CssNode attribute,
+    List<CssToken> tokens,
+  ) {
+    if (tokens.isEmpty) return;
+    int equalsIndex = -1;
+    for (int i = 0; i < tokens.length; i++) {
+      if (tokens[i].type == CssTokenType.equals) {
+        equalsIndex = i;
+        break;
+      }
+    }
+    int nameStart = tokens.first.start;
+    int nameEnd = tokens.last.end;
+    int opStart = -1;
+    int opEnd = -1;
+    int valueStart = -1;
+    int valueEnd = -1;
+    if (equalsIndex >= 0) {
+      final CssToken eq = tokens[equalsIndex];
+      opStart = eq.start;
+      opEnd = eq.end;
+      int nameLastIndex = equalsIndex - 1;
+      if (equalsIndex > 0) {
+        final CssToken prev = tokens[equalsIndex - 1];
+        final bool pairOperator = prev.end == eq.start &&
+            ((prev.type == CssTokenType.combinator && prev.text == '~') ||
+                prev.type == CssTokenType.pipe ||
+                prev.type == CssTokenType.caret ||
+                prev.type == CssTokenType.dollar ||
+                prev.type == CssTokenType.star);
+        if (pairOperator) {
+          opStart = prev.start;
+          nameLastIndex = equalsIndex - 2;
+        }
+      }
+      nameEnd = nameLastIndex >= 0
+          ? tokens[nameLastIndex].end
+          : tokens.first.start;
+      int valueFirst = equalsIndex + 1;
+      if (valueFirst < tokens.length) {
+        int valueLast = tokens.length - 1;
+        while (valueLast >= valueFirst) {
+          final CssToken t = tokens[valueLast];
+          final String lower = t.text.toLowerCase();
+          final bool flag = t.type == CssTokenType.ident &&
+              (lower == 'i' || lower == 's') &&
+              valueLast > valueFirst &&
+              tokens[valueLast - 1].end < t.start;
+          if (!flag) break;
+          valueLast--;
+        }
+        if (valueLast >= valueFirst) {
+          valueStart = tokens[valueFirst].start;
+          valueEnd = tokens[valueLast].end;
+        }
+      }
+    }
+    if (nameEnd > nameStart) {
+      attribute.addChild(
+        CssNode(CssNodeType.tagSelector, nameStart, nameEnd),
+      );
+    }
+    if (opStart >= 0 && opEnd > opStart) {
+      attribute.addChild(CssNode(CssNodeType.tagSelector, opStart, opEnd));
+    }
+    if (valueStart >= 0 && valueEnd > valueStart) {
+      attribute.addChild(
+        CssNode(CssNodeType.tagSelector, valueStart, valueEnd),
+      );
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -3078,7 +3382,16 @@ class CssScssLessParser {
         _restoreState(mark);
         return null;
       }
-      selectors.addChild(CssSelector(partFirst.start, _lastEnd));
+      // Upstream `_parseKeyframeSelector` parses a percentage directly (no
+      // child node), while `from`/`to` are `Identifier` children of the
+      // `KeyframeSelector`. The port models the identifier part as a
+      // `Selector`; skip the child for a percentage-only part so selection
+      // inside `50%` stops at the selector rule itself.
+      final String partText = text.substring(partFirst.start, _lastEnd).trim();
+      final bool percentageOnly = RegExp(r'^[0-9.]+%$').hasMatch(partText);
+      if (!percentageOnly) {
+        selectors.addChild(CssSelector(partFirst.start, _lastEnd));
+      }
       if (_current.type == CssTokenType.comma) {
         _advance();
         continue;
@@ -3092,7 +3405,9 @@ class CssScssLessParser {
     selectors.end = _lastEnd;
     final CssDeclarations declarations = _parseDeclarations(styleRuleBody: true);
     final CssRuleSet rule = CssRuleSet(listStart, declarations.end);
-    rule.addChild(selectors);
+    if (selectors.children.isNotEmpty) {
+      rule.addChild(selectors);
+    }
     rule.selectorList = selectors;
     rule.addChild(declarations);
     rule.declarations = declarations;
@@ -4929,15 +5244,51 @@ class CssScssLessParser {
   CssNode? _parseExtendsReference() {
     final CssToken at = _advance(); // `@extend`
     int end = at.end;
+    final List<CssToken> tail = <CssToken>[];
     // Parse the selector-ish tail up to `;`/`}`/EOF.
     while (!_atEnd &&
         _current.type != CssTokenType.semicolon &&
         _current.type != CssTokenType.curlyR &&
         _current.type != CssTokenType.curlyL) {
+      tail.add(_current);
       end = _advance().end;
     }
     final int nodeEnd = laterEnd(at.end, end);
-    return CssExtendsReference(at.start, nodeEnd);
+    final CssExtendsReference reference =
+        CssExtendsReference(at.start, nodeEnd);
+    // Upstream `_parseExtends`: `selectors.addChild(_parseSimpleSelector())`
+    // for every comma separated target (a `Nodelist` with `-1` offsets wraps
+    // them but does not participate in `findChildAtOffset`). The port keeps a
+    // child node per target so selection inside `%base` / `.blue` includes the
+    // target step; `!optional` is excluded.
+    final List<CssToken> currentTarget = <CssToken>[];
+    void addTarget() {
+      if (currentTarget.isEmpty) return;
+      int targetEnd = currentTarget.last.end;
+      // Drop the `!optional` suffix from the target span.
+      for (int i = 0; i < currentTarget.length; i++) {
+        if (currentTarget[i].type == CssTokenType.bang) {
+          targetEnd = i == 0 ? currentTarget.first.start : currentTarget[i - 1].end;
+          break;
+        }
+      }
+      if (targetEnd > currentTarget.first.start) {
+        reference.addChild(
+          CssNode(CssNodeType.tagSelector, currentTarget.first.start, targetEnd),
+        );
+      }
+      currentTarget.clear();
+    }
+
+    for (final CssToken token in tail) {
+      if (token.type == CssTokenType.comma) {
+        addTarget();
+      } else {
+        currentTarget.add(token);
+      }
+    }
+    addTarget();
+    return reference;
   }
 
   int laterEnd(int a, int b) => a > b ? a : b;
@@ -4993,15 +5344,10 @@ class CssScssLessParser {
     while (!_atEnd) {
       if (_current.type == CssTokenType.comma) {
         if (stopAtComma) break;
-        final CssToken comma = _advance();
-        expression.addChild(
-          CssTerm(
-            start: comma.start,
-            end: comma.end,
-            value: comma.text,
-            kind: CssTermKind.other,
-          ),
-        );
+        // Upstream `_parseExpr` accepts the comma between binary expressions
+        // without attaching a node (comma-separated values are separate
+        // `BinaryExpression` children of the `Expression`).
+        _advance();
       }
       if (!_parseValueBinaryExprInto(expression)) break;
     }
@@ -5016,12 +5362,31 @@ class CssScssLessParser {
   /// and does not consume it.
   bool _parseValueBinaryExprInto(CssValueExpression expression) {
     if (!_parseValueTermInto(expression)) return false;
+    final int operatorStart = _current.start;
     if (!_parseValueOperator()) return true;
+    expression.addChild(
+      CssTerm(
+        start: operatorStart,
+        end: _lastEnd,
+        value: text.substring(operatorStart, _lastEnd),
+        kind: CssTermKind.other,
+      ),
+    );
     if (!_parseValueTermInto(expression)) {
       _emitError(CssErrorCode.termExpected, _current);
       return true;
     }
-    while (_parseValueOperator()) {
+    while (true) {
+      final int nextOperatorStart = _current.start;
+      if (!_parseValueOperator()) break;
+      expression.addChild(
+        CssTerm(
+          start: nextOperatorStart,
+          end: _lastEnd,
+          value: text.substring(nextOperatorStart, _lastEnd),
+          kind: CssTermKind.other,
+        ),
+      );
       if (!_parseValueTermInto(expression)) {
         _emitError(CssErrorCode.termExpected, _current);
         break;
@@ -5940,6 +6305,25 @@ class CssScssLessParser {
             end: token.end,
             value: token.text,
             kind: CssTermKind.hash,
+          ),
+        );
+        continue;
+      }
+      if (token.type == CssTokenType.slash ||
+          token.type == CssTokenType.star ||
+          token.type == CssTokenType.equals ||
+          token.type == CssTokenType.combinator ||
+          token.type == CssTokenType.delimiter ||
+          (token.type == CssTokenType.percent && _isScss)) {
+        // Upstream parses a function argument as an `Expression` whose
+        // `BinaryExpression` carries `Operator` children (`calc(100% - 10px)`).
+        _advance();
+        args.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.other,
           ),
         );
         continue;

@@ -94,6 +94,7 @@ import '../language/document_highlight.dart';
 import '../language/document_link.dart';
 import '../language/document_range_semantic_tokens.dart';
 import '../language/document_symbol.dart';
+import '../language/sticky_folding_source.dart';
 import '../language/sticky_scroll_model.dart';
 import '../diff/string_edit.dart' show TextReplacement;
 import '../language/formatting.dart' show MonacoTextEdit;
@@ -776,8 +777,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.onAnnounce,
     this.extraKeybindings = const <KeybindingRule>[],
     this.decorations = const <EditorDecoration>[],
-    this.collapsedRegions = const <FoldingRegion>[],
-    this.foldingRegions = const <FoldingRegion>[],
+    this.collapsedRegions,
+    this.foldingRegions,
     this.revealLine,
     this.dropIntoEditor,
     this.dropIntoEditorEnabled = true,
@@ -1262,10 +1263,14 @@ class SemiCodeEditor extends StatefulWidget {
   /// its foldable ranges from the registered [FoldingRangeProvider]s.
   ///
   /// The service is only consulted when neither [foldingRegions] nor
-  /// [collapsedRegions] is given: an explicit range list is the host's own
-  /// folding model and is never overwritten. Provider results refresh on
-  /// content, model, language and provider-registry changes, are version
-  /// guarded, and are truncated by `editor.foldingMaximumRegions`.
+  /// [collapsedRegions] is supplied (`null`): any non-null range list —
+  /// including an explicit empty one — is the host's own folding model and is
+  /// never overwritten. Provider results refresh on content, model, language
+  /// and provider-registry changes, are version guarded, and are truncated by
+  /// `editor.foldingMaximumRegions`. An all-null provider result is INVALID
+  /// for the sticky syntax folding candidate and falls back to indentation
+  /// there, while the normal folding model applies upstream's
+  /// `SyntaxRangeProvider` indentation fallback (`folding.ts:289`).
   final FoldingRangeService? foldingRangeService;
 
   /// Called when a code lens is clicked; the host resolves the command id.
@@ -1379,12 +1384,24 @@ class SemiCodeEditor extends StatefulWidget {
   /// bookkeeping follows widget updates and disposal.
   final List<EditorDecorationCollection> decorationCollections;
 
-  /// Host-provided collapsed fold regions (e.g. editable diff hiding unchanged lines).
-  final List<FoldingRegion> collapsedRegions;
+  /// Host-provided collapsed fold regions (e.g. editable diff hiding unchanged
+  /// lines).
+  ///
+  /// `null` means the host did not supply a list; an explicit empty list is a
+  /// present (empty) folding model, mirroring upstream's valid empty
+  /// `FoldingRegions` (`sanitizeRanges([])`). See [foldingRegions].
+  final List<FoldingRegion>? collapsedRegions;
 
   /// All foldable regions (collapsed or expanded) for gutter fold controls.
-  /// When empty, [collapsedRegions] is used as the region list.
-  final List<FoldingRegion> foldingRegions;
+  ///
+  /// When non-empty, it wins over [collapsedRegions] as the region list; when
+  /// empty, [collapsedRegions] is used if it has regions. Any non-null list —
+  /// including an explicit empty one — is a PRESENT folding source for sticky
+  /// scroll (`StickyFoldingSource.present`): the sticky folding candidate
+  /// builds a VALID empty model and stops the indentation fallback. Only
+  /// `null` (not supplied) leaves the source ABSENT, so the sticky chain can
+  /// try indentation / folding-range providers.
+  final List<FoldingRegion>? foldingRegions;
 
   /// Model line the editor should scroll minimally into view when it changes.
   ///
@@ -1499,6 +1516,21 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// wiring such as [MonacoEditorController.languageConfigurationService].
   MonacoEditorController get controllerForTest;
 
+  /// `ViewModel.setHiddenAreas` hook: hides the given 1-based model line
+  /// ranges `[startLineNumber, endLineNumberExclusive)` on the editor's
+  /// projection (upstream's arbitrary hidden-area path, e.g. the diff
+  /// editor's unchanged-region hiding), then rebuilds.
+  ///
+  /// Upstream `StickyLineCandidateProvider` listens to
+  /// `editor.onDidChangeHiddenAreas` and re-runs `update()`;
+  /// `getCandidateStickyLinesIntersecting` filters candidates against
+  /// `editor._getViewModel()?.getHiddenAreas()`. Tests use this hook to
+  /// observe that an arbitrary hidden area filters sticky candidates just
+  /// like a collapsed fold's hidden lines.
+  void setHiddenAreasForTest(
+    Iterable<({int startLineNumber, int endLineNumberExclusive})> areas,
+  );
+
   /// Lowers/restores the `TextModel._MODEL_SYNC_LIMIT` used by the
   /// section-header detector's `isTooLargeForSyncing()` guard, so tests can
   /// exercise the guard without building a 50 MB document.
@@ -1523,6 +1555,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   @override
   MonacoEditorController get controllerForTest => _controller;
+
+  @override
+  void setHiddenAreasForTest(
+    Iterable<({int startLineNumber, int endLineNumberExclusive})> areas,
+  ) {
+    _viewModel.setHiddenAreas(areas);
+    // Upstream `editor.onDidChangeHiddenAreas` -> `StickyLineCandidateProvider
+    // .update()`: a hidden-area change is a new candidate model.
+    _invalidateStickyModel();
+    _scheduleStickyModelRefresh(immediate: true);
+    setState(() {});
+  }
 
   /// Creates the internally owned controller with its own
   /// [LanguageConfigurationService] wrapping [defaultLanguageConfigurations],
@@ -2602,11 +2646,33 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   final List<MonacoDisposable> _stickySymbolRegistrySubscriptions =
       <MonacoDisposable>[];
 
+  /// The sticky folding candidate's syntax source, computed from the matching
+  /// `FoldingRangeService` providers by the last folding refresh
+  /// (`provideFoldingRangesOrNull`).
+  ///
+  /// This is the source `resolveStickyFoldingSource` sees for the
+  /// provider-driven case: `StickyFoldingSource.absent` when every matching
+  /// provider returned `null` (upstream `SyntaxRangeProvider` with no
+  /// indentation fallback -> `compute` null -> INVALID -> sticky tries
+  /// indentation), and `StickyFoldingSource.present` (possibly empty) when at
+  /// least one provider returned an array. The normal folding model's
+  /// indentation fallback (`FoldingController.getRangeProvider` ->
+  /// `SyntaxRangeProvider` with `IndentRangeProvider`) is deliberately NOT
+  /// stored here: indentation fallback folds are not a syntax folding source.
+  ///
+  /// Reset to absent on model/language changes, folding-range service swaps
+  /// and provider-registry changes, so a stale result never keeps the source
+  /// valid for another language/provider set.
+  StickyFoldingSource _stickyFoldingProviderSource =
+      const StickyFoldingSource.absent();
+
   /// Synchronous folding / indentation models and the inputs they were built
   /// from. They back the sticky widget while the async chain is pending and
   /// are the whole model when no symbol service is configured.
   StickyModel? _stickyFoldingModel;
   List<FoldingRegion>? _stickyFoldingModelSource;
+  List<FoldingRegion>? _stickyFoldingModelRegionsInput;
+  List<FoldingRegion>? _stickyFoldingModelRegionsCache;
   StickyModel? _stickyIndentationModel;
   List<StickyRange>? _stickyIndentationModelSource;
   List<StickyRange>? _stickyIndentationScopesCache;
@@ -3912,15 +3978,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// like upstream. An editor with neither explicit ranges nor a service keeps
   /// no foldable regions (deviation: upstream always has the indentation
   /// fallback; the port requires the host to opt in).
+  ///
+  /// A non-null host list is explicit even when empty (`foldingRegions: []`
+  /// is a PRESENT, valid empty model), so presence is resolved through
+  /// [stickyFoldingSourceFromExplicitRanges] rather than `.isNotEmpty`.
+  StickyFoldingSource get _widgetExplicitFoldingSource =>
+      stickyFoldingSourceFromExplicitRanges(
+        foldingRegions: widget.foldingRegions,
+        collapsedRegions: widget.collapsedRegions,
+      );
+
   void _syncFoldingSourceFromWidget() {
-    final bool explicit =
-        widget.foldingRegions.isNotEmpty || widget.collapsedRegions.isNotEmpty;
-    _foldingFromComputed = !explicit && _computedFoldingSourceEnabled;
-    _foldingRegions = explicit
-        ? (widget.foldingRegions.isNotEmpty
-              ? widget.foldingRegions
-              : widget.collapsedRegions)
-        : const <FoldingRegion>[];
+    final StickyFoldingSource explicit = _widgetExplicitFoldingSource;
+    _foldingFromComputed = !explicit.isPresent && _computedFoldingSourceEnabled;
+    _foldingRegions = explicit.regions ?? const <FoldingRegion>[];
   }
 
   /// Whether the host opted into computed folds: a provider service or the
@@ -3936,9 +4007,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///
   /// An explicit host range list keeps owning the model either way.
   void _selectFoldingSource() {
-    final bool explicit =
-        widget.foldingRegions.isNotEmpty || widget.collapsedRegions.isNotEmpty;
-    final bool computed = !explicit && _computedFoldingSourceEnabled;
+    final StickyFoldingSource explicit = _widgetExplicitFoldingSource;
+    final bool computed = !explicit.isPresent && _computedFoldingSourceEnabled;
     if (computed == _foldingFromComputed) return;
     _foldingFromComputed = computed;
     _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
@@ -3949,7 +4019,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     // The host opted back into its own list (or removed the service): drop the
     // computed ranges and return to the host model.
-    _foldingRegions = widget.collapsedRegions;
+    _foldingRegions = explicit.regions ?? const <FoldingRegion>[];
     _viewModel.setCollapsedRegions(
       _foldingRegions.where((FoldingRegion region) => region.isCollapsed),
     );
@@ -3966,6 +4036,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (service == null) return;
     _foldingRegistrySubscription = service.registry.onDidChange(() {
       if (!mounted) return;
+      // Upstream `StickyModelFromCandidateSyntaxFoldingProvider` rebuilds its
+      // `SyntaxRangeProvider` from the new provider set
+      // (`foldingRangeProvider.onDidChange` -> `_updateProvider`): the last
+      // computed provider source belongs to the old set.
+      _setStickyFoldingProviderSource(const StickyFoldingSource.absent());
       _scheduleFoldingRanges();
     });
   }
@@ -4004,6 +4079,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `FoldingController.getRangeProvider`: `_useFoldingProviders` is false
       // for `indentation`, and the `IndentRangeProvider` is also the fallback
       // when no provider matches the model.
+      // No syntax folding source: the sticky folding candidate is INVALID and
+      // the sticky chain tries its own indentation provider.
+      _setStickyFoldingProviderSource(const StickyFoldingSource.absent());
       _applyIndentFoldingRanges();
       return;
     }
@@ -4014,9 +4092,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final CancellationTokenSource source = CancellationTokenSource();
     _foldingToken = source;
     final CancellationToken token = source.token;
-    final List<MonacoFoldingRange> ranges;
+    final List<MonacoFoldingRange>? ranges;
     try {
-      ranges = await service.provideFoldingRanges(
+      // Upstream sticky folding candidate has no indentation fallback:
+      // `collectSyntaxRanges` keeps `rangeData === null` when every provider
+      // returned `null`, which makes the sticky folding model INVALID. The
+      // normal folding model keeps upstream's `SyntaxRangeProvider`
+      // indentation fallback (`folding.ts:289`), applied below.
+      ranges = await service.provideFoldingRangesOrNull(
         controller: _controller,
         token: token,
       );
@@ -4030,6 +4113,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         languageId != _controller.languageId) {
       return;
     }
+    if (ranges == null) {
+      // Every matching provider returned `null` (or failed/was cancelled):
+      // the sticky folding candidate's source is INVALID, while the normal
+      // folding model falls back to the indentation provider like upstream
+      // `SyntaxRangeProvider` with its `IndentRangeProvider` fallback.
+      _setStickyFoldingProviderSource(const StickyFoldingSource.absent());
+      _applyIndentFoldingRanges();
+      return;
+    }
+    // Any array result — even `[]` or one whose ranges were all impossible —
+    // is a PRESENT (valid) sticky folding source (`sanitizeRanges([])` still
+    // produces a `FoldingRegions`; `isModelValid` only rejects `null`).
+    _setStickyFoldingProviderSource(
+      StickyFoldingSource.present(<FoldingRegion>[
+        for (final MonacoFoldingRange range in ranges)
+          FoldingRegion(
+            startLine: range.startLine,
+            endLine: range.endLine,
+            kind: foldingRegionKindOf(range.kind),
+          ),
+      ]),
+    );
     _lastComputedFoldingRanges = ranges;
     _applyComputedFoldingRanges(ranges);
   }
@@ -5159,6 +5264,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `documentSymbolProvider.onDidChange` / model-switch counterpart: a
       // different symbol service, language or folding source needs a fresh
       // sticky model.
+      if (!identical(
+            oldWidget.foldingRangeService,
+            widget.foldingRangeService,
+          ) ||
+          oldWidget.languageId != widget.languageId) {
+        // The stored syntax source belongs to the previous provider set or
+        // language; a stale result must not keep the sticky folding candidate
+        // valid (upstream rebuilds its `SyntaxRangeProvider` on provider or
+        // model changes).
+        _setStickyFoldingProviderSource(const StickyFoldingSource.absent());
+      }
       _subscribeStickySymbolProviders();
       _invalidateStickyModel();
       _scheduleStickyModelRefresh(immediate: true);
@@ -5506,26 +5622,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       oldWidget.foldingRangeService,
       widget.foldingRangeService,
     );
-    final bool explicitRanges =
-        widget.foldingRegions.isNotEmpty || widget.collapsedRegions.isNotEmpty;
+    final StickyFoldingSource explicitSource = _widgetExplicitFoldingSource;
+    final bool explicitRanges = explicitSource.isPresent;
     bool foldingStateChanged = false;
     bool scheduleProviderRefresh = false;
     if (explicitRanges) {
       // An explicit range list is the host's folding model (upstream
-      // `restoreViewState`); it replaces a provider-driven set.
-      if (_foldingFromComputed) {
+      // `restoreViewState`); it replaces a provider-driven set. Any non-null
+      // list — including an explicit empty one — is present (`isPresent`),
+      // not inferred from `.isNotEmpty`.
+      final List<FoldingRegion> resolvedRegions = explicitSource.regions!;
+      if (_foldingFromComputed || foldingChanged) {
         _foldingFromComputed = false;
-        foldingStateChanged = true;
-      }
-      if (foldingChanged && widget.foldingRegions.isNotEmpty) {
-        _foldingRegions = widget.foldingRegions;
+        _foldingRegions = resolvedRegions;
         foldingStateChanged = true;
       } else if (collapsedChanged) {
-        if (widget.foldingRegions.isEmpty) {
-          _foldingRegions = widget.collapsedRegions;
+        if (widget.foldingRegions == null || widget.foldingRegions!.isEmpty) {
+          _foldingRegions = resolvedRegions;
         } else {
           final Set<int> collapsedStarts = <int>{
-            for (final FoldingRegion region in widget.collapsedRegions)
+            for (final FoldingRegion region
+                in widget.collapsedRegions ?? const <FoldingRegion>[])
               if (region.isCollapsed) region.startLine,
           };
           _foldingRegions = <FoldingRegion>[
@@ -5547,7 +5664,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _currentModelHasFoldedImports = false;
         scheduleProviderRefresh = true;
       } else {
-        _foldingRegions = widget.collapsedRegions;
+        _foldingRegions = const <FoldingRegion>[];
         foldingStateChanged = true;
       }
     }
@@ -5574,7 +5691,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _applyConfiguredCommandHistoryLength();
   }
 
-  bool _sameFoldingRegions(List<FoldingRegion> a, List<FoldingRegion> b) {
+  bool _sameFoldingRegions(
+    List<FoldingRegion>? a,
+    List<FoldingRegion>? b,
+  ) {
+    if (identical(a, b)) return true;
+    if (a == null || b == null) return false;
     if (a.length != b.length) return false;
     for (int i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;
@@ -7138,6 +7260,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `onDidChangeModel` / `onDidChangeModelLanguage`: the sticky model
       // belongs to the previous document, so `updateStickyModelProvider`
       // rebuilds the chain and `update()` re-queries it.
+      // The syntax folding source computed for the previous document/language
+      // must not stay valid for the new one (a language with a matching
+      // provider would otherwise reuse stale ranges until the refresh lands).
+      _setStickyFoldingProviderSource(const StickyFoldingSource.absent());
       _invalidateStickyModel();
       _scheduleStickyModelRefresh(immediate: true);
     } else if (change.content) {
@@ -24930,19 +25056,67 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return raw is String ? raw : 'outlineModel';
   }
 
-  /// Upstream `editor._getViewModel()?.getHiddenAreas()`: the hidden model
-  /// ranges of the current fold projection, which the sticky candidate
+  /// Upstream `editor._getViewModel()?.getHiddenAreas()`: the merged hidden
+  /// model ranges of the current projection, which the sticky candidate
   /// provider filters against (caller-side, like
-  /// `StickyLineCandidateProvider.getCandidateStickyLinesIntersecting`).
+  /// `StickyLineCandidateProvider.getCandidateStickyLinesIntersecting` ->
+  /// `filterHiddenRanges`).
   ///
-  /// A collapsed fold region hides `startLine + 1 .. endLine` (the header
-  /// stays visible); the view model's collapsed region list is the port's
-  /// hidden-range model.
-  List<StickyRange> _stickyHiddenRanges() => <StickyRange>[
-    for (final FoldingRegion region in _viewModel.collapsedRegions)
-      if (region.endLine > region.startLine)
-        StickyRange(region.startLine + 1, region.endLine),
-  ];
+  /// The view model's hidden lines come from two places, and upstream merges
+  /// both through `ViewModel.setHiddenAreas` (`hiddenAreasModel` +
+  /// `normalizeLineRanges`, `viewModelLines.ts:1035`):
+  ///
+  ///  * collapsed fold regions, which hide `startLine + 1 .. endLine` (the
+  ///    header stays visible);
+  ///  * arbitrary `ViewModel.setHiddenAreas` lines (`_viewModel.hiddenAreas`),
+  ///    which hide the whole range with no header — the diff editor's
+  ///    unchanged-region hiding is the upstream user of this path.
+  ///
+  /// Both are coalesced into sorted, non-overlapping inclusive ranges exactly
+  /// like `normalizeLineRanges` (adjacent ranges merge), so a candidate that
+  /// spans two adjacent hidden pieces is filtered like upstream.
+  List<StickyRange> _stickyHiddenRanges() {
+    final List<StickyRange> ranges = <StickyRange>[
+      for (final FoldingRegion region in _viewModel.collapsedRegions)
+        if (region.endLine > region.startLine)
+          StickyRange(region.startLine + 1, region.endLine),
+    ];
+    final List<int> hiddenLines = _viewModel.hiddenAreas.toList()..sort();
+    int index = 0;
+    while (index < hiddenLines.length) {
+      final int start = hiddenLines[index];
+      int end = start;
+      while (index + 1 < hiddenLines.length &&
+          hiddenLines[index + 1] == end + 1) {
+        index++;
+        end = hiddenLines[index];
+      }
+      ranges.add(StickyRange(start, end));
+      index++;
+    }
+    if (ranges.length <= 1) return ranges;
+    ranges.sort((StickyRange a, StickyRange b) {
+      final int byStart = a.startLineNumber.compareTo(b.startLineNumber);
+      if (byStart != 0) return byStart;
+      return a.endLineNumber.compareTo(b.endLineNumber);
+    });
+    final List<StickyRange> merged = <StickyRange>[];
+    for (final StickyRange range in ranges) {
+      if (merged.isNotEmpty &&
+          range.startLineNumber <= merged.last.endLineNumber + 1) {
+        final StickyRange last = merged.removeLast();
+        merged.add(
+          StickyRange(
+            last.startLineNumber,
+            math.max(last.endLineNumber, range.endLineNumber),
+          ),
+        );
+      } else {
+        merged.add(range);
+      }
+    }
+    return merged;
+  }
 
   /// The foldable region whose header is [line], for the sticky folding icon
   /// (`stickyScrollWidget._renderFoldingIconForLine` looks the line up in the
@@ -25002,16 +25176,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         service: symbolService,
         controller: _controller,
       ),
-      folding: StickyModelFromFoldingProvider(
-        regions: () => _sortedFoldRegions,
+      // Upstream `StickyModelFromCandidateSyntaxFoldingProvider`: the folding
+      // candidate reads its own syntax source (`regions` is `null` when the
+      // source is INVALID, any list - even empty - when it is VALID). The
+      // legacy `isProviderValid` hook is no longer needed: presence is
+      // expressed by the resolved source's `regions`.
+      folding: StickyModelFromFoldingProvider.fromSource(
+        source: () => _stickyFoldingSource,
         versionId: versionId,
         languageId: languageId,
-        // Upstream `StickyModelFromCandidateSyntaxFoldingProvider.isProviderValid`:
-        // the provider exists only while a folding source is selected for the
-        // model. A source with zero ranges is still VALID (empty sticky model
-        // stops the chain); no source is INVALID and the chain tries
-        // indentation.
-        isProviderValid: () => _stickyFoldingSourceAvailable,
       ),
       indentation: StickyModelFromIndentationProvider(
         scopes: _stickyIndentationScopes,
@@ -25038,6 +25211,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // Upstream `StickyLineCandidateProvider.onDidChangeStickyScroll` clears
     // `_showEndForLine`: a new candidate model ends the end-line preview.
     _stickyShowEndForLine = null;
+  }
+
+  /// Installs the provider-driven sticky syntax source computed by
+  /// `_refreshFoldingRanges` (or drops it on a model/language/provider
+  /// change).
+  ///
+  /// A validity/payload change invalidates the sticky model and rebuilds
+  /// immediately: the synchronous fallback must reflect the new source while
+  /// the async candidate chain (`StickyModelProvider.update`) is re-scheduled.
+  /// An absent source lets the sticky chain try its own indentation provider;
+  /// a present source (even with zero regions) keeps the valid folding model
+  /// and stops the chain.
+  void _setStickyFoldingProviderSource(StickyFoldingSource source) {
+    final StickyFoldingSource previous = _stickyFoldingProviderSource;
+    final bool changed =
+        previous.isPresent != source.isPresent ||
+        (source.isPresent && !identical(previous.regions, source.regions));
+    _stickyFoldingProviderSource = source;
+    if (!changed) return;
+    _invalidateStickyModel();
+    _scheduleStickyModelRefresh();
+    if (mounted) setState(() {});
   }
 
   /// Schedules `StickyModelProvider.update()`.
@@ -25177,30 +25372,68 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return _stickyIndentationModelForBuild();
   }
 
-  /// Upstream `StickyModelFromCandidateSyntaxFoldingProvider.isProviderValid`
-  /// plus `_updateProvider`: the folding candidate exists while there is a
-  /// folding source for the model. In the port that is the host's explicit
-  /// range list (the explicit list wins over computed folds in
-  /// `_syncFoldingSourceFromWidget`), or a registered `FoldingRangeService`
-  /// provider for the current language.
+  /// The sticky folding candidate's source, resolved from the editor's
+  /// inputs (`resolveStickyFoldingSource`).
   ///
-  /// `editor.foldingStrategy: 'indentation'` without a folding range provider
-  /// is NOT a syntax folding source: the sticky chain then goes to its own
-  /// indentation candidate, like upstream's `StickyModelFromCandidateSyntaxFoldingProvider`
-  /// which is built from `FoldingController.getFoldingRangeProviders`.
-  bool get _stickyFoldingSourceAvailable {
-    if (widget.foldingRegions.isNotEmpty ||
-        widget.collapsedRegions.isNotEmpty) {
-      return true;
+  ///  * an explicit host folding model ([SemiCodeEditor.foldingRegions] /
+  ///    [SemiCodeEditor.collapsedRegions]) is present — even when the host
+  ///    supplied an empty list;
+  ///  * otherwise a matching `FoldingRangeService` provider set contributes
+  ///    [_stickyFoldingProviderSource]: present when at least one provider
+  ///    returned an array (possibly empty), absent when every provider
+  ///    returned `null` (upstream `collectSyntaxRanges` -> `null`, INVALID);
+  ///  * no explicit model and no matching provider -> absent (INVALID).
+  ///
+  /// `editor.foldingStrategy: 'indentation'` never queries the providers, so
+  /// its computed fold set is not a syntax folding source either (the sticky
+  /// chain uses its own indentation candidate); the normal folding model's
+  /// indentation fallback folds are deliberately not stored in
+  /// [_stickyFoldingProviderSource].
+  StickyFoldingSource get _stickyFoldingSource => resolveStickyFoldingSource(
+    languageId: _controller.languageId,
+    foldingRegions: widget.foldingRegions,
+    collapsedRegions: widget.collapsedRegions,
+    foldingRangeService: widget.foldingRangeService,
+    providerSource: _stickyFoldingProviderSource,
+  );
+
+  /// Sorted, foldable regions of [source] for the sticky folding model.
+  ///
+  /// Upstream `_fromFoldingRegions` walks the provider's `FoldingRegions`
+  /// (start ascending, outer before inner). Host lists are sorted/filtered
+  /// like `_sortedFoldRegions` so the same containment walk works and invalid
+  /// one-line regions never become scopes. Cached per source-list identity.
+  List<FoldingRegion> _stickyFoldingRegionsForSource(
+    List<FoldingRegion> source,
+  ) {
+    final List<FoldingRegion>? cached = _stickyFoldingModelRegionsCache;
+    if (cached != null && identical(source, _stickyFoldingModelRegionsInput)) {
+      return cached;
     }
-    final FoldingRangeService? service = widget.foldingRangeService;
-    return service != null &&
-        service.registry.hasProvidersFor(_controller.languageId);
+    final List<FoldingRegion> sorted = source
+        .where((FoldingRegion region) => region.isFoldable)
+        .toList();
+    sorted.sort((FoldingRegion a, FoldingRegion b) {
+      final int byStart = a.startLine.compareTo(b.startLine);
+      if (byStart != 0) return byStart;
+      return b.endLine.compareTo(a.endLine);
+    });
+    _stickyFoldingModelRegionsInput = source;
+    _stickyFoldingModelRegionsCache = sorted;
+    return sorted;
   }
 
   StickyModel? _stickyFoldingModelForBuild() {
-    if (!_stickyFoldingSourceAvailable) return null;
-    final List<FoldingRegion> regions = _sortedFoldRegions;
+    final StickyFoldingSource source = _stickyFoldingSource;
+    if (!source.isPresent) return null;
+    // The candidate builds from the resolved source's own ranges, NOT from
+    // `_sortedFoldRegions`: that list also contains the normal folding
+    // model's indentation fallback / manual ranges, which are not a syntax
+    // folding source. An absent source stays null even when those folds
+    // exist.
+    final List<FoldingRegion> regions = _stickyFoldingRegionsForSource(
+      source.regions!,
+    );
     if (identical(regions, _stickyFoldingModelSource)) {
       return _stickyFoldingModel;
     }
@@ -25467,6 +25700,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _foldingRegionsRevision,
       doc.getVersionId(),
       _viewModel,
+      _viewModel.viewLineCount,
+      _viewModel.hiddenAreas,
       _scroll.scrollTop,
       _scroll.viewportHeight,
       maxLineCount,
@@ -25840,7 +26075,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
     final Color? border = _theme.colorOrNull('editorStickyScroll.border');
     final Document doc = _controller.model;
+    // Syntax spans are keyed to the document's model lines
+    // (`_stickyLineText` -> `spansFor(totalLines:)`), while row validity is
+    // upstream `viewModel.getLineCount()`, i.e. the projection's view line
+    // count (wrapping-aware; equal to the document line count only without
+    // wrapping/hidden areas).
     final int totalLines = doc.getLineCount();
+    final int viewLineCount = _viewModel.viewLineCount;
     final ViewLayout layout = _viewLayout();
     final double lineHeight = layout.defaultLineHeight;
     // Upstream `_findRenderingData` swaps the previewed candidate line for
@@ -25854,15 +26095,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // valid in the view model contribute to the widget height; the widget's
     // `_renderRootNode` skips the invalid rows (`lineNumber > viewLineCount`).
     // When no candidate is valid, `totalHeight === 0` clears the widget.
-    // The port bounds by the document's line count (upstream bounds by
-    // `viewModel.getLineCount()`, which equals the document line count at EOF
-    // without wrapping), so the unclamped `lineCount + 1` end line is always
-    // the invalid case that gets skipped.
+    // `viewLineCount` is `viewModel.getLineCount()` upstream (wrapping-aware),
+    // so with wrapping the unclamped EOF preview `lineCount + 1` can still be
+    // <= the view line count and is rendered instead of skipped; without
+    // wrapping/hidden areas the two counts are equal and it stays invalid.
     final List<double> rowTops = List<double>.filled(lines.length, 0);
     int renderedCount = 0;
     for (int i = 0; i < lines.length; i++) {
       final int displayLine = displayLines[i];
-      if (displayLine < 1 || displayLine > totalLines) continue;
+      if (displayLine < 1 || displayLine > viewLineCount) continue;
       rowTops[i] = renderedCount * lineHeight +
           (i == lines.length - 1 ? lastLineRelativePosition : 0);
       renderedCount++;
@@ -25926,7 +26167,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 child: Stack(
                   children: <Widget>[
                     for (int i = lines.length - 1; i >= 0; i--)
-                      if (displayLines[i] >= 1 && displayLines[i] <= totalLines)
+                      if (displayLines[i] >= 1 &&
+                          displayLines[i] <= viewLineCount)
                         Positioned(
                           top: rowTops[i],
                           left: 0,

@@ -1578,6 +1578,16 @@ class CssParser {
     while (i < tokens.length) {
       final CssToken token = tokens[i];
       if (token.type == CssTokenType.ident) {
+        final String lower = token.text.toLowerCase();
+        if (lower == 'and' || lower == 'or' || lower == 'not' || lower == 'only') {
+          // Upstream media/supports conditions treat these as keywords
+          // between the condition operands (no node of their own): the
+          // media query's children are its media type identifier and
+          // `MediaCondition` operands; a supports condition's children are
+          // its nested `SupportsCondition` operands.
+          i++;
+          continue;
+        }
         parent.addChild(
           CssTerm(
             start: token.start,
@@ -1899,6 +1909,13 @@ class CssParser {
           token.type == CssTokenType.bang) {
         break;
       }
+      if (token.type == CssTokenType.comma) {
+        // Upstream `_parseExpr` accepts commas between binary expressions
+        // without creating a node; comma-separated values are distinct
+        // expression children.
+        _advance();
+        continue;
+      }
       // `ident:` indicates the next declaration's property (missing `;`).
       if (token.type == CssTokenType.ident &&
           _peek(1).type == CssTokenType.colon &&
@@ -2147,6 +2164,26 @@ class CssParser {
             end: token.end,
             value: token.text,
             kind: CssTermKind.string,
+          ),
+        );
+        continue;
+      }
+      if (token.type == CssTokenType.slash ||
+          token.type == CssTokenType.star ||
+          token.type == CssTokenType.equals ||
+          token.type == CssTokenType.combinator ||
+          token.type == CssTokenType.delimiter ||
+          token.type == CssTokenType.percent) {
+        // Upstream parses a function argument as an `Expression` whose
+        // `BinaryExpression` carries `Operator` children (`calc(100% - 10px)`),
+        // while the comma between `FunctionArgument`s is a gap, not a node.
+        _advance();
+        args.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.other,
           ),
         );
         continue;

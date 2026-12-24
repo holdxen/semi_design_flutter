@@ -147,6 +147,14 @@
 //     `_resolvedOutcomes` memo when a caller explicitly passes a
 //     `JsonSchemaCache` (wave140), but the service's sync methods keep the
 //     stateless local path documented above.
+//     (wave148 tried passing the per-service cache from the sync methods; two
+//     existing sync-local tests conflict: `json_schema_loading_test` expects
+//     `JsonDiagnosticsPublisher.validate` to report the no-service error after
+//     an async load memoized the remote schema, and
+//     `json_schema_bundled_test` expects sync `validate` to keep using the
+//     bundled body after resetSchema cleared the contribution handle and an
+//     async retry memoized the failed load. The service sync methods therefore
+//     still call `resolve` without a cache.)
 //     In-place `resolveSchemaContent` mutation is modelled by private
 //     per-handle working copies on the cache (wave140): a recreated
 //     multi-`fileMatch` combined handle re-resolves an inline branch that an
@@ -317,10 +325,18 @@ class JsonLanguageService {
   /// Replaces the configured [schemas] with [schemas] (empty by default, so
   /// `configure()` without arguments clears every external schema and keeps
   /// only the bundled draft contributions, like upstream with no `schemas`
-  /// setting) and, when [diagnostics] is non-null, replaces the default
-  /// [diagnosticsOptions] (an omitted [diagnostics] keeps the current defaults;
-  /// pass a full `JsonDiagnosticsOptions` to mirror upstream's
-  /// `validate`/`allowComments`/`comments` settings).
+  /// setting). [diagnostics], when non-null, replaces the default
+  /// [diagnosticsOptions] (pass a full `JsonDiagnosticsOptions` to mirror
+  /// upstream's `validate`/`allowComments`/`comments` settings). An omitted or
+  /// null [diagnostics] still runs upstream `JSONValidation.configure`: it
+  /// resets `validate` and `allowComments` to their upstream defaults (both
+  /// `true`, like Monaco's `jsonDefaults` / the `JSONValidation` field
+  /// defaults), instead of keeping a prior `validate: false` /
+  /// `allowComments: false`; the remaining options of the current
+  /// [diagnosticsOptions] (explicit `comments`/`trailingCommas`/
+  /// `schemaValidation`/`schemaRequest` severities and hosting callbacks) are
+  /// left untouched, so `configure({schemas})` keeps matching upstream's
+  /// per-document settings while resetting the two validation switches.
   ///
   /// Every external handle is replaced before the inline bodies are registered:
   /// cached and pending host loads, resolved-schema memos, mutated working
@@ -338,7 +354,9 @@ class JsonLanguageService {
     JsonDiagnosticsOptions? diagnostics,
   }) {
     this.schemas = List<JsonSchemaAssociation>.of(schemas);
-    if (diagnostics != null) diagnosticsOptions = diagnostics;
+    diagnosticsOptions =
+        diagnostics ??
+        diagnosticsOptions.copyWith(validate: true, allowComments: true);
     _schemaCache.configure(this.schemas);
   }
 

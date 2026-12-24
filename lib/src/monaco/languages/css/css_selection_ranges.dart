@@ -36,32 +36,36 @@
 //     mixin/function parameter lists, `@include` arguments incl. named
 //     arguments and `using (...)`, nested rules, comments, `@content` blocks)
 //     match upstream for *all* queried positions;
-//   * the remaining SCSS/LESS parser-shape gaps are captured as
-//     `covered:false` deviations in
+//   * wave148 closed the contained SCSS/LESS parser-shape gaps: value
+//     operators (declarations, `@return`, `calc(...)` arguments), stylesheet
+//     and `@import` statement ends, `@extend` target children, the keyframes
+//     keyword and percentage selectors, ID-selector name nodes, the SCSS
+//     `ClassSelector > Identifier > Interpolation` selector chain,
+//     attribute-selector value expressions, `@at-root` selection nodes,
+//     nested-property / detached-ruleset body-range skipping (mirroring
+//     upstream's equal-range `NestedProperties` / `BodyDeclaration` wrapper),
+//     and LESS plugin literal / media variable prelude nodes. The references
+//     now record 46 covered + 10 `covered:false` selection fixtures and
+//     210 covered + 7 `covered:false` color fixtures.
+//   * the remaining `covered:false` selection gaps in
 //     `test/monaco/languages/css/reference/
-//     upstream_scss_less_selection_colors_reference.json` (operators,
-//     `@import`/`@use` ends, control statements, map/list entries, `@extend`
-//     targets, keyframes, nested properties, interpolation, `@at-root`,
-//     media preludes, `@debug`/`@warn`/`@error`, LESS namespaces/guards/
-//     detached rulesets/lookups/plugins/escapes, attribute-selector values,
-//     ID selector inner nodes).
+//     upstream_scss_less_selection_colors_reference.json` are SCSS control
+//     statements (`@if`/`@each`), map/list entries and parameter/named
+//     argument wrappers, SCSS/LESS media prelude ASTs, and LESS namespaces /
+//     guards / lookups / mixin references.
 //
-// Documented deviations (shared CSS + SCSS/LESS):
-//   * operator/expression nodes inside function and pseudo arguments are not
-//     modeled (e.g. the `-` in `calc(100% - 10px)` or the `+`/`1` in
-//     `:nth-child(2n + 1)`); the arguments node and its identifier/number
-//     terms are exposed instead;
-//   * upstream `SupportsCondition` wrapper nodes are not in the shared CSS
-//     selection tree (completion uses a separate completion-only condition
-//     tree stored on `CssAtRule.supportsCondition`);
-//   * CSS parser media preludes expose `and` as a `preludeTerm` while upstream
-//     has no node for it.
+// Shared limits: operator nodes inside pseudo arguments (`:nth-child(2n + 1)`)
+// are not modeled; `@supports` uses equal-range prelude/feature nodes in place
+// of upstream's `SupportsCondition` wrappers (completion keeps its separate
+// `CssAtRule.supportsCondition` tree); CSS media preludes skip the
+// `and`/`or`/`not`/`only` keyword nodes upstream does not create.
 //
 // Pure Dart: `CssParseResult`, `Position`, `Range`; no Flutter/controller.
 
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'css_parser.dart';
+import 'css_scss_less_parser.dart' show CssVariableDeclaration;
 import 'css_text_document.dart';
 
 /// One selection range with a link to the next outer range (upstream
@@ -126,7 +130,23 @@ class CssSelectionRanges {
           continue;
         }
         if (current.type == CssNodeType.declarations) {
-          if (offset > current.start && offset < current.end) {
+          // Upstream wraps a SCSS nested-property body in a `NestedProperties`
+          // node and a LESS detached ruleset body in an `Undefined`
+          // (`BodyDeclaration`) node with the *same* range as the
+          // `Declarations`. That equal-range parent is skipped before the
+          // "inside the braces" step, so the upstream chain has no separate
+          // inner range for these two bodies. The port attaches the
+          // `Declarations` directly to the declaration; mirror the upstream
+          // skip here.
+          final CssNode? parent = current.parent;
+          final bool wrappedByDeclaration =
+              (parent is CssDeclaration &&
+                  parent.nestedProperties == current) ||
+              (parent is CssVariableDeclaration &&
+                  parent.detachedRuleSet == current);
+          if (!wrappedByDeclaration &&
+              offset > current.start &&
+              offset < current.end) {
             applicable.add((start: current.start + 1, end: current.end - 1));
           }
         }

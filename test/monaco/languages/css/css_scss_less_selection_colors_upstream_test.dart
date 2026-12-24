@@ -31,9 +31,16 @@
 // The oracle was captured node by node by
 // `tools/capture_scss_less_selection_colors.mjs` into
 // `reference/upstream_scss_less_selection_colors_reference.json`
-// (217 color cases: 199 covered parity + 18 documented deviations;
-// 56 selection cases: 23 covered + 33 documented deviations). Dart never runs
-// Node; every expectation here is committed test data.
+// (wave148: 217 color cases: 210 covered parity + 7 documented deviations;
+// 56 selection cases: 46 covered + 10 documented deviations). Wave148 closed
+// the contained parser-shape deviations: value operators (declarations,
+// `@return`, `calc(...)`), stylesheet/`@import` ends, `@extend` targets,
+// keyframes keyword and percentage selector, ID-selector name, SCSS selector
+// interpolation chain, attribute-selector value expressions, `@at-root`,
+// CSS media range/nested/`@container` colors and media keyword gaps, nested
+// property / detached ruleset body ranges, LESS plugin literal and media
+// variable prelude nodes. Dart never runs Node; every expectation here is
+// committed test data.
 
 import 'dart:convert';
 import 'dart:io';
@@ -496,11 +503,11 @@ void main() {
       );
       expect(
         colorCases.where((Map<String, dynamic> c) => c['covered'] == false),
-        hasLength(greaterThanOrEqualTo(10)),
+        hasLength(greaterThanOrEqualTo(5)),
       );
       expect(
         selectionCases.where((Map<String, dynamic> c) => c['covered'] == false),
-        hasLength(greaterThanOrEqualTo(25)),
+        hasLength(greaterThanOrEqualTo(10)),
       );
       // CSS sanity + SCSS + LESS are all represented in both captures.
       for (final String language in <String>['css', 'scss', 'less']) {
