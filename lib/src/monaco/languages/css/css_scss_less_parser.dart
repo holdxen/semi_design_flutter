@@ -421,6 +421,7 @@ class CssMixinReference extends CssNode {
     required this.name,
     this.identifier,
     this.arguments,
+    this.namespaces = const <CssIdentifier>[],
   }) : super(CssNodeType.mixinReference, start, end);
 
   final String name;
@@ -429,6 +430,12 @@ class CssMixinReference extends CssNode {
   /// Argument list with [CssFunctionArgument] children (only when a
   /// parenthesis pair was parsed).
   final CssArguments? arguments;
+
+  /// LESS namespace chain identifiers (`#ns` in `#ns > .mixin()`), in source
+  /// order. Upstream `MixinReference.getNamespaces()` is a `Nodelist` holding
+  /// them before the final identifier; the reference itself spans the whole
+  /// chain.
+  final List<CssIdentifier> namespaces;
 }
 
 /// SCSS `@include foo using ($a, $b: 2px) { ... }` / `@include foo { ... }`
@@ -1419,6 +1426,9 @@ class CssScssLessParser {
             _inScssFunctionBody
                 ? _parseFunctionBodyDeclarations()
                 : _parseDeclarations(styleRuleBody: true);
+        // Upstream wraps the `@else { ... }` body in an equal-range
+        // `ElseStatement`; selection ranges skip that wrapper's inner step.
+        elseBody.isElseStatementBody = true;
         atRule.addChild(elseBody);
         atRule.end = laterEnd(atRule.end, elseBody.end);
       } else {
@@ -1766,6 +1776,14 @@ class CssScssLessParser {
             _parseLessLookupVariableDeclaration();
         if (lookupDeclaration != null) return lookupDeclaration;
       }
+      if (!topLevel) {
+        // Only `_parseRuleSetDeclaration` (block/declaration context) reaches
+        // upstream LESS `_parseDetachedRuleSetMixin`; top-level `@foo(...)`
+        // at-rules go through `_parseStylesheetAtStatement` as unknown rules.
+        final CssNode? detachedMixin =
+            _parseLessDetachedRuleSetMixinReference();
+        if (detachedMixin != null) return detachedMixin;
+      }
       return _parseGenericAtRule();
     }
     if (_looksLikeLessMixinDeclaration()) {
@@ -1797,6 +1815,38 @@ class CssScssLessParser {
       if (reference != null) return reference;
     }
     return _parseDeclaration();
+  }
+
+  /// Upstream LESS `_parseDetachedRuleSetMixin`: an `@name()` statement (the
+  /// `@`-keyword immediately followed by `(`; a whitespace between them makes
+  /// upstream restore and fall through). Upstream creates a `MixinReference`
+  /// spanning `@name()` with the `VariableName` (`@name`) as its only child;
+  /// a missing `)` reports `css-rparentexpected` at the current token and
+  /// keeps the previous token's end.
+  CssNode? _parseLessDetachedRuleSetMixinReference() {
+    if (!_isLess) return null;
+    if (_current.type != CssTokenType.atKeyword) return null;
+    final CssToken open = _peek(1);
+    if (open.type != CssTokenType.parenL || open.leadingWhitespace) {
+      return null;
+    }
+    final CssToken at = _advance(); // `@name`
+    _advance(); // `(`
+    final CssVariable variable = CssVariable(at.start, at.end, at.text);
+    final CssMixinReference reference = CssMixinReference(
+      at.start,
+      open.end,
+      name: at.text,
+      identifier: null,
+    );
+    reference.addChild(variable);
+    if (_current.type == CssTokenType.parenR) {
+      reference.end = _advance().end;
+    } else {
+      _emitError(CssErrorCode.rightParenthesisExpected, _current);
+      reference.end = _lastEnd > reference.start ? _lastEnd : open.end;
+    }
+    return reference;
   }
 
   /// Whether the current tokens start a LESS block-level `&:extend(...)`
@@ -2857,7 +2907,7 @@ class CssScssLessParser {
         // `a when b { ... }` is a descendant selector).
         final List<Object?> guardState = _markState();
         guardValues.clear();
-        if (_parseLessGuard(guardValues) &&
+        if (_parseLessGuard(guardValues) != null &&
             _current.type == CssTokenType.curlyL) {
           guardEnd = _lastEnd;
           break;
@@ -3943,8 +3993,8 @@ class CssScssLessParser {
     if (!_isLess || _current.type != CssTokenType.atKeyword) return null;
     final List<Object?> mark = _snapshotAll();
     final CssToken at = _advance();
-    final List<CssNode> lookups = <CssNode>[];
-    if (!_parseLessLookupChildren(lookups)) {
+    final List<CssNode> wrappers = <CssNode>[];
+    if (!_parseLessLookupChildren(wrappers: wrappers)) {
       _restoreAll(mark);
       return null;
     }
@@ -3952,12 +4002,17 @@ class CssScssLessParser {
       _restoreAll(mark);
       return null;
     }
-    final int end = _lastEnd > at.end ? _lastEnd : at.end;
+    // Upstream `Variable` covers `@map[a` (through the lookup content, before
+    // `]`) with the lookup wrapper child; the declaration itself includes `]`.
+    final int variableEnd = wrappers.isEmpty ? at.end : wrappers.last.end;
     final CssVariable variable = CssVariable(
       at.start,
-      end,
-      text.substring(at.start, end),
+      variableEnd,
+      text.substring(at.start, variableEnd),
     );
+    for (final CssNode wrapper in wrappers) {
+      variable.addChild(wrapper);
+    }
     return _finishVariableDeclaration(variable, at.start);
   }
 
@@ -4251,7 +4306,8 @@ class CssScssLessParser {
   // Mixins / functions.
   // -------------------------------------------------------------------------
 
-  ({List<CssFunctionParameter> parameters, bool closed}) _parseParameters({
+  ({List<CssFunctionParameter> parameters, bool closed, bool hasParens})
+  _parseParameters({
     required bool isScss,
     bool scssDeclaration = false,
   }) {
@@ -4260,7 +4316,7 @@ class CssScssLessParser {
       // No parameter list at all (e.g. `@mixin m { ... }`): not a missing
       // `)` — SCSS mixin parentheses are optional. `@function` requires the
       // `(`, reported separately by its caller.
-      return (parameters: parameters, closed: true);
+      return (parameters: parameters, closed: true, hasParens: false);
     }
     _advance();
     while (!_atEnd && _current.type != CssTokenType.parenR) {
@@ -4276,7 +4332,7 @@ class CssScssLessParser {
     }
     if (_current.type == CssTokenType.parenR) {
       _advance();
-      return (parameters: parameters, closed: true);
+      return (parameters: parameters, closed: true, hasParens: true);
     }
     if (scssDeclaration) {
       // Upstream SCSS `_parseFunctionDeclaration` / `_parseMixinDeclaration`:
@@ -4292,7 +4348,7 @@ class CssScssLessParser {
       }
       if (_current.type == CssTokenType.curlyR) _advance();
     }
-    return (parameters: parameters, closed: false);
+    return (parameters: parameters, closed: false, hasParens: true);
   }
 
   CssFunctionParameter? _parseParameter({required bool isScss}) {
@@ -4432,11 +4488,12 @@ class CssScssLessParser {
       }
       start = token.start;
     }
-    final ({List<CssFunctionParameter> parameters, bool closed}) parsed =
-        _parseParameters(isScss: isScss, scssDeclaration: isScss);
+    final ({List<CssFunctionParameter> parameters, bool closed, bool hasParens})
+    parsed = _parseParameters(isScss: isScss, scssDeclaration: isScss);
     final List<CssFunctionParameter> parameters = parsed.parameters;
     CssDeclarations? declarations;
     final List<CssValueExpression> guardValues = <CssValueExpression>[];
+    final List<CssNode> guardNodes = <CssNode>[];
     if (isScss) {
       if (!parsed.closed) {
         // Upstream `_parseMixinDeclaration` returned early from the
@@ -4473,7 +4530,8 @@ class CssScssLessParser {
       // Upstream `node.setGuard(this._parseGuard())`.
       if (_current.type == CssTokenType.ident &&
           _current.text.toLowerCase() == 'when') {
-        _parseLessGuard(guardValues);
+        final CssNode? guard = _parseLessGuard(guardValues);
+        if (guard != null) guardNodes.add(guard);
       }
       if (_current.type != CssTokenType.curlyL) {
         // Upstream `if (!this.peek(CurlyL)) { restoreAtMark(mark); return
@@ -4495,38 +4553,40 @@ class CssScssLessParser {
       declarations: declarations,
     );
     node.addChild(identifier);
-    _addParameterList(node, parameters);
+    _addParameterList(node, parameters, hasParens: parsed.hasParens);
     // Upstream `MixinDeclaration.children`: Identifier, Nodelist(parameters),
-    // LessGuard, Declarations. The guard conditions (`when (@a = red)`) are
-    // `Expression`/`Term` children upstream, so document colors report their
-    // named colors; keep them on the side for color discovery only.
-    node.colorOnlyChildren.addAll(guardValues);
+    // LessGuard, Declarations. The guard wrapper (`when (...)` > Nodelist >
+    // GuardCondition > Expression) is part of the selection tree; its value
+    // expressions are ordinary children, so document colors walk them too.
+    for (final CssNode guard in guardNodes) {
+      node.addChild(guard);
+    }
+    if (guardNodes.isEmpty) node.colorOnlyChildren.addAll(guardValues);
     if (declarations != null) node.addChild(declarations);
     return node;
   }
 
   /// Upstream LESS `_parseGuard` / `_parseGuardCondition`: consumes a
   /// `when (...)` guard (including `and` / comma chains and `not (...)`) and
-  /// emits its markers. Returns true when a guard node was finished (even
-  /// with markers); returns false when the current token is not the `when`
-  /// keyword (or an unparenthesised condition, where upstream `_parseGuard`
-  /// returns a node finished with `css-conditionexpected` at the current
-  /// token). The parsed condition expressions are appended to [conditions]
-  /// (when given) so document-color discovery can report named/hex/function
-  /// colors inside guards (`when (@a = red)`); they are kept out of the
-  /// selection children (the port does not model the `LessGuard` /
-  /// `GuardCondition` wrapper nodes).
-  bool _parseLessGuard([List<CssValueExpression>? conditions]) {
+  /// emits its markers. Returns the `LessGuard` node (with its `Nodelist` of
+  /// `GuardCondition` children) when the current token is the `when` keyword,
+  /// or `null` otherwise. A failed condition is finished at the current token
+  /// with `css-conditionexpected` and keeps the guard node (no conditions).
+  /// The parsed condition expressions are also appended to [conditions]
+  /// (when given) for selector-level CSS guards, which stay color-only.
+  CssNode? _parseLessGuard([List<CssValueExpression>? conditions]) {
     final List<CssValueExpression> out =
         conditions ?? <CssValueExpression>[];
     if (_current.type != CssTokenType.ident ||
         _current.text.toLowerCase() != 'when') {
-      return false;
+      return null;
     }
-    _advance(); // `when`
-    if (!_parseLessGuardCondition(out)) {
+    final CssToken when = _advance(); // `when`
+    final List<CssNode> conditionNodes = <CssNode>[];
+    CssNode? condition = _parseLessGuardCondition(out, conditionNodes);
+    if (condition == null) {
       _emitError(CssErrorCode.conditionExpected, _current);
-      return true;
+      return _buildLessGuard(when, conditionNodes);
     }
     while (true) {
       if (_current.type == CssTokenType.ident &&
@@ -4537,44 +4597,95 @@ class CssScssLessParser {
       } else {
         break;
       }
-      if (!_parseLessGuardCondition(out)) {
+      condition = _parseLessGuardCondition(out, conditionNodes);
+      if (condition == null) {
         _emitError(CssErrorCode.conditionExpected, _current);
-        return true;
+        return _buildLessGuard(when, conditionNodes);
       }
     }
-    return true;
+    return _buildLessGuard(when, conditionNodes);
+  }
+
+  /// Upstream `LessGuard` children: a `Nodelist` wrapping the conditions
+  /// (`when (@a > 1)` -> guard `when (...)`, list `(@a > 1)`), each
+  /// `GuardCondition` holding its optional value expression.
+  CssNode _buildLessGuard(CssToken when, List<CssNode> conditionNodes) {
+    final int guardEnd =
+        conditionNodes.isNotEmpty
+            ? laterEnd(conditionNodes.last.end, _lastEnd)
+            : (_lastEnd > when.end ? _lastEnd : when.end);
+    final CssNode guard = CssNode(
+      CssNodeType.lessGuard,
+      when.start,
+      guardEnd,
+    );
+    final CssNode list =
+        conditionNodes.isEmpty
+            ? CssNode(CssNodeType.nodelist, -1, -1)
+            : CssNode(
+              CssNodeType.nodelist,
+              conditionNodes.first.start,
+              conditionNodes.last.end,
+            );
+    for (final CssNode condition in conditionNodes) {
+      list.addChild(condition);
+    }
+    guard.addChild(list);
+    return guard;
   }
 
   /// Upstream `_parseGuardCondition`: `not`? `(` `_parseExpr()`? `)`.
   /// `when ()` is valid (the `_parseExpr` failure is ignored inside the
   /// parentheses); a missing `)` reports `css-rparentexpected` at the current
   /// token (deduplicated with an operator's `css-termexpected` on the same
-  /// token, e.g. `when (@x > {`).
-  bool _parseLessGuardCondition(List<CssValueExpression> out) {
+  /// token, e.g. `when (@x > {`). Returns the `GuardCondition` node, or null
+  /// when the current token starts neither `not` nor `(`.
+  CssNode? _parseLessGuardCondition(
+    List<CssValueExpression> out,
+    List<CssNode> nodes,
+  ) {
     bool negated = false;
+    int start = _current.start;
     if (_current.type == CssTokenType.ident &&
         _current.text.toLowerCase() == 'not') {
-      _advance();
+      start = _advance().start;
       negated = true;
     }
     if (_current.type != CssTokenType.parenL) {
       if (negated) {
         _emitError(CssErrorCode.leftParentExpected, _current);
-        return true;
+        final CssNode condition = CssNode(
+          CssNodeType.guardCondition,
+          start,
+          _lastEnd > start ? _lastEnd : start,
+        );
+        nodes.add(condition);
+        return condition;
       }
-      return false;
+      return null;
     }
-    _advance(); // `(`
+    final CssToken open = _advance(); // `(`
     // `_parseExpr()`; the result is optional (`if (!node.addChild(...)) {
     // // empty (?) }`). `_parseValue` emits its own operator/term markers.
     final CssValueExpression? condition = _parseValue();
-    if (condition != null) out.add(condition);
+    final CssNode node = CssNode(
+      CssNodeType.guardCondition,
+      start,
+      open.end,
+    );
+    if (condition != null) {
+      out.add(condition);
+      node.addChild(condition);
+    }
     if (_current.type != CssTokenType.parenR) {
       _emitError(CssErrorCode.rightParenthesisExpected, _current);
-      return true;
+      node.end = _lastEnd > node.start ? _lastEnd : open.end;
+      nodes.add(node);
+      return node;
     }
-    _advance(); // `)`
-    return true;
+    node.end = _advance().end; // `)`
+    nodes.add(node);
+    return node;
   }
 
   /// Upstream SCSS `_parseFunctionBodyDeclaration`: a `@function` body only
@@ -4748,8 +4859,8 @@ class CssScssLessParser {
       // Upstream `_parseFunctionDeclaration`: `(` expected after the name.
       _emitError(CssErrorCode.leftParentExpected, _current);
     }
-    final ({List<CssFunctionParameter> parameters, bool closed}) parsed =
-        _parseParameters(isScss: true, scssDeclaration: true);
+    final ({List<CssFunctionParameter> parameters, bool closed, bool hasParens})
+    parsed = _parseParameters(isScss: true, scssDeclaration: true);
     final List<CssFunctionParameter> parameters = parsed.parameters;
     CssDeclarations? declarations;
     if (parsed.closed) {
@@ -4776,7 +4887,7 @@ class CssScssLessParser {
       declarations: declarations,
     );
     node.addChild(identifier);
-    _addParameterList(node, parameters);
+    _addParameterList(node, parameters, hasParens: parsed.hasParens);
     if (declarations != null) node.addChild(declarations);
     return node;
   }
@@ -4892,6 +5003,12 @@ class CssScssLessParser {
     );
     ref.addChild(identifier);
     ref.addChild(arguments);
+    if (arguments.children.isEmpty) {
+      // Upstream `getArguments()` attaches an empty `Nodelist` (-1/-1) after
+      // the identifier when `@include foo()` parses no arguments; it shadows
+      // the identifier in `findChildAtOffset` like the LESS reference.
+      ref.addChild(CssNode(CssNodeType.nodelist, -1, -1));
+    }
     if (content != null) ref.addChild(content);
     return ref;
   }
@@ -4959,6 +5076,7 @@ class CssScssLessParser {
   CssMixinContentDeclaration _parseScssMixinContentDeclaration() {
     final int start = _current.start;
     bool hasUsing = false;
+    bool hasUsingParens = false;
     List<CssFunctionParameter> parameters = const <CssFunctionParameter>[];
     if (_current.type == CssTokenType.ident &&
         _current.text.toLowerCase() == 'using') {
@@ -4973,6 +5091,7 @@ class CssScssLessParser {
           hasUsing: hasUsing,
         );
       }
+      hasUsingParens = true;
       parameters = _parseParameters(isScss: true).parameters;
     }
     CssDeclarations? declarations;
@@ -4987,7 +5106,7 @@ class CssScssLessParser {
       declarations: declarations,
       hasUsing: hasUsing,
     );
-    _addParameterList(content, parameters);
+    _addParameterList(content, parameters, hasParens: hasUsingParens);
     if (declarations != null) content.addChild(declarations);
     return content;
   }
@@ -5004,9 +5123,22 @@ class CssScssLessParser {
   /// node is added here.
   void _addParameterList(
     CssNode parent,
-    List<CssFunctionParameter> parameters,
-  ) {
-    if (parameters.isEmpty) return;
+    List<CssFunctionParameter> parameters, {
+    bool hasParens = false,
+  }) {
+    if (parameters.isEmpty) {
+      // Upstream `getParameters()` attaches an empty `Nodelist` (offset/
+      // length stay -1) as soon as a `(` was accepted. That invisible wrapper
+      // still takes part in `findChildAtOffset`: as the last child before the
+      // body it shadows the identifier for offset-based selection ranges
+      // (`.mixin() { ... }` selects the declaration, not the name). A mixin
+      // declaration written without parentheses never calls `getParameters()`
+      // upstream, so nothing is added then (`hasParens` false).
+      if (hasParens) {
+        parent.addChild(CssNode(CssNodeType.nodelist, -1, -1));
+      }
+      return;
+    }
     final CssNode list = CssNode(
       CssNodeType.nodelist,
       parameters.first.start,
@@ -5132,7 +5264,10 @@ class CssScssLessParser {
     } else {
       return null;
     }
-    // Namespace chain (`#ns > .mixin` / `#ns.mixin`).
+    // Namespace chain (`#ns > .mixin` / `#ns.mixin`). Upstream's
+    // `MixinReference` spans the whole chain and keeps the namespace
+    // identifiers in a `Nodelist` child before the argument list.
+    final List<CssIdentifier> namespaceIdentifiers = <CssIdentifier>[];
     while (_current.type == CssTokenType.combinator &&
         _current.text == '>') {
       final List<Object?> namespaceMark = _markState();
@@ -5157,12 +5292,30 @@ class CssScssLessParser {
         _restoreState(namespaceMark);
         break;
       }
+      namespaceIdentifiers.add(identifier!);
       identifier = next;
     }
     final CssIdentifier? resolved = identifier;
     if (resolved == null) {
       _restoreState(mark);
       return null;
+    }
+    final int referenceStart =
+        namespaceIdentifiers.isEmpty
+            ? resolved.start
+            : namespaceIdentifiers.first.start;
+    void addNamespaceChildren(CssMixinReference ref) {
+      // Upstream `getNamespaces()` is a `Nodelist` whose range covers the
+      // namespace identifiers; each namespace `Identifier` is its child.
+      for (final CssIdentifier namespace in namespaceIdentifiers) {
+        final CssNode list = CssNode(
+          CssNodeType.nodelist,
+          namespace.start,
+          namespace.end,
+        );
+        list.addChild(namespace);
+        ref.addChild(list);
+      }
     }
     if (_current.type == CssTokenType.parenL) {
       final CssToken open = _advance();
@@ -5201,27 +5354,38 @@ class CssScssLessParser {
           _current,
         );
         final CssMixinReference failed = CssMixinReference(
-          resolved.start,
+          referenceStart,
           _prevToken?.end ?? open.end,
           name: resolved.name,
           identifier: resolved,
           arguments: list,
+          namespaces: namespaceIdentifiers,
         );
         failed.addChild(resolved);
+        addNamespaceChildren(failed);
         if (list.children.isNotEmpty) failed.addChild(list);
         return failed;
       }
       final CssToken close = _advance();
       list.end = close.start;
       final CssMixinReference ref = CssMixinReference(
-        resolved.start,
+        referenceStart,
         close.end,
         name: resolved.name,
         identifier: resolved,
         arguments: list,
+        namespaces: namespaceIdentifiers,
       );
       ref.addChild(resolved);
+      addNamespaceChildren(ref);
       ref.addChild(list);
+      if (list.children.isEmpty) {
+        // Upstream's empty argument `Nodelist` keeps offset/length -1 and,
+        // as the reference's last child, shadows the identifier and namespace
+        // children in `findChildAtOffset`: selection at every offset inside
+        // `#ns > .mixin()` is the MixinReference range itself.
+        ref.addChild(CssNode(CssNodeType.nodelist, -1, -1));
+      }
       return ref;
     }
     // No arguments: only valid when followed by `;`, `}` or EOF.
@@ -5232,12 +5396,14 @@ class CssScssLessParser {
       return null;
     }
     final CssMixinReference ref = CssMixinReference(
-      resolved.start,
+      referenceStart,
       resolved.end,
       name: resolved.name,
       identifier: resolved,
+      namespaces: namespaceIdentifiers,
     );
     ref.addChild(resolved);
+    addNamespaceChildren(ref);
     return ref;
   }
 
@@ -5787,29 +5953,31 @@ class CssScssLessParser {
       // `css-propertyvalueexpected` and the declarations-loop resync stops at
       // the `;`).
       final int lookupStart = _current.start;
-      final List<CssNode> lookupChildren = <CssNode>[];
-      if (!_parseLessLookupChildren(lookupChildren)) {
+      final List<CssNode> wrappers = <CssNode>[];
+      if (!_parseLessLookupChildren(wrappers: wrappers)) {
         _restoreAll(mark);
         return false;
       }
-      // The upstream variable term's enclosing Expression/Term span covers
-      // the whole lookup (`@map[a]`), while the `Variable` child itself ends
-      // at `@map`. Completion inside/after the brackets therefore sees a
-      // non-value child and yields no items; a lookup identifier (`@map[a]`,
-      // `@map[blue]`) is an upstream `Identifier`, so a cursor inside it
-      // proposes the declaration value list. The port mirrors that with an
-      // `other` wrapper term carrying the key identifier / variable children.
-      expression.addChild(variable);
+      // Upstream AST (`@map[a]`):
+      //   Term [ @map[a] ] > Variable [ @map[a ) > Node [ [a ] > Identifier a
+      // The `Term` spans through the closing `]`; the `Variable` child ends
+      // before it, with one lookup wrapper per `[...]` bracket pair. Completion
+      // inside/after the brackets therefore sees a non-value child and yields
+      // no items; a lookup identifier is an `Identifier` under a plain `Node`,
+      // so a cursor inside it proposes the declaration value list.
       final int lookupEnd = _lastEnd > lookupStart ? _lastEnd : lookupStart;
+      final int variableEnd = wrappers.isEmpty ? variable.end : wrappers.last.end;
+      variable.end = variableEnd;
+      for (final CssNode wrapper in wrappers) {
+        variable.addChild(wrapper);
+      }
       final CssTerm lookupTerm = CssTerm(
-        start: lookupStart,
+        start: variable.start,
         end: lookupEnd,
-        value: text.substring(lookupStart, lookupEnd),
+        value: text.substring(variable.start, lookupEnd),
         kind: CssTermKind.other,
       );
-      for (final CssNode child in lookupChildren) {
-        lookupTerm.addChild(child);
-      }
+      lookupTerm.addChild(variable);
       expression.addChild(lookupTerm);
       return true;
     }
@@ -5819,12 +5987,19 @@ class CssScssLessParser {
 
   /// Upstream LESS `_addLookupChildren`: `_parseLookupValue` (`[...]`) chain;
   /// `expectsValue` reports a trailing `[` whose lookup value failed.
-  bool _parseLessLookupChildren([List<CssNode>? children]) {
-    if (!_parseLessLookupValue(children)) return false;
+  bool _parseLessLookupChildren({
+    List<CssNode>? children,
+    List<CssNode>? wrappers,
+  }) {
+    if (!_parseLessLookupValue(children: children, wrappers: wrappers)) {
+      return false;
+    }
     bool expectsValue = false;
     while (true) {
       if (_current.type == CssTokenType.bracketL) expectsValue = true;
-      if (!_parseLessLookupValue(children)) break;
+      if (!_parseLessLookupValue(children: children, wrappers: wrappers)) {
+        break;
+      }
       expectsValue = false;
     }
     return !expectsValue;
@@ -5832,16 +6007,24 @@ class CssScssLessParser {
 
   /// Upstream LESS `_parseLookupValue`: `[` (`variable` | property identifier)?
   /// `]`. Any other content restores the mark and returns null.
-  bool _parseLessLookupValue([List<CssNode>? children]) {
+  ///
+  /// The parsed key node is added to [children] (flat callers) and/or wrapped
+  /// in an upstream-shaped `Node` spanning `[` through the key (excluding the
+  /// closing `]`), added to [wrappers].
+  bool _parseLessLookupValue({
+    List<CssNode>? children,
+    List<CssNode>? wrappers,
+  }) {
     if (_current.type != CssTokenType.bracketL) return false;
     final List<Object?> mark = _snapshotAll();
-    _advance(); // `[`
+    final CssToken open = _advance(); // `[`
     bool hasValue = false;
+    final List<CssNode> content = <CssNode>[];
     if (_current.type == CssTokenType.atKeyword ||
         (_current.type == CssTokenType.dollar &&
             _peek(1).type == CssTokenType.ident &&
             _peek(1).start == _current.end)) {
-      children?.add(_parseLessVariableReference());
+      content.add(_parseLessVariableReference());
       hasValue = true;
     } else if (_current.type == CssTokenType.ident) {
       final CssToken ident = _advance();
@@ -5855,18 +6038,29 @@ class CssScssLessParser {
         value: ident.text,
         kind: CssTermKind.identifier,
       )..isLookupIdentifier = true;
-      children?.add(
-        lookupIdentifier,
-      );
+      content.add(lookupIdentifier);
       hasValue = true;
     } else if (_isInterpolationStart()) {
       final CssNode? interpolation = _parseLessInterpolationNode();
       hasValue = interpolation != null;
-      if (interpolation != null) children?.add(interpolation);
+      if (interpolation != null) content.add(interpolation);
     }
     if ((hasValue && _current.type == CssTokenType.bracketR) ||
         _current.type == CssTokenType.bracketR) {
+      final int contentEnd = _lastEnd > open.end ? _lastEnd : open.end;
       _advance(); // `]`
+      if (children != null) children.addAll(content);
+      if (wrappers != null) {
+        final CssNode wrapper = CssNode(
+          CssNodeType.lookupValue,
+          open.start,
+          contentEnd,
+        );
+        for (final CssNode node in content) {
+          wrapper.addChild(node);
+        }
+        wrappers.add(wrapper);
+      }
       return true;
     }
     _restoreAll(mark);
@@ -5911,23 +6105,21 @@ class CssScssLessParser {
   bool _parseValueOperationTerm(CssValueExpression expression) {
     if (_current.type != CssTokenType.parenL) return false;
     final CssToken open = _advance();
-    expression.addChild(
-      CssTerm(
-        start: open.start,
-        end: open.end,
-        value: open.text,
-        kind: CssTermKind.other,
-      ),
-    );
     if (_isScss) {
+      // Parse the contents flat into a temporary expression (the same token
+      // grammar / markers as before), then regroup into the upstream
+      // `Operation > ListEntry > BinaryExpression(key/value)` shape. The
+      // temporary wrapper keeps the outer value's spans and diagnostics
+      // identical while giving selection ranges the map/list entry steps.
+      final CssValueExpression flat = CssValueExpression(open.start, open.end);
       while (!_atEnd && _current.type != CssTokenType.parenR) {
         final int before = _index;
-        final int beforeChildren = expression.children.length;
-        if (!_parseValueBinaryExprInto(expression)) break;
+        final int beforeChildren = flat.children.length;
+        if (!_parseValueBinaryExprInto(flat)) break;
         if (_current.type == CssTokenType.colon) {
-          _markScssMapKeyTerms(expression, beforeChildren);
+          _markScssMapKeyTerms(flat, beforeChildren);
           final CssToken colon = _advance();
-          expression.addChild(
+          flat.addChild(
             CssTerm(
               start: colon.start,
               end: colon.end,
@@ -5935,13 +6127,13 @@ class CssScssLessParser {
               kind: CssTermKind.other,
             ),
           );
-          if (!_parseValueBinaryExprInto(expression)) {
+          if (!_parseValueBinaryExprInto(flat)) {
             _emitError(CssErrorCode.expressionExpected, _current);
           }
         }
         if (_current.type == CssTokenType.comma) {
           final CssToken comma = _advance();
-          expression.addChild(
+          flat.addChild(
             CssTerm(
               start: comma.start,
               end: comma.end,
@@ -5952,9 +6144,26 @@ class CssScssLessParser {
         }
         if (_index == before) break;
       }
-    } else {
-      _parseValueExpressionInto(expression, stopAtComma: false);
+      CssToken? close;
+      if (_current.type == CssTokenType.parenR) {
+        close = _advance();
+      } else {
+        _emitError(CssErrorCode.rightParenthesisExpected, _current);
+      }
+      final int end =
+          close?.end ?? (_lastEnd > open.end ? _lastEnd : open.end);
+      _addScssOperation(expression, flat, open.start, end);
+      return true;
     }
+    expression.addChild(
+      CssTerm(
+        start: open.start,
+        end: open.end,
+        value: open.text,
+        kind: CssTermKind.other,
+      ),
+    );
+    _parseValueExpressionInto(expression, stopAtComma: false);
     if (_current.type == CssTokenType.parenR) {
       final CssToken close = _advance();
       expression.addChild(
@@ -5969,6 +6178,100 @@ class CssScssLessParser {
     }
     _emitError(CssErrorCode.rightParenthesisExpected, _current);
     return true;
+  }
+
+  /// Regroups the flat terms of an SCSS parenthesized operation into upstream
+  /// `ListEntry` nodes (`(red: 1, #fff: 2)` -> `red: 1` / `#fff: 2`) with
+  /// per-entry key/value `BinaryExpression` wrappers. Comma/colon separators
+  /// are structure, not children; nested parenthesized operations are already
+  /// nodes in [flat], so only top-level separators split entries. The
+  /// operation wrapper spans `(` through `)`.
+  void _addScssOperation(
+    CssValueExpression expression,
+    CssValueExpression flat,
+    int openStart,
+    int end,
+  ) {
+    final CssNode operation = CssNode(
+      CssNodeType.operation,
+      openStart,
+      end,
+    );
+    final List<CssNode> children = flat.children;
+
+    void addEntry(int startIndex, int endIndex, int colonIndex) {
+      if (startIndex >= endIndex) return;
+      final List<CssNode> content = children.sublist(startIndex, endIndex);
+      if (content.isEmpty) return;
+      if (colonIndex > startIndex && colonIndex < endIndex) {
+        final List<CssNode> key =
+            children.sublist(startIndex, colonIndex);
+        final List<CssNode> value =
+            children.sublist(colonIndex + 1, endIndex);
+        if (key.isEmpty) return;
+        final CssNode keyNode = CssNode(
+          CssNodeType.binaryExpression,
+          key.first.start,
+          key.last.end,
+        );
+        for (final CssNode node in key) {
+          keyNode.addChild(node);
+        }
+        final CssNode entry = CssNode(
+          CssNodeType.listEntry,
+          key.first.start,
+          value.isNotEmpty
+              ? value.last.end
+              : children[colonIndex].end,
+        );
+        entry.addChild(keyNode);
+        if (value.isNotEmpty) {
+          final CssNode valueNode = CssNode(
+            CssNodeType.binaryExpression,
+            value.first.start,
+            value.last.end,
+          );
+          for (final CssNode node in value) {
+            valueNode.addChild(node);
+          }
+          entry.addChild(valueNode);
+        }
+        operation.addChild(entry);
+      } else {
+        final CssNode entry = CssNode(
+          CssNodeType.listEntry,
+          content.first.start,
+          content.last.end,
+        );
+        final CssNode valueNode = CssNode(
+          CssNodeType.binaryExpression,
+          content.first.start,
+          content.last.end,
+        );
+        for (final CssNode node in content) {
+          valueNode.addChild(node);
+        }
+        entry.addChild(valueNode);
+        operation.addChild(entry);
+      }
+    }
+
+    int entryStart = 0;
+    int colonIndex = -1;
+    for (int i = 0; i < children.length; i++) {
+      final CssNode child = children[i];
+      if (child is CssTerm && child.kind == CssTermKind.other) {
+        if (child.value == ':') {
+          colonIndex = i;
+        } else if (child.value == ',') {
+          addEntry(entryStart, i, colonIndex);
+          entryStart = i + 1;
+          colonIndex = -1;
+        }
+      }
+    }
+    addEntry(entryStart, children.length, colonIndex);
+    expression.addChild(operation);
   }
 
   /// Marks the top-level identifier terms of an SCSS map entry key
@@ -6220,6 +6523,45 @@ class CssScssLessParser {
           break;
         }
         continue;
+      }
+      if (_isScss && parenDepth == 0 && bracketDepth == 0) {
+        // SCSS named function-call argument (`f($a: green)`): upstream
+        // `Function > Nodelist > FunctionArgument` with children
+        // `[Expression(value), VariableName(key)]` (setValue inserts at index
+        // 0, so the key variable is the last child and shadows the value in
+        // `findChildAtOffset`: selection inside `green` is the FunctionArgument
+        // range, while the key positions still select `$a`). Only consume the
+        // clean form ending at a comma or `)`; anything else restores the mark
+        // and keeps the tolerant scanner path.
+        final CssToken prev =
+            _index > 0 ? _tokens[_index - 1] : _tokens.first;
+        final bool atArgStart =
+            prev.type == CssTokenType.parenL ||
+            prev.type == CssTokenType.comma;
+        if (atArgStart && _isScssVariableStart()) {
+          final List<Object?> namedMark = _snapshotAll();
+          final CssVariable variable = _parseScssVariableReference();
+          if (_current.type == CssTokenType.colon) {
+            _advance(); // `:`
+            final CssValueExpression? namedValue = _parseValue(
+              stopAtComma: true,
+              stopAtParenR: true,
+            );
+            if (namedValue != null &&
+                (_current.type == CssTokenType.comma ||
+                    _current.type == CssTokenType.parenR)) {
+              final CssFunctionArgument argument = CssFunctionArgument(
+                variable.start,
+                namedValue.end,
+              );
+              argument.addChild(namedValue);
+              argument.addChild(variable);
+              args.addChild(argument);
+              continue;
+            }
+          }
+          _restoreAll(namedMark);
+        }
       }
       if (token.type == CssTokenType.parenL) {
         parenDepth++;

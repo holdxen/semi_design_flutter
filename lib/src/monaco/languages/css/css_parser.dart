@@ -98,6 +98,22 @@ enum CssNodeType {
   /// dispatch (upstream `NodeType.Undefined`), so the completion walk falls
   /// through it like any other unhandled node.
   nodelist,
+
+  /// LESS lookup `[...]` wrapper (`@map[a]`): upstream plain `Node` holding
+  /// the lookup key identifier (`a`) under the `Variable` node.
+  lookupValue,
+
+  /// LESS `when (...)` guard (`LessGuard`) and one `(...)` condition
+  /// (`GuardCondition`). The guard holds a `nodelist` of conditions, each
+  /// holding the condition's value expression.
+  lessGuard,
+  guardCondition,
+
+  /// SCSS parenthesized map/list operation (`(a: 1, b: 2)`), its `ListEntry`
+  /// items and the per-entry key/value `BinaryExpression` wrappers.
+  operation,
+  listEntry,
+  binaryExpression,
 }
 
 /// Base class for all CSS AST nodes. Offsets are UTF-16, `end` exclusive.
@@ -199,6 +215,14 @@ class CssDeclarations extends CssNode {
 
   /// Whether the closing brace was found.
   bool closed;
+
+  /// SCSS `@else { ... }` body. Upstream attaches this `Declarations` block to
+  /// an equal-range `ElseStatement` wrapper, which makes the selection walk
+  /// skip both the `Declarations` node and the "inside the braces" step (the
+  /// upstream `@if` body keeps that step). The flag lets
+  /// `css_selection_ranges.dart` mirror the upstream chain without adding a
+  /// wrapper node that the completion/navigation walks do not expect.
+  bool isElseStatementBody = false;
 
   List<CssDeclaration> get declarations =>
       children.whereType<CssDeclaration>().toList();

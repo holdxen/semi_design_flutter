@@ -1151,9 +1151,10 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional command palette MRU history (`CommandsHistory`, upstream
   /// `CommandsHistory`). When supplied the host owns persistence
   /// (`CommandsHistory.storage`) and the same history is shared by several
-  /// editors; otherwise the widget keeps an in-memory one that persists
-  /// through the history's storage as commands run (upstream saves on
-  /// shutdown, which a Flutter widget cannot observe).
+  /// editors; otherwise the widget keeps an in-memory one whose mutations batch
+  /// in memory (`hasChanges = true`, upstream's shutdown-only batching) and
+  /// flush to the history's storage when the widget disposes — the port's
+  /// shutdown point (`CommandsHistory.onWillSaveState(shutdown)` upstream).
   final CommandsHistory? commandHistory;
 
   /// Maximum number of recently used commands kept for the command palette,
@@ -1167,10 +1168,12 @@ class SemiCodeEditor extends StatefulWidget {
   /// (default) reads those keys and otherwise keeps [commandHistory]'s own
   /// length (an injected history) or upstream's default 50 (the widget-owned
   /// history). Changing it — live, through `controller.options` or a widget
-  /// rebuild — trims the least recently used entries immediately and persists
-  /// through `CommandsHistory.storage`, mirroring upstream
-  /// `updateConfiguration`'s `cache.limit` assignment + `hasChanges = true`.
-  /// The history counter is never reset by trimming (only `clear` resets it).
+  /// rebuild — trims the least recently used entries immediately and marks the
+  /// history dirty (`hasChanges = true`), mirroring upstream
+  /// `updateConfiguration`'s `cache.limit` assignment; the batch is written to
+  /// `CommandsHistory.storage` by the shutdown flush (`CommandsHistory.save` /
+  /// `onWillSaveState`), not eagerly. The history counter is never reset by
+  /// trimming (only `clear` resets it).
   final int? commandHistoryLength;
 
   /// Command ids to present as "commonly used" in the command palette.
@@ -1485,6 +1488,13 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// `CONTEXT_REPLACE_INPUT_FOCUSED` / `CONTEXT_FIND_WIDGET_FOCUSED`).
   Map<String, bool> findContextKeysForTest();
 
+  /// The references-peek results-tree context keys, for tests: the values
+  /// `_buildKeyContext` publishes for the peek `when` clauses
+  /// (`referenceSearchVisible`, the composite `listFocus`,
+  /// `treeElementCanCollapse`, `treeElementCanExpand`) plus the raw
+  /// `inputFocus` / `treestickyScrollFocused` terms of the composite.
+  Map<String, Object?> referencePeekContextKeysForTest();
+
   /// The context keys the inline suggestion keybinding `when` clauses read
   /// (`InlineCompletionContextKeys` + `editorHoverFocused` +
   /// `accessibilityModeEnabled` + `editor.hasSelection`), as published by
@@ -1574,6 +1584,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     with WidgetsBindingObserver {
   Monaco get _monaco => widget.monaco ?? Monaco.instance;
   MarkerService get _markerService => widget.markers ?? _monaco.markers;
+
+  /// The effective document-wide semantic-token service: a service handed to
+  /// the widget wins; otherwise the `Monaco` facade's own service is used
+  /// (`standaloneEditor.ts` exposes the shared
+  /// `ILanguageFeaturesService.documentSemanticTokensProvider` registry to
+  /// every editor it creates).
+  SemanticTokensService get _effectiveSemanticTokensService =>
+      widget.semanticTokensService ?? _monaco.semanticTokens;
+
+  /// The effective document-range semantic-token service; see
+  /// [_effectiveSemanticTokensService] and
+  /// `standaloneEditor.ts`'s `.documentRangeSemanticTokensProvider`.
+  DocumentRangeSemanticTokensService get _effectiveRangeSemanticTokensService =>
+      widget.rangeSemanticTokensService ?? _monaco.rangeSemanticTokens;
+
   MonacoEditorController? _ownedController;
 
   /// The service created for the internally owned controller. Upstream injects
@@ -2113,6 +2138,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `ReferencesController._widget`: the references peek session, or `null`
   /// when no peek is open. `referenceSearchVisible` follows this.
   ReferencePeekController? _referencePeek;
+
+  /// The results-tree context keys last published by the mounted
+  /// [ReferencePeekWidget] (`referencePeekContextKeys`: `listFocus`,
+  /// `treeElementCanCollapse`, `treeElementCanExpand`, plus
+  /// `referenceSearchVisible`). Merged into [_buildKeyContext] so the upstream
+  /// peek `when` clauses resolve against the focused tree row.
+  Map<String, Object?> _referencePeekContextKeys =
+      const <String, Object?>{};
+
   List<MonacoLocation> _locations = const <MonacoLocation>[];
   String _locationEmptyMessage = '未找到结果';
   int _locationIndex = 0;
@@ -2323,8 +2357,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   SemanticTokenRendering? _semanticRendering;
 
   /// 1:1: `ViewportSemanticTokensContribution` — the document-range token
-  /// driver, created only when [SemiCodeEditor.rangeSemanticTokensService] is
-  /// supplied (the port has no services registry to pull it from).
+  /// driver, created when a range provider matches the language. The service
+  /// is [SemiCodeEditor.rangeSemanticTokensService] when supplied, else the
+  /// `Monaco` facade's `rangeSemanticTokens` registry.
   SemanticTokensViewportRendering? _semanticViewportRendering;
 
   /// `_rangeProvidersChangeListeners` upstream: the `onDidChange`
@@ -3371,7 +3406,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         unawaited(_openReferencesPeek());
         return true;
       case MonacoViewCommands.peekReferences:
-        unawaited(_openReferencesPeek(forcePeek: true));
+        // `PeekReferencesAction` (`editor.action.referenceSearch.trigger`)
+        // carries `openInPeek: true` (`goToCommands.ts:707`).
+        unawaited(_openReferencesPeek(forcePeek: true, peekMode: true));
         return true;
       // `MonacoViewCommands.referencePeekIds` (upstream `references.ts` /
       // `goToCommands.ts`). `findReferences`/`goToLocations`/`peekLocations`
@@ -3389,7 +3426,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoViewCommands.goToLocations:
         return _goToLocations(multiple: _goToLocationsMultiple());
       case MonacoViewCommands.peekLocations:
-        unawaited(_openReferencesPeek(forcePeek: true));
+        // `editor.action.peekLocations` forwards to `goToLocations` with
+        // `openInPeek: true` (`goToCommands.ts:801`).
+        unawaited(_openReferencesPeek(forcePeek: true, peekMode: true));
         return true;
       case MonacoViewCommands.closeReferenceSearch:
         return _closeReferencesPeek();
@@ -3399,8 +3438,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         return _navigateReferencePeek(next: false);
       // `referencesController.ts:389-430`: the unprefixed references-peek
       // commands read the focused tree element (`listService.lastFocusedList`)
-      // and act on it. The port's tree focus is the controller's selection.
+      // and act on it. The port's focused tree row is
+      // `ReferencePeekController.focusedReference`.
+      //
+      // `revealReference` fires the widget's `'goto'` event: `_gotoReference`
+      // (jump and keep the peek) in peek mode, `openReference(..., false,
+      // true)` otherwise. `openReference` always closes the peek and opens
+      // pinned; `openReferenceToSide` keeps the peek and opens beside.
       case MonacoViewCommands.revealReference:
+        return _revealReferencePeekSelected();
       case MonacoViewCommands.openReference:
         return _openReferencePeekSelected(sideBySide: false);
       case MonacoViewCommands.openReferenceToSide:
@@ -5436,7 +5482,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       );
     }
     if (!identical(oldWidget.commandHistory, widget.commandHistory)) {
-      _commandHistory.save();
+      // Upstream keeps one `CommandsHistory` service for the workbench; a
+      // provider swap is not a shutdown boundary, so pending changes stay
+      // batched on the old history instead of flushing to its storage here
+      // (the widget's `dispose` is the shutdown flush). An injected history is
+      // host-owned and the host calls `save()`/`onWillSaveState` itself.
       _commandHistory = widget.commandHistory ?? CommandsHistory();
     }
     if (!identical(
@@ -5684,6 +5734,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     if (!identical(oldWidget.codeActionService, widget.codeActionService)) {
       _scheduleLightbulb();
+    }
+    if (!controllerChanged &&
+        (monacoChanged ||
+            !identical(
+              oldWidget.semanticTokensService,
+              widget.semanticTokensService,
+            ) ||
+            !identical(
+              oldWidget.rangeSemanticTokensService,
+              widget.rangeSemanticTokensService,
+            ))) {
+      // The effective semantic services follow the widget fields and the
+      // `Monaco` facade fallback; a swap re-binds the document-range provider
+      // listeners and restarts both drivers.
+      _syncSemanticRendering();
     }
 
     if (!identical(oldWidget.focusNode, widget.focusNode)) {
@@ -6287,6 +6352,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       mode: _loadedSuggestSelectionMode ?? _options.suggestSelection.name,
       replace: true,
     );
+    // Upstream `storageService.onWillSaveState(SHUTDOWN)` -> `saveState`:
+    // disposing the widget is the port's shutdown point, so the batched
+    // command history is flushed here.
     _commandHistory.save();
     _colorRegistrySubscription?.call();
     _colorRegistrySubscription = null;
@@ -10344,7 +10412,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           // `MenuId.EditorContextPeek` item for `editor.action.referenceSearch
           // .trigger` (`PeekReferencesAction`, `openInPeek: true`): always the
           // references peek.
-          onTap: () => unawaited(_openReferencesPeek(forcePeek: true)),
+          onTap: () => unawaited(
+            _openReferencesPeek(forcePeek: true, peekMode: true),
+          ),
         ),
       if (hasRenameProvider)
         (
@@ -11191,8 +11261,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       'stickyScrollVisible': stickyScrollVisible,
       'stickyScrollFocused': stickyScrollEnabled && _stickyFocusedIndex != null,
       // `contrib/gotoSymbol/browser/referencesController.ts`:
-      // `referenceSearchVisible` is true while the peek widget exists.
+      // `referenceSearchVisible` is true while the peek widget exists, and the
+      // mounted peek publishes the results-tree keys (`listFocus` = the
+      // composite `listFocus && !inputFocus && !treestickyScrollFocused`,
+      // `treeElementCanCollapse`, `treeElementCanExpand`) through
+      // `onContextKeysChanged`. The `revealReference` / `openReferenceToSide`
+      // keybindings gate on them (`referencePeekContextKeys`).
       referenceSearchVisibleContextKey: _referencePeek?.isOpen ?? false,
+      // Raw context-key defaults (`RawContextKey` defaults are false while the
+      // peek is closed); the mounted peek's published map overrides them.
+      referencePeekListFocusContextKey: false,
+      referencePeekTreeElementCanCollapseContextKey: false,
+      referencePeekTreeElementCanExpandContextKey: false,
+      if (_referencePeek?.isOpen ?? false) ..._referencePeekContextKeys,
+      // Raw workbench keys folded into `WorkbenchListFocusContextKey`. The
+      // standalone port has no workbench list-focus service; the peek widget
+      // computes the composite `listFocus` above, and these stay false.
+      'inputFocus': false,
+      'treestickyScrollFocused': false,
       'editorHasHoverProvider': hasHoverProvider,
       'hasHoverProvider': hasHoverProvider,
       // `EditorContextKeys.hoverVisible` (`editorHoverVisible`): the
@@ -11810,9 +11896,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// [SemiCodeEditor.commandHistoryLength] override (which wins). The initial
   /// apply uses [CommandsHistory.configureLength] (upstream builds the cache
   /// with the configured limit at load time; `hasChanges` stays false), while
-  /// live changes assign [CommandsHistory.length], which trims, marks dirty
-  /// and persists immediately through `CommandsHistory.storage`. The counter
-  /// is not reset (upstream only `clearHistory` resets it).
+  /// live changes assign [CommandsHistory.length], which trims and marks the
+  /// history dirty (`hasChanges = true`); the batch is persisted by the
+  /// shutdown flush ([CommandsHistory.save] /
+  /// [CommandsHistory.onWillSaveState]). The counter is not reset (upstream
+  /// only `clearHistory` resets it).
   ///
   /// An injected [SemiCodeEditor.commandHistory] keeps its own length when no
   /// configuration is supplied; the widget-owned history falls back to
@@ -11839,8 +11927,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // initial apply uses the same non-dirtying path.
       _commandHistory.configureLength(effective);
     } else {
-      // Live change (`updateConfiguration`): trims and marks dirty; the port
-      // persists immediately through the history's storage.
+      // Live change (`updateConfiguration`): trims and marks dirty; storage is
+      // written by the shutdown flush, not here.
       _commandHistory.length = effective;
     }
   }
@@ -12134,8 +12222,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // with temporary ids) are plain quick-pick items: upstream
     // `QuickInputController.pick()` resolves the row without ever reaching
     // `toCommandPick.accept`, so their temporary ids must not enter the MRU.
-    // The port's `CommandsHistory.push` writes through the injected storage
-    // immediately (upstream defers to shutdown), so the run is persisted now.
+    // The port's `CommandsHistory.push` only mutates the in-memory cache and
+    // marks it dirty (`hasChanges = true`); like upstream, the run reaches
+    // `CommandsHistory.storage` on the shutdown flush (`dispose` -> `save`).
     if (quickAccessAcceptPushesCommandHistory(
       commandProviderRow: fromCommandProvider,
     )) {
@@ -12194,7 +12283,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///
   /// Upstream removes the MRU entry (`commandsHistory.remove`) and returns
   /// `TriggerAction.REMOVE_ITEM`, so the command is not run and the row
-  /// disappears from the open picker. `remove` persists immediately.
+  /// disappears from the open picker. `remove` marks the history dirty; the
+  /// removal is written on the shutdown flush.
   void _removeQuickAccessRecentlyUsed(String commandId) {
     _commandHistory.remove(commandId);
     setState(() {
@@ -14829,7 +14919,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Upstream asks `getReferencesAtPosition(..., compact = true)` and builds a
   /// `ReferencesModel`; the port does the same and hands the model to a
   /// [ReferencePeekController], which owns selection/navigation state.
-  Future<void> _openReferencesPeek({bool forcePeek = false}) async {
+  ///
+  /// [peekMode] is `SymbolNavigationActionConfig.openInPeek`
+  /// (`goToCommands.ts`), passed to `ReferencesController.toggleWidget(range,
+  /// modelPromise, peekMode)` and stored as `_peekMode`: `true` for the
+  /// `openInPeek: true` actions (`editor.action.referenceSearch.trigger` /
+  /// Peek References, `editor.action.peekLocations` and the Peek References
+  /// context-menu item), `false` for `editor.action.goToReferences`,
+  /// `editor.action.findReferences` and `editor.action.goToLocations`. In
+  /// peek mode Enter/double-click is `_gotoReference` (jump and keep the peek,
+  /// re-anchored); otherwise it is `openReference(element, false, true)`
+  /// (close the peek and open the reference).
+  Future<void> _openReferencesPeek({
+    bool forcePeek = false,
+    bool peekMode = false,
+  }) async {
     final ReferenceService? service = widget.referenceService;
     if (service == null) return;
     _suggestRequest++;
@@ -14878,10 +14982,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       model: model,
       anchor: _controller.primarySelection.getRange(),
       selected: model.nearestReference(_documentUri, position),
+      peekMode: peekMode,
     );
     setState(() {
       _referencePeek?.close();
       _referencePeek = controller;
+      // `toggleWidget` sets `referenceSearchVisible` synchronously and
+      // `focusOnReferenceTree()` follows; the widget publishes the live
+      // focus-derived keys after its first frame (`onContextKeysChanged`).
+      _referencePeekContextKeys = controller.contextKeys(listFocus: false);
     });
     controller.addListener(_onReferencePeekChanged);
     unawaited(_resolveForeignReferencePreviews(model, controller));
@@ -14972,23 +15081,30 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // `ReferencesController.closeWidget`: `this._requestIdPool += 1` cancels
     // the pending model request so a late response cannot reopen the widget.
     _referencePeekRequest++;
-    setState(() => _referencePeek = null);
+    setState(() {
+      _referencePeek = null;
+      // Reset the results-tree keys with the widget (`referenceSearchVisible`
+      // is also recomputed from `_referencePeek` in [_buildKeyContext]).
+      _referencePeekContextKeys = const <String, Object?>{};
+    });
     _focus.requestFocus();
     return true;
   }
 
   /// `ReferencesController.goToNextOrPreviousReference(fwd)`: selects the next
-  /// reference in the peek and reveals it.
+  /// reference in the peek and reveals it in the editor while keeping the peek
+  /// open, re-anchored at the target (`_gotoReference(target, pinned: false)`:
+  /// `_widget.show(range)` + `focusOnReferenceTree`).
   bool _navigateReferencePeek({required bool next}) {
     final ReferencePeekController? controller = _referencePeek;
     if (controller == null) return false;
     final OneReference? target = controller.nextOrPrevious(next: next);
-    if (target != null) _acceptReferenceLocation(target.link);
+    if (target != null) _revealReferenceKeepingPeek(target);
     return true;
   }
 
   /// The focused reference of the open peek (`listService.lastFocusedList
-  /// .getFocus()[0]` upstream; the controller's selected row in the port).
+  /// .getFocus()[0]` upstream; the controller's focused row in the port).
   ///
   /// `referencesController.ts:389-430`: `revealReference` and
   /// `openReferenceToSide` are `KeybindingsRegistry` commands that read the
@@ -14998,20 +15114,90 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _openReferencePeekSelected({required bool sideBySide}) {
     final ReferencePeekController? controller = _referencePeek;
     if (controller == null || !controller.isOpen) return false;
-    final OneReference? reference = controller.selected;
+    final OneReference? reference = controller.focusedReference;
     if (reference == null) return false;
     return _openReferencePeek(reference, sideBySide: sideBySide);
   }
 
-  /// `ReferencesController.revealReference` (`referencesController.ts:226-233`)
-  /// and `openReference` (`:293-304`): opens the reference at its selection
-  /// range in the editor.
-  ///
-  /// Upstream `revealReference` fires the widget's `'goto'` event and
-  /// `openReference(ref, false, true)` starts with `if (!sideBySide)
-  /// closeWidget()`. The port does not model the controller's `_peekMode`, so
-  /// both commands take the existing Enter / double-click path: accept the
-  /// reference in this editor and close the peek.
+  /// `revealReference` (`referencesController.ts:226-233, 389-404`): fires the
+  /// widget's `'goto'` event for the focused reference. In peek mode
+  /// (`_peekMode === true`) that is `_gotoReference(element, pinned: true)`:
+  /// jump to the reference and keep the peek open, re-anchored at it.
+  /// Otherwise it is `openReference(element, false, true)`: close the peek and
+  /// open the reference pinned in this editor.
+  bool _revealReferencePeekSelected() {
+    final ReferencePeekController? controller = _referencePeek;
+    if (controller == null || !controller.isOpen) return false;
+    final OneReference? reference = controller.focusedReference;
+    if (reference == null) return false;
+    if (controller.peekMode) return _gotoReferenceKeepingPeek(reference);
+    return _openReferencePeek(reference, sideBySide: false);
+  }
+
+  /// `ReferencesController._gotoReference(element, pinned: true)` in peek
+  /// mode (`referencesController.ts:250-291`, upstream `_peekMode === true`):
+  /// open the reference and keep the peek open, re-anchored at the target's
+  /// start (`_widget.show(range)` + `focusOnReferenceTree`), so the results
+  /// tree keeps keyboard focus for the next Enter/double-click.
+  bool _gotoReferenceKeepingPeek(OneReference reference) {
+    final ReferencePeekController? controller = _referencePeek;
+    if (controller == null || !controller.isOpen) return false;
+    if (!identical(controller.selected, reference)) {
+      controller.select(reference);
+    }
+    return _revealReferenceKeepingPeek(reference);
+  }
+
+  /// The same-editor half of `_gotoReference` used by peek-mode Enter/double
+  /// click and `goToNextOrPreviousReference`: reveal the reference at its
+  /// selection range without closing the peek or moving focus off the results
+  /// tree, and re-anchor the peek at the target's start (upstream
+  /// `Range.lift(ref.range).collapseToStart()`; `_widget.show(range)`). A
+  /// foreign URI is handed to [SemiCodeEditor.onOpenLocation] like
+  /// [_acceptLocation] does (the port has no second editor controller to reopen
+  /// the peek in, and the peek stays anchored at the target range).
+  bool _revealReferenceKeepingPeek(OneReference reference) {
+    final ReferencePeekController? controller = _referencePeek;
+    if (controller == null || !controller.isOpen) return false;
+    final Range range = reference.range;
+    controller.setAnchor(
+      Range(
+        range.startLineNumber,
+        range.startColumn,
+        range.startLineNumber,
+        range.startColumn,
+      ),
+    );
+    final MonacoLocation target = _monacoLocationForReference(reference.link);
+    _hideLocationPicker();
+    if (target.uri == null || target.uri == _documentUri) {
+      final Range selectionRange = target.range;
+      _controller.setSelections(<Selection>[
+        Selection(
+          selectionRange.startLineNumber,
+          selectionRange.startColumn,
+          selectionRange.endLineNumber,
+          selectionRange.endColumn,
+        ),
+      ]);
+      final int viewLine = _viewModel.modelToViewLine(
+        selectionRange.startLineNumber,
+        selectionRange.startColumn,
+      );
+      _revealViewLine(viewLine);
+      return true;
+    }
+    final ValueChanged<MonacoLocation>? opener = widget.onOpenLocation;
+    if (opener == null) return false;
+    opener(target);
+    return true;
+  }
+
+  /// `ReferencesController.openReference` (`referencesController.ts:293-304`)
+  /// and `openReferenceToSide` (`:408-422`): opens the focused reference at its
+  /// selection range in the editor. `openReference` starts with `if
+  /// (!sideBySide) closeWidget()` (it closes the peek regardless of
+  /// `_peekMode`).
   ///
   /// `sideBySide: true` keeps the peek open (`openReference(ref, true, true)`
   /// does not call `closeWidget`) and hands the location to the host's pane
@@ -17035,9 +17221,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _semanticRendering?.dispose();
     _semanticRendering = null;
     final TextModel model = _viewModel.model;
-    final SemanticTokensService? service = widget.semanticTokensService;
-    if (service != null &&
-        service.registry.hasProvidersFor(_controller.languageId)) {
+    // Widget-supplied service wins; otherwise the `Monaco` facade's shared
+    // provider registry is the fallback (`standaloneEditor.ts`).
+    final SemanticTokensService service = _effectiveSemanticTokensService;
+    if (service.registry.hasProvidersFor(_controller.languageId)) {
       _semanticRendering = SemanticTokenRendering(
         service: service,
         model: model,
@@ -17080,9 +17267,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _clearRangeProviderChangeListeners();
     _rangeSemanticRegistrySubscription?.call();
     _rangeSemanticRegistrySubscription = null;
-    final DocumentRangeSemanticTokensService? service =
-        widget.rangeSemanticTokensService;
-    if (service == null) return;
+    // Widget-supplied service wins; otherwise fall back to the `Monaco`
+    // facade's range-token registry (`standaloneEditor.ts`).
+    final DocumentRangeSemanticTokensService service =
+        _effectiveRangeSemanticTokensService;
     // Upstream binds the registry listener once and re-binds the per-provider
     // listeners from it; the listener stays installed while no provider
     // matches, so a later registration starts the driver.
@@ -17109,9 +17297,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           token: token,
         );
       },
-      // 1:1: `getVisibleRangesPlusViewportAboveBelow()`; the port's
-      // [visibleRanges] layout already expands the viewport by the one-row
-      // overscan.
+      // 1:1: `_tokenizeViewportNow` requests
+      // `editor.getVisibleRangesPlusViewportAboveBelow()`
+      // (`viewportSemanticTokens.ts:160`): the completely-visible band
+      // expanded by `max(20, round(height / lineHeight))` view lines above and
+      // below, split around hidden areas. Takes precedence over the legacy
+      // one-row-overscan [visibleRanges] callback below.
+      visibleRangesPlusViewportAboveBelow: () =>
+          getVisibleRangesPlusViewportAboveBelow(
+            layout: _viewLayout(),
+            viewModel: _viewModel,
+            document: _controller.model,
+          ),
       visibleRanges: () => visibleRanges,
       isEnabled: _semanticColoringEnabled,
       hasProvider: () => service.hasProvidersFor(_controller.languageId),
@@ -23078,6 +23275,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Map<String, bool> findContextKeysForTest() => _findContextKeys();
 
   @override
+  Map<String, Object?> referencePeekContextKeysForTest() {
+    final ContextKeyService context = _keyContext();
+    return <String, Object?>{
+      for (final String key in <String>[
+        referenceSearchVisibleContextKey,
+        referencePeekListFocusContextKey,
+        referencePeekTreeElementCanCollapseContextKey,
+        referencePeekTreeElementCanExpandContextKey,
+        'inputFocus',
+        'treestickyScrollFocused',
+      ])
+        key: context.get(key),
+    };
+  }
+
+  @override
   Map<String, Object?> inlineSuggestionContextKeysForTest() =>
       _inlineSuggestionContextKeys();
 
@@ -25051,13 +25264,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         viewportHeight: _scroll.viewportHeight,
       ),
       onClose: _closeReferencesPeek,
-      // `revealReference` (Enter / mac Cmd+DownArrow) and `openReference`:
-      // accept the focused reference in this editor and close the peek.
+      // Non-peek `'goto'` (`openReference(element, false, true)`): close the
+      // peek and open the focused reference pinned in this editor. In peek
+      // mode the widget routes Enter/double-click to [onGotoReference]
+      // instead (the `ReferencePeekController.gotoAction` decision).
       onRevealReference: (OneReference reference) {
         _openReferencePeek(reference, sideBySide: false);
       },
       onOpenReference: (OneReference reference) {
         _openReferencePeek(reference, sideBySide: false);
+      },
+      // Peek mode (`openInPeek: true` actions — Peek References /
+      // `editor.action.peekLocations`): `_gotoReference(element, pinned:
+      // true)` jumps to the reference and keeps the peek open, re-anchored at
+      // the new selection range.
+      onGotoReference: (OneReference reference) {
+        _gotoReferenceKeepingPeek(reference);
       },
       // `openReferenceToSide` (Ctrl+Enter): keep the peek open, open in another
       // pane through the host's `onOpenLocationToSide` / `onOpenLocation` hook.
@@ -25066,6 +25288,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       },
       onPreviewReference: (OneReference reference) {
         controller.setAnchor(reference.range);
+      },
+      // `referencePeekContextKeys` (`referenceSearchVisible`, the composite
+      // `listFocus`, `treeElementCanCollapse`, `treeElementCanExpand`):
+      // published whenever the tree focus or focused row changes, and merged
+      // into [_buildKeyContext] so the peek's `when` clauses resolve.
+      onContextKeysChanged: (Map<String, Object?> keys) {
+        if (!mounted || !identical(_referencePeek, controller)) return;
+        _referencePeekContextKeys = keys;
       },
       // `referencesWidget.ts` `_onNewModel` ends with `focusOnReferenceTree()`,
       // and `peekWidgetDefaultFocus` defaults to `'tree'` (`editorOptions.ts`
@@ -28331,13 +28561,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                           onInlayHintClick: _onInlayHintClick,
                                           onInlayHintDoubleClick:
                                               _onInlayHintDoubleClick,
-                                          transformSpans:
-                                              widget.semanticTokensService ==
-                                                      null &&
-                                                  widget.rangeSemanticTokensService ==
-                                                      null
-                                              ? null
-                                              : _transformSpans,
+                                          // The effective semantic services
+                                          // are never null: the widget falls
+                                          // back to `_monaco.semanticTokens` /
+                                          // `_monaco.rangeSemanticTokens`, so
+                                          // the composition is always
+                                          // installed (`_transformSpans`
+                                          // returns the grammar spans when no
+                                          // driver exists).
+                                          transformSpans: _transformSpans,
                                           // Injected text owns the hints
                                           // once the layer exists; the
                                           // overlay list is the view's

@@ -291,7 +291,9 @@ void main() {
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
-      text: _classLines(40),
+      // 80 lines so the viewport-plus-20-lines-above/below range still has a
+      // model start line above 1 after scrolling down.
+      text: _classLines(80),
       languageId: 'dart',
       options: MonacoEditorOptions(fontSize: 14, lineHeight: 20),
     );
@@ -319,17 +321,21 @@ void main() {
     expect(provider.requestedRanges, hasLength(1));
     expect(provider.requestedRanges.single.startLineNumber, 1);
 
-    scroll.setScrollPosition(top: 400);
+    scroll.setScrollPosition(top: 800);
     await _settleViewport(tester);
 
     expect(provider.requestedRanges, hasLength(2));
     expect(
       provider.requestedRanges.last.startLineNumber,
-      greaterThan(1),
-      reason: 'the 100ms scheduler must re-request the new visible range',
+      21,
+      reason:
+          'the 100ms scheduler must re-request the new visible range '
+          '(expanded 20 lines above the first visible line 41 by '
+          '`getVisibleRangesPlusViewportAboveBelow`)',
     );
+    expect(provider.requestedRanges.last.endLineNumber, greaterThanOrEqualTo(41));
     expect(
-      _hasSemanticColor(tester, provider.requestedRanges.last.startLineNumber),
+      _hasSemanticColor(tester, 41),
       isTrue,
     );
   });

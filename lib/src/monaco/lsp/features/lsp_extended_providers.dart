@@ -652,13 +652,30 @@ class LspLinkedEditingProvider implements LinkedEditingRangeProvider {
 // Workspace symbols
 // ---------------------------------------------------------------------------
 
-/// [WorkspaceSymbolProvider] backed by `workspace/symbol`.
+/// [WorkspaceSymbolProvider] backed by `workspace/symbol`, plus
+/// `workspaceSymbol/resolve` when the server advertises
+/// `workspaceSymbolProvider.resolveProvider: true` (LSP 3.17
+/// `WorkspaceSymbolOptions`; the request method is `workspaceSymbol/resolve`,
+/// not `workspace/symbol/resolve`).
 ///
 /// Workspace symbols are not bound to one document; the provider only sends
 /// the query (`{query}`). `location` from `Location` or the LSP 3.17
 /// `{uri}`-only form maps to [WorkspaceSymbol]; the uri-only form falls back to
-/// `Range(1, 1, 1, 1)` because the existing [MonacoLocation] requires a range.
-class LspWorkspaceSymbolProvider implements WorkspaceSymbolProvider {
+/// `Range(1, 1, 1, 1)` because the existing [MonacoLocation] requires a range
+/// and sets [WorkspaceSymbol.hasRange] to `false` so `workspaceSymbol/resolve`
+/// sends `{uri}` only. `tags` and the opaque `data` survive the round trip.
+///
+/// Upstream vscode-languageclient `WorkspaceSymbolFeature` only defines
+/// `resolveWorkspaceSymbol` when `resolveProvider === true`; this provider
+/// implements [WorkspaceSymbolResolveCapability] so
+/// `WorkspaceSymbolItem.canResolve` mirrors that runtime capability (the port
+/// re-reads server capabilities on every call, whereas the class shape is
+/// fixed).
+class LspWorkspaceSymbolProvider
+    implements
+        WorkspaceSymbolProvider,
+        WorkspaceSymbolResolveProvider,
+        WorkspaceSymbolResolveCapability {
   LspWorkspaceSymbolProvider(this._features);
 
   final LspLanguageFeatures _features;
@@ -666,6 +683,13 @@ class LspWorkspaceSymbolProvider implements WorkspaceSymbolProvider {
   /// Whether the server advertised `workspaceSymbolProvider`.
   bool get supportsWorkspaceSymbols =>
       _features.supports(LspLanguageFeature.workspaceSymbol);
+
+  /// Whether the server advertised `workspaceSymbolProvider.resolveProvider:
+  /// true`.
+  bool get supportsResolve => _features.supportsWorkspaceSymbolResolve;
+
+  @override
+  bool get supportsWorkspaceSymbolResolve => supportsResolve;
 
   @override
   Future<List<WorkspaceSymbol>?> provideWorkspaceSymbols(
@@ -680,6 +704,39 @@ class LspWorkspaceSymbolProvider implements WorkspaceSymbolProvider {
       token: token,
       params: <String, Object?>{'query': query},
       decode: lspWorkspaceSymbolsFromJson,
+    );
+  }
+
+  /// `workspaceSymbol/resolve` for a symbol returned by
+  /// [provideWorkspaceSymbols] (normally the cached original symbol, so its
+  /// `data`/`tags`/`location` are the server's).
+  ///
+  /// Re-encodes the symbol with [lspWorkspaceSymbolToJson] (uri-only locations
+  /// stay `{uri}` only), sends `workspaceSymbol/resolve`, and overlays the
+  /// resolved fields on the request object so an answer that omits `data`,
+  /// `tags` or `containerName` keeps the unresolved values. Returns `null`
+  /// without a request when the server did not advertise
+  /// `workspaceSymbolProvider.resolveProvider: true`, the token is cancelled,
+  /// the client is not running, the server answers `null` or `-32800`, or
+  /// local cancellation fires (`$/cancelRequest` is sent). Server errors and
+  /// malformed responses throw [LspFeatureException] with method
+  /// `workspaceSymbol/resolve`.
+  @override
+  Future<WorkspaceSymbol?> resolveWorkspaceSymbol(
+    WorkspaceSymbol symbol,
+    CancellationToken token,
+  ) {
+    if (!supportsResolve) return Future<WorkspaceSymbol?>.value();
+    final Map<String, Object?> params = lspWorkspaceSymbolToJson(symbol);
+    return _features._sendRaw<WorkspaceSymbol>(
+      method: 'workspaceSymbol/resolve',
+      token: token,
+      params: params,
+      decode: (Object? result) => result == null
+          ? null
+          : lspWorkspaceSymbolFromJson(
+              lspMergeResolveJson(params, result, 'WorkspaceSymbol'),
+            ),
     );
   }
 }

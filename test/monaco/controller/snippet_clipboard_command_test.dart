@@ -272,6 +272,36 @@ void main() {
       expect(clipboard.readCount, 1);
     });
 
+    test(
+      'fresh multi-cursor insert forwards the awaited snapshot per selection '
+      '(spread)',
+      () async {
+        // Upstream `MainThreadTextEditor.insertSnippet` passes the awaited
+        // `clipboardText` into `SnippetSession.insert`, which builds one
+        // `ClipboardBasedVariableResolver` per selection with the caller
+        // index and count (`snippetSession.ts:567-575`); the port's fresh
+        // `resolverFactory` forwards the snapshot to every context.
+        final _GatedClipboard clipboard = _GatedClipboard(text: 'one\ntwo');
+        final MonacoEditorController controller = _controller(
+          text: 'a\nb',
+          clipboard: clipboard,
+          readClipboardText: () => 'seam1\nseam2',
+        );
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 2)),
+          Selection.collapsed(const Position(2, 2)),
+        ]);
+
+        final SnippetSession? session = await controller.insertSnippetAsync(
+          r'$CLIPBOARD',
+        );
+
+        expect(controller.value, 'aone\nbtwo');
+        expect(session, isNotNull);
+        expect(clipboard.readCount, 1);
+      },
+    );
+
     test(r'awaits before merging $CLIPBOARD into the active session', () async {
       final Completer<String?> gate = Completer<String?>();
       final _GatedClipboard clipboard = _GatedClipboard(gate: gate);

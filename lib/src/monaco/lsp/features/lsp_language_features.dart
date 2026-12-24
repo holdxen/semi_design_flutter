@@ -26,14 +26,15 @@
 //   semanticTokens      textDocument/semanticTokens/{full,full/delta,range}
 //   documentColors      textDocument/documentColor + colorPresentation
 //   linkedEditing       textDocument/linkedEditingRange
-//   workspaceSymbols    workspace/symbol
+//   workspaceSymbols    workspace/symbol + workspaceSymbol/resolve
 //   executeCommand      workspace/executeCommand (basic LspCommandPolicy)
 //   pull diagnostics    textDocument/diagnostic
 //
 // Resolve methods (`completionItem/resolve`, `codeAction/resolve`,
-// `codeLens/resolve`, `inlayHint/resolve`, `documentLink/resolve`) are
-// available on the matching providers and are gated on the server's
-// `resolveProvider` flag. The new adapter types (with `data`/`raw` JSON) live
+// `codeLens/resolve`, `inlayHint/resolve`, `documentLink/resolve`,
+// `workspaceSymbol/resolve`) are available on the matching providers and are
+// gated on the server's `resolveProvider` flag. The new adapter types (with
+// `data`/`raw` JSON) live
 // in `lsp_language_types.dart`; the extended providers are in
 // `lsp_extended_providers.dart` (a part of this library).
 //
@@ -290,7 +291,8 @@ class LspLanguageFeatures {
     this,
   );
 
-  /// Workspace-symbol provider.
+  /// Workspace-symbol provider (also resolves symbols when the server
+  /// advertises `workspaceSymbolProvider.resolveProvider: true`).
   late final LspWorkspaceSymbolProvider workspaceSymbols =
       LspWorkspaceSymbolProvider(this);
 
@@ -397,6 +399,13 @@ class LspLanguageFeatures {
   bool get supportsDocumentLinkResolve =>
       supports(LspLanguageFeature.documentLink) &&
       _capabilityMap('documentLinkProvider')?['resolveProvider'] == true;
+
+  /// Whether the server advertised `workspaceSymbolProvider.resolveProvider:
+  /// true` (LSP 3.17 `WorkspaceSymbolOptions`; a boolean capability advertises
+  /// no resolve support).
+  bool get supportsWorkspaceSymbolResolve =>
+      supports(LspLanguageFeature.workspaceSymbol) &&
+      _capabilityMap('workspaceSymbolProvider')?['resolveProvider'] == true;
 
   /// Whether the server advertised `semanticTokensProvider.full`
   /// (`true` or `{delta: true}`).

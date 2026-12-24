@@ -2804,10 +2804,13 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
     // `KeybindingsRegistry.registerCommandAndKeybindingRule` commands;
     // `openReference` is a plain `CommandsRegistry.registerCommand` with no
     // default keybinding. All three read the focused list element
-    // (`WorkbenchListFocusContextKey && !canCollapse && !canExpand`); the port
-    // has no list-focus context keys, so the view-owned
-    // `referenceSearchVisible` gate is what the port publishes while the
-    // references peek exists.
+    // (`WorkbenchListFocusContextKey && !canCollapse && !canExpand`); the
+    // mounted `SemiCodeEditor` publishes those tree context keys and its
+    // `revealReference` / `openReferenceToSide` keybindings carry the full
+    // `when` clause (`default_keybindings.dart`). The command descriptors keep
+    // the view-owned `referenceSearchVisible` gate: the peek's tree element and
+    // the focused-row state are the only thing that varies, and `openReference`
+    // itself has no precondition upstream.
     _d(
       MonacoViewCommands.revealReference,
       '转到当前引用',

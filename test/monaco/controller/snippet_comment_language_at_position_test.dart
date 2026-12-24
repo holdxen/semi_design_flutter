@@ -342,6 +342,33 @@ void main() {
       );
     });
 
+    test(
+      'fresh multi-cursor insertSnippet resolves comment tokens per selection '
+      'anchor',
+      () {
+        // Upstream `createEditsAndSnippetsFromSelections` builds one
+        // `CommentBasedVariableResolver(model, selection, ...)` per selection
+        // (`snippetSession.ts:571`): the language at each selection's
+        // anchor decides the tokens. The primary cursor is in HTML markup at
+        // (1,2); the secondary cursor is at CSS `color` in `<style>` (3,6).
+        final MonacoEditorController controller = _htmlController(
+          tokenizers: _builtinTokenizers(),
+        );
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 2)),
+          Selection.collapsed(const Position(3, 6)),
+        ]);
+        controller.insertSnippet(
+          r'$BLOCK_COMMENT_START|$BLOCK_COMMENT_END/$CURSOR_NUMBER',
+        );
+        expect(
+          controller.value,
+          '<<!--|-->/1div>\n<style>\n.a { /*|*//2color: red; }\n</style>\n'
+          '<script>\nlet x = 1;\n</script>',
+        );
+      },
+    );
+
     test('the lookup uses the selection anchor (selectionStart*), not the '
         'normalized range start or active end', () {
       final MonacoEditorController controller = _htmlController(

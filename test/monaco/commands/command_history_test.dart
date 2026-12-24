@@ -132,15 +132,28 @@ void main() {
     expect(history.recentIds, <String>['valid']);
   });
 
-  test('push persists immediately and reloads across instances', () {
+  test('push batches in memory until shutdown, then reloads across instances', () {
     final _FakeStorage storage = _FakeStorage();
     final CommandsHistory history = CommandsHistory(storage: storage);
     expect(storage.stringWrites, 0);
     expect(storage.numberWrites, 0);
 
     // Upstream marks the cache dirty in `push` and only serializes on
-    // shutdown; the port writes through storage at the mutation instead.
+    // shutdown; the port batches the cache in memory the same way.
     history.push('undo');
+    expect(storage.stringWrites, 0);
+    expect(storage.numberWrites, 0);
+    expect(history.hasChanges, isTrue);
+    expect(storage.readString(CommandsHistory.prefKeyCache), isNull);
+
+    // `WillSaveStateReason.NONE` is not a shutdown: the batch stays in memory.
+    history.onWillSaveState(CommandsHistorySaveStateReason.none);
+    expect(storage.stringWrites, 0);
+    expect(storage.numberWrites, 0);
+    expect(history.hasChanges, isTrue);
+
+    // `WillSaveStateReason.SHUTDOWN` flushes cache + next counter once.
+    history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
     expect(storage.stringWrites, 1);
     expect(storage.numberWrites, 1);
     expect(
@@ -150,64 +163,128 @@ void main() {
     expect(storage.readNumber(CommandsHistory.prefKeyCounter), 2);
     expect(history.hasChanges, isFalse);
 
+    // A repeated shutdown with no new mutation writes nothing.
+    history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+    expect(storage.stringWrites, 1);
+    expect(storage.numberWrites, 1);
+
     // A new instance created from the same storage loads the persisted MRU
-    // state and continues the counter.
+    // state and continues the counter. Its own push is batched too: a reload
+    // before the next shutdown still sees the persisted state only.
     final CommandsHistory restored = CommandsHistory(storage: storage);
     expect(restored.recentIds, <String>['undo']);
     expect(restored.peek('undo'), history.peek('undo'));
     restored.push('redo');
-    expect(storage.stringWrites, 2);
+    expect(storage.stringWrites, 1);
     expect(restored.recentIds, <String>['redo', 'undo']);
+    expect(CommandsHistory(storage: storage).recentIds, <String>['undo']);
+    restored.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+    expect(storage.stringWrites, 2);
+    expect(storage.numberWrites, 2);
 
     final CommandsHistory third = CommandsHistory(storage: storage);
     expect(third.recentIds, <String>['redo', 'undo']);
     expect(third.peek('redo')! > third.peek('undo')!, isTrue);
   });
 
-  test('remove/clear persist immediately; save adds no duplicate writes', () {
+  test('multiple mutations coalesce into one shutdown write, save adds no duplicate', () {
     final _FakeStorage storage = _FakeStorage();
     final CommandsHistory history = CommandsHistory(storage: storage);
     history.push('a');
     history.push('b');
-    expect(storage.stringWrites, 2);
-    expect(storage.numberWrites, 2);
+    history.push('c');
+    expect(storage.stringWrites, 0);
+    expect(storage.numberWrites, 0);
 
     history.remove('missing');
-    expect(storage.stringWrites, 2);
+    expect(storage.stringWrites, 0);
     history.remove('a');
-    expect(storage.stringWrites, 3);
-    expect(storage.numberWrites, 3);
-    final CommandsHistory afterRemove = CommandsHistory(storage: storage);
-    expect(afterRemove.recentIds, <String>['b']);
+    // A limit change is batched as well (`updateConfiguration` only sets
+    // `hasChanges = true`); the counter is unaffected by the trim.
+    history.length = 2;
+    expect(storage.stringWrites, 0);
+    expect(storage.numberWrites, 0);
+    expect(history.hasChanges, isTrue);
+    expect(history.recentIds, <String>['c', 'b']);
 
-    // The explicit save (what the widget does on dispose/swap) is a no-op
-    // after the mutation already persisted.
-    afterRemove.save();
-    expect(storage.stringWrites, 3);
-    expect(storage.numberWrites, 3);
+    // The explicit `save()` is the low-level upstream `saveState`: it writes
+    // the whole pending batch once.
+    history.save();
+    expect(storage.stringWrites, 1);
+    expect(storage.numberWrites, 1);
+    expect(storage.readNumber(CommandsHistory.prefKeyCounter), 4);
+    expect(history.hasChanges, isFalse);
+    final CommandsHistory afterSave = CommandsHistory(storage: storage);
+    expect(afterSave.recentIds, <String>['c', 'b']);
 
-    afterRemove.remove('b');
-    expect(storage.stringWrites, 4);
-    expect(storage.numberWrites, 4);
-    afterRemove.clear();
-    expect(storage.stringWrites, 5);
-    expect(storage.numberWrites, 5);
+    // Loading is clean; an explicit save right after a flush is a no-op.
+    afterSave.save();
+    expect(storage.stringWrites, 1);
+    expect(storage.numberWrites, 1);
+
+    // `remove` and `clear` only mark dirty; the shutdown flush persists the
+    // cleared cache and reset counter.
+    afterSave.remove('b');
+    expect(storage.stringWrites, 1);
+    afterSave.clear();
+    expect(storage.stringWrites, 1);
+    expect(storage.numberWrites, 1);
+    expect(afterSave.hasChanges, isTrue);
+    afterSave.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+    expect(storage.stringWrites, 2);
+    expect(storage.numberWrites, 2);
     expect(
       storage.readString(CommandsHistory.prefKeyCache),
       contains('"entries":[]'),
     );
     // Clearing resets the counter to upstream's `1` (next push uses 1, then
-    // persists 2 as the next value).
+    // the shutdown flush persists 2 as the next value).
     expect(storage.readNumber(CommandsHistory.prefKeyCounter), 1);
     final CommandsHistory afterClear = CommandsHistory(storage: storage);
     expect(afterClear.size, 0);
     afterClear.push('new');
     expect(afterClear.peek('new'), 1);
+    expect(afterClear.hasChanges, isTrue);
+    expect(storage.stringWrites, 2);
+    afterClear.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
     expect(storage.readNumber(CommandsHistory.prefKeyCounter), 2);
+    expect(storage.stringWrites, 3);
   });
 
   test(
-    'corrupt JSON storage is tolerated and overwritten by the next push',
+    'shutdown on a clean history writes nothing; a new batch flushes again',
+    () {
+      final _FakeStorage storage = _FakeStorage();
+      final CommandsHistory history = CommandsHistory(storage: storage);
+      history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+      expect(storage.stringWrites, 0);
+      expect(storage.numberWrites, 0);
+
+      history.push('undo');
+      history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+      expect(storage.stringWrites, 1);
+      expect(storage.numberWrites, 1);
+
+      // Loading the flushed state is clean: no shutdown write unless something
+      // changes again.
+      history.load();
+      expect(history.hasChanges, isFalse);
+      history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+      expect(storage.stringWrites, 1);
+
+      // A pending batch is not flushed by the non-shutdown reason.
+      history.push('redo');
+      history.onWillSaveState(CommandsHistorySaveStateReason.none);
+      expect(storage.stringWrites, 1);
+      expect(history.hasChanges, isTrue);
+      history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+      expect(storage.stringWrites, 2);
+      expect(history.hasChanges, isFalse);
+    },
+  );
+
+  test(
+    'corrupt JSON storage is tolerated and overwritten by the next shutdown',
     () {
       final _FakeStorage storage = _FakeStorage();
       storage.values[CommandsHistory.prefKeyCache] = '{not json';
@@ -219,9 +296,11 @@ void main() {
       expect(storage.stringWrites, 0);
 
       // The saved counter is still used; the first push writes a clean cache
-      // that a later instance can load.
+      // on shutdown that a later instance can load.
       history.push('undo');
       expect(history.peek('undo'), 5);
+      expect(storage.stringWrites, 0);
+      history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
       expect(storage.stringWrites, 1);
       final CommandsHistory restored = CommandsHistory(storage: storage);
       expect(restored.recentIds, <String>['undo']);
@@ -243,6 +322,8 @@ void main() {
       expect(history.size, 0, reason: corrupt);
       expect(history.hasChanges, isFalse, reason: corrupt);
       history.push('recovered');
+      expect(storage.stringWrites, 0, reason: corrupt);
+      history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
       expect(CommandsHistory(storage: storage).recentIds, <String>[
         'recovered',
       ], reason: corrupt);
@@ -262,6 +343,7 @@ void main() {
     // The new push is still the most recent entry.
     expect(history.peek('paste')! > history.peek('undo')!, isTrue);
     expect(history.recentIds, <String>['paste', 'undo']);
+    history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
     expect(CommandsHistory(storage: storage).recentIds, <String>[
       'paste',
       'undo',
@@ -352,7 +434,8 @@ void main() {
     expect(negative.length, 0);
 
     // Limit 0 mirrors `LRUCache(0)`: the push still advances the counter and
-    // marks/saves state, but the entry is trimmed right away.
+    // marks the state dirty, but the entry is trimmed right away; the shutdown
+    // flush persists the counter with an empty cache.
     final _FakeStorage storage = _FakeStorage();
     final CommandsHistory history = CommandsHistory(
       length: 0,
@@ -362,6 +445,9 @@ void main() {
     history.push('b');
     expect(history.size, 0);
     expect(history.peek('a'), isNull);
+    expect(storage.stringWrites, 0);
+    expect(storage.numberWrites, 0);
+    history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
     expect(storage.readNumber(CommandsHistory.prefKeyCounter), 3);
     expect(
       storage.readString(CommandsHistory.prefKeyCache),
@@ -371,7 +457,7 @@ void main() {
   });
 
   test(
-    'setting length trims the LRU entries, persists, and keeps the counter',
+    'setting length trims the LRU entries, batches the trim, and keeps the counter',
     () {
       final _FakeStorage storage = _FakeStorage();
       final CommandsHistory history = CommandsHistory(storage: storage);
@@ -379,18 +465,22 @@ void main() {
       history.push('b');
       history.push('c');
       expect(history.recentIds, <String>['c', 'b', 'a']);
-      expect(storage.stringWrites, 3);
-      expect(storage.readNumber(CommandsHistory.prefKeyCounter), 4);
+      // Nothing persists yet: push only batches the cache in memory.
+      expect(storage.stringWrites, 0);
+      expect(storage.numberWrites, 0);
 
       // `updateConfiguration`: `cache.limit = configured` trims the least
-      // recently used entries and marks the state dirty; the port persists
-      // right away (its shutdown-hook counterpart).
+      // recently used entries and marks the state dirty. Like push/remove/clear
+      // the trim is batched; storage is written on the shutdown flush.
       history.length = 2;
       expect(history.size, 2);
       expect(history.recentIds, <String>['c', 'b']);
       expect(history.peek('a'), isNull);
-      expect(storage.stringWrites, 4);
-      expect(storage.numberWrites, 4);
+      expect(storage.stringWrites, 0);
+      expect(history.hasChanges, isTrue);
+      history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+      expect(storage.stringWrites, 1);
+      expect(storage.numberWrites, 1);
       final String serialized = storage.readString(
         CommandsHistory.prefKeyCache,
       )!;
@@ -405,32 +495,44 @@ void main() {
       expect(reloaded.recentIds, <String>['c', 'b']);
       reloaded.push('d');
       expect(reloaded.peek('d'), 4);
+      expect(storage.stringWrites, 1);
+      reloaded.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+      expect(storage.stringWrites, 2);
       expect(storage.readNumber(CommandsHistory.prefKeyCounter), 5);
 
       // Growing the limit evicts nothing but still marks/saves when it differs
       // (upstream `cache.limit !== configured` -> `hasChanges = true`).
-      final int writesBeforeGrow = storage.stringWrites;
       reloaded.length = 10;
-      expect(storage.stringWrites, writesBeforeGrow + 1);
+      expect(reloaded.hasChanges, isTrue);
+      expect(storage.stringWrites, 2);
+      reloaded.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+      expect(storage.stringWrites, 3);
       expect(reloaded.recentIds, <String>['d', 'c', 'b']);
       // Setting the same length again is a no-op (no extra write).
+      expect(reloaded.hasChanges, isFalse);
       reloaded.length = 10;
-      expect(storage.stringWrites, writesBeforeGrow + 1);
+      expect(reloaded.hasChanges, isFalse);
+      reloaded.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+      expect(storage.stringWrites, 3);
 
       // Shrinking to 0 drops every entry but keeps the next counter value.
       reloaded.length = 0;
       expect(reloaded.size, 0);
       expect(reloaded.recentIds, isEmpty);
       // With a 0 limit a push is trimmed immediately, like `LRUCache(0)`; the
-      // counter still advances and persists.
+      // counter still advances and is persisted by the next shutdown flush.
       reloaded.push('e');
       expect(reloaded.size, 0);
       expect(reloaded.peek('e'), isNull);
+      expect(storage.stringWrites, 3);
+      reloaded.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
       expect(storage.readNumber(CommandsHistory.prefKeyCounter), 6);
+      expect(storage.stringWrites, 4);
       // Raising the limit again keeps the same counter for the next push.
       reloaded.length = 2;
       reloaded.push('f');
       expect(reloaded.peek('f'), 6);
+      reloaded.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
       final CommandsHistory afterShrink = CommandsHistory(storage: storage);
       expect(afterShrink.recentIds, <String>['f']);
       expect(afterShrink.peek('f'), 6);
@@ -460,6 +562,8 @@ void main() {
     history.push('pushed');
     expect(history.peek('pushed'), 4);
     expect(history.recentIds, <String>['pushed', 'newest']);
+    expect(storage.stringWrites, 0);
+    history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
     expect(CommandsHistory(storage: storage).recentIds, <String>[
       'pushed',
       'newest',

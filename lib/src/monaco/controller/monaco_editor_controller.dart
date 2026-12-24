@@ -204,13 +204,15 @@ typedef MonacoEditorCommandHandler = void Function(Object? argument);
 /// registered comment rule leaves the variables unresolved; there is no
 /// fallback to the host language's tokens).
 ///
-/// Wave124's `SnippetSession.applyEdits` / `SnippetSession.merge` build one
-/// context per edit / selection and call the factory with it, so the
-/// caller-supplied input order (`index`, `count`) and the edit/selection
-/// `selection` (its `position*` is the active end, like upstream) drive the
-/// selection and clipboard values. The overtyping capturer is only the
-/// explicit `overtypingCapturer` passed to the resolver/factory: upstream
-/// passes one only from the suggestion accept path
+/// Wave124's `SnippetSession.applyEdits` / `SnippetSession.merge`, and a
+/// fresh `SnippetSession.fromSource` / `start()` insertion (which builds one
+/// context per editor selection), build one context per edit / selection and
+/// call the factory with it, so the caller-supplied input order (`index`,
+/// `count`) and the edit/selection `selection` (its `position*` is the active
+/// end, like upstream) drive the selection and clipboard values. The
+/// overtyping capturer is only the explicit `overtypingCapturer` passed to
+/// the resolver/factory: upstream passes one only from the suggestion accept
+/// path
 /// (`suggestController.ts:451` `overtypingCapturer: this._overtypingCapturer.value`
 /// into `snippetController.insert`); manual `insertSnippet` and drop/paste
 /// edits leave `ISnippetSessionInsertOptions.overtypingCapturer` undefined.
@@ -6561,24 +6563,28 @@ class _MonacoEditorController implements MonacoEditorController {
       return active;
     }
     _snippetSession?.dispose();
-    // A fresh `insertSnippet` inserts at the primary selection only (the
-    // port's existing single-selection `SnippetSession.start`), so its
-    // built-in variables use the upstream selection-based resolver context
-    // for that one selection: active end = selection position, caller order 0
-    // of a batch of 1.
-    final SnippetVariableContext context = SnippetVariableContext(
-      controller: this,
-      index: 0,
-      count: 1,
-      template: source,
-      selection: primarySelection,
-    );
+    // A fresh `insertSnippet` inserts at every editor selection, like upstream
+    // `SnippetSession.createEditsAndSnippetsFromSelections`
+    // (`snippetSession.ts:505-583`): `start()` parses, whitespace-adjusts and
+    // resolves one fragment per selection, each with its own
+    // `SnippetVariableContext` (caller-supplied selection index, selection
+    // count and selection). The per-selection factory mirrors upstream's
+    // per-selection `CompositeSnippetVariableResolver`
+    // (`snippetSession.ts:554-575`): the selection/model/path/clipboard/
+    // comment/time/workspace/random built-ins of `snippetVariables.ts` are
+    // rebuilt for every context, so `$CURSOR_INDEX`/`$CURSOR_NUMBER`,
+    // `$SELECTION`/`$TM_SELECTED_TEXT`, `$TM_CURRENT_LINE`/`$TM_CURRENT_WORD`,
+    // `$TM_LINE_NUMBER`/`$TM_LINE_INDEX`, comment tokens and clipboard spread
+    // follow the cursor they are inserted at. The single-selection case is the
+    // same path with caller order 0 of a batch of 1; a host `resolver` stays
+    // the factory's fallback (explicit `variables` win over the built-ins,
+    // built-ins win over the host resolver), exactly like the merge path
+    // above.
     final SnippetSession session = SnippetSession.fromSource(
       controller: this,
       source: source,
       variables: variables,
-      resolver: snippetVariableResolverForContext(
-        context,
+      resolverFactory: snippetVariableResolverFactory(
         hostResolver: resolver,
         readClipboardText: readClipboardText,
       ),

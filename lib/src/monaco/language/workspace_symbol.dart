@@ -54,7 +54,12 @@
 // Dart differences of the cache layer:
 //  * `WorkspaceSymbol.cacheId` is the analog of the `cacheId` that upstream
 //    keeps on `IWorkspaceSymbolDto` when the main thread revives it; it is
-//    transport state and is ignored by [compareWorkspaceSymbolItems].
+//    transport state and is ignored by [compareWorkspaceSymbolItems]. The same
+//    goes for the LSP transport fields [WorkspaceSymbol.data] (opaque
+//    `WorkspaceSymbol.data` echoed back on `workspaceSymbol/resolve`),
+//    [WorkspaceSymbol.hasRange] (upstream `ProtocolWorkspaceSymbol.hasRange`)
+//    and the symbol tags ([WorkspaceSymbol.tags], using the same lower-case
+//    names as [DocumentSymbol.tags]).
 //  * Upstream races the provider promise against the token and rejects with
 //    a cancellation error; the port's token has no cancellation event, so the
 //    post-await `isCancelled` check yields the same `{ symbols: [] }` shape.
@@ -63,7 +68,8 @@
 //    property.
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/range.dart';
-import 'document_symbol.dart' show symbolKindNumber;
+import 'document_symbol.dart'
+    show documentSymbolTagDeprecated, symbolKindNumber;
 import 'language_features.dart';
 import 'navigation.dart' show MonacoLocation;
 
@@ -74,6 +80,9 @@ class WorkspaceSymbol {
     this.kind,
     this.containerName,
     this.cacheId,
+    this.tags = const <String>{},
+    this.data,
+    this.hasRange = true,
   });
 
   final String name;
@@ -85,6 +94,28 @@ class WorkspaceSymbol {
   /// [WorkspaceSymbolAdapter] (upstream `CachedSessionItem.cacheId`); null for
   /// provider results that were not cached. Transport state only.
   final List<int>? cacheId;
+
+  /// Symbol tags (`SymbolTag`); [documentSymbolTagDeprecated] marks a
+  /// deprecated symbol. The language layer uses lower-case names, mirroring
+  /// [DocumentSymbol.tags] and the lower-case `kind` convention.
+  final Set<String> tags;
+
+  /// Whether the symbol carries the upstream `SymbolTag.Deprecated`.
+  bool get isDeprecated => tags.contains(documentSymbolTagDeprecated);
+
+  /// Opaque LSP `WorkspaceSymbol.data`, preserved between `workspace/symbol`
+  /// and `workspaceSymbol/resolve` (upstream vscode-languageclient's
+  /// `ProtocolWorkspaceSymbol.data`). Transport state only: ignored by
+  /// [compareWorkspaceSymbolItems].
+  final Object? data;
+
+  /// Whether [location] carries a real range (upstream
+  /// `ProtocolWorkspaceSymbol.hasRange`). LSP 3.17 allows a uri-only
+  /// `WorkspaceSymbolLocation`; [MonacoLocation] requires a range, so the LSP
+  /// converter synthesises `Range(1, 1, 1, 1)` and sets this flag to `false`.
+  /// `workspaceSymbol/resolve` then re-encodes the location as `{uri}` only.
+  /// Host-constructed symbols carry a real range and leave this `true`.
+  final bool hasRange;
 }
 
 abstract interface class WorkspaceSymbolProvider {
@@ -102,6 +133,31 @@ abstract interface class WorkspaceSymbolResolveProvider {
   );
 }
 
+/// Optional runtime capability probe for a [WorkspaceSymbolResolveProvider]
+/// whose resolve support depends on server state.
+///
+/// Upstream LSP clients only define `WorkspaceSymbolProvider.resolveWorkspaceSymbol`
+/// when `workspaceSymbolProvider.resolveProvider === true`
+/// (vscode-languageclient `workspaceSymbol.ts`), and the port's LSP bridge
+/// re-reads server capabilities on every call. A provider implementing this
+/// interface advertises that it *can* resolve while
+/// [supportsWorkspaceSymbolResolve] reports whether it does right now.
+abstract interface class WorkspaceSymbolResolveCapability {
+  bool get supportsWorkspaceSymbolResolve;
+}
+
+/// Whether [provider] supports resolve at this moment:
+/// [WorkspaceSymbolResolveProvider] plus, when it exposes
+/// [WorkspaceSymbolResolveCapability], an enabled runtime capability.
+bool workspaceSymbolProviderCanResolve(WorkspaceSymbolProvider provider) {
+  if (provider is! WorkspaceSymbolResolveProvider) return false;
+  if (provider is WorkspaceSymbolResolveCapability) {
+    return (provider as WorkspaceSymbolResolveCapability)
+        .supportsWorkspaceSymbolResolve;
+  }
+  return true;
+}
+
 /// Upstream `WorkspaceSymbolItem`: one symbol plus the provider that produced
 /// it.
 class WorkspaceSymbolItem {
@@ -112,7 +168,7 @@ class WorkspaceSymbolItem {
 
   /// Whether the provider can resolve this symbol's details
   /// (upstream `provider.resolveWorkspaceSymbol`).
-  bool get canResolve => provider is WorkspaceSymbolResolveProvider;
+  bool get canResolve => workspaceSymbolProviderCanResolve(provider);
 }
 
 /// Upstream `Cache<T>` (`workbench/api/common/cache.ts`).
@@ -224,6 +280,9 @@ class WorkspaceSymbolAdapter {
           containerName: item.containerName,
           location: item.location,
           cacheId: <int>[sessionId, i],
+          tags: item.tags,
+          data: item.data,
+          hasRange: item.hasRange,
         ),
       );
     }
@@ -232,19 +291,23 @@ class WorkspaceSymbolAdapter {
 
   /// Upstream `NavigateTypeAdapter.resolveWorkspaceSymbol`.
   ///
-  /// Returns [symbol] unchanged when the provider has no resolve capability or
-  /// when the symbol carries no cache id. A cache miss returns null (upstream
-  /// `undefined`). A null resolve result also returns null, so callers fall
-  /// back to the unresolved symbol (upstream
+  /// Returns [symbol] unchanged when the provider has no resolve capability
+  /// (including a [WorkspaceSymbolResolveCapability] that is currently
+  /// disabled) or when the symbol carries no cache id. The provider is always
+  /// called with the cached original symbol (so its `data`/`tags`/`hasRange`
+  /// are the server's, not a caller copy's). A cache miss returns null
+  /// (upstream `undefined`). A null resolve result also returns null, so
+  /// callers fall back to the unresolved symbol (upstream
   /// `symbolsQuickAccess.ts:256` `resolveWorkspaceSymbol(...) || symbol`).
   /// On success the resolved symbol's fields overwrite the cached symbol's
   /// fields (upstream `mixin(destination, source, true)`) and the original
-  /// cache id is kept.
+  /// cache id is kept; `data` is only overwritten by a non-null resolved
+  /// value, mirroring upstream `WorkspaceSymbol.from` not carrying `data`.
   Future<WorkspaceSymbol?> resolveWorkspaceSymbol(
     WorkspaceSymbol symbol,
     CancellationToken token,
   ) async {
-    if (provider is! WorkspaceSymbolResolveProvider) return symbol;
+    if (!workspaceSymbolProviderCanResolve(provider)) return symbol;
     final WorkspaceSymbolResolveProvider resolver =
         provider as WorkspaceSymbolResolveProvider;
     final List<int>? cacheId = symbol.cacheId;
@@ -264,6 +327,11 @@ class WorkspaceSymbolAdapter {
       containerName: value.containerName,
       location: value.location,
       cacheId: cacheId,
+      tags: value.tags,
+      // Upstream `WorkspaceSymbol.from` has no `data` key, so a resolved
+      // result never clears the cached symbol's opaque data.
+      data: value.data ?? item.data,
+      hasRange: value.hasRange,
     );
   }
 
@@ -317,7 +385,9 @@ class WorkspaceSymbolCachedProvider implements WorkspaceSymbolProvider {
 /// what [WorkspaceSymbolItem.canResolve] reads.
 class WorkspaceSymbolResolvingCachedProvider
     extends WorkspaceSymbolCachedProvider
-    implements WorkspaceSymbolResolveProvider {
+    implements
+        WorkspaceSymbolResolveProvider,
+        WorkspaceSymbolResolveCapability {
   WorkspaceSymbolResolvingCachedProvider(super.provider, {super.cache});
 
   @override
@@ -325,6 +395,10 @@ class WorkspaceSymbolResolvingCachedProvider
     WorkspaceSymbol symbol,
     CancellationToken token,
   ) => adapter.resolveWorkspaceSymbol(symbol, token);
+
+  @override
+  bool get supportsWorkspaceSymbolResolve =>
+      workspaceSymbolProviderCanResolve(provider);
 }
 
 /// Upstream `getWorkspaceSymbols.compareItems`: the de-duplication order.

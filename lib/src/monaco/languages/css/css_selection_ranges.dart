@@ -140,6 +140,8 @@ class CssSelectionRanges {
           // skip here.
           final CssNode? parent = current.parent;
           final bool wrappedByDeclaration =
+              (current is CssDeclarations &&
+                  current.isElseStatementBody) ||
               (parent is CssDeclaration &&
                   parent.nestedProperties == current) ||
               (parent is CssVariableDeclaration &&

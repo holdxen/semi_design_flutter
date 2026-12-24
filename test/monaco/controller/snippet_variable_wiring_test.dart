@@ -253,4 +253,201 @@ void main() {
       expect(controller.value, 'amap/1/1/host-onlybc');
     },
   );
+
+  group('fresh insertSnippet resolves variables per selection (wave150)', () {
+    test(
+      'two cursors on different lines resolve \$CURSOR_*, \$TM_LINE_* and '
+      '\$TM_CURRENT_* per cursor',
+      () {
+        // Upstream `createEditsAndSnippetsFromSelections`
+        // (`snippetSession.ts:505-583`) builds one
+        // `CompositeSnippetVariableResolver` per selection with the
+        // selection's own `SelectionBasedVariableResolver` (caller-supplied
+        // `idx`, `TM_CURRENT_LINE`, `TM_CURRENT_WORD`, `TM_LINE_NUMBER`,
+        // `TM_LINE_INDEX`, `CURSOR_INDEX`/`CURSOR_NUMBER`), not a shared
+        // primary resolver (`snippetVariables.ts:79-159`).
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'alpha one\nbeta two',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 6)), // after `alpha`
+          Selection.collapsed(const Position(2, 5)), // after `beta`
+        ]);
+
+        controller.insertSnippet(
+          r'$CURSOR_INDEX/$CURSOR_NUMBER/$TM_LINE_NUMBER/$TM_LINE_INDEX/'
+          r'$TM_CURRENT_LINE/$TM_CURRENT_WORD',
+        );
+
+        expect(
+          controller.value,
+          'alpha0/1/1/0/alpha one/alpha one\n'
+          'beta1/2/2/1/beta two/beta two',
+        );
+      },
+    );
+
+    test(
+      'two selections resolve \$SELECTION/\$TM_SELECTED_TEXT, '
+      '\$TM_CURRENT_WORD and line variables per cursor',
+      () {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'foo bar\nbaz qux',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection(1, 1, 1, 4), // selects `foo`
+          Selection(2, 1, 2, 4), // selects `baz`
+        ]);
+
+        controller.insertSnippet(
+          r'<$CURSOR_INDEX/$CURSOR_NUMBER:$SELECTION:$TM_SELECTED_TEXT/'
+          r'$TM_LINE_NUMBER/$TM_LINE_INDEX/$TM_CURRENT_WORD>',
+        );
+
+        expect(
+          controller.value,
+          '<0/1:foo:foo/1/0/foo> bar\n'
+          '<1/2:baz:baz/2/1/baz> qux',
+        );
+      },
+    );
+
+    test(
+      'the per-selection context uses the caller-supplied selection order, '
+      'not document order',
+      () {
+        // Upstream `indexedSelections` keeps the original index after sorting
+        // by start position (`snippetSession.ts:532-534`), and
+        // `SelectionBasedVariableResolver` reports that `idx` for
+        // `CURSOR_INDEX`/`CURSOR_NUMBER`, while `TM_LINE_NUMBER` and
+        // `TM_CURRENT_LINE` come from the selection itself
+        // (`snippetVariables.ts:135-157`).
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'aa\nbb',
+        );
+        addTearDown(controller.dispose);
+        // Primary cursor on the later line: caller order and document order
+        // differ.
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(2, 3)),
+          Selection.collapsed(const Position(1, 3)),
+        ]);
+
+        controller.insertSnippet(
+          r'$CURSOR_INDEX/$CURSOR_NUMBER/$TM_LINE_NUMBER/$TM_CURRENT_LINE',
+        );
+
+        expect(controller.value, 'aa1/2/1/aa\nbb0/1/2/bb');
+      },
+    );
+
+    test(
+      'an undefined built-in falls back to the variable default per cursor',
+      () {
+        // `${name:default}` applies when the per-selection built-in resolver
+        // cannot derive the value: the first cursor selects `foo` and is at
+        // the word `foo`; the second caret sits between the two spaces of
+        // `baz  qux`, so `$TM_CURRENT_WORD` is null and `$SELECTION` is empty.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'foo bar\nbaz  qux',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection(1, 1, 1, 4),
+          Selection.collapsed(const Position(2, 5)),
+        ]);
+
+        controller.insertSnippet(
+          r'[${SELECTION:empty}|${TM_CURRENT_WORD:none}|$CURSOR_NUMBER]',
+        );
+
+        expect(
+          controller.value,
+          '[foo|foo|1] bar\nbaz [empty|none|2] qux',
+        );
+      },
+    );
+
+    test(
+      'explicit variables win over the built-ins, which win over the host '
+      'resolver, for every cursor',
+      () {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'a\nbb',
+          // No timezoneName: CURRENT_TIMEZONE_NAME stays unresolved by the
+          // built-ins, so the shared host resolver fills it for every cursor.
+          documentUri: 'file:///work/lib/main.dart',
+          workspaceFolder: '/work',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 2)),
+          Selection.collapsed(const Position(2, 3)),
+        ]);
+        const _MapResolver host = _MapResolver(<String, String>{
+          'CURSOR_INDEX': 'host-index',
+          'TM_LINE_NUMBER': 'host-line',
+          'TM_CURRENT_WORD': 'host-word',
+          'HOST_ONLY': 'host',
+          'CURRENT_TIMEZONE_NAME': 'Host/Zone',
+        });
+
+        controller.insertSnippet(
+          r'$CURSOR_INDEX/$CURSOR_NUMBER/$TM_LINE_NUMBER/$TM_CURRENT_LINE/'
+          r'$TM_CURRENT_WORD/$HOST_ONLY/$CURRENT_TIMEZONE_NAME',
+          variables: const <String, String>{
+            'CURSOR_INDEX': 'map-index',
+            'HOST_ONLY': 'map-host',
+          },
+          resolver: host,
+        );
+
+        expect(
+          controller.value,
+          'amap-index/1/1/a/a/map-host/Host/Zone\n'
+          'bbmap-index/2/2/bb/bb/map-host/Host/Zone',
+        );
+      },
+    );
+
+    test('a fresh multi-cursor insert spreads \$CLIPBOARD per cursor', () {
+      // `ClipboardBasedVariableResolver(readClipboardText, idx, count, spread)`
+      // is built per selection with the caller index and selection count
+      // (`snippetSession.ts:567-575`); the default `multiCursorPaste` is
+      // `spread`.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'a\nb',
+        readClipboardText: () => 'one\ntwo',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 2)),
+        Selection.collapsed(const Position(2, 2)),
+      ]);
+
+      controller.insertSnippet(r'$CLIPBOARD');
+
+      expect(controller.value, 'aone\nbtwo');
+    });
+
+    test('single-cursor insertSnippet keeps the order 0 of a batch of 1 '
+        'context', () {
+      // The single-selection path is the same factory with context
+      // `index: 0, count: 1`; variables are neither duplicated nor shifted.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo bar',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 4)]);
+
+      controller.insertSnippet(
+        r'$CURSOR_INDEX/$CURSOR_NUMBER/$SELECTION/$TM_LINE_NUMBER/'
+        r'$TM_LINE_INDEX/$TM_CURRENT_WORD',
+      );
+
+      expect(controller.value, '0/1/foo/1/0/foo bar');
+    });
+  });
 }

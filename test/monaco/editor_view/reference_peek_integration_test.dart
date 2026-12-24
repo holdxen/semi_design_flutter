@@ -717,36 +717,48 @@ void main() {
     );
     // Move focus back to the editor while the peek stays open; the view-owned
     // `referenceSearchVisible` key still publishes, so `_handlePreviewKeyEvent`
-    // resolves the reference chords and dispatches them through
+    // resolves the reference chords gated on it and dispatches them through
     // `_isReferencePeekCommand` → `_runViewCommand`.
     focus.requestFocus();
     await tester.pump();
 
+    // `revealReference` / `openReferenceToSide` carry the upstream `when`
+    // `referenceSearchVisible && WorkbenchListFocusContextKey &&
+    // !treeElementCanCollapse && !treeElementCanExpand`. The results tree lost
+    // focus (`listFocus` false), so Enter / Ctrl+Enter do not dispatch them.
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(opened, hasLength(1));
-    expect(opened.single.uri, 'file:///a.txt');
-    expect(opened.single.range, Range(1, 1, 1, 4));
+    expect(opened, isEmpty);
     expect(
       find.byKey(const ValueKey<String>('monaco-reference-peek')),
-      findsNothing,
+      findsOneWidget,
     );
-
-    f.controller.executeCommand('editor.action.goToReferences');
-    await tester.pump();
-    await tester.pump();
-    focus.requestFocus();
-    await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    expect(side, hasLength(1));
-    expect(side.single.uri, 'file:///a.txt');
-    expect(side.single.range, Range(1, 1, 1, 4));
+    expect(side, isEmpty);
     expect(
       find.byKey(const ValueKey<String>('monaco-reference-peek')),
       findsOneWidget,
+    );
+
+    // `goToNextReference` / `closeReferenceSearch` stay gated only on
+    // `referenceSearchVisible`, so F4 still resolves through the view keymap
+    // while the editor has focus and selects the next reference.
+    final String first = _selectedReferenceLabel(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f4);
+    await tester.pump();
+    expect(_selectedReferenceLabel(tester), isNot(first));
+    expect(
+      find.byKey(const ValueKey<String>('monaco-reference-peek')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-reference-peek')),
+      findsNothing,
     );
   });
 }

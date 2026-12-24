@@ -992,6 +992,46 @@ class CssNavigationAst {
   /// on the port's mixin declaration. Upstream wraps them in
   /// `LessGuard > Nodelist > GuardCondition > Expression`.
   CssNavNode? _lessMixinGuard(CssMixinDeclaration declaration) {
+    // Wave150: the guard tree is modelled (`LessGuard > Nodelist >
+    // GuardCondition > Expression`), so rebuild it directly from the nodes.
+    final CssNode? guardNode = _childOfType(
+      declaration.children,
+      CssNodeType.lessGuard,
+    );
+    if (guardNode != null) {
+      final CssNavNode guard = CssNavNode(
+        CssNavType.undefined,
+        guardNode.start,
+        guardNode.end,
+      );
+      final CssNode? listNode = _childOfType(
+        guardNode.children,
+        CssNodeType.nodelist,
+      );
+      if (listNode != null && listNode.start >= 0) {
+        final CssNavNode list = CssNavNode(
+          CssNavType.undefined,
+          listNode.start,
+          listNode.end,
+        )..isNodelist = true;
+        guard.add(list);
+        for (final CssNode conditionNode in listNode.children) {
+          if (conditionNode.type != CssNodeType.guardCondition) continue;
+          final CssNavNode condition = CssNavNode(
+            CssNavType.undefined,
+            conditionNode.start,
+            conditionNode.end,
+          );
+          list.add(condition);
+          for (final CssNode child in conditionNode.children) {
+            if (child is CssValueExpression) {
+              condition.add(_expression(child));
+            }
+          }
+        }
+      }
+      return guard;
+    }
     CssValueExpression? value;
     for (final CssNode child in declaration.children) {
       if (child is CssValueExpression) value = child;
@@ -1191,6 +1231,18 @@ class CssNavigationAst {
   /// precedes the reference's final identifier. Returns the chain start and
   /// the namespace identifier ranges in source order.
   _LessNamespacePrefix _lessNamespacePrefix(CssMixinReference reference) {
+    if (reference.namespaces.isNotEmpty) {
+      // Wave150: the completion parser now keeps the namespace chain on the
+      // reference itself (upstream shape), so the backward text scan below is
+      // only needed for references recovered without namespace nodes.
+      return _LessNamespacePrefix(
+        start: reference.start,
+        namespaces: <({int start, int end})>[
+          for (final CssIdentifier ns in reference.namespaces)
+            (start: ns.start, end: ns.end),
+        ],
+      );
+    }
     final List<({int start, int end})> namespaces = <({int start, int end})>[];
     int cursor = reference.start;
     while (true) {
@@ -1462,6 +1514,42 @@ class CssNavigationAst {
     int i = 0;
     while (i < items.length) {
       final CssNode item = items[i];
+      // Wave150 upstream-shaped lookup term: `Term > Variable [@map[a` >
+      // `lookupValue Node [ [a ] > Identifier`. Rebuild the same nav nodes the
+      // flat `Variable + bracket term` pair used to produce.
+      if (item is CssTerm &&
+          item.kind == CssTermKind.other &&
+          item.children.length == 1 &&
+          item.children.first is CssVariable) {
+        final CssVariable variable = item.children.first as CssVariable;
+        if (variable.children.isNotEmpty &&
+            variable.children.first is CssNode &&
+            variable.children.first.type == CssNodeType.lookupValue) {
+          final CssTerm bracket = CssTerm(
+            start: variable.children.first.start,
+            end: item.end,
+            value: slice(variable.children.first.start, item.end),
+            kind: CssTermKind.other,
+          );
+          for (final CssNode wrapper in variable.children) {
+            for (final CssNode child in wrapper.children) {
+              if (child is CssTerm && child.kind == CssTermKind.identifier) {
+                bracket.addChild(
+                  CssTerm(
+                    start: child.start,
+                    end: child.end,
+                    value: child.value,
+                    kind: CssTermKind.identifier,
+                  )..isLookupIdentifier = child.isLookupIdentifier,
+                );
+              }
+            }
+          }
+          merged.add(_LessLookupItem(variable, bracket));
+          i++;
+          continue;
+        }
+      }
       if (item is CssVariable && i + 1 < items.length) {
         final CssNode next = items[i + 1];
         if (next is CssTerm && next.kind == CssTermKind.other) {

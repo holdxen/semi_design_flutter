@@ -17,19 +17,31 @@
 //    `hasChanges = true` when it differs. Only `clearHistory` resets the
 //    counter; trimming never does. The port resolves the setting from
 //    `MonacoEditorOptions.extraOptions` via [CommandsHistory.configuredLength],
-//    applies it through the [CommandsHistory.length] setter, and (like push/
-//    remove/clear) persists immediately because it has no workbench shutdown.
+//    and applies it through the [CommandsHistory.length] setter.
 //
-// Upstream mirrors this state in a static cache, loads it on construction and
-// only writes it on `onWillSaveState` with `WillSaveStateReason.SHUTDOWN`
-// (`registerListeners`: "Commands history is very dynamic and so we limit
-// impact on storage to only save on shutdown"). The Flutter port cannot hook
-// workbench shutdown, so [push], [remove] and [clear] persist through
-// [CommandsHistory.storage] as the state changes (the caller-facing counterpart
-// of that shutdown save) and the constructor loads state on creation; [save]
-// stays available for explicit saves and is idempotent via [hasChanges].
-// Without storage the history lives in memory, exactly like upstream's LRU
-// cache before the first state save.
+// Shutdown-only batching (`registerListeners`): upstream mirrors this state in
+// a static cache, loads it on construction and only writes it on
+// `storageService.onWillSaveState` with `WillSaveStateReason.SHUTDOWN`
+// ("Commands history is very dynamic and so we limit impact on storage to only
+// save on shutdown"). `push`, `remove`, `clearHistory` and a changed LRU limit
+// only mutate the in-memory cache and set `hasChanges = true`; nothing is
+// written before shutdown. The port mirrors that contract:
+//  * [CommandsHistory.push], [CommandsHistory.remove], [CommandsHistory.clear]
+//    and the [CommandsHistory.length] setter only update the in-memory state
+//    and mark the history dirty (`hasChanges = true`); they never touch
+//    [CommandsHistory.storage];
+//  * [CommandsHistory.onWillSaveState] is upstream's `onWillSaveState`
+//    listener: only [CommandsHistorySaveStateReason.shutdown] flushes the
+//    batched cache + counter through storage, while
+//    [CommandsHistorySaveStateReason.none] (any non-shutdown reason) is a
+//    no-op and keeps the batch in memory;
+//  * [CommandsHistory.save] is the low-level upstream `saveState` the shutdown
+//    path calls; it stays idempotent through `hasChanges` and remains
+//    available for a host that flushes explicitly at a lifecycle boundary.
+// The Flutter widget cannot observe a workbench shutdown event, so its dispose
+// is the port's shutdown point and calls [CommandsHistory.save]. The
+// constructor still loads state on creation; without storage the history lives
+// in memory, exactly like upstream's LRU cache before the first state save.
 //
 // Pure Dart: no Flutter dependency.
 
@@ -76,6 +88,15 @@ class CommandsHistoryEntry {
   final String key;
   final int value;
 }
+
+/// Upstream `WillSaveStateReason` (`platform/storage/common/storage.ts`), the
+/// reason carried by `IStorageService.onWillSaveState`.
+///
+/// [none] requests a save without a shutdown hint; [shutdown] is the only
+/// reason for which upstream `CommandsHistory.registerListeners` calls
+/// `saveState()` ("Commands history is very dynamic and so we limit impact on
+/// storage to only save on shutdown").
+enum CommandsHistorySaveStateReason { none, shutdown }
 
 /// Recently used command ids with LRU eviction and serialization.
 class CommandsHistory {
@@ -141,9 +162,11 @@ class CommandsHistory {
   ///
   /// Mirrors upstream `updateConfiguration`'s `cache.limit = configured` +
   /// `hasChanges = true` (the `Cache.limit` setter calls `checkTrim`). The
-  /// counter is unaffected (only [clear] resets it to 1), and the port persists
-  /// the trimmed cache immediately through [storage]. Values below 0 are
-  /// clamped to the setting's schema minimum 0; 0 disables command history.
+  /// counter is unaffected (only [clear] resets it to 1). Like [push]/[remove]/
+  /// [clear] the setter only marks the history dirty; the trimmed cache is
+  /// written on the next shutdown ([onWillSaveState]) or explicit [save].
+  /// Values below 0 are clamped to the setting's schema minimum 0; 0 disables
+  /// command history.
   int get length => _length;
 
   set length(int value) {
@@ -152,7 +175,6 @@ class CommandsHistory {
     _length = next;
     _evictLeastRecentlyUsed();
     _hasChanges = true;
-    save();
   }
 
   /// Applies the configured capacity without marking the cache dirty.
@@ -160,9 +182,10 @@ class CommandsHistory {
   /// Mirrors upstream's construction/load path: `CommandsHistory.load` builds
   /// `new LRUCache(configuredCommandsHistoryLength)` before inserting the
   /// serialized entries, so entries over capacity are trimmed in memory while
-  /// `hasChanges` stays false (the first mutation/save persists the trimmed
-  /// cache). The port constructs/loads an injected history at its default
-  /// capacity and then applies `workbench.commandPalette.history`; this method
+  /// `hasChanges` stays false (the first shutdown flush / explicit save
+  /// persists the trimmed cache). The port constructs/loads an injected
+  /// history at its default capacity and then applies
+  /// `workbench.commandPalette.history`; this method
   /// gives that initial configuration the same non-dirtying semantics. Live
   /// configuration changes use the [length] setter instead (upstream
   /// `updateConfiguration` marks `hasChanges` when `cache.limit` changes).
@@ -191,30 +214,33 @@ class CommandsHistory {
 
   /// Marks [commandId] as the most recently used command.
   ///
-  /// Upstream sets the cache entry and marks the held state dirty; the port
-  /// additionally persists through [storage] right away because it has no
-  /// shutdown hook (see the file header).
+  /// Upstream sets the cache entry and marks the held state dirty; the batch is
+  /// only written on shutdown ([onWillSaveState]) or an explicit [save].
   void push(String commandId) {
     _cache[commandId] = _counter++;
     _hasChanges = true;
     _evictLeastRecentlyUsed();
-    save();
   }
 
   /// Removes [commandId] (upstream's "Remove from Recently Used" button).
+  ///
+  /// Marks the history dirty when the entry existed; like [push], the write is
+  /// deferred to the shutdown flush ([onWillSaveState]) or an explicit [save].
   void remove(String commandId) {
     if (_cache.remove(commandId) == null) return;
     _hasChanges = true;
-    save();
   }
 
   /// Forgets every command, keeping the counter behaviour of upstream
   /// `CommandsHistory.clearHistory` (counter reset to 1).
+  ///
+  /// Upstream's static `clearHistory` only replaces the cache and sets
+  /// `hasChanges = true`; the empty cache and reset counter are persisted by
+  /// the next shutdown flush.
   void clear() {
     _cache.clear();
     _counter = 1;
     _hasChanges = true;
-    save();
   }
 
   /// Recently used ids, most recent first.
@@ -278,20 +304,23 @@ class CommandsHistory {
     // The stored counter is the next value to hand out (`counter++` after
     // every push), so it must stay above every restored entry. Upstream trusts
     // the stored number; the port also clamps corrupt/stale values so a new
-    // push is always the most recent entry. `clear` persists `1`, so a cleared
-    // history reloads with the same next counter as before the reload.
+    // push is always the most recent entry. `clear` resets the counter to 1
+    // and the next shutdown flush persists `1`, so a cleared history reloads
+    // with the same next counter as before the reload.
     _counter = counter ?? (maxCounter + 1);
     if (_counter <= maxCounter) _counter = maxCounter + 1;
     if (_counter < 1) _counter = 1;
     _hasChanges = false;
   }
 
-  /// Persists the cache and counter through [storage], if any.
+  /// Persists the batched cache and counter through [storage], if any.
   ///
-  /// Mirrors upstream `saveState`, including the `hasChanges` guard. It is
-  /// called by [push]/[remove]/[clear] after each mutation; because [save]
-  /// clears [hasChanges], an explicit call (or the widget's dispose) after a
-  /// mutation that already persisted does not write again.
+  /// Mirrors upstream `saveState`, including the `hasChanges` guard. In
+  /// upstream this is private and only reached from the `onWillSaveState`
+  /// shutdown handler; the port keeps it public as the low-level flush the
+  /// widget's dispose performs (its shutdown point) and as an explicit host
+  /// flush. Because [save] clears [hasChanges], repeated calls after a flush
+  /// do not write again.
   void save() {
     final CommandsHistoryStorage? storage = this.storage;
     if (storage == null || !_hasChanges) return;
@@ -302,6 +331,18 @@ class CommandsHistory {
     storage.writeString(prefKeyCache, _serializedCache(entries));
     storage.writeNumber(prefKeyCounter, _counter);
     _hasChanges = false;
+  }
+
+  /// Upstream `registerListeners`' `storageService.onWillSaveState` handler.
+  ///
+  /// Only [CommandsHistorySaveStateReason.shutdown] flushes the batched cache
+  /// and counter; `WillSaveStateReason.NONE` (or any other non-shutdown
+  /// reason) leaves the dirty batch in memory. A shutdown call on a clean
+  /// history — or a repeated shutdown after a flush — writes nothing (the
+  /// [hasChanges] guard in [save]).
+  void onWillSaveState(CommandsHistorySaveStateReason reason) {
+    if (reason != CommandsHistorySaveStateReason.shutdown) return;
+    save();
   }
 
   /// Loads the cache and counter from [storage], if any.

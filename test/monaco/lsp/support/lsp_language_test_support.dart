@@ -63,7 +63,7 @@ Map<String, Object?> allFeatureCapabilities() => <String, Object?>{
   },
   'colorProvider': true,
   'linkedEditingRangeProvider': true,
-  'workspaceSymbolProvider': true,
+  'workspaceSymbolProvider': <String, Object?>{'resolveProvider': true},
   'executeCommandProvider': <String, Object?>{
     'commands': <String>['fix.apply', 'tool.run'],
   },
@@ -581,6 +581,21 @@ void registerDefaultBridgeHandlers(FakeLspServer server) {
         'location': <String, Object?>{'uri': bridgeOtherUri},
       },
     ];
+  });
+
+  server.registerRequestHandler('workspaceSymbol/resolve', (
+    JsonRpcRequest request,
+  ) {
+    final Map<String, Object?> params =
+        request.paramsMap ?? const <String, Object?>{};
+    return <String, Object?>{
+      'name': params['name'],
+      'kind': params['kind'],
+      'location': <String, Object?>{
+        'uri': bridgeUri,
+        'range': _range(2, 0, 2, 4),
+      },
+    };
   });
 
   server.registerRequestHandler('workspace/executeCommand', (

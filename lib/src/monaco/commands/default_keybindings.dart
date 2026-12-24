@@ -1021,12 +1021,16 @@ List<KeybindingRule> defaultMonacoKeybindings({
   // (0/1100/1180) and Ctrl+Enter for `openReferenceToSide` (1100) above
   // `editor.action.insertLineAfter` (0).
   //
-  // Upstream additionally gates the three reference commands on the focused
-  // results list and the focused tree element's collapse/expand state
+  // `revealReference` and `openReferenceToSide` are additionally gated on the
+  // focused results list and the focused tree element's collapse/expand state
   // (`WorkbenchListFocusContextKey`, `WorkbenchTreeElementCanCollapse`,
-  // `WorkbenchTreeElementCanExpand`); the port publishes none of those context
-  // keys, so the rules use the view-owned `referenceSearchVisible` key, like
-  // the navigation/close rules above.
+  // `WorkbenchTreeElementCanExpand`). The mounted `SemiCodeEditor` publishes
+  // `listFocus` as the composite `listFocus && !inputFocus &&
+  // !treestickyScrollFocused`, plus `treeElementCanCollapse` and
+  // `treeElementCanExpand` from the focused tree row
+  // (`ReferencePeekWidget.onContextKeysChanged` -> `_buildKeyContext`).
+  // `goToNextReference` / `goToPreviousReference` / `closeReferenceSearch`
+  // stay gated only on `referenceSearchVisible`, as upstream.
   //
   // Upstream's `secondary` chords become separate rules with the same `when`
   // and weight because [KeybindingRule] has no secondary list.
@@ -1063,7 +1067,8 @@ List<KeybindingRule> defaultMonacoKeybindings({
   addWhen(
     _c(EditorKey.enter),
     'revealReference',
-    'referenceSearchVisible',
+    'referenceSearchVisible && listFocus && !treeElementCanCollapse && '
+        '!treeElementCanExpand',
     weight: 1200,
   );
   if (mac) {
@@ -1071,14 +1076,16 @@ List<KeybindingRule> defaultMonacoKeybindings({
     addWhen(
       _c(EditorKey.arrowDown, meta: true),
       'revealReference',
-      'referenceSearchVisible',
+      'referenceSearchVisible && listFocus && !treeElementCanCollapse && '
+          '!treeElementCanExpand',
       weight: 1200,
     );
   }
   addWhen(
     _c(EditorKey.enter, ctrl: true),
     'openReferenceToSide',
-    'referenceSearchVisible',
+    'referenceSearchVisible && listFocus && !treeElementCanCollapse && '
+        '!treeElementCanExpand',
     weight: 1100,
   );
   addWhen(

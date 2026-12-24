@@ -72,6 +72,9 @@ ContextKeyService _context({
   bool hasReferenceProvider = true,
   bool hasDefinitionProvider = true,
   bool referenceSearchVisible = false,
+  bool listFocus = false,
+  bool treeElementCanCollapse = false,
+  bool treeElementCanExpand = false,
   bool hasSymbols = false,
   bool hasSelection = false,
   bool messageVisible = false,
@@ -89,6 +92,9 @@ ContextKeyService _context({
   'editorHasReferenceProvider': hasReferenceProvider,
   'editorHasDefinitionProvider': hasDefinitionProvider,
   'referenceSearchVisible': referenceSearchVisible,
+  'listFocus': listFocus,
+  'treeElementCanCollapse': treeElementCanCollapse,
+  'treeElementCanExpand': treeElementCanExpand,
   'hasSymbols': hasSymbols,
   'editorHasSelection': hasSelection,
   'messageVisible': messageVisible,
@@ -256,9 +262,13 @@ void main() {
       // `referencesController.ts:389-430`: all three commands are gated on
       // `referenceSearchVisible && WorkbenchListFocusContextKey &&
       // !WorkbenchTreeElementCanCollapse && !WorkbenchTreeElementCanExpand`.
-      // The port has no list-focus / tree-element context keys, so only
-      // `referenceSearchVisible` (published by the mounted editor while the
-      // peek exists) is evaluated.
+      // The mounted `SemiCodeEditor` publishes those tree keys (wave150
+      // `onContextKeysChanged` -> `_buildKeyContext`) and its
+      // `revealReference` / `openReferenceToSide` *keybindings* carry the full
+      // expression (see the keybinding tests below). The command descriptors
+      // keep the view-owned `referenceSearchVisible` gate: `openReference`
+      // has no precondition upstream, and the metadata only advertises the
+      // commands while the peek session exists.
       final List<String> ids = <String>[
         MonacoViewCommands.revealReference,
         MonacoViewCommands.openReferenceToSide,
@@ -371,6 +381,7 @@ void main() {
         'chord, while the peek is visible', () {
       final ContextKeyService peekVisible = _context(
         referenceSearchVisible: true,
+        listFocus: true,
       );
       for (final KeybindingResolver resolver in <KeybindingResolver>[
         mac,
@@ -404,6 +415,48 @@ void main() {
         mac.resolve(_chord(EditorKey.arrowDown, meta: true), closed),
         'cursorBottom',
       );
+      // `when: referenceSearchVisible && WorkbenchListFocusContextKey &&
+      // !WorkbenchTreeElementCanCollapse && !WorkbenchTreeElementCanExpand`.
+      // `listFocus` is the composite `listFocus && !inputFocus &&
+      // !treestickscrollFocused`; without it (editor focused) Enter has no
+      // `revealReference` binding.
+      expect(
+        mac.resolve(
+          _chord(EditorKey.enter),
+          _context(referenceSearchVisible: true),
+        ),
+        isNot(MonacoViewCommands.revealReference),
+      );
+      // A focused collapsible file node disables Enter as well.
+      expect(
+        mac.resolve(
+          _chord(EditorKey.enter),
+          _context(
+            referenceSearchVisible: true,
+            listFocus: true,
+            treeElementCanCollapse: true,
+          ),
+        ),
+        isNot(MonacoViewCommands.revealReference),
+      );
+      expect(
+        linux.resolve(
+          _chord(EditorKey.enter),
+          _context(
+            referenceSearchVisible: true,
+            listFocus: true,
+            treeElementCanExpand: true,
+          ),
+        ),
+        isNot(MonacoViewCommands.revealReference),
+      );
+      expect(
+        mac.resolve(
+          _chord(EditorKey.arrowDown, meta: true),
+          _context(referenceSearchVisible: true),
+        ),
+        isNot(MonacoViewCommands.revealReference),
+      );
     });
 
     test('openReferenceToSide is Ctrl+Enter on every platform while the peek is '
@@ -413,6 +466,7 @@ void main() {
       // chord is Ctrl+Enter on all three platforms.
       final ContextKeyService peekVisible = _context(
         referenceSearchVisible: true,
+        listFocus: true,
       );
       for (final KeybindingResolver resolver in <KeybindingResolver>[
         mac,
@@ -442,6 +496,26 @@ void main() {
       expect(
         mac.resolve(_chord(EditorKey.enter, meta: true), closed),
         'editor.action.insertLineAfter',
+      );
+      // Same `when` as `revealReference`: the results tree must have focus and
+      // the focused row must not be a collapsible file node.
+      expect(
+        linux.resolve(
+          _chord(EditorKey.enter, ctrl: true),
+          _context(referenceSearchVisible: true),
+        ),
+        isNot(MonacoViewCommands.openReferenceToSide),
+      );
+      expect(
+        linux.resolve(
+          _chord(EditorKey.enter, ctrl: true),
+          _context(
+            referenceSearchVisible: true,
+            listFocus: true,
+            treeElementCanCollapse: true,
+          ),
+        ),
+        isNot(MonacoViewCommands.openReferenceToSide),
       );
     });
 

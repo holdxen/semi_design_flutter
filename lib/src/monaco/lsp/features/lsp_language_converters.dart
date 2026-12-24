@@ -1712,10 +1712,13 @@ LinkedEditingRanges? lspLinkedEditingRangesFromJson(Object? json) {
 /// `location` may be a `Location` (`{uri, range}`) or the LSP 3.17
 /// `WorkspaceSymbolLocation` (`{uri}` only). [WorkspaceSymbol] requires a
 /// [MonacoLocation] with a range, so a uri-only location falls back to
-/// `Range(1, 1, 1, 1)` (documented gap: the existing type cannot express "no
-/// range"); callers that need the distinction should use the raw response. A
-/// `Location` with an explicit range is preserved. `kind` maps through
-/// [lspSymbolKindToName]; `tags` and `data` are dropped.
+/// `Range(1, 1, 1, 1)` and sets [WorkspaceSymbol.hasRange] to `false`;
+/// [lspWorkspaceSymbolToJson] re-encodes such a symbol as `{uri}` only (the
+/// port's counterpart of vscode-languageclient's `ProtocolWorkspaceSymbol`).
+/// A `Location` with an explicit range is preserved. `kind` maps through
+/// [lspSymbolKindToName]; `tags` (LSP `SymbolTag`, 1 = Deprecated) map to the
+/// lower-case [WorkspaceSymbol.tags] names used by `DocumentSymbol.tags`; the
+/// opaque `data` is kept for `workspaceSymbol/resolve`.
 WorkspaceSymbol lspWorkspaceSymbolFromJson(Object? json) {
   final Map<String, Object?> map = _object(json, 'WorkspaceSymbol');
   final String name = _string(map['name'], 'WorkspaceSymbol.name');
@@ -1724,9 +1727,25 @@ WorkspaceSymbol lspWorkspaceSymbolFromJson(Object? json) {
     'WorkspaceSymbol.location',
   );
   final String uri = _string(location['uri'], 'WorkspaceSymbol.location.uri');
-  final Range range = location['range'] is Map
+  final bool hasRange = location['range'] is Map;
+  final Range range = hasRange
       ? _range(location['range'], 'WorkspaceSymbol.location.range')
       : Range(1, 1, 1, 1);
+  final Set<String> tags = <String>{};
+  final Object? rawTags = map['tags'];
+  if (rawTags != null) {
+    if (rawTags is! List) {
+      throw FormatException(
+        'LSP WorkspaceSymbol.tags must be a JSON array, got '
+        '${rawTags.runtimeType}',
+      );
+    }
+    for (final Object? tag in rawTags) {
+      // LSP `SymbolTag`: 1 = Deprecated. Unknown tags are ignored (clients
+      // have to handle unknown tags gracefully).
+      if (tag == 1) tags.add(documentSymbolTagDeprecated);
+    }
+  }
   return WorkspaceSymbol(
     name: name,
     kind: lspSymbolKindToName(_optionalInt(map['kind'])),
@@ -1735,6 +1754,9 @@ WorkspaceSymbol lspWorkspaceSymbolFromJson(Object? json) {
       'WorkspaceSymbol.containerName',
     ),
     location: MonacoLocation(uri: uri, range: range),
+    tags: tags,
+    data: map['data'],
+    hasRange: hasRange,
   );
 }
 
@@ -1753,6 +1775,49 @@ List<WorkspaceSymbol>? lspWorkspaceSymbolsFromJson(Object? json) {
     }
   }
   return symbols;
+}
+
+/// LSP `SymbolKind` code for a [WorkspaceSymbol.kind] name.
+///
+/// Counterpart of vscode-languageclient's `asSymbolKind`: the port stores the
+/// upstream 0-based numeric kind as a lower-case name
+/// ([symbolKindNumber]); protocol codes are 1-based (`File` = 1), so the number
+/// is shifted by one. A `null`/unknown kind falls back to
+/// `SymbolKind.Property` (`7`), matching upstream's fallback.
+int lspSymbolKindFromName(String? kind) {
+  final int? number = symbolKindNumber(kind);
+  if (number == null || number < 0 || number > 25) return 7;
+  return number + 1;
+}
+
+/// Re-encodes one [WorkspaceSymbol] as an LSP `WorkspaceSymbol`.
+///
+/// Mirrors vscode-languageclient's `asWorkspaceSymbol` (`codeConverter.ts`):
+/// the symbol is rebuilt from its fields rather than echoed as raw JSON;
+/// `location` carries a 0-based `range` unless [WorkspaceSymbol.hasRange] is
+/// `false` (then only `{uri}` is sent); `tags` (`deprecated` → `1`),
+/// `containerName` (omitted when null/empty), and the opaque `data` are sent
+/// back for `workspaceSymbol/resolve`.
+Map<String, Object?> lspWorkspaceSymbolToJson(WorkspaceSymbol symbol) {
+  final List<int> tags = <int>[
+    for (final String tag in symbol.tags)
+      if (tag == documentSymbolTagDeprecated) 1,
+  ];
+  final String? containerName = symbol.containerName;
+  return <String, Object?>{
+    'name': symbol.name,
+    'kind': lspSymbolKindFromName(symbol.kind),
+    if (tags.isNotEmpty) 'tags': tags,
+    if (containerName != null && containerName.isNotEmpty)
+      'containerName': containerName,
+    'location': symbol.hasRange
+        ? <String, Object?>{
+            'uri': symbol.location.uri,
+            'range': monacoRangeToLspRange(symbol.location.range).toJson(),
+          }
+        : <String, Object?>{'uri': symbol.location.uri},
+    if (symbol.data != null) 'data': symbol.data,
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -819,19 +819,28 @@ void main() {
     expect(editor.controller.value, 'abc');
     expect(history.peek('undo'), isNotNull);
 
-    // Upstream saves the command history on shutdown; the port's
-    // `CommandsHistory.push` already persisted when the command ran, so the
-    // cache is present by the time the widget is disposed (the dispose-time
-    // `save()` is a no-op).
+    // Upstream `CommandsHistory.push` only marks the cache dirty and saves on
+    // shutdown; the widget's dispose is the port's shutdown point. The accepted
+    // command therefore stays batched in memory until then.
+    expect(history.hasChanges, isTrue);
+    expect(storage.stringWrites, 0);
+    expect(storage.numberWrites, 0);
+    expect(storage.readString(CommandsHistory.prefKeyCache), isNull);
+
     await tester.pumpWidget(const SizedBox.shrink());
+    // The dispose-time `save()` is upstream `saveState`: it flushes the
+    // batched cache and counter once.
+    expect(storage.stringWrites, 1);
+    expect(storage.numberWrites, 1);
     expect(
       storage.readString(CommandsHistory.prefKeyCache),
       contains('"key":"undo"'),
     );
+    expect(CommandsHistory(storage: storage).recentIds, <String>['undo']);
   });
 
   _testLinux(
-    'MRU writes through storage when a command runs; dispose does not rewrite',
+    'MRU batches in memory until shutdown; dispose flushes the cache once',
     (WidgetTester tester) async {
       final _FakeHistoryStorage storage = _FakeHistoryStorage();
       final CommandsHistory history = CommandsHistory(storage: storage);
@@ -854,10 +863,20 @@ void main() {
       expect(editor.controller.value, 'abc');
       expect(history.peek('undo'), isNotNull);
 
-      // `CommandsHistory.push` persists immediately (upstream saves on
-      // shutdown, which a Flutter widget cannot observe): the cache is already
-      // on storage before the widget is disposed and can be reloaded by a new
-      // instance.
+      // `CommandsHistory.push` sets `hasChanges = true` only: storage is
+      // written on shutdown, so a non-shutdown `onWillSaveState(NONE)` leaves
+      // the accepted command in memory and a new instance still sees nothing.
+      expect(history.hasChanges, isTrue);
+      expect(storage.stringWrites, 0);
+      expect(storage.numberWrites, 0);
+      expect(storage.readString(CommandsHistory.prefKeyCache), isNull);
+      history.onWillSaveState(CommandsHistorySaveStateReason.none);
+      expect(storage.stringWrites, 0);
+      expect(CommandsHistory(storage: storage).recentIds, isEmpty);
+
+      // The widget's dispose is the port's shutdown point: its `save()` behaves
+      // like a shutdown `onWillSaveState`, flushing the single pending batch.
+      await tester.pumpWidget(const SizedBox.shrink());
       expect(storage.stringWrites, 1);
       expect(storage.numberWrites, 1);
       expect(
@@ -866,21 +885,20 @@ void main() {
       );
       expect(CommandsHistory(storage: storage).recentIds, <String>['undo']);
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      // The dispose-time `save()` is a no-op because the mutation already
-      // cleared `hasChanges`; no double/extra write happens.
+      // A further shutdown is idempotent through `hasChanges`: no rewrite.
+      history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
       expect(storage.stringWrites, 1);
       expect(storage.numberWrites, 1);
     },
   );
 
-  _testLinux('removing a recently used command persists immediately', (
+  _testLinux('removing a recently used command batches until shutdown', (
     WidgetTester tester,
   ) async {
     final _FakeHistoryStorage storage = _FakeHistoryStorage();
     final CommandsHistory history = CommandsHistory(storage: storage)
       ..push('undo');
-    expect(storage.stringWrites, 1);
+    expect(storage.stringWrites, 0);
     await _pumpEditor(tester, text: 'abc', commandHistory: history);
     await _openQuickCommand(tester);
     expect(find.byKey(quickCommandRemoveButtonKey('undo')), findsOneWidget);
@@ -888,14 +906,22 @@ void main() {
     await tester.tap(find.byKey(quickCommandRemoveButtonKey('undo')));
     await tester.pump();
     expect(history.peek('undo'), isNull);
-    // `CommandsHistory.remove` persists the deletion right away.
-    expect(storage.stringWrites, 2);
-    expect(storage.numberWrites, 2);
+    // `CommandsHistory.remove` marks the history dirty; the deletion reaches
+    // storage at shutdown only. The earlier push was batched too, so a reload
+    // before the flush still sees the empty persisted cache.
+    expect(history.hasChanges, isTrue);
+    expect(storage.stringWrites, 0);
+    expect(storage.numberWrites, 0);
     expect(CommandsHistory(storage: storage).peek('undo'), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
-    expect(storage.stringWrites, 2);
-    expect(storage.numberWrites, 2);
+    // Dispose flushes the batch once; a further shutdown does not rewrite.
+    expect(storage.stringWrites, 1);
+    expect(storage.numberWrites, 1);
+    expect(CommandsHistory(storage: storage).peek('undo'), isNull);
+    history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+    expect(storage.stringWrites, 1);
+    expect(storage.numberWrites, 1);
   });
 
   _testLinux('recently used rows show a Remove from Recently Used button', (
@@ -1766,7 +1792,7 @@ void main() {
   });
 
   _testLinux(
-    'live history length changes trim, persist and rebuild the open palette',
+    'live history length changes trim, batch and rebuild the open palette',
     (WidgetTester tester) async {
       final _FakeHistoryStorage storage = _FakeHistoryStorage();
       final CommandsHistory history = CommandsHistory(storage: storage);
@@ -1785,14 +1811,14 @@ void main() {
       await _runQuickCommandQuery(tester, '撤销光标');
       expect(history.recentIds, <String>['cursorUndo', 'redo', 'undo']);
       // The initial capacity is the load-time `new LRUCache(configured)` limit
-      // (non-dirtying, like upstream's constructor path), so only the three
-      // pushes have written so far.
-      expect(storage.stringWrites, 3);
-      expect(storage.readNumber(CommandsHistory.prefKeyCounter), 4);
+      // (non-dirtying, like upstream's constructor path). Push only marks the
+      // cache dirty, so the three accepted commands are still batched here.
+      expect(storage.stringWrites, 0);
+      expect(history.hasChanges, isTrue);
 
       // `CommandsHistory.updateConfiguration`: assigning `cache.limit` trims
-      // the least recently used entries; the port also persists immediately
-      // through the injected storage. The counter is untouched.
+      // the least recently used entries and marks the state dirty; the write
+      // waits for the shutdown flush. The counter is untouched.
       editor.controller.options = editor.controller.options.copyWith(
         extraOptions: <String, Object?>{'workbench.commandPalette.history': 1},
       );
@@ -1801,14 +1827,20 @@ void main() {
       expect(history.recentIds, <String>['cursorUndo']);
       expect(history.peek('undo'), isNull);
       expect(history.peek('redo'), isNull);
-      expect(storage.stringWrites, 4);
+      expect(storage.stringWrites, 0);
+      expect(history.hasChanges, isTrue);
+      // The batched trim (and the three pushes) reach storage on shutdown.
+      history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+      expect(storage.stringWrites, 1);
+      expect(storage.numberWrites, 1);
       expect(storage.readNumber(CommandsHistory.prefKeyCounter), 4);
       expect(CommandsHistory(storage: storage).recentIds, <String>[
         'cursorUndo',
       ]);
 
       // Growing the limit does not bring evicted entries back; a new push
-      // continues the counter above the persisted value.
+      // continues the counter above the persisted value (batched until the
+      // next shutdown).
       editor.controller.options = editor.controller.options.copyWith(
         extraOptions: <String, Object?>{'workbench.commandPalette.history': 3},
       );
@@ -1829,6 +1861,7 @@ void main() {
       expect(editor.controller.value, 'abc');
       expect(history.recentIds, <String>['undo', 'cursorUndo']);
       expect(history.peek('undo'), 4);
+      expect(storage.stringWrites, 1);
 
       // Both filtered matches are in history: MRU order, no "other" group.
       await _openQuickCommand(tester);
@@ -1853,6 +1886,14 @@ void main() {
       expect(find.text('其他命令'), findsNothing);
       expect(_item('undo'), findsOneWidget);
       expect(_item('cursorUndo'), findsOneWidget);
+      // The limit-change dirty flag reaches storage at shutdown only: the
+      // persisted cache is still the limit-1 flush until then.
+      expect(storage.stringWrites, 1);
+      expect(CommandsHistory(storage: storage).recentIds, <String>[
+        'cursorUndo',
+      ]);
+      history.onWillSaveState(CommandsHistorySaveStateReason.shutdown);
+      expect(storage.stringWrites, 2);
       expect(CommandsHistory(storage: storage).size, 0);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();

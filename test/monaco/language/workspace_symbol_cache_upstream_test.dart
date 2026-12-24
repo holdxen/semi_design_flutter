@@ -13,6 +13,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart'
+    show documentSymbolTagDeprecated;
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/navigation.dart';
 import 'package:semi_design_flutter/src/monaco/language/workspace_symbol.dart';
@@ -117,6 +119,51 @@ class _ResolvingProvider
     resolvedInputs.add(symbol);
     if (resolve != null) return resolve!(symbol);
     return symbol;
+  }
+}
+
+/// A resolve-capable provider whose resolve support is a runtime capability
+/// (the port's model for an LSP server advertising
+/// `workspaceSymbolProvider.resolveProvider`).
+class _ConditionalResolvingProvider
+    implements
+        WorkspaceSymbolProvider,
+        WorkspaceSymbolResolveProvider,
+        WorkspaceSymbolResolveCapability {
+  _ConditionalResolvingProvider(this.symbols);
+
+  List<WorkspaceSymbol>? symbols;
+  bool enabled = false;
+  int provideCalls = 0;
+  int resolveCalls = 0;
+
+  @override
+  bool get supportsWorkspaceSymbolResolve => enabled;
+
+  @override
+  Future<List<WorkspaceSymbol>?> provideWorkspaceSymbols(
+    String query,
+    CancellationToken token,
+  ) async {
+    provideCalls++;
+    return symbols;
+  }
+
+  @override
+  Future<WorkspaceSymbol?> resolveWorkspaceSymbol(
+    WorkspaceSymbol symbol,
+    CancellationToken token,
+  ) async {
+    resolveCalls++;
+    return WorkspaceSymbol(
+      name: '${symbol.name}!',
+      kind: symbol.kind,
+      containerName: symbol.containerName,
+      location: symbol.location,
+      tags: symbol.tags,
+      data: symbol.data,
+      hasRange: symbol.hasRange,
+    );
   }
 }
 
@@ -707,5 +754,254 @@ void main() {
         expect(item.symbol.cacheId, <int>[1, 0]);
       },
     );
+  });
+
+  group('WorkspaceSymbol transport fields and runtime resolve capability', () {
+    test('adapter caches tags/data/hasRange and merges the resolved fields '
+        'over the cached symbol', () async {
+      final WorkspaceSymbol original = WorkspaceSymbol(
+        name: 'original',
+        kind: 'function',
+        containerName: 'OrigContainer',
+        location: MonacoLocation(
+          uri: 'file:///original.dart',
+          range: Range(1, 1, 1, 5),
+        ),
+        tags: const <String>{documentSymbolTagDeprecated},
+        data: <String, Object?>{'id': 7},
+      );
+      final _ResolvingProvider provider = _ResolvingProvider(
+        <WorkspaceSymbol>[original],
+        resolve: (WorkspaceSymbol value) => WorkspaceSymbol(
+          name: 'resolved',
+          kind: 'class',
+          location: MonacoLocation(
+            uri: 'file:///resolved.dart',
+            range: Range(2, 2, 2, 4),
+          ),
+          hasRange: false,
+        ),
+      );
+      final WorkspaceSymbolAdapter adapter = WorkspaceSymbolAdapter(provider);
+
+      final WorkspaceSymbolsDto dto = await adapter.provideWorkspaceSymbols(
+        'q',
+        _token(),
+      );
+      final WorkspaceSymbol cachedCopy = dto.symbols.single;
+      expect(cachedCopy.cacheId, <int>[1, 0]);
+      expect(cachedCopy.tags, <String>{documentSymbolTagDeprecated});
+      expect(cachedCopy.isDeprecated, isTrue);
+      expect(cachedCopy.data, <String, Object?>{'id': 7});
+      expect(cachedCopy.hasRange, isTrue);
+      // The cached original keeps its fields too.
+      final WorkspaceSymbol fromCache = adapter.cache.get(1, 0)!;
+      expect(fromCache.tags, <String>{documentSymbolTagDeprecated});
+      expect(fromCache.data, <String, Object?>{'id': 7});
+
+      final WorkspaceSymbol? resolved = await adapter.resolveWorkspaceSymbol(
+        cachedCopy,
+        _token(),
+      );
+      expect(provider.resolveCalls, 1);
+      expect(resolved!.name, 'resolved');
+      expect(resolved.kind, 'class');
+      expect(resolved.containerName, isNull);
+      expect(resolved.location.uri, 'file:///resolved.dart');
+      expect(resolved.location.range, Range(2, 2, 2, 4));
+      // Resolved fields overwrite; the cache id survives.
+      expect(resolved.cacheId, <int>[1, 0]);
+      expect(resolved.tags, isEmpty);
+      expect(resolved.isDeprecated, isFalse);
+      expect(resolved.hasRange, isFalse);
+      // Upstream `WorkspaceSymbol.from` has no `data` key: the cached data
+      // survives a resolved value that carries none.
+      expect(resolved.data, <String, Object?>{'id': 7});
+    });
+
+    test('a cached uri-only symbol keeps hasRange=false; resolved fields '
+        'overwrite it', () async {
+      final WorkspaceSymbol uriOnly = WorkspaceSymbol(
+        name: 'uriOnly',
+        kind: 'class',
+        location: MonacoLocation(
+          uri: 'file:///only.dart',
+          range: Range(1, 1, 1, 1),
+        ),
+        data: 'opaque',
+        hasRange: false,
+      );
+      final _ResolvingProvider provider = _ResolvingProvider(
+        <WorkspaceSymbol>[uriOnly],
+        resolve: (WorkspaceSymbol value) => WorkspaceSymbol(
+          name: value.name,
+          kind: value.kind,
+          location: MonacoLocation(
+            uri: 'file:///only.dart',
+            range: Range(3, 3, 3, 9),
+          ),
+          data: 'resolved-data',
+        ),
+      );
+      final WorkspaceSymbolAdapter adapter = WorkspaceSymbolAdapter(provider);
+
+      final WorkspaceSymbolsDto dto = await adapter.provideWorkspaceSymbols(
+        'q',
+        _token(),
+      );
+      expect(dto.symbols.single.hasRange, isFalse);
+      expect(dto.symbols.single.data, 'opaque');
+
+      final WorkspaceSymbol? resolved = await adapter.resolveWorkspaceSymbol(
+        dto.symbols.single,
+        _token(),
+      );
+      expect(resolved!.hasRange, isTrue);
+      expect(resolved.location.range, Range(3, 3, 3, 9));
+      // A non-null resolved data overwrites the cached one.
+      expect(resolved.data, 'resolved-data');
+      expect(resolved.cacheId, <int>[1, 0]);
+    });
+
+    test(
+      'runtime resolve capability gates canResolve and adapter resolve',
+      () async {
+        final _ConditionalResolvingProvider provider =
+            _ConditionalResolvingProvider(<WorkspaceSymbol>[
+              symbol('conditional'),
+            ]);
+        final WorkspaceSymbolAdapter adapter = WorkspaceSymbolAdapter(provider);
+        expect(
+          WorkspaceSymbolItem(
+            symbol: symbol('probe'),
+            provider: provider,
+          ).canResolve,
+          isFalse,
+        );
+
+        final WorkspaceSymbolsDto dto = await adapter.provideWorkspaceSymbols(
+          'q',
+          _token(),
+        );
+        // Capability disabled: upstream returns the symbol unchanged (the
+        // provider has no resolve method) without calling it.
+        final WorkspaceSymbol unchanged = (await adapter.resolveWorkspaceSymbol(
+          dto.symbols.single,
+          _token(),
+        ))!;
+        expect(unchanged, same(dto.symbols.single));
+        expect(provider.resolveCalls, 0);
+
+        provider.enabled = true;
+        expect(
+          WorkspaceSymbolItem(
+            symbol: symbol('probe'),
+            provider: provider,
+          ).canResolve,
+          isTrue,
+        );
+        final WorkspaceSymbol? resolved = await adapter.resolveWorkspaceSymbol(
+          dto.symbols.single,
+          _token(),
+        );
+        expect(provider.resolveCalls, 1);
+        expect(resolved!.name, 'conditional!');
+        expect(resolved.cacheId, <int>[1, 0]);
+        expect(adapter.cache.sessionCount, 1);
+      },
+    );
+
+    test('WorkspaceSymbolResolvingCachedProvider reflects the raw provider '
+        'runtime capability', () async {
+      final _ConditionalResolvingProvider provider =
+          _ConditionalResolvingProvider(<WorkspaceSymbol>[
+            symbol('conditional'),
+          ]);
+      final WorkspaceSymbolResolvingCachedProvider cached =
+          WorkspaceSymbolResolvingCachedProvider(provider);
+      expect(cached.supportsWorkspaceSymbolResolve, isFalse);
+      expect(
+        WorkspaceSymbolItem(
+          symbol: symbol('probe'),
+          provider: cached,
+        ).canResolve,
+        isFalse,
+      );
+      final WorkspaceSymbol first = (await cached.provideWorkspaceSymbols(
+        'q',
+        _token(),
+      ))!.single;
+      expect(await cached.resolveWorkspaceSymbol(first, _token()), same(first));
+      expect(provider.resolveCalls, 0);
+
+      provider.enabled = true;
+      expect(cached.supportsWorkspaceSymbolResolve, isTrue);
+      expect(
+        WorkspaceSymbolItem(
+          symbol: symbol('probe'),
+          provider: cached,
+        ).canResolve,
+        isTrue,
+      );
+      final WorkspaceSymbol? resolved = await cached.resolveWorkspaceSymbol(
+        first,
+        _token(),
+      );
+      expect(provider.resolveCalls, 1);
+      expect(resolved!.name, 'conditional!');
+      expect(resolved.cacheId, <int>[1, 0]);
+    });
+
+    test('WorkspaceSymbolService wraps a capability-aware resolver once and '
+        'follows its state across queries', () async {
+      final _ConditionalResolvingProvider raw = _ConditionalResolvingProvider(
+        <WorkspaceSymbol>[symbol('conditional')],
+      );
+      final WorkspaceSymbolService service = WorkspaceSymbolService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: raw,
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo',
+        languageId: 'dart',
+      );
+      addTearDown(controller.dispose);
+
+      final WorkspaceSymbolItem first = (await service.provideWorkspaceSymbols(
+        controller: controller,
+        query: 'q',
+      )).single;
+      expect(first.provider, isA<WorkspaceSymbolResolvingCachedProvider>());
+      expect(first.canResolve, isFalse);
+      expect(
+        await (first.provider as WorkspaceSymbolResolveProvider)
+            .resolveWorkspaceSymbol(first.symbol, _token()),
+        same(first.symbol),
+      );
+      expect(raw.resolveCalls, 0);
+
+      raw.enabled = true;
+      final WorkspaceSymbolItem second = (await service.provideWorkspaceSymbols(
+        controller: controller,
+        query: 'q',
+      )).single;
+      expect(identical(second.provider, first.provider), isTrue);
+      expect(second.canResolve, isTrue);
+      expect(second.symbol.cacheId, <int>[2, 0]);
+      final WorkspaceSymbol? resolved =
+          await (second.provider as WorkspaceSymbolResolveProvider)
+              .resolveWorkspaceSymbol(second.symbol, _token());
+      expect(raw.resolveCalls, 1);
+      expect(resolved!.name, 'conditional!');
+      expect(resolved.cacheId, <int>[2, 0]);
+      // The previous session was released by the second query.
+      expect(
+        await (second.provider as WorkspaceSymbolResolveProvider)
+            .resolveWorkspaceSymbol(first.symbol, _token()),
+        isNull,
+      );
+      expect(raw.resolveCalls, 1);
+    });
   });
 }
