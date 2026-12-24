@@ -53,6 +53,21 @@ class _Provider implements SemanticTokensProvider {
   }
 }
 
+/// A provider with its own legend (per-provider styling input).
+class _LegendProvider implements SemanticTokensProvider {
+  _LegendProvider(this.legend, this.response);
+
+  @override
+  final SemanticTokensLegend legend;
+  final SemanticTokens? response;
+
+  @override
+  Future<SemanticTokens?> provideDocumentSemanticTokens(
+    Document model,
+    CancellationToken token,
+  ) async => response;
+}
+
 /// A delta-capable provider (upstream's `lastResultId` handshake).
 class _DeltaProvider
     implements SemanticTokensProvider, SemanticTokensDeltaProvider {

@@ -1336,6 +1336,8 @@ class EditorMinimap extends StatefulWidget {
     this.showSlider = MinimapShowSlider.mouseover,
     this.autohide = MinimapAutohide.none,
     this.scrollBeyondLastLine = true,
+    this.foldedBackgroundMinimap,
+    this.foldedLinesRevision = 0,
   });
 
   final Document document;
@@ -1520,6 +1522,30 @@ class EditorMinimap extends StatefulWidget {
   /// (`computeContainedMinimapLineCount`, `editorOptions.ts:2815-2820`) and
   /// to the contained slider's `logicalScrollHeight` (`minimap.ts:379-384`).
   final bool scrollBeyondLastLine;
+
+  /// `FoldingDecorationProvider`'s `foldedBackgroundMinimap`
+  /// (`contrib/folding/browser/foldingDecorations.ts:26`): the inline minimap
+  /// decoration attached to a collapsed, non-hidden fold range is
+  /// `{ color: themeColorFromId(foldBackground), position: MinimapPosition.Inline }`
+  /// where `foldBackground = editor.foldBackground`
+  /// (`transparent(editorSelectionBackground, 0.3)` for light/dark, `null`
+  /// for high-contrast themes).
+  ///
+  /// Only collapsed variants with `editor.foldingHighlight` on carry it; the
+  /// host (`SemiCodeEditor`) supplies this already-resolved colour only when
+  /// `editor.folding && editor.foldingHighlight` and the theme defines
+  /// `editor.foldBackground`. `null` paints no folded-background segments.
+  ///
+  /// Upstream `_renderDecorationsLineHighlights` (`minimap.ts:1787-1834`)
+  /// fills every highlighted minimap line from `MINIMAP_GUTTER_WIDTH` to the
+  /// right edge with `decorationColor.transparent(0.5)` (alpha halved).
+  final Color? foldedBackgroundMinimap;
+
+  /// Captured fold-state revision (`SemiCodeEditor._foldingRegionsRevision`):
+  /// the painter's `viewModel` is mutated in place on fold changes, so the
+  /// revision makes `shouldRepaint` see a new collapsed head even when every
+  /// other painter input is unchanged.
+  final int foldedLinesRevision;
 
   @override
   State<EditorMinimap> createState() => _EditorMinimapState();
@@ -2006,6 +2032,8 @@ class _EditorMinimapState extends State<EditorMinimap> {
       :showSlider,
       :autohide,
       :scrollBeyondLastLine,
+      :foldedBackgroundMinimap,
+      :foldedLinesRevision,
     ) = widget;
     final Widget body = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -2146,6 +2174,8 @@ class _EditorMinimapState extends State<EditorMinimap> {
                       showSlider: showSlider,
                       autohide: autohide,
                       scrollBeyondLastLine: scrollBeyondLastLine,
+                      foldedBackgroundMinimap: foldedBackgroundMinimap,
+                      foldedLinesRevision: foldedLinesRevision,
                       pointerOver: _pointerOver,
                       sliderActive: _sliderActive,
                       sliderScrolling: _sliderScrolling,
@@ -2250,6 +2280,8 @@ class MinimapPainter extends CustomPainter {
     this.showSlider = MinimapShowSlider.mouseover,
     this.autohide = MinimapAutohide.none,
     this.scrollBeyondLastLine = true,
+    this.foldedBackgroundMinimap,
+    this.foldedLinesRevision = 0,
     this.pointerOver = false,
     this.sliderActive = false,
     this.sliderScrolling = false,
@@ -2354,6 +2386,13 @@ class MinimapPainter extends CustomPainter {
 
   /// `editor.scrollBeyondLastLine` (see [EditorMinimap.scrollBeyondLastLine]).
   final bool scrollBeyondLastLine;
+
+  /// `foldedBackgroundMinimap` inline decoration colour (see
+  /// [EditorMinimap.foldedBackgroundMinimap]); null paints nothing.
+  final Color? foldedBackgroundMinimap;
+
+  /// Fold-state revision (see [EditorMinimap.foldedLinesRevision]).
+  final int foldedLinesRevision;
 
   /// Pointer is over the minimap (`.slider-mouseover:hover` and
   /// `.minimap-autohide-mouseover:hover`).
@@ -2598,6 +2637,10 @@ class MinimapPainter extends CustomPainter {
         }
       }
     }
+
+    // Upstream `renderDecorations` runs after `renderLines` and before section
+    // headers: the `foldedBackgroundMinimap` inline decoration overlay.
+    _paintFoldedBackgroundMinimap(canvas, size: size, mapping: mapping);
 
     _paintSectionHeaders(canvas, size, mapping, background);
 
@@ -3010,6 +3053,53 @@ class MinimapPainter extends CustomPainter {
     }
   }
 
+  /// Upstream `minimap.ts:1787-1834` `_renderDecorationsLineHighlights` for
+  /// `FoldingDecorationProvider`'s `foldedBackgroundMinimap`
+  /// (`foldingDecorations.ts:26,44-47,64-67,82-85`): each inline minimap
+  /// decoration fills its whole minimap line range from `MINIMAP_GUTTER_WIDTH`
+  /// to the right edge with `decorationColor.transparent(0.5)` (alpha
+  /// halved). Only collapsed, non-hidden fold ranges whose highlighted
+  /// variant is selected (`editor.foldingHighlight`) carry that decoration;
+  /// the host encodes those conditions by supplying (or not) a non-null
+  /// [foldedBackgroundMinimap].
+  ///
+  /// Collapsed heads are the `ViewLine.isCollapsedFoldStart` rows of the
+  /// [ViewModel]; hidden nested ranges have no view line (and upstream's
+  /// hidden-range decoration has no `minimap` option). A wrapped head
+  /// highlights all its rows, matching the whole-line decoration's view range.
+  void _paintFoldedBackgroundMinimap(
+    Canvas canvas, {
+    required Size size,
+    required MinimapVerticalMapping mapping,
+  }) {
+    final Color? color = foldedBackgroundMinimap;
+    if (color == null || color.a <= 0) return;
+    final ViewModel? vm = mapping.viewModel;
+    if (vm == null) return;
+    final double left = math.min(
+      kMinimapSectionHeaderGutterWidth,
+      size.width,
+    );
+    final double width = size.width - left;
+    if (width <= 0) return;
+    final Paint paint = Paint()
+      ..color = color.withValues(alpha: color.a * 0.5);
+    final int lineCount = mapping.lineCount;
+    for (int line = 1; line <= lineCount; line++) {
+      if (!vm.getLine(line).isCollapsedFoldStart) continue;
+      int lastRow = line;
+      while (lastRow < lineCount && vm.getLine(lastRow).continuesWrappedLine) {
+        lastRow++;
+      }
+      for (int row = line; row <= lastRow; row++) {
+        final double top = mapping.yForViewLine(row);
+        final double height = mapping.rowHeightForViewLine(row);
+        if (top + height <= 0 || top >= size.height) continue;
+        canvas.drawRect(Rect.fromLTWH(left, top, width, height), paint);
+      }
+    }
+  }
+
   /// 1:1-ish: `_renderSectionHeaders` + `_renderSectionLabel`.
   ///
   /// Labels are drawn over the minimap lines with a translucent background fill
@@ -3135,6 +3225,8 @@ class MinimapPainter extends CustomPainter {
       oldDelegate.showSlider != showSlider ||
       oldDelegate.autohide != autohide ||
       oldDelegate.scrollBeyondLastLine != scrollBeyondLastLine ||
+      oldDelegate.foldedBackgroundMinimap != foldedBackgroundMinimap ||
+      oldDelegate.foldedLinesRevision != foldedLinesRevision ||
       oldDelegate.pointerOver != pointerOver ||
       oldDelegate.sliderActive != sliderActive ||
       oldDelegate.sliderScrolling != sliderScrolling ||

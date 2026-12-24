@@ -1706,6 +1706,39 @@ void main() {
         expect(resolver.calls, <String>['V']);
       },
     );
+
+    test(
+      'adjustSnippetWhitespace replay keeps each occurrence resolver answer',
+      () {
+        // An occurrence resolver can answer two occurrences of the same name
+        // differently (`SelectionBasedVariableResolver` reads each variable's
+        // template position, `snippetVariables.ts:119-137`). The replay in
+        // `adjustSnippetWhitespace` has no resolver and runs on the retained
+        // unresolved tree; it must resolve occurrence-by-occurrence from the
+        // original answers, not from the name-keyed effective map (which only
+        // keeps the last answer, `[\t\t]` for both occurrences here).
+        final _OccurrenceResolver resolver = _OccurrenceResolver();
+        final Snippet parsed = SnippetParser.parse(
+          'A\n\t\$V\nB\n\t\t\$V\nC',
+          resolver: resolver,
+        );
+        expect(
+          resolver.seen
+              .map((SnippetVariableInfo info) => info.templateLeadingWhitespace)
+              .toList(),
+          <String>['\t', '\t\t'],
+        );
+        expect(parsed.text, 'A\n\t[\t]\nB\n\t\t[\t\t]\nC');
+
+        final Snippet replayed = adjustSnippetWhitespace(
+          parsed,
+          lineLeadingWhitespace: '',
+          tabSize: 4,
+          insertSpaces: false,
+        );
+        expect(replayed.text, parsed.text);
+      },
+    );
   });
 }
 

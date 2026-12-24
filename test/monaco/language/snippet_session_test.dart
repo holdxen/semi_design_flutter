@@ -1948,6 +1948,344 @@ void main() {
       expect(session.modeState, SnippetModeState.none);
     },
   );
+
+  // -------------------------------------------------------------------------
+  // Direct pre-parsed `SnippetSession` replay and multi-cursor fresh insert.
+  // -------------------------------------------------------------------------
+
+  group('direct SnippetSession from a pre-parsed snippet', () {
+    test(
+      'start() replay keeps each occurrence resolver answer, not the last '
+      'name value',
+      () {
+        // `SnippetParser.parse` resolves an occurrence-aware resolver once per
+        // `Variable` marker (upstream `VariableResolver.resolve(variable)`,
+        // `snippetVariables.ts:79-159`). The multiline `$SELECTION` indentation
+        // adjustment reads the occurrence's template indentation, so two
+        // occurrences of one name can resolve differently. A direct
+        // `SnippetSession(snippet: parsed)` re-runs `adjustWhitespace` on the
+        // retained unresolved tree (`snippetSession.ts:554-575`); the replay
+        // must keep both original answers. Name-keyed replay would use the
+        // last answer (`second`) for both.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: '',
+        );
+        addTearDown(controller.dispose);
+        final _OccurrenceSequenceResolver resolver =
+            _OccurrenceSequenceResolver(<String>['first', 'second']);
+        final Snippet parsed = SnippetParser.parse(
+          r'$V/$V',
+          resolver: resolver,
+        );
+        expect(parsed.text, 'first/second');
+
+        final SnippetSession session = SnippetSession(
+          controller: controller,
+          snippet: parsed,
+        )..start();
+        expect(controller.value, 'first/second');
+        expect(session.isActive, isFalse); // no placeholder
+      },
+    );
+
+    test(
+      'a pre-parsed snippet at multiple cursors is inserted at every cursor '
+      'and keeps the primary selection first',
+      () {
+        // Upstream `createEditsAndSnippetsFromSelections` creates one
+        // `OneSnippet` per selection and keeps the caller order
+        // (`indexedSelections`' `idx`, `snippetSession.ts:540-545`); the port's
+        // merged snippet adds occurrences in caller-selection order.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'a\nb',
+        );
+        addTearDown(controller.dispose);
+        // The primary cursor is on the later line, so caller order and
+        // document order differ.
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(2, 2)),
+          Selection.collapsed(const Position(1, 2)),
+        ]);
+        final Snippet parsed = SnippetParser.parse(r'${1:x}-$0');
+        final SnippetSession session = SnippetSession(
+          controller: controller,
+          snippet: parsed,
+        )..start();
+        expect(controller.value, 'ax-\nbx-');
+        expect(controller.selections, <Selection>[
+          Selection(2, 2, 2, 3),
+          Selection(1, 2, 1, 3),
+        ]);
+        expect(session.activePlaceholderCount, 2);
+
+        expect(session.next(), isTrue);
+        expect(controller.selections, <Selection>[
+          Selection(2, 4, 2, 4),
+          Selection(1, 4, 1, 4),
+        ]);
+        expect(session.isAtLastPlaceholder, isTrue);
+      },
+    );
+
+    test(
+      'adjustWhitespace: false still normalizes line endings to the model EOL',
+      () {
+        // Upstream `SnippetSession.adjustWhitespace` is always called: the
+        // `adjustWhitespace` option only feeds `adjustIndentation`
+        // (`snippetSession.ts:427-478,561-565,700-705`). Even with
+        // `adjustWhitespace: false`, each text marker is split and rejoined
+        // with `model.getEOL()`. The model below detects CRLF from its text.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'a\r\nb',
+        );
+        addTearDown(controller.dispose);
+        expect(controller.model.getEOL(), '\r\n');
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 2)),
+        ]);
+        final SnippetSession session = SnippetSession(
+          controller: controller,
+          snippet: SnippetParser.parse('x\ny\$0'),
+          adjustWhitespace: false,
+        )..start();
+        expect(controller.value, 'ax\r\ny\r\nb');
+        expect(session.isAtLastPlaceholder, isTrue); // only the final tab stop
+      },
+    );
+  });
+
+  group('multi-cursor fresh insertion (createEditsAndSnippetsFromSelections)', () {
+    test(
+      'controller.insertSnippet inserts at every cursor (upstream "insert, '
+      'insert -> abort")',
+      () {
+        // `snippetController2.test.ts:75-88`: model `if\n    $state\nfi`,
+        // cursors (1,1) and (2,5), insert `foo${1:bar}foo$0` ->
+        // `foobarfooif` / `    foobarfoo$state`, both `bar` occurrences
+        // selected, then cancel keeps those selections.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'if\n    \$state\nfi',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 1)),
+          Selection.collapsed(const Position(2, 5)),
+        ]);
+        final SnippetSession session = controller.insertSnippet(
+          r'foo${1:bar}foo$0',
+        );
+        expect(controller.value, 'foobarfooif\n    foobarfoo\$state\nfi');
+        expect(controller.selections, <Selection>[
+          Selection(1, 4, 1, 7),
+          Selection(2, 8, 2, 11),
+        ]);
+        expect(session.modeState.inSnippetMode, isTrue);
+        expect(controller.activeSnippetSession, same(session));
+
+        session.finish();
+        expect(session.isActive, isFalse);
+        expect(controller.selections, <Selection>[
+          Selection(1, 4, 1, 7),
+          Selection(2, 8, 2, 11),
+        ]);
+      },
+    );
+
+    test(
+      'controller.insertSnippet walks tab stops at every cursor (upstream '
+      '"insert, insert -> tab, tab, done")',
+      () {
+        // `snippetController2.test.ts:90-104`: `${1:one}${2:two}$0` at
+        // (1,1) and (2,5) selects `one` at both cursors, then `two` at both,
+        // then the two final tab stops.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'if\n    \$state\nfi',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 1)),
+          Selection.collapsed(const Position(2, 5)),
+        ]);
+        final SnippetSession session = controller.insertSnippet(
+          r'${1:one}${2:two}$0',
+        );
+        expect(controller.value, 'onetwoif\n    onetwo\$state\nfi');
+        expect(controller.selections, <Selection>[
+          Selection(1, 1, 1, 4),
+          Selection(2, 5, 2, 8),
+        ]);
+        expect(session.modeState.inSnippetMode, isTrue);
+
+        expect(session.next(), isTrue);
+        expect(controller.selections, <Selection>[
+          Selection(1, 4, 1, 7),
+          Selection(2, 8, 2, 11),
+        ]);
+        expect(session.activePlaceholderCount, 2);
+
+        expect(session.next(), isTrue);
+        expect(controller.selections, <Selection>[
+          Selection.collapsed(const Position(1, 7)),
+          Selection.collapsed(const Position(2, 11)),
+        ]);
+        expect(session.isAtLastPlaceholder, isTrue);
+        expect(session.modeState, SnippetModeState.none);
+      },
+    );
+
+    test(
+      'fromSource derives \$CURSOR_NUMBER per selection through the built-in '
+      'resolver',
+      () {
+        // Upstream `createEditsAndSnippetsFromSelections` builds a composite
+        // resolver per selection with `idx` (`snippetSession.ts:554-575`);
+        // with no host resolver supplied, `fromSource` derives the editor
+        // state built-ins for each selection instead of sharing the primary's
+        // resolver.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'aa\nbb\ncc',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 3)),
+          Selection.collapsed(const Position(2, 3)),
+          Selection.collapsed(const Position(3, 3)),
+        ]);
+        final SnippetSession session = SnippetSession.fromSource(
+          controller: controller,
+          source: r':$CURSOR_NUMBER',
+        )..start();
+        expect(controller.value, 'aa:1\nbb:2\ncc:3');
+        expect(controller.selections, <Selection>[
+          Selection.collapsed(const Position(1, 5)),
+          Selection.collapsed(const Position(2, 5)),
+          Selection.collapsed(const Position(3, 5)),
+        ]);
+        expect(session.isActive, isFalse);
+      },
+    );
+
+    test(
+      'fromSource resolves the multiline \$SELECTION indentation per selection '
+      '(upstream #31124 with two cursors)',
+      () {
+        // Upstream `snippetSession.test.ts:717-727` for one cursor: a
+        // selected block `\t-one\n\t-two` inside the adjusted template
+        // `<div>\n\t$TM_SELECTED_TEXT\n</div>$0` yields
+        // `\t<div>\n\t\t\t-one\n\t\t-two\n\t</div>`. With two cursors,
+        // `createEditsAndSnippetsFromSelections` parses/adjusts/resolves each
+        // selection with its own `SelectionBasedVariableResolver`
+        // (`snippetSession.ts:554-575`; `snippetVariables.ts:107-137`): both
+        // blocks keep their own indentation and unmatched template tab.
+        final MonacoEditorController controller = _tabController(
+          'start\n\t\t-one\n\t-two\nmid\n\t\t-three\n\t-four\nend',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection(2, 2, 3, 7),
+          Selection(5, 2, 6, 7),
+        ]);
+        final SnippetSession session = SnippetSession.fromSource(
+          controller: controller,
+          source: '<div>\n\t\$SELECTION\n</div>\$0',
+        );
+        session.start();
+        expect(
+          controller.value,
+          'start\n\t<div>\n\t\t\t-one\n\t\t-two\n\t</div>\nmid\n'
+          '\t<div>\n\t\t\t-three\n\t\t-four\n\t</div>\nend',
+        );
+        expect(controller.selections, <Selection>[
+          Selection.collapsed(const Position(5, 8)),
+          Selection.collapsed(const Position(10, 8)),
+        ]);
+        expect(session.isAtLastPlaceholder, isTrue);
+      },
+    );
+
+    test(
+      'fromSource calls resolverFactory once per selection with its caller '
+      'index, batch count and selection',
+      () {
+        // Upstream builds one `CompositeSnippetVariableResolver` per selection
+        // with `idx` and `indexedSelections.length`
+        // (`snippetSession.ts:554-575`); this is the fresh-insertion
+        // counterpart of the `merge` per-selection factory.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'a\nb',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 2)),
+          Selection.collapsed(const Position(2, 2)),
+        ]);
+        final List<int> indices = <int>[];
+        final List<int> counts = <int>[];
+        final SnippetSession session = SnippetSession.fromSource(
+          controller: controller,
+          source: r'$X',
+          resolverFactory: (SnippetVariableContext context) {
+            indices.add(context.index);
+            counts.add(context.count);
+            return MapSnippetVariableResolver(<String, String>{
+              'X': 'i${context.index}',
+            });
+          },
+        )..start();
+        expect(controller.value, 'ai0\nbi1');
+        expect(indices, <int>[0, 1]);
+        expect(counts, <int>[2, 2]);
+        expect(session.isActive, isFalse);
+      },
+    );
+
+    test(
+      'a secondary selection with different leading whitespace is '
+      'indentation-adjusted when adjustWhitespace is false',
+      () {
+        // Upstream `createEditsAndSnippetsFromSelections`
+        // (`snippetSession.ts:516-518,561-563`): `adjustWhitespace || (idx >
+        // 0 && firstLineFirstNonWhitespace !== getLineFirstNonWhitespaceColumn(
+        // selection.positionLineNumber))`. Primary is on line 1 (`  a`, first
+        // non-whitespace column 3), secondary on line 2 (`    b`, column 5):
+        // the primary's fragment stays `x\n\ty`, the secondary's becomes
+        // `x\n        y` (tabSize 4, insertSpaces) at its 4-space line.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: '  a\n    b\n',
+          options: MonacoEditorOptions(
+            detectIndentation: false,
+            tabSize: 4,
+            insertSpaces: true,
+          ),
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 4)),
+          Selection.collapsed(const Position(2, 6)),
+        ]);
+        final SnippetSession session = SnippetSession.fromSource(
+          controller: controller,
+          source: 'x\n\ty\$0',
+          adjustWhitespace: false,
+        )..start();
+        expect(controller.value, '  ax\n\ty\n    bx\n        y\n');
+        expect(session.isAtLastPlaceholder, isTrue);
+      },
+    );
+  });
+}
+
+/// A fresh-insertion controller with tabs kept as tabs, like upstream #31124's
+/// `insertSpaces: false`.
+MonacoEditorController _tabController(String text) {
+  return MonacoEditorController(
+    text: text,
+    options: MonacoEditorOptions(
+      detectIndentation: false,
+      insertSpaces: false,
+      tabSize: 4,
+    ),
+  );
 }
 
 /// Types [text] like the platform text input client does: the primary selection
@@ -1972,6 +2310,22 @@ void _type(MonacoEditorController controller, String text) {
     selectionExtentOffset: caret,
     closeUndoGroup: true,
   );
+}
+
+
+class _OccurrenceSequenceResolver
+    implements SnippetVariableOccurrenceResolver {
+  _OccurrenceSequenceResolver(this.answers);
+
+  final List<String> answers;
+  int _next = 0;
+
+  @override
+  String? resolveOccurrence(SnippetVariableInfo variable) =>
+      _next < answers.length ? answers[_next++] : null;
+
+  @override
+  String? resolve(String name) => null;
 }
 
 class _SessionCountingResolver implements SnippetVariableResolver {

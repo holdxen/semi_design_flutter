@@ -21,6 +21,33 @@
 //    (a single-file result therefore renders its references at the root,
 //    without a file node);
 //  * `LayoutData` — the split ratio (0.7) and the peek height in lines (18).
+//  * `LayoutData` is modelled by [ReferencePeekLayoutData] with upstream's
+//    `fromJSON` (`ratio || 0.7`, `heightInLines || 18`), the horizontal split
+//    sash (preview view `minimumSize: 200`, tree view `minimumSize: 100`) and
+//    the `ZoneWidget` bottom height sash (round toward zero, bounds `(5, 35)`);
+//  * `ReferencesDragAndDrop` is modelled by [ReferencePeekDragAndDrop]:
+//    `getDragURI` (a `FileReferences` drags its uri, a `OneReference` drags
+//    `withSelection(uri, range)`), `getDragLabel` (basenames joined `", "`)
+//    and `onDragStart` (`ResourceURLs` JSON + `text/plain` newline list);
+//  * `ReferencesController._peekMode` (passed to `toggleWidget`) is
+//    [ReferencePeekController.peekMode]. A `goto` event (`Enter` or a
+//    double-click) is `_gotoReference(element, pinned: true)` in peek mode
+//    (jump and keep the peek, re-anchored via `onGotoReference`) and
+//    `openReference(element, false, true)` otherwise (close and open pinned
+//    via `onRevealReference`/`onOpenReference`); a single click is `'show'`
+//    (preview only), a Ctrl/Cmd/Alt click or Ctrl+Enter is `'side'`;
+//  * the results-tree context keys are modelled by
+//    `referencePeekContextKeys` / [ReferencePeekController.contextKeys]:
+//    `referenceSearchVisible`, `listFocus` (`listFocus && !inputFocus &&
+//    !treestickyScrollFocused`), `treeElementCanCollapse` and
+//    `treeElementCanExpand` (from the focused file node);
+//  * the results tree is keyboard navigable like the upstream
+//    `WorkbenchAsyncDataTree` (`keyboardSupport: true` in standalone):
+//    ArrowUp/Down move the focused row (focus follows selection via
+//    `selectionNavigation: true`, revealing a focused reference),
+//    ArrowLeft/Right collapse/expand, Space toggles a file node or selects a
+//    reference, Enter opens a focused reference (never a file node; upstream's
+//    `revealReference` `when` clause excludes collapsible nodes).
 //
 // Deviations (documented, not silent):
 //  * upstream shows the peek as a *zone widget* that pushes the following
@@ -42,6 +69,10 @@
 //  * the tree is a `ListView.builder` over the flattened rows (the port has no
 //    async data tree); the host passes the already-resolved `FilePreview`s
 //    through `FileReferences.setPreview` (or `FileReferences.resolve`).
+//  * there is no embedded preview editor pane, so the horizontal split between
+//    the preview and the tree is modelled (ratio, widths, sash drag) but only
+//    the tree is painted; the bottom height sash is rendered because the
+//    overlay height follows `LayoutData.heightInLines`.
 //
 // The widget depends only on `ReferencesModel` and callbacks — never on
 // `SemiCodeEditor` — so the host wires it as follows:
@@ -91,11 +122,14 @@
 //    (`ReferencesController.openReference`), `onRevealReference`
 //    (`revealReference`), `onOpenReferenceToSide` (`openReferenceToSide`),
 //    `onPreviewReference` (`ReferenceWidget.setSelection` → embedded editor).
+import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../components/semi_gesture_detector.dart';
 import '../codicon/codicon_widget.dart';
 import '../commands/keybinding.dart' show MonacoOperatingSystem;
 import '../input/flutter_keymap.dart' show currentMonacoOperatingSystem;
@@ -115,6 +149,87 @@ const int referencePeekDefaultHeightInLines = 18;
 /// `LayoutData.ratio` default (`referencesWidget.ts`): the preview pane gets
 /// 70% of the width, the tree the remaining 30%.
 const double referencePeekDefaultRatio = 0.7;
+
+/// The horizontal split's minimum view widths (`referencesWidget.ts`
+/// `_fillBody`): the preview view has `minimumSize: 200`, the tree view
+/// `minimumSize: 100`.
+const double referencePeekPreviewMinWidth = 200;
+const double referencePeekTreeMinWidth = 100;
+
+/// `ZoneWidget._getResizeBounds()` (`zoneWidget.ts`): the height sash only
+/// accepts new heights strictly inside `(minLines, maxLines)` = `(5, 35)`.
+const int referencePeekMinHeightInLines = 5;
+const int referencePeekMaxHeightInLines = 35;
+
+/// Upstream `LayoutData` (`referencesWidget.ts`): the persisted peek layout.
+///
+/// `ReferencesController` stores it under the `peekViewLayout` storage key
+/// (`JSON.stringify(this._widget.layoutData)` on close,
+/// `LayoutData.fromJSON(...)` on open).
+class ReferencePeekLayoutData {
+  ReferencePeekLayoutData({
+    this.ratio = referencePeekDefaultRatio,
+    this.heightInLines = referencePeekDefaultHeightInLines,
+  });
+
+  /// `LayoutData.ratio`: the preview pane's share of the widget width
+  /// (`_splitView.getViewSize(0) / width`, updated on every sash change).
+  double ratio;
+
+  /// `LayoutData.heightInLines`: the peek view zone height in lines (updated
+  /// from the height sash, `ZoneWidget`).
+  int heightInLines;
+
+  /// Upstream `LayoutData.fromJSON(raw)`: a parse failure, a missing field or a
+  /// zero value (`ratio || 0.7`, `heightInLines || 18`) falls back to the
+  /// default; negative values are truthy in JS and are kept.
+  static ReferencePeekLayoutData fromJson(String raw) {
+    double ratio = referencePeekDefaultRatio;
+    int heightInLines = referencePeekDefaultHeightInLines;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final Object? rawRatio = decoded['ratio'];
+        if (rawRatio is num && rawRatio != 0) ratio = rawRatio.toDouble();
+        final Object? rawHeight = decoded['heightInLines'];
+        if (rawHeight is num && rawHeight != 0) {
+          heightInLines = rawHeight.toInt();
+        }
+      }
+    } catch (_) {
+      // `LayoutData.fromJSON` swallows a malformed payload and uses defaults.
+    }
+    return ReferencePeekLayoutData(
+      ratio: ratio,
+      heightInLines: heightInLines,
+    );
+  }
+
+  /// Upstream `JSON.stringify(this._widget.layoutData)`.
+  String toJson() => jsonEncode(<String, Object?>{
+    'ratio': ratio,
+    'heightInLines': heightInLines,
+  });
+
+  ReferencePeekLayoutData copyWith({double? ratio, int? heightInLines}) =>
+      ReferencePeekLayoutData(
+        ratio: ratio ?? this.ratio,
+        heightInLines: heightInLines ?? this.heightInLines,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReferencePeekLayoutData &&
+      other.ratio == ratio &&
+      other.heightInLines == heightInLines;
+
+  @override
+  int get hashCode => Object.hash(ratio, heightInLines);
+
+  @override
+  String toString() =>
+      'ReferencePeekLayoutData(ratio: $ratio, heightInLines: $heightInLines)';
+}
 
 /// `_onNewModel`'s empty message (`referencesWidget.ts`).
 const String referencePeekNoResultsMessage = 'No results';
@@ -258,13 +373,47 @@ bool referencePeekTogglesClosed({
       Position(currentAnchor.startLineNumber, currentAnchor.startColumn),
     );
 
+/// Context key names the references tree publishes:
+///  * `listFocus` — `RawWorkbenchListFocusContextKey`
+///    (`platform/list/browser/listService.ts`);
+///  * `treeElementCanCollapse` / `treeElementCanExpand` —
+///    `WorkbenchTreeElementCanCollapse` / `WorkbenchTreeElementCanExpand`,
+///    set from the focused tree node (`node.collapsible && !node.collapsed`
+///    / `node.collapsible && node.collapsed`).
+const String referencePeekListFocusContextKey = 'listFocus';
+const String referencePeekTreeElementCanCollapseContextKey =
+    'treeElementCanCollapse';
+const String referencePeekTreeElementCanExpandContextKey =
+    'treeElementCanExpand';
+
 /// Context keys `ReferencesController` publishes while the peek is visible.
 ///
 /// `referenceSearchVisible` is set in `toggleWidget` and reset in
 /// `closeWidget`/`dispose`; the F4 / Shift+F4 / Escape bindings are gated on
 /// it (see `language/navigation.dart`).
-Map<String, Object?> referencePeekContextKeys({required bool visible}) =>
-    <String, Object?>{referenceSearchVisibleContextKey: visible};
+///
+/// The `revealReference` and `openReferenceToSide` bindings additionally use
+/// upstream `WorkbenchListFocusContextKey` — `listFocus && !inputFocus &&
+/// !treestickyScrollFocused` — and require `!treeElementCanCollapse &&
+/// !treeElementCanExpand`, so Enter is disabled while a collapsible file node
+/// has focus. [listFocus] is the *raw* `listFocus` key (the results list has
+/// focus); [inputFocused] and [stickyScrollFocused] are the other two terms of
+/// that composite. [canCollapse] / [canExpand] are the focused tree node's
+/// `treeElementCanCollapse` / `treeElementCanExpand` values.
+Map<String, Object?> referencePeekContextKeys({
+  required bool visible,
+  bool listFocus = false,
+  bool inputFocused = false,
+  bool stickyScrollFocused = false,
+  bool canCollapse = false,
+  bool canExpand = false,
+}) => <String, Object?>{
+  referenceSearchVisibleContextKey: visible,
+  referencePeekListFocusContextKey:
+      listFocus && !inputFocused && !stickyScrollFocused,
+  referencePeekTreeElementCanCollapseContextKey: canCollapse,
+  referencePeekTreeElementCanExpandContextKey: canExpand,
+};
 
 /// Context keys `SymbolNavigationService` publishes (`symbolNavigation.ts`):
 /// `hasSymbols` is true while a "goto" result with several locations waits for
@@ -343,12 +492,47 @@ List<ReferencePeekRow> referencePeekRows(
   return rows;
 }
 
+/// Upstream `SelectionEvent.kind` (`referencesWidget.ts`): what a tree / title
+/// / editor selection asks the controller to do.
+enum ReferencePeekSelectionKind {
+  /// `'show'`: a single click — reveal the reference in the peek only.
+  show,
+
+  /// `'goto'`: Enter or a double-click (pinned open) — `ReferenceWidget
+  /// .revealReference` or the tree's `onDidOpen` with `pinned: true`.
+  goto,
+
+  /// `'side'`: Ctrl/Cmd/Alt click, the title modifier click or
+  /// `openReferenceToSide` — open beside while the peek stays open.
+  side,
+
+  /// `'open'`: the title click without a modifier or the preview editor's
+  /// double-click.
+  open,
+}
+
+/// Upstream `SelectionEvent.source`.
+enum ReferencePeekSelectionSource { editor, tree, title }
+
+/// What `ReferencesController` does for a `kind: 'goto'` event:
+///  * peek mode (`_peekMode === true`) → `_gotoReference(element, pinned:
+///    true)`: jump to the reference in the editor and keep the peek,
+///    re-anchored at the new selection range (`_widget.show(range)` +
+///    `focusOnReferenceTree`);
+///  * default (`findReferences` / `goToReferences`, `_peekMode === false`) →
+///    `openReference(element, false, true)`: close the peek and open the
+///    reference pinned in the editor.
+enum ReferencePeekGotoAction { gotoAndKeepPeek, openAndClosePeek }
+
 /// `ReferencesController` state the widget renders and the host drives.
 ///
 /// Mirrors the fields upstream keeps on the controller: the model, the widget
-/// anchor range, the currently revealed reference and the tree's collapse
-/// state. Navigation goes through `ReferencesModel.nextOrPreviousReference`
-/// exactly like `goToNextOrPreviousReference`.
+/// anchor range, `_peekMode`, the currently revealed reference, the focused
+/// tree row and the tree's collapse state. Navigation goes through
+/// `ReferencesModel.nextOrPreviousReference` exactly like
+/// `goToNextOrPreviousReference`; the focused row follows the upstream
+/// `WorkbenchAsyncDataTree` keyboard behavior (`keyboardSupport: true` in
+/// standalone Monaco).
 class ReferencePeekController extends ChangeNotifier {
   ReferencePeekController({
     required this.model,
@@ -356,10 +540,17 @@ class ReferencePeekController extends ChangeNotifier {
     OneReference? selected,
     Set<String>? collapsedGroups,
     bool isOpen = true,
-  }) : _collapsedGroups = <String>{...?collapsedGroups} {
+    bool peekMode = false,
+    ReferencePeekLayoutData? layoutData,
+  }) : _collapsedGroups = <String>{...?collapsedGroups},
+       _layoutData = layoutData ?? ReferencePeekLayoutData() {
     _anchor = anchor;
     _selected = selected;
     _isOpen = isOpen;
+    _peekMode = peekMode;
+    _focusedRowId = selected?.id;
+    // `setSelection` reveals the reference's parent file node.
+    if (selected != null) _collapsedGroups.remove(selected.parent.uri);
   }
 
   final ReferencesModel model;
@@ -369,6 +560,15 @@ class ReferencePeekController extends ChangeNotifier {
   final Set<String> _collapsedGroups;
   late bool _isOpen;
 
+  /// `ReferencesController._peekMode` (`toggleWidget(range, model, peekMode)`).
+  late bool _peekMode;
+
+  /// `WorkbenchAsyncDataTree.getFocus()[0]` (`IdentityProvider.getId`).
+  String? _focusedRowId;
+
+  /// The persisted `LayoutData`.
+  final ReferencePeekLayoutData _layoutData;
+
   /// The range the peek was opened at (`ReferenceWidget.position`).
   Range? get anchor => _anchor;
 
@@ -377,6 +577,19 @@ class ReferencePeekController extends ChangeNotifier {
 
   /// Whether the widget is open (`ReferencesController._widget != null`).
   bool get isOpen => _isOpen;
+
+  /// `ReferencesController._peekMode`: `true` for the "peek in editor" paths
+  /// (`editor.gotoLocation.openInPeek`, Peek Definition), `false` for
+  /// `findReferences`. [gotoAction] honours it.
+  bool get peekMode => _peekMode;
+
+  /// `ReferencesController`'s reaction to `onDidSelectReference(kind: 'goto')`.
+  ReferencePeekGotoAction get gotoAction => _peekMode
+      ? ReferencePeekGotoAction.gotoAndKeepPeek
+      : ReferencePeekGotoAction.openAndClosePeek;
+
+  /// The persisted `LayoutData` (`ratio`, `heightInLines`).
+  ReferencePeekLayoutData get layoutData => _layoutData;
 
   bool get isEmpty => model.isEmpty;
 
@@ -390,22 +603,205 @@ class ReferencePeekController extends ChangeNotifier {
   List<ReferencePeekRow> get rows =>
       referencePeekRows(model, collapsedGroups: _collapsedGroups);
 
+  /// The focused tree row (`listService.lastFocusedList.getFocus()[0]`).
+  ///
+  /// Focus is separate from the revealed reference ([selected]): an arrow key
+  /// can focus a `FileReferences` node while the previously revealed
+  /// reference stays in the preview. `null` when no row is focused or the
+  /// focused row is hidden inside a collapsed group.
+  ReferencePeekRow? get focusedRow {
+    final String? id = _focusedRowId;
+    if (id == null) return null;
+    for (final ReferencePeekRow row in rows) {
+      if (row.id == id) return row;
+    }
+    return null;
+  }
+
+  /// The focused `OneReference`, or [selected] when no row has focus yet.
+  ///
+  /// `null` while a `FileReferences` node has focus: upstream's
+  /// `revealReference` / `openReferenceToSide` bindings read `getFocus()[0]`
+  /// and only act when it is a `OneReference` (and their `when` clause also
+  /// excludes collapsible nodes).
+  OneReference? get focusedReference {
+    final ReferencePeekRow? row = focusedRow;
+    if (row != null) return row.reference;
+    if (_focusedRowId != null) return null;
+    return _selected;
+  }
+
+  /// `WorkbenchTreeElementCanCollapse`: the focused node is a collapsible
+  /// `FileReferences` node that is expanded.
+  bool get treeElementCanCollapse {
+    final ReferencePeekRow? row = focusedRow;
+    return row != null &&
+        row.isFile &&
+        row.group!.children.isNotEmpty &&
+        !isCollapsed(row.group!);
+  }
+
+  /// `WorkbenchTreeElementCanExpand`: the focused node is a collapsible
+  /// `FileReferences` node that is collapsed.
+  bool get treeElementCanExpand {
+    final ReferencePeekRow? row = focusedRow;
+    return row != null &&
+        row.isFile &&
+        row.group!.children.isNotEmpty &&
+        isCollapsed(row.group!);
+  }
+
+  /// Context keys for the current peek/tree state; [listFocus] is the raw
+  /// `listFocus` key (the results tree owns keyboard focus). See
+  /// [referencePeekContextKeys].
+  Map<String, Object?> contextKeys({required bool listFocus}) =>
+      referencePeekContextKeys(
+        visible: _isOpen,
+        listFocus: listFocus,
+        canCollapse: treeElementCanCollapse,
+        canExpand: treeElementCanExpand,
+      );
+
   /// Whether [group] is collapsed in the results tree.
   bool isCollapsed(FileReferences group) => _collapsedGroups.contains(group.uri);
 
+  /// Whether [row] is the tree's selected/focused row. When no row has focus
+  /// yet the revealed [selected] reference is highlighted.
+  bool isRowSelected(ReferencePeekRow row) {
+    final ReferencePeekRow? focused = focusedRow;
+    if (focused != null) return focused.id == row.id;
+    return row.reference != null && identical(row.reference, _selected);
+  }
+
+  /// Whether [group]'s file row has focus.
+  bool isGroupFocused(FileReferences group) => focusedRow?.group == group;
+
+  /// Whether [reference]'s leaf row is highlighted.
+  bool isReferenceHighlighted(OneReference reference) {
+    final ReferencePeekRow? focused = focusedRow;
+    if (focused != null) return identical(focused.reference, reference);
+    return identical(_selected, reference);
+  }
+
   /// Toggles one file node (`TreeElementCollapseState` on a `FileReferences`).
+  /// A click on a file row also focuses that row.
   void toggleGroup(FileReferences group) {
     if (model.groups.length == 1) return; // single-file results have no node
     if (!_collapsedGroups.remove(group.uri)) _collapsedGroups.add(group.uri);
+    _focusedRowId = group.uri;
     notifyListeners();
   }
 
-  /// `ReferenceWidget.setSelection`: reveals [reference] and selects it in the
-  /// tree.
+  /// `ReferenceWidget.setSelection`: reveals [reference] and selects/focuses
+  /// it in the tree. Selecting a reference inside a collapsed file expands its
+  /// parent group (`_revealReference` → `this._tree.expand(reference.parent)`).
   void select(OneReference? reference) {
-    if (identical(_selected, reference)) return;
+    if (reference == null) {
+      if (_selected == null && _focusedRowId == null) return;
+      _selected = null;
+      _focusedRowId = null;
+      notifyListeners();
+      return;
+    }
+    final bool selectedChanged = !identical(_selected, reference);
+    final bool focusChanged = _focusedRowId != reference.id;
+    final bool expanded = _expandGroup(reference.parent);
+    if (!selectedChanged && !focusChanged && !expanded) return;
     _selected = reference;
+    _focusedRowId = reference.id;
     notifyListeners();
+  }
+
+  bool _expandGroup(FileReferences group) {
+    if (model.groups.length == 1) return false;
+    return _collapsedGroups.remove(group.uri);
+  }
+
+  ReferencePeekRow _focusRow(ReferencePeekRow row) {
+    _focusedRowId = row.id;
+    final OneReference? reference = row.reference;
+    if (reference != null) _selected = reference;
+    notifyListeners();
+    return row;
+  }
+
+  /// `list.focusDown` / `list.focusUp` with `selectionNavigation: true`: move
+  /// the focused row one step over the visible rows without wrapping. Landing
+  /// on a reference selects/reveals it; landing on a file node keeps the
+  /// previously revealed reference in the preview.
+  ReferencePeekRow? moveFocusRow({required bool next}) {
+    final List<ReferencePeekRow> current = rows;
+    if (current.isEmpty) return null;
+    final String? id = _focusedRowId;
+    final int index = id == null
+        ? -1
+        : current.indexWhere((ReferencePeekRow row) => row.id == id);
+    final int target;
+    if (index < 0) {
+      target = next ? 0 : current.length - 1;
+    } else {
+      target = next ? index + 1 : index - 1;
+      if (target < 0 || target >= current.length) return focusedRow;
+    }
+    return _focusRow(current[target]);
+  }
+
+  /// `list.collapse` (LeftArrow): collapse the focused file node; when it is
+  /// already collapsed, focus its parent (a top-level file node has no
+  /// rendered parent in this flattened tree). On a reference, collapse does
+  /// nothing and focus moves to its visible parent file row when the model has
+  /// more than one group.
+  ReferencePeekRow? collapseFocusedRow() {
+    final ReferencePeekRow? row = focusedRow;
+    if (row == null) return null;
+    final FileReferences group = row.group ?? row.reference!.parent;
+    if (row.isFile) {
+      if (isCollapsed(group) || model.groups.length == 1) return row;
+      _collapsedGroups.add(group.uri);
+      notifyListeners();
+      return focusedRow ?? row;
+    }
+    if (model.groups.length > 1 && _focusedRowId != group.uri) {
+      _focusedRowId = group.uri;
+      notifyListeners();
+      return focusedRow;
+    }
+    return row;
+  }
+
+  /// `list.expand` (RightArrow): expand the focused file node; when it is
+  /// already expanded, focus its first child row (a reference, which then
+  /// becomes the revealed reference). A reference has no children.
+  ReferencePeekRow? expandFocusedRow() {
+    final ReferencePeekRow? row = focusedRow;
+    if (row == null) return null;
+    if (!row.isFile) return row;
+    final FileReferences group = row.group!;
+    if (isCollapsed(group)) {
+      _collapsedGroups.remove(group.uri);
+      notifyListeners();
+      return focusedRow ?? row;
+    }
+    final List<ReferencePeekRow> current = rows;
+    final int index = current.indexWhere((ReferencePeekRow r) => r.id == row.id);
+    if (index >= 0 && index + 1 < current.length) {
+      final ReferencePeekRow child = current[index + 1];
+      if (!child.isFile) return _focusRow(child);
+    }
+    return row;
+  }
+
+  /// `list.toggleExpand` (Space): toggle the focused file node; on a reference
+  /// (not collapsible) upstream falls back to `selectElement`, which selects
+  /// the focused reference and reveals it in the preview.
+  ReferencePeekRow? toggleExpandFocusedRow() {
+    final ReferencePeekRow? row = focusedRow;
+    if (row == null) return null;
+    if (row.isFile) {
+      toggleGroup(row.group!);
+      return focusedRow ?? row;
+    }
+    return _focusRow(row);
   }
 
   /// `_revealReference`'s anchor update (`_widget.show(range)`).
@@ -433,6 +829,43 @@ class ReferencePeekController extends ChangeNotifier {
   OneReference? nearestFor(String uri, Position position) =>
       model.nearestReference(uri, position);
 
+  /// `_splitView.onDidSashChange`: update `layoutData.ratio` after dragging the
+  /// horizontal split sash by [deltaX] pixels in a widget [width] wide.
+  void dragHorizontalSash({required double deltaX, required double width}) {
+    final double next = referencePeekRatioForSash(
+      width: width,
+      startRatio: _layoutData.ratio,
+      deltaX: deltaX,
+    );
+    if (next == _layoutData.ratio) return;
+    _layoutData.ratio = next;
+    notifyListeners();
+  }
+
+  /// `ZoneWidget`'s height sash: compute the new `heightInLines` from the total
+  /// [deltaY] since the drag started at [startHeightInLines] and apply it.
+  void dragVerticalSash({
+    required int startHeightInLines,
+    required double deltaY,
+    required double lineHeight,
+  }) {
+    final int next = referencePeekHeightInLinesForSash(
+      startHeightInLines: startHeightInLines,
+      deltaY: deltaY,
+      lineHeight: lineHeight,
+    );
+    if (next == _layoutData.heightInLines) return;
+    _layoutData.heightInLines = next;
+    notifyListeners();
+  }
+
+  /// `_peekMode = peekMode` (`toggleWidget`).
+  void setPeekMode(bool value) {
+    if (_peekMode == value) return;
+    _peekMode = value;
+    notifyListeners();
+  }
+
   /// `ReferencesController.closeWidget`: resets the visible state and stops
   /// notifying. The host clears `referenceSearchVisible` in the same step.
   void close() {
@@ -443,10 +876,19 @@ class ReferencePeekController extends ChangeNotifier {
 
   /// Re-opens a closed controller (the host opens a fresh peek per request;
   /// kept for symmetry with `toggleWidget`).
-  void reopen({Range? anchor, OneReference? selected}) {
+  void reopen({
+    Range? anchor,
+    OneReference? selected,
+    bool? peekMode,
+  }) {
     _isOpen = true;
     if (anchor != null) _anchor = anchor;
-    if (selected != null) _selected = selected;
+    if (selected != null) {
+      _selected = selected;
+      _focusedRowId = selected.id;
+      _collapsedGroups.remove(selected.parent.uri);
+    }
+    if (peekMode != null) _peekMode = peekMode;
     notifyListeners();
   }
 }
@@ -600,6 +1042,166 @@ ReferencePeekPlacement referencePeekPlacement({
   );
 }
 
+/// Clamps a desired preview pane width to the horizontal split's minimums.
+///
+/// `_splitView.resizeView(0, width * ratio)` keeps the preview view at least
+/// 200px and the tree view at least 100px. When the widget is narrower than
+/// both minimums the split cannot honour them; the width is then clamped to
+/// the available width instead.
+double _clampedPreviewWidth(double width, double desired) {
+  if (width <= 0) return 0;
+  if (width >= referencePeekPreviewMinWidth + referencePeekTreeMinWidth) {
+    return desired
+        .clamp(referencePeekPreviewMinWidth, width - referencePeekTreeMinWidth)
+        .toDouble();
+  }
+  return desired.clamp(0, width).toDouble();
+}
+
+/// The preview pane width for [width] and `LayoutData.ratio`
+/// (`_doLayoutBody`: `_splitView.resizeView(0, widthInPixel *
+/// layoutData.ratio)`), clamped by the split view's `minimumSize` (preview
+/// 200, tree 100).
+double referencePeekPreviewWidth({
+  required double width,
+  double ratio = referencePeekDefaultRatio,
+}) => _clampedPreviewWidth(width, width * ratio);
+
+/// The results tree pane width for [width] and `LayoutData.ratio`.
+double referencePeekTreeWidth({
+  required double width,
+  double ratio = referencePeekDefaultRatio,
+}) => width - referencePeekPreviewWidth(width: width, ratio: ratio);
+
+/// The `LayoutData.ratio` after dragging the horizontal split sash by [deltaX]
+/// pixels (`_splitView.onDidSashChange`: `layoutData.ratio =
+/// getViewSize(0) / width`). The preview pane keeps its `minimumSize` 200 and
+/// the tree its 100 when [width] can fit both.
+double referencePeekRatioForSash({
+  required double width,
+  required double startRatio,
+  required double deltaX,
+}) {
+  if (width <= 0) return startRatio;
+  return _clampedPreviewWidth(width, width * startRatio + deltaX) / width;
+}
+
+/// The `LayoutData.heightInLines` after dragging the peek's bottom resize sash
+/// (`ZoneWidget`): the pixel delta is divided by the line height and rounded
+/// toward zero (`lineDelta < 0 ? Math.ceil(lineDelta) : Math.floor(lineDelta)`);
+/// the new height is applied only when it is strictly inside
+/// `(minLines, maxLines)` = `(5, 35)`, otherwise the previous height stays.
+int referencePeekHeightInLinesForSash({
+  required int startHeightInLines,
+  required double deltaY,
+  required double lineHeight,
+}) {
+  if (lineHeight <= 0) return startHeightInLines;
+  final double lineDelta = deltaY / lineHeight;
+  final int rounded = lineDelta < 0 ? lineDelta.ceil() : lineDelta.floor();
+  final int next = startHeightInLines + rounded;
+  if (next > referencePeekMinHeightInLines &&
+      next < referencePeekMaxHeightInLines) {
+    return next;
+  }
+  return startHeightInLines;
+}
+
+/// `DataTransfers.RESOURCES` (`base/browser/dnd.ts`): the resources MIME type
+/// `ReferencesDragAndDrop.onDragStart` writes.
+const String referencePeekDragResourcesMimeType = 'ResourceURLs';
+
+/// `DataTransfers.TEXT` (`MimeTypes.text`): `text/plain`.
+const String referencePeekDragTextMimeType = 'text/plain';
+
+/// The `DataTransfer` payload built by `ReferencesDragAndDrop.onDragStart`:
+/// [resourcesJson] is the JSON array written to `ResourceURLs` and [text] the
+/// newline-joined list written to `text/plain`.
+class ReferencePeekDragData {
+  const ReferencePeekDragData(this.resources);
+
+  final List<String> resources;
+
+  String get resourcesJson => jsonEncode(resources);
+
+  String get text => resources.join('\n');
+}
+
+/// Upstream `ReferencesDragAndDrop` (`referencesWidget.ts`): the references
+/// tree's drag-and-drop contribution.
+///
+/// Dragging a `FileReferences` node drags its resource uri; dragging a
+/// `OneReference` drags `withSelection(uri, range)` — the uri fragment becomes
+/// `startLine,startColumn-endLine,endColumn`, percent-encoded by
+/// `URI.toString()` (`URI.with({ fragment })`). `getDragLabel` joins the
+/// basename of every dragged element's uri with `", "` and returns `undefined`
+/// for an empty selection. `onDragStart` writes:
+///  * `DataTransfers.RESOURCES` (`'ResourceURLs'`): JSON of the non-empty drag
+///    uris;
+///  * `DataTransfers.TEXT` (`'text/plain'`): those uris joined by `'\n'`.
+///
+/// The port has no workbench drag manager, so this models the upstream
+/// payload builders and keeps `onDragOver(): false` / `drop(): void` as the
+/// upstream no-ops (the references tree accepts no drops).
+class ReferencePeekDragAndDrop {
+  const ReferencePeekDragAndDrop();
+
+  /// Upstream `getDragURI(element)`: `null` for anything but a
+  /// [FileReferences] / [OneReference] element.
+  String? getDragURI(Object element) {
+    if (element is FileReferences) return element.uri;
+    if (element is OneReference) {
+      final Range range = element.range;
+      final String selection =
+          '${range.startLineNumber},${range.startColumn}-'
+          '${range.endLineNumber},${range.endColumn}';
+      final String base = element.uri.split('#').first;
+      return '$base#${Uri.encodeComponent(selection)}';
+    }
+    return null;
+  }
+
+  /// Upstream `getDragLabel(elements)`: the basename of each element's uri
+  /// joined by `', '`; `undefined` (`null`) for an empty selection.
+  String? getDragLabel(List<Object> elements) {
+    if (elements.isEmpty) return null;
+    return <String>[
+      for (final Object element in elements)
+        uriBasename(_elementUri(element) ?? ''),
+    ].join(', ');
+  }
+
+  /// Upstream `onDragStart`: `resources` is
+  /// `elements.map(getDragURI).filter(Boolean)`; when non-empty, write the
+  /// JSON list to `ResourceURLs` and the newline-joined list to `text/plain`.
+  /// Returns `null` when no element produced a resource uri (the upstream
+  /// `if (resources.length)` guard).
+  ReferencePeekDragData? onDragStart(List<Object> elements) {
+    final List<String> resources = <String>[];
+    for (final Object element in elements) {
+      final String? uri = getDragURI(element);
+      if (uri != null && uri.isNotEmpty) resources.add(uri);
+    }
+    if (resources.isEmpty) return null;
+    return ReferencePeekDragData(resources);
+  }
+
+  /// Upstream `onDragOver(): false` — the references tree accepts no drops.
+  bool onDragOver() => false;
+
+  /// Upstream `drop(): void`.
+  void drop() {}
+
+  /// Upstream `dispose()` releases no resources in this stateless model.
+  void dispose() {}
+
+  static String? _elementUri(Object element) {
+    if (element is FileReferences) return element.uri;
+    if (element is OneReference) return element.uri;
+    return null;
+  }
+}
+
 /// The references peek panel.
 ///
 /// Rendering only: the host supplies the model, the theme, the controller that
@@ -617,13 +1219,15 @@ class ReferencePeekWidget extends StatefulWidget {
     this.previewLanguageId,
     this.previewLanguageResolver,
     this.geometry,
-    this.heightInLines = referencePeekDefaultHeightInLines,
+    this.heightInLines,
     this.autofocus = false,
     this.onClose,
     this.onOpenReference,
     this.onRevealReference,
+    this.onGotoReference,
     this.onOpenReferenceToSide,
     this.onPreviewReference,
+    this.onContextKeysChanged,
     this.focusNode,
   });
 
@@ -673,7 +1277,10 @@ class ReferencePeekWidget extends StatefulWidget {
   /// anchor line; when null it fills its parent (the host positions it).
   final ReferencePeekGeometry? geometry;
 
-  final int heightInLines;
+  /// Override for the peek height in lines. When null the widget follows
+  /// `controller.layoutData.heightInLines`, which the bottom height sash
+  /// updates (`LayoutData.heightInLines`, default 18).
+  final int? heightInLines;
 
   /// Requests keyboard focus for the peek (upstream
   /// `focusOnReferenceTree()`).
@@ -692,6 +1299,16 @@ class ReferencePeekWidget extends StatefulWidget {
   /// Enter behavior).
   final void Function(OneReference reference)? onRevealReference;
 
+  /// `_gotoReference(element, pinned: true)`: the `kind: 'goto'` reaction when
+  /// the controller is in peek mode ([ReferencePeekController.peekMode]).
+  ///
+  /// In peek mode (upstream `editor.gotoLocation.openInPeek`, Peek Definition)
+  /// Enter and a double-click jump to the reference and keep the peek open,
+  /// re-anchored at the new selection range (`_widget.show(range)` +
+  /// `focusOnReferenceTree`). When omitted, or when `peekMode` is false, the
+  /// pre-existing [onRevealReference] / [onOpenReference] behavior stays.
+  final void Function(OneReference reference)? onGotoReference;
+
   /// `openReferenceToSide` (Ctrl+Enter):
   /// `ReferencesController.openReference(reference, true, true)` — open the
   /// focused reference in another pane while the widget stays open.
@@ -702,6 +1319,16 @@ class ReferencePeekWidget extends StatefulWidget {
 
   /// `ReferenceWidget.setSelection` → reveal in the preview editor.
   final void Function(OneReference reference)? onPreviewReference;
+
+  /// Publishes the results-tree context keys whenever they change:
+  /// `referenceSearchVisible`, `listFocus`, `treeElementCanCollapse` and
+  /// `treeElementCanExpand` (see [referencePeekContextKeys]).
+  ///
+  /// `listFocus` follows this widget's focus node (the tree has keyboard
+  /// focus); the collapse/expand keys follow the focused row. The host can
+  /// merge the map into its context key service so the upstream `when` clauses
+  /// (`revealReference`/`openReferenceToSide`) can be expressed.
+  final ValueChanged<Map<String, Object?>>? onContextKeysChanged;
 
   final FocusNode? focusNode;
 
@@ -733,6 +1360,15 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
   String? _previewCacheLanguageId;
   Listenable? _previewThemeListenable;
 
+  /// Last context-key map passed to `widget.onContextKeysChanged`, so focus
+  /// and controller notifications only publish real changes.
+  Map<String, Object?>? _lastPublishedContextKeys;
+
+  /// Height-sash drag state: upstream `ZoneWidget` measures the delta from the
+  /// drag start against the starting height in lines.
+  int _sashDragStartHeightInLines = referencePeekDefaultHeightInLines;
+  double _sashDragDeltaY = 0;
+
   @override
   void initState() {
     super.initState();
@@ -743,6 +1379,9 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
         if (mounted) _focusNode.requestFocus();
       });
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _publishContextKeys();
+    });
   }
 
   @override
@@ -763,6 +1402,13 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       _previewCacheRevision = null;
       _previewCacheLanguageId = null;
       _attachPreviewThemeListener();
+    }
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.onContextKeysChanged != widget.onContextKeysChanged) {
+      _lastPublishedContextKeys = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _publishContextKeys();
+      });
     }
   }
 
@@ -850,14 +1496,133 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
   }
 
   void _onControllerChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _publishContextKeys();
+  }
+
+  /// The context keys for the current peek/tree state (`referenceSearchVisible`,
+  /// `listFocus`, `treeElementCanCollapse`, `treeElementCanExpand`). The
+  /// widget's focus node stands for the results list's DOM focus.
+  Map<String, Object?> _currentContextKeys() =>
+      widget.controller.contextKeys(listFocus: _focusNode.hasFocus);
+
+  /// Publishes [ReferencePeekWidget.onContextKeysChanged] when the computed
+  /// map differs from the last one published.
+  void _publishContextKeys() {
+    final ValueChanged<Map<String, Object?>>? publish =
+        widget.onContextKeysChanged;
+    if (publish == null) return;
+    final Map<String, Object?> keys = _currentContextKeys();
+    final Map<String, Object?>? previous = _lastPublishedContextKeys;
+    if (previous != null && mapEquals(previous, keys)) return;
+    _lastPublishedContextKeys = keys;
+    publish(keys);
+  }
+
+  /// Focus follows keyboard navigation (`WorkbenchAsyncDataTree` keyboard
+  /// support); `listFocus` and the collapse/expand context keys derive from it.
+  void _onFocusChanged(bool hasFocus) {
+    if (!mounted) return;
+    setState(() {});
+    _publishContextKeys();
+  }
+
+  bool _isSideModifierPressed() {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight) ||
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+  }
+
+  /// `onDidOpen` with `pinned: true` → `kind: 'goto'`:
+  /// `_gotoReference(element, true)` in peek mode, `openReference(element,
+  /// false, true)` otherwise.
+  void _gotoReference(OneReference reference) {
+    if (widget.controller.peekMode && widget.onGotoReference != null) {
+      widget.onGotoReference!.call(reference);
+      return;
+    }
+    widget.onOpenReference?.call(reference);
+  }
+
+  /// A single click on a reference row: `onDidOpen` with `pinned: false,
+  /// sideBySide: false` → `kind: 'show'` (`_revealReference` only). With
+  /// Ctrl/Cmd/Alt held, upstream sets `sideBySide: true` → `kind: 'side'`
+  /// (`openReference(element, true, false)`, the peek stays open).
+  void _onReferenceTap(OneReference reference) {
+    widget.controller.select(reference);
+    if (_isSideModifierPressed() && widget.onOpenReferenceToSide != null) {
+      widget.onOpenReferenceToSide!.call(reference);
+      return;
+    }
+    widget.onPreviewReference?.call(reference);
+  }
+
+  /// A double-click on a reference row: `onDidOpen` with `pinned: true` →
+  /// `kind: 'goto'` (Enter and double-click share the same reaction).
+  void _onReferenceDoubleTap(OneReference reference) {
+    widget.controller.select(reference);
+    _gotoReference(reference);
+  }
+
+  /// `list.focusDown` / `list.focusUp` (`selectionNavigation: true`): move the
+  /// focused row; a newly focused reference is revealed in the preview
+  /// (upstream `onSelectionFromKeyboard` → `'show'`).
+  void _moveFocusedRow({required bool next}) {
+    final ReferencePeekController controller = widget.controller;
+    final ReferencePeekRow? previous = controller.focusedRow;
+    final ReferencePeekRow? row = controller.moveFocusRow(next: next);
+    final OneReference? reference = row?.reference;
+    if (reference != null && !identical(previous?.reference, reference)) {
+      widget.onPreviewReference?.call(reference);
+    }
+  }
+
+  /// `list.expand` (`RightArrow`): expanding an already expanded file node
+  /// moves focus to its first child reference, which becomes the selection
+  /// (`onSelectionFromKeyboard` → `'show'`).
+  void _expandFocusedRow() {
+    final ReferencePeekController controller = widget.controller;
+    final ReferencePeekRow? previous = controller.focusedRow;
+    final ReferencePeekRow? row = controller.expandFocusedRow();
+    final OneReference? reference = row?.reference;
+    if (reference != null && !identical(previous?.reference, reference)) {
+      widget.onPreviewReference?.call(reference);
+    }
+  }
+
+  /// `list.toggleExpand` (`Space`): on a reference (not collapsible) upstream
+  /// falls back to `selectElement`, which selects and reveals it.
+  void _toggleFocusedRow() {
+    final ReferencePeekRow? row =
+        widget.controller.toggleExpandFocusedRow();
+    final OneReference? reference = row?.reference;
+    if (reference != null) widget.onPreviewReference?.call(reference);
   }
 
   /// `revealReference`: reveal the focused reference. Falls back to the older
   /// `onOpenReference` callback when no dedicated reveal callback is supplied.
+  ///
+  /// In peek mode (`controller.peekMode`) `ReferenceWidget.revealReference`
+  /// reveals the preview first (`_revealReference(reference, false)`) and then
+  /// fires `kind: 'goto'`, which is `_gotoReference(element, pinned: true)`:
+  /// [ReferencePeekWidget.onGotoReference] keeps the peek open and re-anchors
+  /// it. Without that callback, the pre-existing reveal path stays.
   void _revealSelected() {
-    final OneReference? reference = widget.controller.selected;
+    final ReferencePeekController controller = widget.controller;
+    final OneReference? reference = controller.focusedReference;
     if (reference == null) return;
+    if (!identical(controller.selected, reference)) controller.select(reference);
+    if (controller.peekMode && widget.onGotoReference != null) {
+      widget.onPreviewReference?.call(reference);
+      widget.onGotoReference!.call(reference);
+      return;
+    }
     final void Function(OneReference reference)? reveal =
         widget.onRevealReference ?? widget.onOpenReference;
     reveal?.call(reference);
@@ -890,14 +1655,33 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       controller.nextOrPrevious(next: !shift);
       return KeyEventResult.handled;
     }
+    // `revealReference` / `openReferenceToSide` `when`:
+    // `referenceSearchVisible && WorkbenchListFocusContextKey &&
+    // !treeElementCanCollapse && !treeElementCanExpand`. This key handler only
+    // runs while the list has focus, so the remaining gate is the focused
+    // node's collapse/expand state.
+    final bool referenceFocused =
+        !controller.treeElementCanCollapse &&
+        !controller.treeElementCanExpand;
     if (key == LogicalKeyboardKey.enter) {
       // `openReferenceToSide` (Ctrl+Enter; upstream `CtrlCmd+Enter` with the
       // mac override `WinCtrl+Enter`, where `WinCtrl` is Control).
       final void Function(OneReference reference)? toSide =
           widget.onOpenReferenceToSide;
       if (ctrl && toSide != null) {
-        final OneReference? reference = controller.selected;
-        if (reference != null) toSide(reference);
+        final OneReference? reference = controller.focusedReference;
+        if (reference != null) {
+          if (!identical(controller.selected, reference)) {
+            controller.select(reference);
+          }
+          toSide(reference);
+        }
+        return KeyEventResult.handled;
+      }
+      if (!referenceFocused) {
+        // `revealReference` is disabled while a collapsible file node has
+        // focus; `list.select` only selects the file node (the tree does not
+        // toggle on Enter because `expandOnlyOnTwistieClick` defaults to true).
         return KeyEventResult.handled;
       }
       // `revealReference` (Enter).
@@ -909,11 +1693,35 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
         currentMonacoOperatingSystem() == MonacoOperatingSystem.mac) {
       // `revealReference`'s mac secondary chord (`KeyMod.CtrlCmd |
       // KeyCode.DownArrow` = Cmd+DownArrow).
-      _revealSelected();
+      if (referenceFocused) _revealSelected();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
-      controller.nextOrPrevious(next: key == LogicalKeyboardKey.arrowDown);
+    if (key == LogicalKeyboardKey.arrowDown && meta) {
+      // Port behavior kept by the existing widget test: the mac secondary
+      // chord's meta modifier stands for `goToNextReference` outside mac.
+      controller.nextOrPrevious(next: true);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      // `list.focusDown` / `list.focusUp`: move the focused tree row (not
+      // `goToNextOrPreviousReference`, which is F4 / Shift+F4).
+      _moveFocusedRow(next: key == LogicalKeyboardKey.arrowDown);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      // `list.collapse`.
+      controller.collapseFocusedRow();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight) {
+      // `list.expand`.
+      _expandFocusedRow();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.space) {
+      // `list.toggleExpand`.
+      _toggleFocusedRow();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -925,6 +1733,7 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     final ReferencePeekColors colors = ReferencePeekColors.of(widget.theme);
     final Widget panel = Focus(
       focusNode: _focusNode,
+      onFocusChange: _onFocusChanged,
       onKeyEvent: _handleKey,
       child: Semantics(
         container: true,
@@ -937,7 +1746,8 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     if (geometry == null) return panel;
     final ReferencePeekPlacement placement = referencePeekPlacement(
       geometry: geometry,
-      heightInLines: widget.heightInLines,
+      heightInLines:
+          widget.heightInLines ?? controller.layoutData.heightInLines,
     );
     return Positioned(
       key: const ValueKey<String>('monaco-reference-peek-positioned'),
@@ -971,6 +1781,8 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
                 ? _buildNoResults(colors)
                 : _buildBody(controller, colors),
           ),
+          if (widget.geometry != null)
+            _buildHeightResizeSash(controller, colors),
         ],
       ),
     );
@@ -1102,12 +1914,53 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     );
   }
 
+  /// `ZoneWidget`'s bottom height sash (`PeekViewWidget` is created with
+  /// `isResizeable: true`): dragging reports the total delta since the drag
+  /// start, which `ZoneWidget` rounds toward zero and keeps strictly inside
+  /// `(5, 35)` lines. The resolved height lives in `LayoutData.heightInLines`
+  /// and the overlay's next placement reads it.
+  Widget _buildHeightResizeSash(
+    ReferencePeekController controller,
+    ReferencePeekColors colors,
+  ) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeUpDown,
+      child: SemiGestureDetector(
+        key: const ValueKey<String>('monaco-reference-peek-resize-sash'),
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: (DragStartDetails details) {
+          _sashDragStartHeightInLines = controller.layoutData.heightInLines;
+          _sashDragDeltaY = 0;
+        },
+        onVerticalDragUpdate: (DragUpdateDetails details) {
+          _sashDragDeltaY += details.delta.dy;
+          controller.dragVerticalSash(
+            startHeightInLines: _sashDragStartHeightInLines,
+            deltaY: _sashDragDeltaY,
+            lineHeight: widget.geometry?.anchorLineHeight ?? 18,
+          );
+        },
+        onVerticalDragEnd: (DragEndDetails details) {
+          _sashDragDeltaY = 0;
+        },
+        onVerticalDragCancel: () {
+          _sashDragDeltaY = 0;
+        },
+        child: SizedBox(
+          height: 6,
+          child: Center(child: Container(height: 1, color: colors.frame)),
+        ),
+      ),
+    );
+  }
+
   Widget _buildFileRow(
     ReferencePeekController controller,
     ReferencePeekColors colors,
     FileReferences group,
   ) {
     final bool collapsed = controller.isCollapsed(group);
+    final bool focused = controller.isGroupFocused(group);
     // `AccessibilityProvider.getAriaLabel(element)` is the row's accessible
     // name, so the rendered children are excluded from the semantics tree.
     return Semantics(
@@ -1115,11 +1968,12 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       button: true,
       excludeSemantics: true,
       label: group.ariaMessage,
-      child: GestureDetector(
+      child: SemiGestureDetector(
         key: ValueKey<String>('monaco-reference-peek-file-${group.uri}'),
         behavior: HitTestBehavior.opaque,
         onTap: () => controller.toggleGroup(group),
-        child: Padding(
+        child: Container(
+          color: focused ? colors.selectionBackground : null,
           padding: const EdgeInsets.only(left: 4, right: 8),
           child: Row(
             children: <Widget>[
@@ -1175,7 +2029,7 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     ReferencePeekColors colors,
     OneReference reference,
   ) {
-    final bool selected = identical(controller.selected, reference);
+    final bool selected = controller.isReferenceHighlighted(reference);
     final Color foreground = selected
         ? colors.selectionForeground
         : colors.lineForeground;
@@ -1187,14 +2041,11 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       selected: selected,
       excludeSemantics: true,
       label: reference.ariaMessage,
-      child: GestureDetector(
+      child: SemiGestureDetector(
         key: ValueKey<String>('monaco-reference-peek-ref-${reference.id}'),
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          controller.select(reference);
-          widget.onPreviewReference?.call(reference);
-        },
-        onDoubleTap: () => widget.onOpenReference?.call(reference),
+        onTap: () => _onReferenceTap(reference),
+        onDoubleTap: () => _onReferenceDoubleTap(reference),
         child: Container(
           color: selected ? colors.selectionBackground : null,
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1462,13 +2313,15 @@ class ReferencePeekOverlay extends StatelessWidget {
     this.previewHighlighter,
     this.previewLanguageId,
     this.previewLanguageResolver,
-    this.heightInLines = referencePeekDefaultHeightInLines,
+    this.heightInLines,
     this.autofocus = false,
     this.onClose,
     this.onOpenReference,
     this.onRevealReference,
+    this.onGotoReference,
     this.onOpenReferenceToSide,
     this.onPreviewReference,
+    this.onContextKeysChanged,
   });
 
   final ReferencePeekController controller;
@@ -1485,13 +2338,15 @@ class ReferencePeekOverlay extends StatelessWidget {
   /// Target-language resolver for previews; see
   /// [ReferencePeekWidget.previewLanguageResolver].
   final ReferencePeekPreviewLanguageResolver? previewLanguageResolver;
-  final int heightInLines;
+  final int? heightInLines;
   final bool autofocus;
   final VoidCallback? onClose;
   final void Function(OneReference reference)? onOpenReference;
   final void Function(OneReference reference)? onRevealReference;
+  final void Function(OneReference reference)? onGotoReference;
   final void Function(OneReference reference)? onOpenReferenceToSide;
   final void Function(OneReference reference)? onPreviewReference;
+  final ValueChanged<Map<String, Object?>>? onContextKeysChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1507,8 +2362,10 @@ class ReferencePeekOverlay extends StatelessWidget {
       onClose: onClose,
       onOpenReference: onOpenReference,
       onRevealReference: onRevealReference,
+      onGotoReference: onGotoReference,
       onOpenReferenceToSide: onOpenReferenceToSide,
       onPreviewReference: onPreviewReference,
+      onContextKeysChanged: onContextKeysChanged,
     );
   }
 }

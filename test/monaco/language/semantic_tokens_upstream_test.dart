@@ -888,4 +888,225 @@ void main() {
       expect(service.lastResultId, isNull);
     });
   });
+
+  group('per-model _currentDocumentResponse '
+      '(documentSemanticTokens.ts:216-222)', () {
+    // Upstream every model owns its own `ModelSemanticColoring` and therefore
+    // its own `_currentDocumentResponse` (provider + resultId + raw data).
+    // The port's service is shared by every driver, so one model's response
+    // must never become another model's delta handshake or be released by
+    // another model's clear/dispose.
+    SemanticTokens _full(String resultId) => SemanticTokens(
+      data: const <SemanticToken>[],
+      resultId: resultId,
+      rawData: const <int>[0, 0, 1, 2, 0],
+    );
+
+    test('two models keep independent delta handshakes and result ids', () async {
+      final _Full dartProvider = _Full(<Object?>[
+        _full('d1'),
+        const SemanticTokensEdits(
+          resultId: 'd2',
+          edits: <SemanticTokensEdit>[
+            SemanticTokensEdit(start: 2, deleteCount: 1, data: <int>[5]),
+          ],
+        ),
+        _full('d3'),
+      ]);
+      final _Full pythonProvider = _Full(<Object?>[
+        _full('p1'),
+        const SemanticTokensEdits(
+          resultId: 'p2',
+          edits: <SemanticTokensEdit>[
+            SemanticTokensEdit(start: 2, deleteCount: 1, data: <int>[9]),
+          ],
+        ),
+        _full('p3'),
+      ]);
+      final SemanticTokensService service = SemanticTokensService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: dartProvider,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('python'),
+        provider: pythonProvider,
+      );
+      final MonacoEditorController dart = MonacoEditorController(
+        text: 'class A {}',
+        languageId: 'dart',
+      );
+      final MonacoEditorController python = MonacoEditorController(
+        text: 'x = 1',
+        languageId: 'python',
+      );
+      addTearDown(dart.dispose);
+      addTearDown(python.dispose);
+
+      final SemanticTokens? dartFirst = await service.provideTokens(
+        controller: dart,
+      );
+      expect(dartFirst!.resultId, 'd1');
+      // The answering provider's legend is attached to the result (per
+      // provider styling input, `getStyling(provider)` upstream).
+      expect(dartFirst.legend, same(_legend));
+      expect(dartProvider.lastResultId, isNull);
+
+      final SemanticTokens? pythonFirst = await service.provideTokens(
+        controller: python,
+      );
+      expect(pythonFirst!.resultId, 'p1');
+      expect(pythonProvider.lastResultId, isNull);
+
+      // Dart's delta request must carry dart's resultId, not python's.
+      final SemanticTokens? dartSecond = await service.provideTokens(
+        controller: dart,
+      );
+      expect(dartProvider.lastResultId, 'd1');
+      expect(dartSecond!.resultId, 'd2');
+      expect(pythonProvider.lastResultId, isNull);
+
+      // Python's delta request must carry python's resultId, not the more
+      // recently installed dart one.
+      final SemanticTokens? pythonSecond = await service.provideTokens(
+        controller: python,
+      );
+      expect(pythonProvider.lastResultId, 'p1');
+      expect(pythonSecond!.resultId, 'p2');
+      expect(service.resultIdFor(dart.model), 'd2');
+      expect(service.resultIdFor(python.model), 'p2');
+      expect(service.providerFor(dart.model), same(dartProvider));
+      expect(service.providerFor(python.model), same(pythonProvider));
+      expect(service.hasResponseFor(dart.model), isTrue);
+      expect(service.hasResponseFor(python.model), isTrue);
+
+      // Releasing dart's response leaves python's handshake untouched.
+      service.releaseLastResultFor(dart.model);
+      expect(dartProvider.released, <String?>['d1', 'd2']);
+      expect(pythonProvider.released, isEmpty);
+      expect(service.hasResponseFor(dart.model), isFalse);
+      expect(service.resultIdFor(python.model), 'p2');
+
+      // Python's next request still gets its previous resultId (`p2`).
+      await service.provideTokens(controller: python);
+      expect(pythonProvider.lastResultId, 'p2');
+      expect(service.resultIdFor(python.model), 'p3');
+
+      // Dart, with no held response left, gets no lastResultId and its next
+      // full response re-installs the handshake (no release of p2).
+      await service.provideTokens(controller: dart);
+      expect(dartProvider.lastResultId, isNull);
+      expect(service.resultIdFor(dart.model), 'd3');
+      expect(pythonProvider.released, <String?>['p1', 'p2']);
+
+      service.releaseAllResults();
+      expect(dartProvider.released, <String?>['d1', 'd2', 'd3']);
+      expect(pythonProvider.released, <String?>['p1', 'p2', 'p3']);
+      expect(service.hasResponseFor(dart.model), isFalse);
+      expect(service.hasResponseFor(python.model), isFalse);
+      expect(service.lastProvider, isNull);
+      expect(service.lastResultId, isNull);
+    });
+
+    test('the compatibility getters and releaseLastResult act on the last '
+        'installed response only', () async {
+      final _Full dartProvider = _Full(<Object?>[_full('d1')]);
+      final _Full pythonProvider = _Full(<Object?>[_full('p1')]);
+      final SemanticTokensService service = SemanticTokensService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: dartProvider,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('python'),
+        provider: pythonProvider,
+      );
+      final MonacoEditorController dart = MonacoEditorController(
+        text: 'class A {}',
+        languageId: 'dart',
+      );
+      final MonacoEditorController python = MonacoEditorController(
+        text: 'x = 1',
+        languageId: 'python',
+      );
+      addTearDown(dart.dispose);
+      addTearDown(python.dispose);
+      await service.provideTokens(controller: dart);
+      await service.provideTokens(controller: python);
+      expect(service.lastProvider, same(pythonProvider));
+      expect(service.lastResultId, 'p1');
+      // The no-argument release targets the last installed response (python);
+      // dart's handshake survives.
+      service.releaseLastResult();
+      expect(pythonProvider.released, <String?>['p1']);
+      expect(dartProvider.released, isEmpty);
+      expect(service.resultIdFor(dart.model), 'd1');
+      expect(service.lastProvider, isNull);
+    });
+
+    test('an invalid dart delta flags only dart for a full refresh and '
+        'leaves python intact', () async {
+      final _Full dartProvider = _Full(<Object?>[
+        _full('d1'),
+        const SemanticTokensEdits(
+          resultId: 'd2',
+          edits: <SemanticTokensEdit>[
+            SemanticTokensEdit(start: 999, deleteCount: 1),
+          ],
+        ),
+        _full('d3'),
+      ]);
+      final _Full pythonProvider = _Full(<Object?>[_full('p1')]);
+      final SemanticTokensService service = SemanticTokensService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: dartProvider,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('python'),
+        provider: pythonProvider,
+      );
+      final MonacoEditorController dart = MonacoEditorController(
+        text: 'class A {}',
+        languageId: 'dart',
+      );
+      final MonacoEditorController python = MonacoEditorController(
+        text: 'x = 1',
+        languageId: 'python',
+      );
+      addTearDown(dart.dispose);
+      addTearDown(python.dispose);
+      await service.provideTokens(controller: dart);
+      await service.provideTokens(controller: python);
+
+      expect(await service.provideTokens(controller: dart), isNull);
+      // `rejectInvalidEdits(true)` disposed dart's previous response and
+      // released the invalid edit's own resultId.
+      expect(dartProvider.released, <String?>['d1', 'd2']);
+      // Only dart asked for a full refresh; python's handshake is intact.
+      expect(service.consumeInvalidDeltaRefresh(python.model), isFalse);
+      expect(service.hasResponseFor(python.model), isTrue);
+      expect(service.resultIdFor(python.model), 'p1');
+      expect(service.consumeInvalidDeltaRefresh(dart.model), isTrue);
+      expect(service.consumeInvalidDeltaRefresh(dart.model), isFalse);
+      // The no-argument compatibility accessor reads the most recent request's
+      // model (dart), whose flag was already consumed.
+      expect(service.consumeInvalidDeltaRefresh(), isFalse);
+      // The last installed response is still python's; dart's invalid delta
+      // disposed only dart's response.
+      expect(service.lastProvider, same(pythonProvider));
+      expect(service.lastResultId, 'p1');
+
+      // Disposing a model's driver (`releaseLastResultFor`) also drops its
+      // pending invalid-delta refresh flag and nothing else.
+      await service.provideTokens(controller: dart);
+      expect(service.lastResultId, 'd3');
+      expect(dartProvider.lastResultId, isNull);
+      expect(service.resultIdFor(dart.model), 'd3');
+      expect(service.resultIdFor(python.model), 'p1');
+      service.releaseAllResults();
+      expect(dartProvider.released, <String?>['d1', 'd2', 'd3']);
+      expect(pythonProvider.released, <String?>['p1']);
+    });
+  });
 }

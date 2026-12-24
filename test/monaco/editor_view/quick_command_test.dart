@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_catalog.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_history.dart';
 import 'package:semi_design_flutter/src/monaco/commands/keybinding.dart';
+import 'package:semi_design_flutter/src/monaco/commands/quick_access.dart';
 import 'package:semi_design_flutter/src/monaco/commands/quick_command_dialog.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/quick_command.dart';
@@ -192,6 +193,12 @@ class _FakeHistoryStorage implements CommandsHistoryStorage {
 }
 
 void main() {
+  // Upstream `QuickAccessController.lastAcceptedPickerValues` is a single
+  // workbench-wide map (one `IQuickAccessController` service); the port's
+  // default is `QuickAccessMemory.shared`, so each test starts from an empty
+  // memory like a fresh workbench.
+  setUp(QuickAccessMemory.shared.clear);
+
   _testLinux('F1 opens the command palette with metadata and shortcuts', (
     WidgetTester tester,
   ) async {
@@ -1010,6 +1017,7 @@ void main() {
       tester,
       text: 'abc',
       suggestedCommandIds: <String>{'undo'},
+      suggestCommands: true,
     );
     await _openQuickCommand(tester);
     await tester.pump();
@@ -1038,6 +1046,7 @@ void main() {
       tester,
       text: 'abc',
       suggestedCommandIds: <String>{'undo', 'cursorUndo'},
+      suggestCommands: true,
     );
     await _openQuickCommand(tester);
     await tester.pump();

@@ -141,6 +141,11 @@
 //    resolver in `createEditsAndSnippetsFromEdits` (`snippetSession.ts:636-647`
 //    -> `:554-575`). That is the seam for `CURSOR_INDEX`/`CURSOR_NUMBER`,
 //    `TM_SELECTED_TEXT`/`TM_LINE_NUMBER` and clipboard spread values.
+//    `fromSource` accepts the same factory for a fresh insertion: `start()`
+//    mirrors `createEditsAndSnippetsFromSelections` (`snippetSession.ts:505-583`)
+//    with one fragment per editor selection when there is more than one;
+//    without a factory an explicit `resolver` is shared by every selection,
+//    and with neither the controller built-ins are derived per selection.
 //    This file stays editor-agnostic: the controller's
 //    `snippetVariableResolverFactory` auto-derives the selection, model/path,
 //    clipboard, comment, time, workspace and random resolvers of
@@ -156,7 +161,26 @@
 // re-indentation of multiline transform output (`snippetSession.ts:105-121`)
 // through the line leading whitespace stored on the session at insertion, and
 // `OneSnippet.move`'s stickiness for placeholders enclosing the active
-// placeholder (`snippetSession.ts:169-175`).
+// placeholder (`snippetSession.ts:169-175`), multi-selection fresh insertion
+// (`start()` on `controller.selections`; per-selection whitespace adjustment,
+// variable resolution and one edit batch) and the occurrence-by-occurrence
+// variable snapshot replayed by [adjustSnippetWhitespace]. A direct
+// `SnippetSession` built from a pre-resolved `SnippetParser.parse` result also
+// inserts at every selection when there is more than one (the resolved
+// template is serialized with variables materialized to text, so the
+// pre-resolved values are replayed per cursor).
+//
+// Known gap after multi-selection `start()`: the controller's
+// `insertSnippet` still hands `fromSource` a single resolver built for the
+// primary selection (`snippetVariableResolverForContext(context...)`) instead
+// of `snippetVariableResolverFactory(...)`, so multi-cursor `insertSnippet`
+// inserts at every selection but selection-dependent variables
+// (`$CURSOR_*`, `$SELECTION`, `$TM_SELECTED_TEXT`, `$CLIPBOARD` spread) for
+// secondary cursors still come from the primary context until that call site
+// passes the factory. The semi widget's snippet suggestion accept also stays
+// on its single-main-edit model (multi-cursor plain insert only), and
+// `applyTextInput` still captures overtyping for changed programmatic text
+// inputs outside the opted-out snippet-session edits.
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/indentation.dart' show normalizeIndentation;
@@ -456,6 +480,7 @@ class SnippetSession {
     required String source,
     Map<String, String> variables = const <String, String>{},
     SnippetVariableResolver? resolver,
+    SnippetVariableResolverFactory? resolverFactory,
     bool adjustWhitespace = true,
   }) {
     final SnippetSession session = SnippetSession(
@@ -474,6 +499,7 @@ class SnippetSession {
     session._deferredSource = source;
     session._deferredVariables = variables;
     session._deferredResolver = resolver;
+    session._deferredResolverFactory = resolverFactory;
     return session;
   }
 
@@ -751,6 +777,15 @@ class SnippetSession {
   String? _deferredSource;
   Map<String, String>? _deferredVariables;
   SnippetVariableResolver? _deferredResolver;
+  /// Optional per-selection resolver factory for a fresh insertion, mirroring
+  /// the per-selection `CompositeSnippetVariableResolver` upstream
+  /// `createEditsAndSnippetsFromSelections` builds for every selection
+  /// (`snippetSession.ts:554-575`). [start] calls it once per selection with
+  /// that selection's `SnippetVariableContext`; when absent, the deferred
+  /// [resolver] is shared by every selection (or, when that is also absent,
+  /// [snippetVariableResolverForContext] derives the editor-state built-ins
+  /// per selection).
+  SnippetVariableResolverFactory? _deferredResolverFactory;
 
   /// Upstream `ISnippetSessionInsertOptions.adjustWhitespace` (default true).
   final bool _adjustWhitespace;
@@ -948,10 +983,313 @@ class SnippetSession {
     );
   }
 
-  /// Inserts the snippet at the primary selection and starts the session.
+  /// Port of the multi-selection half of upstream
+  /// `SnippetSession.createEditsAndSnippetsFromSelections`
+  /// (`snippetSession.ts:505-583`): each selection in the editor's current
+  /// cursor state gets its own parsed, whitespace-adjusted and
+  /// variable-resolved fragment (`$SELECTION`/`$TM_*`/`$CURSOR_*` then vary
+  /// per cursor). The fragments are applied as one edit batch and their
+  /// placeholders become occurrences of this session's single placeholder
+  /// model (the same merged representation [applyEdits] uses).
+  ///
+  /// The per-selection resolver is [fromSource]'s `resolverFactory` when one
+  /// was supplied, otherwise an explicit [resolver] shared by every
+  /// selection, otherwise `snippetVariableResolverForContext` derives the
+  /// editor-state built-ins for each selection. A secondary selection whose
+  /// line's first non-whitespace column differs from the primary's is
+  /// indentation-adjusted even when `adjustWhitespace` is false
+  /// (`snippetSession.ts:516-518,561-563`).
+  bool _startFromMultipleSelections(List<Selection> inputSelections) {
+    final Document document = controller.model;
+    final String oldValue = controller.value;
+    final String? deferredSource = _deferredSource;
+    final String source = deferredSource ?? snippet.toResolvedTemplateString();
+    final bool sourceDeferred = deferredSource != null;
+    final Map<String, String> variables = sourceDeferred
+        ? (_deferredVariables ?? const <String, String>{})
+        : const <String, String>{};
+    final SnippetVariableResolver? sharedResolver = _deferredResolver;
+    final SnippetVariableResolverFactory? resolverFactory =
+        _deferredResolverFactory;
+
+    final Selection primary = controller.primarySelection;
+    final int primaryStartOffset = document.getOffsetAt(
+      primary.startLineNumber,
+      primary.startColumn,
+    );
+    final Position primaryStartPosition = document.getPositionAt(
+      primaryStartOffset,
+    );
+    final String primaryLeadingWhitespace = getLeadingWhitespace(
+      document.getLineContent(primaryStartPosition.lineNumber),
+      0,
+      primaryStartPosition.column - 1,
+    );
+    // Upstream remembers the primary selection's first non-whitespace column
+    // to decide whether `adjustWhitespace: false` is overruled for a
+    // secondary selection (`snippetSession.ts:516-518`).
+    final int firstLineFirstNonWhitespace = document
+        .getLineFirstNonWhitespaceColumn(primary.positionLineNumber);
+
+    // Sort selections by start position but keep their caller index: it is
+    // upstream `indexedSelections`' `idx`, used for `$CURSOR_INDEX`/the
+    // variable context and for the resulting selection order.
+    final List<({Selection selection, int start, int end, int order})>
+    ordered =
+        <({Selection selection, int start, int end, int order})>[
+          for (int i = 0; i < inputSelections.length; i++)
+            (
+              selection: inputSelections[i],
+              start: document.getOffsetAt(
+                inputSelections[i].startLineNumber,
+                inputSelections[i].startColumn,
+              ),
+              end: document.getOffsetAt(
+                inputSelections[i].endLineNumber,
+                inputSelections[i].endColumn,
+              ),
+              order: i,
+            ),
+        ]..sort((
+          ({Selection selection, int start, int end, int order}) a,
+          ({Selection selection, int start, int end, int order}) b,
+        ) {
+          final int byStart = a.start.compareTo(b.start);
+          if (byStart != 0) return byStart;
+          final int byEnd = a.end.compareTo(b.end);
+          return byEnd != 0 ? byEnd : a.order.compareTo(b.order);
+        });
+
+    // Parse, adjust and resolve each selection's fragment. The adjustment
+    // runs before variable resolution (`snippetSession.ts:561-575`), so a
+    // multiline `$SELECTION` occurrence sees its own template indentation.
+    final List<({String template, int stopCount, int order, int start, int end})>
+    fragments =
+        <({String template, int stopCount, int order, int start, int end})>[];
+    for (int i = 0; i < ordered.length; i++) {
+      final ({Selection selection, int start, int end, int order}) entry =
+          ordered[i];
+      final Position startPosition = document.getPositionAt(entry.start);
+      final String lineLeadingWhitespace = getLeadingWhitespace(
+        document.getLineContent(startPosition.lineNumber),
+        0,
+        startPosition.column - 1,
+      );
+      final bool adjustIndentation =
+          _adjustWhitespace ||
+          (entry.order > 0 &&
+              firstLineFirstNonWhitespace !=
+                  document.getLineFirstNonWhitespaceColumn(
+                    entry.selection.positionLineNumber,
+                  ));
+      final SnippetVariableContext context = SnippetVariableContext(
+        controller: controller,
+        index: entry.order,
+        count: ordered.length,
+        template: source,
+        selection: entry.selection,
+      );
+      final SnippetVariableResolver? resolver;
+      if (!sourceDeferred) {
+        // The pre-resolved [snippet] is serialized with every variable
+        // materialized to text; there is nothing left to resolve.
+        resolver = null;
+      } else if (resolverFactory != null) {
+        resolver = _variableResolverFor(
+          sharedResolver,
+          resolverFactory,
+          context,
+        );
+      } else if (sharedResolver != null) {
+        resolver = sharedResolver;
+      } else {
+        resolver = snippetVariableResolverForContext(context);
+      }
+      final Snippet parsed = SnippetParser.parse(
+        source,
+        variables: variables,
+        resolver: resolver,
+        insertFinalTabstop: true,
+        whitespaceAdjustment: SnippetWhitespaceAdjustment(
+          lineLeadingWhitespace: lineLeadingWhitespace,
+          tabSize: controller.tabSize,
+          insertSpaces: controller.insertSpaces,
+          eol: document.getEOL(),
+          adjustIndentation: adjustIndentation,
+        ),
+      );
+      fragments.add((
+        template: parsed.toResolvedTemplateString(),
+        stopCount: parsed.tabStops.length,
+        order: entry.order,
+        start: entry.start,
+        end: entry.end,
+      ));
+    }
+
+    // Merge the fragments in range order with the untouched gaps between
+    // them, like `createEditsAndSnippetsFromEdits` (and this file's
+    // [applyEdits]); a reparse of the running template keeps all placeholder
+    // indices and transforms in one marker tree.
+    final StringBuffer combined = StringBuffer();
+    final List<String> fragmentTexts = List<String>.filled(ordered.length, '');
+    final List<int> mergedStarts = List<int>.filled(ordered.length, 0);
+    final List<int> newStarts = List<int>.filled(ordered.length, 0);
+    int offset = 0;
+    int delta = 0;
+    Snippet? mergedSnippet;
+    for (int i = 0; i < ordered.length; i++) {
+      if (i > 0) {
+        final String gap = ordered[i].start > ordered[i - 1].end
+            ? oldValue.substring(ordered[i - 1].end, ordered[i].start)
+            : '';
+        combined.write(SnippetParser.escape(gap));
+        offset += gap.length;
+      }
+      mergedStarts[i] = offset;
+      newStarts[i] = ordered[i].start + delta;
+      combined.write(fragments[i].template);
+      final bool isLast = i == ordered.length - 1;
+      final Snippet parsed = SnippetParser.parse(
+        combined.toString(),
+        insertFinalTabstop: isLast,
+      );
+      if (isLast) mergedSnippet = parsed;
+      final int fragmentStart = offset < 0
+          ? 0
+          : (offset > parsed.text.length ? parsed.text.length : offset);
+      fragmentTexts[i] = parsed.text.substring(fragmentStart);
+      offset = parsed.text.length;
+      delta += fragmentTexts[i].length - (ordered[i].end - ordered[i].start);
+    }
+    snippet = mergedSnippet!;
+    _deferredSource = null;
+    _deferredVariables = null;
+    _deferredResolver = null;
+    _deferredResolverFactory = null;
+
+    final List<MonacoTextEdit> textEdits = <MonacoTextEdit>[
+      for (int i = 0; i < ordered.length; i++)
+        MonacoTextEdit(
+          range: Range(
+            document.getPositionAt(ordered[i].start).lineNumber,
+            document.getPositionAt(ordered[i].start).column,
+            document.getPositionAt(ordered[i].end).lineNumber,
+            document.getPositionAt(ordered[i].end).column,
+          ),
+          newText: fragmentTexts[i],
+        ),
+    ];
+    // One edit batch, like upstream `editor.executeEdits(...)` in
+    // `SnippetSession.insert` (`snippetSession.ts:700-720`). The captures are
+    // disabled because this is a snippet insertion, not keyboard `_type`.
+    final bool applied = controller.applyInlineCompletionEdits(textEdits);
+    _snippetLineLeadingWhitespace = primaryLeadingWhitespace;
+    if (!applied) {
+      _finished = true;
+      return true;
+    }
+
+    // Assign the merged snippet's tab stops back to their originating
+    // fragments; occurrences are appended in caller-selection order so
+    // [snippetSession] selections keep the primary cursor first, like
+    // upstream `OneSnippet` array order.
+    final List<SnippetTabStop> allStops = snippet.tabStops;
+    final List<List<SnippetTabStop>> stopsByFragment =
+        List<List<SnippetTabStop>>.generate(
+          ordered.length,
+          (_) => <SnippetTabStop>[],
+        );
+    int stopTotal = 0;
+    for (final ({String template, int stopCount, int order, int start, int end})
+        fragment
+        in fragments) {
+      stopTotal += fragment.stopCount;
+    }
+    if (stopTotal == allStops.length) {
+      int cursor = 0;
+      for (int i = 0; i < fragments.length; i++) {
+        stopsByFragment[i] = allStops.sublist(
+          cursor,
+          cursor + fragments[i].stopCount,
+        );
+        cursor += fragments[i].stopCount;
+      }
+    } else {
+      // Defensive fallback: attribute each stop by its offset inside the
+      // merged text's fragment ranges.
+      for (final SnippetTabStop stop in allStops) {
+        int target = fragments.length - 1;
+        for (int i = 0; i < fragments.length; i++) {
+          if (stop.start <= mergedStarts[i] + fragmentTexts[i].length) {
+            target = i;
+            break;
+          }
+        }
+        stopsByFragment[target].add(stop);
+      }
+    }
+    final List<int> callerOrder = List<int>.generate(
+      ordered.length,
+      (int i) => i,
+    )..sort((int a, int b) => fragments[a].order.compareTo(fragments[b].order));
+    final int base = ordered.first.start;
+    for (final int i in callerOrder) {
+      for (final _SnippetOccurrence occurrence in _makeOccurrences(
+        stopsByFragment[i],
+        base,
+      )) {
+        _groups
+            .putIfAbsent(occurrence.index, () => <_SnippetOccurrence>[])
+            .add(occurrence);
+      }
+    }
+    final Set<int> indices = _groups.keys.toSet();
+    _orderedStops
+      ..clear()
+      ..addAll(indices.where((int index) => index > 0).toList()..sort())
+      ..addAll(indices.contains(0) ? <int>[0] : const <int>[]);
+    _nestingLevel = 1;
+
+    if (_orderedStops.isEmpty) {
+      // Upstream `SnippetSession.insert`: without placeholders the resulting
+      // selections are the ends of every inserted edit, in caller order.
+      final List<Selection> resulting = <Selection>[
+        for (final int i in callerOrder)
+          _selectionFromOffsets(
+            controller,
+            newStarts[i] + fragmentTexts[i].length,
+            newStarts[i] + fragmentTexts[i].length,
+          ),
+      ];
+      controller.setSelections(resulting);
+      _finished = true;
+      return true;
+    }
+    _contentListener = _handleContentChanged;
+    controller.model.addContentListener(_contentListener!);
+    _active = 0;
+    _refreshStickiness();
+    _selectCurrent();
+    return true;
+  }
+
+  /// Inserts the snippet at the current selection(s) and starts the session.
   bool start() {
     if (_started) return true;
     _started = true;
+
+    // Upstream `createEditsAndSnippetsFromSelections` inserts the template at
+    // every editor selection (with one `OneSnippet` per selection); a
+    // secondary selection whose line leading whitespace differs from the
+    // primary's is indentation-adjusted even when `adjustWhitespace` is false
+    // (`snippetSession.ts:510-575`). This session models all selections as
+    // one merged snippet (like [applyEdits]) when there is more than one.
+    final List<Selection> inputSelections = controller.selections;
+    if (inputSelections.length > 1 &&
+        (_deferredSource != null || snippet.textmateString != null)) {
+      return _startFromMultipleSelections(inputSelections);
+    }
 
     final Selection primary = controller.primarySelection;
     final int anchor = controller.model.getOffsetAt(
@@ -990,31 +1328,47 @@ class SnippetSession {
     // template: pass the adjustment into `SnippetParser.parse`, which applies
     // it before `resolveVariables`. A `SnippetSession` built directly with an
     // already-resolved [Snippet] keeps the old replay from the retained marker
-    // tree.
+    // tree. `adjustWhitespace` false still calls upstream `adjustWhitespace`
+    // with `adjustIndentation: false`: only the indentation rules are
+    // skipped, line endings are still normalized to the model EOL
+    // (`snippetSession.ts:427-478,700-705`).
     final String? deferredSource = _deferredSource;
     if (deferredSource != null) {
+      final SnippetVariableResolver? resolverForStart =
+          _deferredResolverFactory != null
+          ? _variableResolverFor(
+              _deferredResolver,
+              _deferredResolverFactory,
+              SnippetVariableContext(
+                controller: controller,
+                index: 0,
+                count: 1,
+                template: deferredSource,
+                selection: primary,
+              ),
+            )
+          : _deferredResolver;
       snippet = SnippetParser.parse(
         deferredSource,
         variables: _deferredVariables ?? const <String, String>{},
-        resolver: _deferredResolver,
-        whitespaceAdjustment: _adjustWhitespace
-            ? SnippetWhitespaceAdjustment(
-                lineLeadingWhitespace: _snippetLineLeadingWhitespace,
-                tabSize: controller.tabSize,
-                insertSpaces: controller.insertSpaces,
-                eol: controller.model.getEOL(),
-                adjustIndentation: true,
-              )
-            : null,
+        resolver: resolverForStart,
+        whitespaceAdjustment: SnippetWhitespaceAdjustment(
+          lineLeadingWhitespace: _snippetLineLeadingWhitespace,
+          tabSize: controller.tabSize,
+          insertSpaces: controller.insertSpaces,
+          eol: controller.model.getEOL(),
+          adjustIndentation: _adjustWhitespace,
+        ),
       );
       _deferredSource = null;
       _deferredVariables = null;
       _deferredResolver = null;
-    } else if (_adjustWhitespace) {
+      _deferredResolverFactory = null;
+    } else {
       snippet = SnippetSession.adjustWhitespace(
         controller,
         insertionPosition,
-        true,
+        _adjustWhitespace,
         snippet,
       );
     }
@@ -1227,15 +1581,16 @@ class SnippetSession {
         ),
         insertFinalTabstop: true,
         enforceFinalTabstop: true,
-        whitespaceAdjustment: adjustWhitespace
-            ? SnippetWhitespaceAdjustment(
-                lineLeadingWhitespace: lineLeadingWhitespace,
-                tabSize: controller.tabSize,
-                insertSpaces: controller.insertSpaces,
-                eol: controller.model.getEOL(),
-                adjustIndentation: true,
-              )
-            : null,
+        whitespaceAdjustment: SnippetWhitespaceAdjustment(
+          lineLeadingWhitespace: lineLeadingWhitespace,
+          tabSize: controller.tabSize,
+          insertSpaces: controller.insertSpaces,
+          eol: controller.model.getEOL(),
+          // `adjustWhitespace: false` still normalizes line endings; upstream
+          // calls `SnippetSession.adjustWhitespace` with
+          // `adjustIndentation: false` (`snippetSession.ts:427-478,561-565`).
+          adjustIndentation: adjustWhitespace,
+        ),
       );
       final int base = entry.start + cumulativeDelta;
       cumulativeDelta += parsed.text.length - (entry.end - entry.start);

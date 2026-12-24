@@ -644,3 +644,225 @@ class QuickAccessRegistry {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// `QuickAccessController` state (`platform/quickinput/browser/quickAccess.ts`)
+// ---------------------------------------------------------------------------
+
+/// Upstream `DefaultQuickAccessFilterValue` (`platform/quickinput/common/
+/// quickAccess.ts`), the subset `QuickAccessController.doShowOrPick` acts on.
+///
+/// [preserve] keeps the value passed to `show`; [last] restores
+/// `lastAcceptedPickerValues.get(descriptor)`. A provider that defines no
+/// `defaultFilterValue` behaves like [preserve] in `doShowOrPick` (upstream
+/// leaves the value untouched). The standalone providers registered in this
+/// file use [last] only through their settings: the command provider when
+/// `workbench.commandPalette.preserveInput` is true
+/// (`workbench/contrib/quickaccess/browser/commandsQuickAccess.ts:59-65`) and the port's default-prefix/help stand-in
+/// when `workbench.quickOpen.preserveInput` is true (the upstream setting is
+/// on `AnythingQuickAccessProvider`, `anythingQuickAccess.ts:124-130,231-239`;
+/// `HelpQuickAccessProvider` defines no `defaultFilterValue`).
+enum QuickAccessDefaultFilterValue { preserve, last }
+
+/// Result of resolving one `QuickAccessController.show()` call
+/// (`doShowOrPick`) into the port's filter-text coordinates.
+class QuickAccessShowResolution {
+  const QuickAccessShowResolution({
+    required this.reusesVisiblePicker,
+    required this.value,
+    required this.selectionStart,
+    required this.selectionEnd,
+  });
+
+  /// `true` when upstream `doShowOrPick` returns early because the visible
+  /// picker already belongs to the same provider descriptor: the picker is
+  /// not re-created, and only its value (when a more specific value was
+  /// passed without `preserveValue`) and selection are adjusted.
+  final bool reusesVisiblePicker;
+
+  /// Filter text the picker holds after the call.
+  ///
+  /// The port's overlays keep the provider prefix outside the editable filter
+  /// text (`>` for the command provider, `?` for help, `@` for symbols, the
+  /// single `:` for go-to-line); `::` is the exception, because the offset
+  /// text keeps the double prefix.
+  final String value;
+
+  /// Upstream `adjustValueSelection`: without `preserveValue` the prefix is
+  /// left unselected (`[descriptor.prefix.length, picker.value.length]`), so
+  /// in port filter-text coordinates the whole filter is selected; with
+  /// `preserveValue` the cursor is placed at the end. A caller whose filter
+  /// text still contains the provider prefix (`::` offset mode) can add the
+  /// prefix length to both offsets.
+  final int selectionStart;
+  final int selectionEnd;
+}
+
+/// Applies `QuickAccessController.doShowOrPick`'s value and selection rules
+/// (`src/vs/platform/quickinput/browser/quickAccess.ts:56-146`).
+///
+/// The parameter names describe the port's providers:
+///  * [provider] is the provider key the `show()` resolves to (`>` command,
+///    `?` default-prefix/help, `:` go-to-line, `::` go-to-offset, `@` symbols).
+///  * [visibleProvider] is the provider whose picker is currently visible, or
+///    `null` when there is none — **including while an accepted item's handler
+///    runs**: `PickerQuickAccessProvider` hides the picker before calling
+///    `item.accept()` (`pickerQuickAccess.ts:339-362`), and the hide clears
+///    `visibleQuickAccess` synchronously (`quickInput.ts:366-378`,
+///    `quickInputController.ts:911-951`). Upstream `show('>')` from the
+///    accepted `editor.action.quickCommand` row therefore takes the fresh
+///    picker path, not the same-provider early return.
+///  * [requestedValue] is the filter text passed to `show()`; `null` or `''`
+///    means the call passed only the provider prefix (`show('>')`,
+///    `show(':')`). On the same-provider path upstream only rewrites the
+///    value when it is "more specific than the prefix":
+///    `if (value !== descriptor.prefix && !options?.preserveValue)
+///    visibleQuickAccess.picker.value = value`.
+///  * [carriedValue] is the filter text for [provider] produced by the
+///    cross-provider rewrite from a visible *other* provider's remainder
+///    (the port computes it in `_crossProviderCarry`). It beats the
+///    `defaultFilterValue` restore.
+///  * [lastAcceptedValue] is the remembered filter text for [provider]
+///    ([QuickAccessMemory]); only read when [defaultFilterValue] is
+///    [QuickAccessDefaultFilterValue.last].
+///
+/// The rewrite rules below deliberately ignore the visible picker when a
+/// fresh picker is created with `preserveValue: true` (help rows and typed
+/// prefix switches pass `{ preserveValue: true }` upstream): no carry and no
+/// LAST restore.
+QuickAccessShowResolution resolveQuickAccessShow({
+  required String provider,
+  String? visibleProvider,
+  String visibleValue = '',
+  String? requestedValue,
+  String? carriedValue,
+  bool preserveValue = false,
+  QuickAccessDefaultFilterValue? defaultFilterValue,
+  String? lastAcceptedValue,
+}) {
+  final bool sameProvider =
+      visibleProvider != null && visibleProvider == provider;
+  if (sameProvider) {
+    // Upstream early return: `show('>')` while the command picker is open
+    // passes the provider prefix itself (`value === descriptor.prefix`), so
+    // the typed value stays. `preserveValue: true` also never rewrites.
+    final bool rewrite =
+        requestedValue != null &&
+        requestedValue.isNotEmpty &&
+        !preserveValue;
+    final String value = rewrite ? requestedValue : visibleValue;
+    return QuickAccessShowResolution(
+      reusesVisiblePicker: true,
+      value: value,
+      selectionStart: preserveValue ? value.length : 0,
+      selectionEnd: value.length,
+    );
+  }
+
+  String value = requestedValue ?? '';
+  if (!preserveValue) {
+    // Upstream rewrite rules, in order:
+    //  1. a visible picker of a different provider with a non-empty value
+    //     remainder is re-prefixed for the requested provider (beats LAST);
+    //  2. otherwise `defaultFilterValue == LAST` restores the last accepted
+    //     value for this descriptor (undefined leaves `value` as passed);
+    //  3. otherwise the value passed to `show()` is kept.
+    if (visibleProvider != null &&
+        visibleProvider != provider &&
+        carriedValue != null &&
+        carriedValue.isNotEmpty) {
+      value = carriedValue;
+    } else if (defaultFilterValue == QuickAccessDefaultFilterValue.last &&
+        lastAcceptedValue != null) {
+      value = lastAcceptedValue;
+    }
+  }
+  return QuickAccessShowResolution(
+    reusesVisiblePicker: false,
+    value: value,
+    selectionStart: preserveValue ? value.length : 0,
+    selectionEnd: value.length,
+  );
+}
+
+/// Accepted-input memory behind `QuickAccessController.
+/// lastAcceptedPickerValues` (`quickAccess.ts:21,233`).
+///
+/// Upstream the map lives on the workbench-wide `IQuickAccessController`
+/// service and is keyed by provider descriptor; the port keys it by provider
+/// prefix (`>` command, `?` help, `:` go-to-line, `::` go-to-offset, `@`
+/// symbols) and stores the picker's filter text (after the provider prefix).
+///
+/// `registerPickerListeners`' `picker.onDidAccept` writes the accepted picker
+/// value for **every** quick-access accept, independently of any
+/// `preserveInput` setting, before the accepted item's own accept handler
+/// runs; it is only read when a provider opens fresh with its exact prefix,
+/// without `preserveValue`, with `defaultFilterValue == LAST`.
+///
+/// [shared] is the default instance, so every editor in the isolate observes
+/// the same memory like upstream's single workbench service. A host that wants
+/// isolated editors can inject its own [QuickAccessMemory] through
+/// `SemiCodeEditor.quickAccessMemory`.
+class QuickAccessMemory {
+  QuickAccessMemory();
+
+  /// Workbench-wide default, mirroring upstream's single
+  /// `QuickAccessController` service.
+  static final QuickAccessMemory shared = QuickAccessMemory();
+
+  final Map<String, String> _lastAccepted = <String, String>{};
+
+  /// Filter text last accepted from [provider], or `null` when none.
+  String? operator [](String provider) => _lastAccepted[provider];
+
+  /// Records one accept (`picker.onDidAccept` in `registerPickerListeners`).
+  void recordAccepted(String provider, String value) {
+    _lastAccepted[provider] = value;
+  }
+
+  /// Forgets every provider's remembered filter.
+  ///
+  /// Upstream never clears the map at runtime; exposed for tests and hosts
+  /// that reset their workbench state.
+  void clear() => _lastAccepted.clear();
+
+  /// Read-only view of the remembered filter texts (for assertions).
+  Map<String, String> get values =>
+      Map<String, String>.unmodifiable(_lastAccepted);
+}
+
+/// Whether accepting a palette row runs upstream `AbstractCommandsQuickAccess
+/// Provider.toCommandPick.accept`'s MRU push (`commandsQuickAccess.ts:
+/// 303-307`).
+///
+/// Command-provider rows are `toCommandPick`s and push their `commandId` into
+/// `CommandsHistory`. The port's unicode-highlight exclude rows are
+/// `IQuickInputService.pick` items shown in the same overlay; upstream
+/// `QuickInputController.pick()` resolves the row and hides the picker without
+/// ever reaching `toCommandPick.accept`, so the temporary row ids (port
+/// `...showExcludeOptions.apply.<index>`) must never enter `_commandHistory`.
+bool quickAccessAcceptPushesCommandHistory({required bool commandProviderRow}) =>
+    commandProviderRow;
+
+/// Upstream `CommandsQuickAccessProvider.updateOptions`
+/// (`src/vs/workbench/contrib/quickaccess/browser/commandsQuickAccess.ts:
+/// 102-115`):
+/// `config.experimental.suggestCommands && productService.
+/// commandPaletteSuggestedCommandIds?.length ? new Set(...) : undefined`.
+///
+/// The setting defaults to `false` (`workbench.contribution.ts:549-554`), so
+/// an absent gate disables the "commonly used" group even when the host
+/// supplied a product list of suggested ids; an empty list behaves like no
+/// list. [widgetGate] is the explicit `SemiCodeEditor.suggestCommands`
+/// override and wins over [configuredGate], the
+/// `workbench.commandPalette.experimental.suggestCommands` value read from
+/// `extraOptions` (`null` when absent).
+Set<String>? resolveSuggestedCommandIds({
+  required Set<String>? productIds,
+  bool? widgetGate,
+  bool? configuredGate,
+}) {
+  if (productIds == null || productIds.isEmpty) return null;
+  final bool enabled = widgetGate ?? configuredGate ?? false;
+  return enabled ? productIds : null;
+}

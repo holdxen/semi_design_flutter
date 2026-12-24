@@ -492,5 +492,254 @@ void main() {
       expect(fallback.calls, 1);
       controller.dispose();
     });
+
+    test('provideResultForModel returns the provider whose tokens won '
+        '(DocumentRangeSemanticTokensResult)', () async {
+      // Upstream `getDocumentRangeSemanticTokens` (:156-192) returns
+      // `new DocumentRangeSemanticTokensResult(provider, result)` so the
+      // caller can resolve `result.provider.getLegend()` (:188-226) and
+      // `getStyling(provider)` (viewportSemanticTokens.ts:179-181).
+      final DocumentRangeSemanticTokensService service =
+          DocumentRangeSemanticTokensService();
+      const SemanticTokensLegend firstLegend = SemanticTokensLegend(
+        tokenTypes: <String>['namespace'],
+      );
+      const SemanticTokensLegend hitLegend = SemanticTokensLegend(
+        tokenTypes: <String>['function'],
+      );
+      final _RangeTokensProvider hit = _RangeTokensProvider(
+        _tokens('function'),
+        legend: hitLegend,
+      );
+      final _RangeTokensProvider nil = _RangeTokensProvider(
+        null,
+        legend: firstLegend,
+      );
+      // Equal priority: the later registration is ordered first, so `nil`
+      // (registered second) is `providers[0]` and `hit` is visited second.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: hit,
+        priority: 5,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: nil,
+        priority: 5,
+      );
+      final MonacoEditorController controller = _controller();
+      final Range range = Range(1, 1, 1, 6);
+      final DocumentRangeSemanticTokensResult? result = await service
+          .provideResult(controller: controller, range: range);
+      expect(result, isNotNull);
+      expect(result!.provider, same(hit));
+      expect(result.tokens!.data.single.tokenType, 'function');
+      expect(result.legend.tokenTypes, <String>['function']);
+
+      // Every provider returned null: upstream still returns `results[0]`, a
+      // result without tokens whose provider is the first in order.
+      final DocumentRangeSemanticTokensService allNull =
+          DocumentRangeSemanticTokensService();
+      final _RangeTokensProvider first = _RangeTokensProvider(
+        null,
+        legend: firstLegend,
+      );
+      allNull.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: first,
+        priority: 5,
+      );
+      allNull.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _RangeTokensProvider(null, legend: hitLegend),
+        priority: 5,
+      );
+      final DocumentRangeSemanticTokensResult? empty = await allNull
+          .provideResultForModel(
+            model: controller.model,
+            languageId: 'dart',
+            range: range,
+          );
+      expect(empty, isNotNull);
+      // The second registration (`hitLegend` provider) is ordered first.
+      expect(empty!.provider.legend.tokenTypes, <String>['function']);
+      expect(empty.tokens, isNull);
+
+      // No provider: `getDocumentRangeSemanticTokens` returns null.
+      final DocumentRangeSemanticTokensService none =
+          DocumentRangeSemanticTokensService();
+      expect(
+        await none.provideResultForModel(
+          model: controller.model,
+          languageId: 'dart',
+          range: range,
+        ),
+        isNull,
+      );
+      controller.dispose();
+    });
+
+    test('provideTokensForModel stamps the answering provider legend on the '
+        'winning tokens (per-provider styling input)', () async {
+      final DocumentRangeSemanticTokensService service =
+          DocumentRangeSemanticTokensService();
+      const SemanticTokensLegend firstLegend = SemanticTokensLegend(
+        tokenTypes: <String>['namespace'],
+      );
+      const SemanticTokensLegend hitLegend = SemanticTokensLegend(
+        tokenTypes: <String>['function'],
+        tokenModifiers: <String>['static'],
+      );
+      final _RangeTokensProvider hit = _RangeTokensProvider(
+        _tokens('function'),
+        legend: hitLegend,
+      );
+      // Registered later -> ordered first; returns no tokens, so the legend of
+      // the second provider (the one that answered) must be stamped.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: hit,
+        priority: 5,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _RangeTokensProvider(null, legend: firstLegend),
+        priority: 5,
+      );
+      final MonacoEditorController controller = _controller();
+      final SemanticTokens? tokens = await service.provideTokens(
+        controller: controller,
+        range: Range(1, 1, 1, 6),
+      );
+      expect(tokens, isNotNull);
+      expect(tokens!.legend, same(hitLegend));
+      expect(tokens.data.single.tokenType, 'function');
+      // No provider at all -> no tokens.
+      final DocumentRangeSemanticTokensService none =
+          DocumentRangeSemanticTokensService();
+      expect(
+        await none.provideTokens(controller: controller, range: Range(1, 1, 1, 6)),
+        isNull,
+      );
+      controller.dispose();
+    });
+
+    test('legendForRange follows _provideDocumentRangeSemanticTokensLegend '
+        '(:210-226): single provider needs no request, multiple providers '
+        'use the answering result.provider', () async {
+      final DocumentRangeSemanticTokensService service =
+          DocumentRangeSemanticTokensService();
+      const SemanticTokensLegend firstLegend = SemanticTokensLegend(
+        tokenTypes: <String>['namespace'],
+      );
+      const SemanticTokensLegend secondLegend = SemanticTokensLegend(
+        tokenTypes: <String>['function'],
+      );
+      final MonacoEditorController controller = _controller();
+      final Range range = Range(1, 1, 1, 6);
+      // No provider -> null.
+      expect(
+        await service.legendForRange(controller: controller, range: range),
+        isNull,
+      );
+
+      // Exactly one provider -> its legend without a request.
+      final _RangeTokensProvider only = _RangeTokensProvider(
+        _tokens('function'),
+        legend: secondLegend,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: only,
+        priority: 5,
+      );
+      expect(
+        (await service.legendForRange(
+          controller: controller,
+          range: range,
+        ))!.tokenTypes,
+        <String>['function'],
+      );
+      expect(only.calls, 0);
+
+      // A second top-group provider: the ordered-first provider returns
+      // null, so the legend is the second provider's (`result.provider`).
+      final _RangeTokensProvider nil = _RangeTokensProvider(
+        null,
+        legend: firstLegend,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: nil,
+        priority: 5,
+      );
+      expect(
+        (await service.legendForRange(
+          controller: controller,
+          range: range,
+        ))!.tokenTypes,
+        <String>['function'],
+      );
+      expect(nil.calls, 1);
+      expect(only.calls, 1);
+
+      // Without a range the upstream backwards-compatibility branch still
+      // returns providers[0].getLegend() (the later registration `nil`).
+      expect(
+        service.legendFor(controller: controller)!.tokenTypes,
+        <String>['namespace'],
+      );
+
+      // Every provider returned null: upstream returns results[0]'s provider
+      // legend, i.e. the ordered-first provider (`nil`).
+      final DocumentRangeSemanticTokensService empty =
+          DocumentRangeSemanticTokensService();
+      empty.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _RangeTokensProvider(null, legend: secondLegend),
+        priority: 5,
+      );
+      empty.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _RangeTokensProvider(null, legend: firstLegend),
+        priority: 5,
+      );
+      expect(
+        (await empty.legendForRange(
+          controller: controller,
+          range: range,
+        ))!.tokenTypes,
+        <String>['namespace'],
+      );
+
+      // A throwing provider counts as null; the later provider answers.
+      final DocumentRangeSemanticTokensService throwing =
+          DocumentRangeSemanticTokensService();
+      throwing.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _RangeTokensProvider(
+          _tokens('function'),
+          legend: secondLegend,
+        ),
+        priority: 5,
+      );
+      throwing.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _RangeTokensProvider(
+          null,
+          legend: firstLegend,
+          throwError: true,
+        ),
+        priority: 5,
+      );
+      expect(
+        (await throwing.legendForRange(
+          controller: controller,
+          range: range,
+        ))!.tokenTypes,
+        <String>['function'],
+      );
+      controller.dispose();
+    });
   });
 }

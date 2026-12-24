@@ -568,7 +568,41 @@ class SemanticTokenStyling {
   /// metadata because its colour ids live inside it; the port's colours are
   /// ARGB ints, so the style object is kept alongside for the merge step.
   final Map<String, SemanticTokenStyle> _styleCache =
-      <String, SemanticTokenStyle>{};
+     <String, SemanticTokenStyle>{};
+
+  /// The same theme rules bound to [legend] — upstream
+  /// `SemanticTokensStylingService.getStyling(provider)` builds one styling
+  /// per provider from `provider.getLegend()` while the theme rules are
+  /// shared. The metadata caches are legend-bound, so the derived styling
+  /// starts with empty caches.
+  ///
+  /// Returns `this` when [legend] already equals [this.legend] (same token
+  /// types/modifiers in order), so callers can use it unconditionally.
+  SemanticTokenStyling withLegend(SemanticTokensLegend legend) {
+    if (_sameLegend(legend, this.legend)) return this;
+    return SemanticTokenStyling(
+      legend: legend,
+      rules: rules,
+      scopeResolver: scopeResolver,
+      defaults: defaults,
+      superTypes: superTypes,
+    );
+  }
+
+  static bool _sameLegend(SemanticTokensLegend a, SemanticTokensLegend b) {
+    if (identical(a, b)) return true;
+    if (a.tokenTypes.length != b.tokenTypes.length ||
+        a.tokenModifiers.length != b.tokenModifiers.length) {
+      return false;
+    }
+    for (int i = 0; i < a.tokenTypes.length; i++) {
+      if (a.tokenTypes[i] != b.tokenTypes[i]) return false;
+    }
+    for (int i = 0; i < a.tokenModifiers.length; i++) {
+      if (a.tokenModifiers[i] != b.tokenModifiers[i]) return false;
+    }
+    return true;
+  }
 
   /// 1:1: `getMetadata(tokenTypeIndex, tokenModifierSet, languageId)`.
   int getMetadata(

@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/commands/quick_access.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
@@ -97,6 +98,10 @@ void _testLinux(String description, Future<void> Function(WidgetTester) body) {
 }
 
 void main() {
+  // Shared accepted-input memory starts empty for each test (upstream one
+  // workbench-wide `QuickAccessController` map).
+  setUp(QuickAccessMemory.shared.clear);
+
   _testLinux('F1 then ? lists quick access providers with keybindings', (
     WidgetTester tester,
   ) async {

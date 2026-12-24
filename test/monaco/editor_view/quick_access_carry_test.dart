@@ -24,6 +24,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/commands/quick_access.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
@@ -188,6 +189,10 @@ const String _excludeRow0 =
     '${MonacoUnicodeHighlightCommands.showExcludeOptions}.apply.0';
 
 void main() {
+  // Upstream `lastAcceptedPickerValues` is one workbench-wide map; reset the
+  // port's shared default between tests so each starts like a fresh workbench.
+  setUp(QuickAccessMemory.shared.clear);
+
   // -------------------------------------------------------------------------
   // Cross-provider remainder carry (`QuickAccessController.doShowOrPick`)
   // -------------------------------------------------------------------------

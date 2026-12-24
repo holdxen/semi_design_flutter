@@ -77,6 +77,8 @@ import '../editor_view/text_model_tokens.dart'
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
 import '../language/marker_service.dart';
+import '../language/document_range_semantic_tokens.dart';
+import '../language/semantic_tokens.dart';
 import '../language/tokenization/tokenization.dart';
 import '../languages/builtin_tokenizers.dart';
 import '../languages/css/css_language_metadata.dart' show cssLanguage;
@@ -4008,6 +4010,37 @@ class Monaco {
   final MonacoModelService models = MonacoModelService();
   final MarkerService markers = MarkerService();
 
+  /// Document-wide semantic-token service (`SemanticTokensService`) owned by
+  /// this facade — the standalone counterpart of the global
+  /// `ILanguageFeaturesService.documentSemanticTokensProvider` registry plus
+  /// its driver state.
+  ///
+  /// Providers are registered on [SemanticTokensService.registry]; the
+  /// per-model resultId handshake lives in the service. A host hands it to a
+  /// widget with `SemiCodeEditor(semanticTokensService: monaco.semanticTokens)`.
+  ///
+  /// Remaining host wiring: `SemiCodeEditor` still reads only its own
+  /// `semanticTokensService` field, so it must fall back to
+  /// `_monaco.semanticTokens` when that field is null (not done here because
+  /// `semi_code_editor.dart` is owned by another task in this wave).
+  final SemanticTokensService semanticTokens;
+
+  /// Document-range semantic-token service
+  /// (`DocumentRangeSemanticTokensService`) owned by this facade — the
+  /// standalone counterpart of
+  /// `ILanguageFeaturesService.documentRangeSemanticTokensProvider`.
+  ///
+  /// Providers are registered on [DocumentRangeSemanticTokensService.registry];
+  /// `legendForRange` / `provideResultForModel` implement the upstream
+  /// per-provider legend and result contract. A host hands it to a widget with
+  /// `SemiCodeEditor(rangeSemanticTokensService: monaco.rangeSemanticTokens)`.
+  ///
+  /// Remaining host wiring: `SemiCodeEditor` still reads only its own
+  /// `rangeSemanticTokensService` field, so it must fall back to
+  /// `_monaco.rangeSemanticTokens` when that field is null (not done here
+  /// because `semi_code_editor.dart` is owned by another task in this wave).
+  final DocumentRangeSemanticTokensService rangeSemanticTokens;
+
   /// Registry of real language tokenizers (`languageId -> support`).
   ///
   /// Built-ins (JSON/JSONC, plaintext, TypeScript, JavaScript, CSS, HTML) are
@@ -4113,7 +4146,12 @@ class Monaco {
   final MonacoEvent<MonacoModel?> onDidChangeMarkers =
       MonacoEvent<MonacoModel?>();
 
-  Monaco() {
+  Monaco({
+    SemanticTokensService? semanticTokens,
+    DocumentRangeSemanticTokensService? rangeSemanticTokens,
+  }) : semanticTokens = semanticTokens ?? SemanticTokensService(),
+       rangeSemanticTokens =
+           rangeSemanticTokens ?? DocumentRangeSemanticTokensService() {
     registerBuiltinTokenizers(tokenizers);
     // Upstream's theme service installs the active theme's token colour table
     // on the tokenization registry as soon as the standalone environment is
@@ -5479,6 +5517,7 @@ class Monaco {
     _diffEditors.clear();
     models.dispose();
     markers.dispose();
+    semanticTokens.releaseAllResults();
     _commands.clear();
     _keybindingRules.clear();
     _linkOpeners.clear();

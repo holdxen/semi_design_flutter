@@ -52,6 +52,32 @@ abstract interface class DocumentRangeSemanticTokensChangeNotifier {
   MonacoDisposable Function(void Function() listener)? get onDidChange;
 }
 
+/// 1:1: `DocumentRangeSemanticTokensResult` (`getSemanticTokens.ts:145-150`):
+/// the provider that answered together with its tokens (which may be `null`
+/// when every provider in the top group returned none — upstream returns
+/// `results[0]` even then).
+///
+/// The result's [provider] is what upstream uses to resolve the styling
+/// (`this._semanticTokensStylingService.getStyling(provider)` in
+/// `viewportSemanticTokens.ts:179-181`) and the legend
+/// (`result.provider.getLegend()`, `getSemanticTokens.ts:188-226`).
+class DocumentRangeSemanticTokensResult {
+  const DocumentRangeSemanticTokensResult({
+    required this.provider,
+    this.tokens,
+  });
+
+  /// Upstream `DocumentRangeSemanticTokensResult.provider`.
+  final DocumentRangeSemanticTokensProvider provider;
+
+  /// Upstream `DocumentRangeSemanticTokensResult.tokens`; `null` when the
+  /// provider returned no tokens (or threw).
+  final SemanticTokens? tokens;
+
+  /// `provider.getLegend()` — the legend the answering provider declared.
+  SemanticTokensLegend get legend => provider.legend;
+}
+
 class DocumentRangeSemanticTokensService {
   DocumentRangeSemanticTokensService([
     LanguageFeatureRegistry<DocumentRangeSemanticTokensProvider>? registry,
@@ -66,8 +92,14 @@ class DocumentRangeSemanticTokensService {
       registry.hasProvidersFor(languageId);
 
   /// Legend of the highest-priority matching provider, or `null` when none
-  /// matches. Mirrors upstream `_provideDocumentRangeSemanticTokensLegend`,
-  /// which reads `providers[0].getLegend()`.
+  /// matches.
+  ///
+  /// 1:1: `_provideDocumentRangeSemanticTokensLegend`'s no-range branch
+  /// (`getSemanticTokens.ts:196-229`): a single provider (or a call without a
+  /// range, where the provider that would answer cannot be known yet) returns
+  /// `providers[0].getLegend()`. When several top-group providers match and a
+  /// range is known, upstream instead queries the range and reads
+  /// `result.provider.getLegend()`; use [legendForRange] for that case.
   SemanticTokensLegend? legendFor({
     required MonacoEditorController controller,
   }) {
@@ -77,36 +109,61 @@ class DocumentRangeSemanticTokensService {
     return providers.first.legend;
   }
 
+  /// 1:1: `_provideDocumentRangeSemanticTokensLegend` with a range
+  /// (`getSemanticTokens.ts:210-226`).
+  ///
+  /// * no top-group provider -> `null` (`undefined` upstream);
+  /// * exactly one provider -> its legend, without issuing a request;
+  /// * several providers -> query the range and return the legend of the
+  ///   provider whose result won (`result.provider.getLegend()`). When every
+  ///   provider returned `null` tokens upstream still returns `results[0]`, so
+  ///   the first provider's legend is returned.
+  Future<SemanticTokensLegend?> legendForRange({
+    required MonacoEditorController controller,
+    required Range range,
+    CancellationToken? token,
+  }) async {
+    final List<DocumentRangeSemanticTokensProvider> providers = registry
+        .topPriorityProvidersFor(controller.languageId);
+    if (providers.isEmpty) return null;
+    if (providers.length == 1) return providers.first.legend;
+    final DocumentRangeSemanticTokensResult? result =
+        await provideResultForModel(
+          model: controller.model,
+          languageId: controller.languageId,
+          range: range,
+          token: token,
+        );
+    if (result == null) return null;
+    return result.provider.legend;
+  }
+
   Future<SemanticTokens?> provideTokens({
     required MonacoEditorController controller,
     required Range range,
     CancellationToken? token,
   }) async {
-    return provideTokensForModel(
-      model: controller.model,
-      languageId: controller.languageId,
-      range: range,
-      token: token,
-    );
+    final DocumentRangeSemanticTokensResult? result =
+        await provideResultForModel(
+          model: controller.model,
+          languageId: controller.languageId,
+          range: range,
+          token: token,
+        );
+    return _stampLegend(result);
   }
 
-  /// The same request against a bare model + language id.
+  /// 1:1: `getDocumentRangeSemanticTokens` (`getSemanticTokens.ts:156-192`),
+  /// returning the full [`DocumentRangeSemanticTokensResult`] (provider +
+  /// tokens) so the caller can resolve the answering provider's styling/legend.
   ///
-  /// Mirrors the document-wide service's model-based entry point so controller-
-  /// free drivers (the viewport renderer) share one code path with the view.
-  ///
-  /// 1:1: `getDocumentRangeSemanticTokens` (`getSemanticTokens.ts:106-139`):
-  ///   * every top-group provider is invoked before any of them is awaited
-  ///     (`Promise.all` at :110);
-  ///   * a provider that throws is turned into a null result
-  ///     (`onUnexpectedExternalError`, :114-117), so one failing provider
-  ///     neither rejects the request nor hides a later provider's tokens;
-  ///   * all results are awaited, then the first result with tokens in
-  ///     **provider order** (not completion order) wins (:127-131);
-  ///   * the service itself has no pre/post cancellation check. Upstream only
-  ///     forwards `token` to the providers (:113); each provider is responsible
-  ///     for honouring it (and the viewport driver drops stale results).
-  Future<SemanticTokens?> provideTokensForModel({
+  /// Every top-group provider is invoked before any of them is awaited
+  /// (`Promise.all`); a provider that throws is turned into a `null` result
+  /// (`onUnexpectedExternalError`); results are then visited in provider order
+  /// and the first non-null token result wins. When every provider returned
+  /// null, upstream returns `results[0]` (a result whose `tokens` is null);
+  /// this method does the same. No top-group provider means `null`.
+  Future<DocumentRangeSemanticTokensResult?> provideResultForModel({
     required Document model,
     required String languageId,
     required Range range,
@@ -118,42 +175,91 @@ class DocumentRangeSemanticTokensService {
         .topPriorityProvidersFor(languageId);
     if (providers.isEmpty) return null;
     // Get tokens from all providers at the same time.
-    final List<SemanticTokens?> results = await Future.wait(
-      <Future<SemanticTokens?>>[
-        for (final DocumentRangeSemanticTokensProvider provider in providers)
-          _provideOrNull(provider, model, range, effectiveToken),
-      ],
-    );
+    final List<DocumentRangeSemanticTokensResult> results =
+        await Future.wait(<Future<DocumentRangeSemanticTokensResult>>[
+          for (final DocumentRangeSemanticTokensProvider provider in providers)
+            _provideResultOrNull(provider, model, range, effectiveToken),
+        ]);
     // Try to return the first result with actual tokens.
-    for (final SemanticTokens? tokens in results) {
-      if (tokens != null) return tokens;
+    for (final DocumentRangeSemanticTokensResult result in results) {
+      if (result.tokens != null) return result;
     }
     // Upstream returns `results[0]` (a result with no tokens) when every
-    // provider returned null; the port's `SemanticTokens?` projection is null.
-    return null;
+    // provider returned null.
+    return results.first;
+  }
+
+  Future<DocumentRangeSemanticTokensResult?> provideResult({
+    required MonacoEditorController controller,
+    required Range range,
+    CancellationToken? token,
+  }) => provideResultForModel(
+    model: controller.model,
+    languageId: controller.languageId,
+    range: range,
+    token: token,
+  );
+
+  /// The same request against a bare model + language id.
+  ///
+  /// Mirrors the document-wide service's model-based entry point so controller-
+  /// free drivers (the viewport renderer) share one code path with the view.
+  /// This is `provideResultForModel` projected to the winning tokens; the
+  /// returned tokens carry the answering provider's legend ([SemanticTokens
+  /// .legend]) so a viewport driver can apply per-provider styling
+  /// (`getStyling(provider)` upstream) without knowing the result's provider.
+  Future<SemanticTokens?> provideTokensForModel({
+    required Document model,
+    required String languageId,
+    required Range range,
+    CancellationToken? token,
+  }) async {
+    final DocumentRangeSemanticTokensResult? result =
+        await provideResultForModel(
+          model: model,
+          languageId: languageId,
+          range: range,
+          token: token,
+        );
+    return _stampLegend(result);
+  }
+
+  /// Stamps [result]'s answering provider legend on its tokens
+  /// (`provider.getLegend()`, what upstream's `getStyling(provider)` reads).
+  SemanticTokens? _stampLegend(DocumentRangeSemanticTokensResult? result) {
+    final SemanticTokens? tokens = result?.tokens;
+    if (tokens == null || result == null) return null;
+    return tokens.withLegend(result.provider.legend);
   }
 
   /// `try { result = await provider.provideDocumentRangeSemanticTokens(...); }
   /// catch (err) { onUnexpectedExternalError(err); result = null; }`
-  /// (`getSemanticTokens.ts:112-117`). Also mirrors the following
+  /// (`getSemanticTokens.ts:161-166`). Also mirrors the following
   /// `!isSemanticTokens(result) => null` discriminant, which the port's typed
   /// `SemanticTokens?` return already enforces. A failing provider contributes
-  /// null and cannot reject the shared request.
-  Future<SemanticTokens?> _provideOrNull(
+  /// `DocumentRangeSemanticTokensResult(provider, null)` and cannot reject the
+  /// shared request.
+  Future<DocumentRangeSemanticTokensResult> _provideResultOrNull(
     DocumentRangeSemanticTokensProvider provider,
     Document model,
     Range range,
     CancellationToken token,
   ) async {
+    SemanticTokens? tokens;
     try {
-      return await provider.provideDocumentRangeSemanticTokens(
+      tokens = await provider.provideDocumentRangeSemanticTokens(
         model,
         range,
         token,
       );
     } catch (_) {
       // `onUnexpectedExternalError(err)`; result = null.
-      return null;
+      tokens = null;
     }
+    return DocumentRangeSemanticTokensResult(
+      provider: provider,
+      tokens: tokens,
+    );
   }
+
 }

@@ -250,7 +250,7 @@ class SemanticTokenRendering {
   /// the service accepted for a result this driver dropped (the service keeps
   /// the latest delta handshake even when the tokens are not applied).
   bool get _hasDisposableResponse =>
-      _currentResponse != null || service.lastProvider != null;
+      _currentResponse != null || service.hasResponseFor(model.document);
 
   /// Diagnostics collected while turning raw data into line tokens.
   SemanticTokenDiagnostics get diagnostics => _diagnostics;
@@ -414,7 +414,7 @@ class SemanticTokenRendering {
       // service's cancellation gate used to hide this case by returning null;
       // the service itself no longer drops cancelled results, like upstream
       // `getDocumentSemanticTokens`.
-      service.releaseLastResult();
+      service.releaseLastResultFor(model.document);
       return;
     }
 
@@ -428,7 +428,7 @@ class SemanticTokenRendering {
     // `this._model.tokenization.setSemanticTokens(null, true)` and
     // `this._fetchDocumentSemanticTokens.schedule(0)`, then return: the loop
     // stopped at the invalid delta, so no later provider's result is applied.
-    if (service.consumeInvalidDeltaRefresh()) {
+    if (service.consumeInvalidDeltaRefresh(model.document)) {
       _setDocumentSemanticTokens(null, complete: true);
       schedule(Duration.zero);
       return;
@@ -481,9 +481,15 @@ class SemanticTokenRendering {
   void _applyResponse(SemanticTokens tokens) {
     _currentResponse = tokens;
     _isComplete = true;
+    // Upstream resolves the styling from the answering provider
+    // (`getStyling(provider)` -> `provider.getLegend()`); the service stamps
+    // that legend on the winning result, so restyle with it when it differs
+    // from the driver's construction-time styling.
+    final SemanticTokenStyling effectiveStyling =
+        tokens.legend == null ? styling : styling.withLegend(tokens.legend!);
     final List<SemanticTokenLine> lines = toSemanticTokenLines(
       tokens,
-      styling,
+      effectiveStyling,
       languageId,
       diagnostics: _diagnostics,
     );
@@ -509,7 +515,7 @@ class SemanticTokenRendering {
     required bool complete,
   }) {
     if (tokens == null) {
-      service.releaseLastResult();
+      service.releaseLastResultFor(model.document);
     }
     _currentResponse = tokens;
     _isComplete = complete;
@@ -534,7 +540,7 @@ class SemanticTokenRendering {
     _registrySubscription = null;
     _disposeProviderChangeListeners();
     _relevantProviders.clear();
-    service.releaseLastResult();
+    service.releaseLastResultFor(model.document);
     _currentResponse = null;
     _isComplete = false;
     _lineTokens.clear();

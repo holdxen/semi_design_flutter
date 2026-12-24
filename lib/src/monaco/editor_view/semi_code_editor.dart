@@ -241,6 +241,10 @@ const double _kSuggestHorizontalPadding = 14.0;
 const double _kSuggestMinWidth = 220.0;
 const double _kSuggestDetailsBorderWidth = 1.0;
 
+/// `folding.css`: `.inline-folded:after { margin: 0.1em 0.2em 0 0.2em; }` —
+/// the left/right margin expressed as a fraction of the font size (1em).
+const double _kInlineFoldPlaceholderMargin = 0.2;
+
 /// Measures one line of suggestion text with a [TextPainter] — the Flutter
 /// equivalent of the canvas `measureText` call in
 /// `SuggestWidget._measureContentWidth` (`suggestWidget.ts:961-973`).
@@ -2522,6 +2526,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   List<MonacoFoldingRange> _lastComputedFoldingRanges =
       const <MonacoFoldingRange>[];
 
+  /// The untruncated explicit host range list (from `foldingRegions` /
+  /// `collapsedRegions`) including the live collapsed state, so an
+  /// `editor.foldingMaximumRegions` change can re-truncate or restore ranges
+  /// that the previous cap dropped. Null while computed ranges own the model.
+  List<FoldingRegion>? _explicitFoldingRegionsFull;
+
   /// Guards async provider results: incremented per request, so a stale
   /// provider answer can never repopulate the fold model.
   int _foldingRequest = 0;
@@ -2959,6 +2969,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         fold.copyWith(isCollapsed: collapsed.contains(fold.startLine)),
     ];
     if (!_sameFoldingRegions(next, _foldingRegions)) {
+      if (!_foldingFromComputed) _syncExplicitHostFoldingRegionsFull(next);
       setState(() => _foldingRegions = next);
       _viewModel.setCollapsedRegions(
         next.where((FoldingRegion fold) => fold.isCollapsed),
@@ -3596,6 +3607,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Replaces the folding state and pushes the collapsed set into the view
   /// projection. Shared by the commands and the gutter controls.
   void _setFoldingRegions(List<FoldingRegion> next) {
+    if (!_foldingFromComputed) _syncExplicitHostFoldingRegionsFull(next);
     setState(() => _foldingRegions = next);
     _viewModel.setCollapsedRegions(
       _options.folding
@@ -3972,12 +3984,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `FoldingRangeService` providers own the range set
   /// (`FoldingController.getRangeProvider` -> `SyntaxRangeProvider`).
   ///
-  /// When the host wants computed folds (`foldingRangeService` supplied, or
-  /// `editor.foldingStrategy` set to `indentation`), `_refreshFoldingRanges`
-  /// picks the provider path or the `IndentRangeProvider` fallback exactly
-  /// like upstream. An editor with neither explicit ranges nor a service keeps
-  /// no foldable regions (deviation: upstream always has the indentation
-  /// fallback; the port requires the host to opt in).
+  /// Without an explicit host list the editor always computes folders, like
+  /// upstream `FoldingController.getRangeProvider`, which keeps an
+  /// `IndentRangeProvider` fallback regardless of the strategy. With a
+  /// [FoldingRangeService] whose providers match the language,
+  /// `_refreshFoldingRanges` uses the provider path (`SyntaxRangeProvider`);
+  /// with no service (`foldingRangeService == null`), no matching provider,
+  /// an all-null provider result, or `editor.foldingStrategy: indentation`, it
+  /// applies the indentation fallback. (The port previously made this
+  /// opt-in through a service or the explicit `indentation` strategy, leaving
+  /// a plain editor with no folds; that deviation is closed here.)
   ///
   /// A non-null host list is explicit even when empty (`foldingRegions: []`
   /// is a PRESENT, valid empty model), so presence is resolved through
@@ -3990,15 +4006,99 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   void _syncFoldingSourceFromWidget() {
     final StickyFoldingSource explicit = _widgetExplicitFoldingSource;
-    _foldingFromComputed = !explicit.isPresent && _computedFoldingSourceEnabled;
-    _foldingRegions = explicit.regions ?? const <FoldingRegion>[];
+    _foldingFromComputed = !explicit.isPresent;
+    if (_foldingFromComputed) {
+      _explicitFoldingRegionsFull = null;
+      _foldingRegions = const <FoldingRegion>[];
+    } else {
+      _assignExplicitHostFoldingRegions(explicit.regions!);
+    }
   }
 
-  /// Whether the host opted into computed folds: a provider service or the
-  /// explicit `indentation` strategy (which needs no providers at all).
-  bool get _computedFoldingSourceEnabled =>
-      widget.foldingRangeService != null ||
-      _options.foldingStrategy == MonacoFoldingStrategy.indentation;
+  /// Upstream `RangesCollector.toIndentRanges` (`foldingRanges.ts:194-201`,
+  /// called by both `IndentRangeProvider` and `sanitizeRanges`):
+  /// `editor.foldingMaximumRegions` truncates by nesting level — shallower
+  /// levels are kept whole and the level that crosses the cap is filled up to
+  /// the limit. A host-supplied `foldingRegions` / `collapsedRegions` list
+  /// stands in for that provider result, so the same cap applies to it
+  /// (upstream never has an uncapped range provider).
+  ///
+  /// The input is ordered like `sanitizeRanges` / `_sortedFoldRegions`
+  /// (start ascending, outer before inner) before the nesting levels are
+  /// assigned; the kept regions keep their original [FoldingRegion] objects
+  /// (their `kind` / `isCollapsed` / `isManual` flags survive truncation).
+  List<FoldingRegion> _limitHostFoldingRegions(List<FoldingRegion> regions) {
+    if (regions.isEmpty) return regions;
+    final List<FoldingRegion> sorted = List<FoldingRegion>.of(regions);
+    sorted.sort((FoldingRegion a, FoldingRegion b) {
+      final int byStart = a.startLine.compareTo(b.startLine);
+      if (byStart != 0) return byStart;
+      return b.endLine.compareTo(a.endLine);
+    });
+    final List<MonacoFoldingRange> ranges = <MonacoFoldingRange>[
+      for (final FoldingRegion region in sorted)
+        MonacoFoldingRange(
+          startLine: region.startLine,
+          endLine: region.endLine,
+        ),
+    ];
+    final List<MonacoFoldingRange> limited = limitFoldingRanges(
+      ranges,
+      _options.foldingMaximumRegions,
+    );
+    if (limited.length == ranges.length) return sorted;
+    final List<FoldingRegion> kept = <FoldingRegion>[];
+    int cursor = 0;
+    for (final MonacoFoldingRange range in limited) {
+      while (cursor < sorted.length && !identical(ranges[cursor], range)) {
+        cursor++;
+      }
+      if (cursor >= sorted.length) break;
+      kept.add(sorted[cursor]);
+      cursor++;
+    }
+    return kept;
+  }
+
+  /// Installs the full host list (so a later `foldingMaximumRegions` change
+  /// can re-truncate / restore it) and the truncated model the editor uses.
+  void _assignExplicitHostFoldingRegions(List<FoldingRegion> full) {
+    _explicitFoldingRegionsFull = full;
+    _foldingRegions = _limitHostFoldingRegions(full);
+  }
+
+  /// Keeps [_explicitFoldingRegionsFull] in step with the live fold state
+  /// after a command / toggle changed the (possibly truncated) model: a range
+  /// that survived takes the new flags, a range dropped by the current limit
+  /// stays in the full list so a later increase restores it. Any region the
+  /// commands added (manual folds) is appended.
+  void _syncExplicitHostFoldingRegionsFull(List<FoldingRegion> next) {
+    final List<FoldingRegion>? full = _explicitFoldingRegionsFull;
+    if (full == null) return;
+    final List<FoldingRegion> merged = <FoldingRegion>[];
+    final Set<int> matched = <int>{};
+    for (final FoldingRegion region in full) {
+      int match = -1;
+      for (int i = 0; i < next.length; i++) {
+        if (matched.contains(i)) continue;
+        if (next[i].startLine == region.startLine &&
+            next[i].endLine == region.endLine) {
+          match = i;
+          break;
+        }
+      }
+      if (match >= 0) {
+        matched.add(match);
+        merged.add(next[match]);
+      } else {
+        merged.add(region);
+      }
+    }
+    for (int i = 0; i < next.length; i++) {
+      if (!matched.contains(i)) merged.add(next[i]);
+    }
+    _explicitFoldingRegionsFull = merged;
+  }
 
   /// Upstream `FoldingController.onFoldingStrategyChanged`: the
   /// `editor.foldingStrategy` option re-selects `getRangeProvider`
@@ -4008,18 +4108,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// An explicit host range list keeps owning the model either way.
   void _selectFoldingSource() {
     final StickyFoldingSource explicit = _widgetExplicitFoldingSource;
-    final bool computed = !explicit.isPresent && _computedFoldingSourceEnabled;
+    final bool computed = !explicit.isPresent;
     if (computed == _foldingFromComputed) return;
     _foldingFromComputed = computed;
     _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
     if (computed) {
+      _explicitFoldingRegionsFull = null;
       _currentModelHasFoldedImports = false;
       _scheduleFoldingRanges();
       return;
     }
     // The host opted back into its own list (or removed the service): drop the
     // computed ranges and return to the host model.
-    _foldingRegions = explicit.regions ?? const <FoldingRegion>[];
+    _assignExplicitHostFoldingRegions(
+      explicit.regions ?? const <FoldingRegion>[],
+    );
     _viewModel.setCollapsedRegions(
       _foldingRegions.where((FoldingRegion region) => region.isCollapsed),
     );
@@ -5634,23 +5737,26 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final List<FoldingRegion> resolvedRegions = explicitSource.regions!;
       if (_foldingFromComputed || foldingChanged) {
         _foldingFromComputed = false;
-        _foldingRegions = resolvedRegions;
+        _assignExplicitHostFoldingRegions(resolvedRegions);
         foldingStateChanged = true;
       } else if (collapsedChanged) {
         if (widget.foldingRegions == null || widget.foldingRegions!.isEmpty) {
-          _foldingRegions = resolvedRegions;
+          _assignExplicitHostFoldingRegions(resolvedRegions);
         } else {
           final Set<int> collapsedStarts = <int>{
             for (final FoldingRegion region
                 in widget.collapsedRegions ?? const <FoldingRegion>[])
               if (region.isCollapsed) region.startLine,
           };
-          _foldingRegions = <FoldingRegion>[
-            for (final FoldingRegion region in _foldingRegions)
+          final List<FoldingRegion> full =
+              _explicitFoldingRegionsFull ?? _foldingRegions;
+          final List<FoldingRegion> nextFull = <FoldingRegion>[
+            for (final FoldingRegion region in full)
               region.copyWith(
                 isCollapsed: collapsedStarts.contains(region.startLine),
               ),
           ];
+          _assignExplicitHostFoldingRegions(nextFull);
         }
         foldingStateChanged = true;
       }
@@ -5658,14 +5764,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // No explicit list: the computed source owns the ranges. A service swap
       // (or a host dropping its explicit list) re-computes; an unrelated
       // rebuild keeps the current computed set.
-      _foldingFromComputed = _computedFoldingSourceEnabled;
+      _foldingFromComputed = true;
+      _explicitFoldingRegionsFull = null;
       if (_foldingFromComputed) {
         _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
         _currentModelHasFoldedImports = false;
         scheduleProviderRefresh = true;
-      } else {
-        _foldingRegions = const <FoldingRegion>[];
-        foldingStateChanged = true;
       }
     }
     if (serviceChanged) _subscribeFoldingProviderChanges();
@@ -6796,6 +6900,140 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
   }
 
+  /// Clicking the `inline-folded` placeholder.
+  ///
+  /// Upstream the `:after` content is part of the collapsed head's content
+  /// text, so `onEditorMouseDown` sees `MouseTargetType.CONTENT_TEXT` at the
+  /// line max column and `onEditorMouseUp` toggles the collapsed region
+  /// (`iconClicked || isCollapsed`). That is independent of
+  /// `editor.unfoldOnClickAfterEndOfLine`, which only controls the
+  /// `CONTENT_EMPTY` hit after the line. The mousedown still places the caret
+  /// at the end of the head line (`folding.ts:407-465`).
+  void _unfoldFoldAtPlaceholder(int startLine) {
+    if (!_options.folding) return;
+    final int lineCount = _controller.model.getLineCount();
+    if (startLine < 1 || startLine > lineCount) return;
+    final int maxColumn = _controller.model.getLineMaxColumn(startLine);
+    _controller.setSelections(<Selection>[
+      Selection.collapsed(Position(startLine, maxColumn)),
+    ]);
+    for (final FoldingRegion region in _foldingRegions) {
+      if (region.startLine != startLine || !region.isCollapsed) continue;
+      _toggleFold(region);
+      return;
+    }
+  }
+
+  /// The collapsed `inline-folded` placeholders (`foldingDecorations.ts`:
+  /// `afterContentClassName: 'inline-folded'`; `folding.css`
+  /// `.monaco-editor .inline-folded:after`).
+  ///
+  /// The CSS `:after` content is U+22EF (`⋯`, midline horizontal ellipsis) in
+  /// `editor.foldPlaceholderForeground` (default `#808080`), with
+  /// `line-height: 1em`, `margin: 0.1em 0.2em 0 0.2em` and `cursor: pointer`.
+  /// Every collapsed, non-hidden fold range carries that decoration:
+  /// `FoldingDecorationProvider` only drops it for hidden nested ranges (no
+  /// view line) and when `editor.folding` is off (no folding model). It does
+  /// not depend on `editor.foldingHighlight` or `showFoldingControls` — the
+  /// plain, highlighted, manual and no-controls variants all set
+  /// `afterContentClassName`.
+  ///
+  /// The port's `EditorLine` is text-only, so the placeholder is an overlay
+  /// at the end of the head's rendered line: the last wrapped row of the
+  /// model line when `editor.wordWrap` splits it, matching the upstream
+  /// whole-line decoration end position.
+  List<Widget> _buildInlineFoldPlaceholders() {
+    if (!_options.folding) return const <Widget>[];
+    if (_viewModel.collapsedRegions.isEmpty) return const <Widget>[];
+    final double charWidth = _metrics.charWidth;
+    if (charWidth <= 0) return const <Widget>[];
+    final ViewLayout layout = _viewLayout();
+    final int tabSize = _controller.tabSize;
+    final double fontSize = _metrics.fontSize;
+    final Color placeholderColor = _theme.color(
+      'editor.foldPlaceholderForeground',
+      fallback: const Color(0xFF808080),
+    );
+    final TextStyle style = _textStyle.copyWith(
+      color: placeholderColor,
+      height: 1,
+    );
+    final List<Widget> placeholders = <Widget>[];
+    final int lastViewLine = math.min(
+      layout.lastVisibleLine,
+      _viewModel.viewLineCount,
+    );
+    for (
+      int viewLine = math.max(1, layout.firstVisibleLine);
+      viewLine <= lastViewLine;
+      viewLine++
+    ) {
+      final ViewLine row = _viewModel.getLine(viewLine);
+      if (!row.isCollapsedFoldStart) continue;
+      int lastRow = viewLine;
+      while (lastRow < _viewModel.viewLineCount &&
+          _viewModel.getLine(lastRow).continuesWrappedLine) {
+        lastRow++;
+      }
+      final ViewLine endRow = _viewModel.getLine(lastRow);
+      final int endColumn =
+          endRow.indent +
+          visualColumnForRawIndex(
+            endRow.content,
+            endRow.content.length,
+            tabSize,
+          );
+      final double rowHeight = layout.lineHeightFor(lastRow);
+      final double top = layout.lineTop(lastRow) - _scroll.scrollTop;
+      final double left =
+          endColumn * charWidth +
+          _kInlineFoldPlaceholderMargin * fontSize -
+          _scroll.scrollLeft;
+      if (top + rowHeight <= 0 ||
+          top >= _scroll.viewportHeight ||
+          left >= _scroll.viewportWidth) {
+        continue;
+      }
+      final int startLine = row.modelLineNumber;
+      placeholders.add(
+        Positioned(
+          left: left,
+          top: top,
+          height: rowHeight,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: ValueKey<String>(
+                'monaco-inline-fold-placeholder-$startLine',
+              ),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _unfoldFoldAtPlaceholder(startLine),
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _kInlineFoldPlaceholderMargin * fontSize,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1,
+                    child: Text(
+                      '\u22EF',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.clip,
+                      style: style,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return placeholders;
+  }
+
   Widget _buildFoldControls({
     required double glyphWidth,
     required double gutterWidth,
@@ -7405,6 +7643,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           // applied.
           _currentModelHasFoldedImports = false;
           _applyComputedFoldingRanges(_lastComputedFoldingRanges);
+        }
+      }
+      if (!_foldingFromComputed && foldingLimitChanged) {
+        // An explicit host list is the provider result for this editor, so
+        // `editor.foldingMaximumRegions` re-truncates it like the computed
+        // path; the full list is kept so raising the cap restores ranges.
+        final List<FoldingRegion>? full = _explicitFoldingRegionsFull;
+        if (full != null) {
+          final List<FoldingRegion> limited = _limitHostFoldingRegions(full);
+          if (!_sameFoldingRegions(limited, _foldingRegions)) {
+            _setFoldingRegions(limited);
+          }
         }
       }
       // `ColorDetector`'s `onDidChangeConfiguration` handler: a change of
@@ -8263,6 +8513,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return null;
   }
 
+  /// `editor.foldBackground`: `transparent(editorSelectionBackground, 0.3)`
+  /// for light/dark and `null` for the high-contrast themes
+  /// (`foldingDecorations.ts:15-17`). Legacy hand-built palettes carry no
+  /// colour map; derive the same value from their selection colour instead.
+  /// Drives both the editor's `folded-background` strip and the minimap's
+  /// `foldedBackgroundMinimap` inline decoration (`foldingDecorations.ts:26`).
+  Color? _foldBackgroundColor() =>
+      _theme.colorOrNull('editor.foldBackground') ??
+      (_theme.themeColors.isEmpty
+          ? _theme.colors.selection.withValues(alpha: 0.3)
+          : null);
+
   List<EditorDecoration> _decorations() {
     final List<EditorDecoration> decorations = <EditorDecoration>[
       ...widget.decorations,
@@ -8279,16 +8541,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // every line after its head, so only the head line's full-width strip is
     // visible. `editor.folding` off means there is no folding model at all.
     if (_options.folding && _options.foldingHighlight) {
-      // `editor.foldBackground` is registered as
-      // `transparent(editorSelectionBackground, 0.3)` for light/dark and `null`
-      // for the high-contrast themes, so a theme without the key paints nothing.
-      // Legacy hand-built palettes carry no color map; derive the same value
-      // from their selection color instead (like the hover-highlight fallback).
-      final Color? foldBackground =
-          _theme.colorOrNull('editor.foldBackground') ??
-          (_theme.themeColors.isEmpty
-              ? _theme.colors.selection.withValues(alpha: 0.3)
-              : null);
+      // A theme without `editor.foldBackground` (the high-contrast themes
+      // register it as null) paints nothing.
+      final Color? foldBackground = _foldBackgroundColor();
       if (foldBackground != null) {
         for (final FoldingRegion region in _viewModel.collapsedRegions) {
           decorations.add(
@@ -27600,6 +27855,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 // `editorOptions.ts:2815-2820`) and the contained slider's
                 // `logicalScrollHeight` (`minimap.ts:379-384`).
                 scrollBeyondLastLine: options.scrollBeyondLastLine,
+                // `FoldingDecorationProvider.foldedBackgroundMinimap`
+                // (`foldingDecorations.ts:26,44-47`): the collapsed-range
+                // inline minimap decoration, only when folding and
+                // `editor.foldingHighlight` are on and the theme resolves
+                // `editor.foldBackground`. The painter halves the alpha like
+                // upstream `_renderDecorationsLineHighlights`.
+                foldedBackgroundMinimap:
+                    options.folding && options.foldingHighlight
+                    ? _foldBackgroundColor()
+                    : null,
+                foldedLinesRevision: _foldingRegionsRevision,
                 // Upstream `minimap.ts:2173`: `this._model.getOptions().tabSize`;
                 // the port's effective editor/model tab size, which follows
                 // `editor.tabSize` unless `detectIndentation` changed it (the
@@ -27894,6 +28160,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                               ),
                             ),
                           ),
+                          // `contrib/folding` `folding.css`
+                          // `.inline-folded:after`: the `⋯` placeholder after
+                          // each visible collapsed fold head. Overlaid on the
+                          // text (the port's line is text-only), above the
+                          // content widgets' layer order like upstream inline
+                          // decoration text.
+                          if (_options.folding)
+                            Positioned.fill(
+                              child: ListenableBuilder(
+                                listenable: _scroll,
+                                builder: (BuildContext context, Widget? child) {
+                                  final List<Widget> placeholders =
+                                      _buildInlineFoldPlaceholders();
+                                  if (placeholders.isEmpty) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Stack(
+                                    clipBehavior: Clip.hardEdge,
+                                    children: placeholders,
+                                  );
+                                },
+                              ),
+                            ),
                           // `contrib/longLinesHelper` + `viewLineRenderer`'s
                           // `mtkoverflow` part: the styled `Show more` button
                           // over each visible truncated row.

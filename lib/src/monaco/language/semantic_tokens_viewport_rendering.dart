@@ -32,9 +32,13 @@
 // `SemanticTokenRendering`), so this file stays free of controller imports and is
 // unit-testable without a widget.
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../editor_view/syntax_highlighter.dart' show SyntaxSpan;
 import '../editor_view/text_model.dart' show TextModel;
+import '../editor_view/view_layout.dart' show ViewLayout;
+import '../editor_view/view_model.dart' show ViewModel;
+import '../textbuffer/document.dart' show Document;
 import '../textbuffer/range.dart';
 import 'language_features.dart' show CancellationToken, CancellationTokenSource;
 import 'semantic_token_merge.dart';
@@ -56,7 +60,8 @@ class SemanticTokensViewportRendering {
     required this.languageId,
     required this.styling,
     required this.requestRangeTokens,
-    required this.visibleRanges,
+    this.visibleRanges,
+    this.visibleRangesPlusViewportAboveBelow,
     this.isEnabled = true,
     this.hasProvider = _alwaysTrue,
     this.hasCompleteSemanticTokens = _alwaysFalse,
@@ -86,7 +91,22 @@ class SemanticTokensViewportRendering {
 
   /// The visible model ranges, including the viewport above/below
   /// (`getVisibleRangesPlusViewportAboveBelow`).
-  final List<Range> Function() visibleRanges;
+  ///
+  /// This is the older host callback (the widget's `visibleRanges` getter,
+  /// which expands the viewport by its one-row overscan). When
+  /// [visibleRangesPlusViewportAboveBelow] is supplied it takes precedence.
+  final List<Range> Function()? visibleRanges;
+
+  /// 1:1: `this._editor.getVisibleRangesPlusViewportAboveBelow()` — the
+  /// completely-visible band expanded by `Math.max(20,
+  /// Math.round(height / lineHeight))` view lines above and below and split
+  /// around hidden areas. See [getVisibleRangesPlusViewportAboveBelow].
+  ///
+  /// Takes precedence over [visibleRanges]. Passing this callback (built with
+  /// [getVisibleRangesPlusViewportAboveBelow]) from `SemiCodeEditor` is the
+  /// remaining host wiring; until then the widget's one-row-overscan ranges
+  /// are used.
+  final List<Range> Function()? visibleRangesPlusViewportAboveBelow;
 
   /// `isSemanticColoringEnabled(model, themeService, configurationService)`.
   final bool isEnabled;
@@ -116,6 +136,13 @@ class SemanticTokensViewportRendering {
   /// Per-line tokens, 1-based (upstream `SparseTokensStore`'s partial pieces).
   final Map<int, SemanticTokenLineTokens> _lineTokens =
       <int, SemanticTokenLineTokens>{};
+
+  /// Per-provider stylings derived from [styling]'s theme rules
+  /// (`SemanticTokensStylingService.getStyling(provider)` upstream caches one
+  /// styling per provider; the port's styling is legend-bound, so the key is
+  /// the answering provider's legend attached to the result).
+  final Map<SemanticTokensLegend, SemanticTokenStyling> _providerStylings =
+      <SemanticTokensLegend, SemanticTokenStyling>{};
 
   /// Diagnostics collected while turning range results into line tokens.
   final SemanticTokenDiagnostics diagnostics = SemanticTokenDiagnostics();
@@ -164,10 +191,13 @@ class SemanticTokensViewportRendering {
     final Future<SemanticTokens?> Function(Range, CancellationToken)? request =
         requestRangeTokens;
     if (request == null) return;
+    final List<Range> Function()? rangesForViewport =
+        visibleRangesPlusViewportAboveBelow ?? visibleRanges;
+    if (rangesForViewport == null) return;
     // 1:1: `_cancelAll()` at the top of every scheduling trigger; a run starts
     // from a clean slate.
     _cancelAll();
-    final List<Range> ranges = visibleRanges();
+    final List<Range> ranges = rangesForViewport();
     final List<Future<void>> pending = <Future<void>>[
       for (final Range range in ranges) _requestRange(range, request),
     ];
@@ -202,9 +232,14 @@ class SemanticTokensViewportRendering {
   /// 1:1: `SparseTokensStore.setPartial(range, pieces)`, narrowed to "replace
   /// the tokens of every line the range covers".
   void _setPartialTokens(Range range, SemanticTokens tokens) {
+    // 1:1: `_requestRange`: `const styling =
+    // this._semanticTokensStylingService.getStyling(provider);` — the styling
+    // of the provider that answered *this* result, resolved from its legend
+    // (`result.provider.getLegend()`), not from the driver's initial legend.
+    final SemanticTokenStyling effectiveStyling = _stylingFor(tokens);
     final List<SemanticTokenLine> lines = toSemanticTokenLines(
       tokens,
-      styling,
+      effectiveStyling,
       languageId,
       diagnostics: diagnostics,
     );
@@ -221,6 +256,18 @@ class SemanticTokensViewportRendering {
       );
     }
     onDidChange?.call();
+  }
+
+  /// The provider styling for [tokens]: [styling] re-bound to the legend of
+  /// the provider that produced the result. Results without an attached
+  /// legend (custom callbacks constructing tokens directly) keep [styling].
+  SemanticTokenStyling _stylingFor(SemanticTokens tokens) {
+    final SemanticTokensLegend? legend = tokens.legend;
+    if (legend == null) return styling;
+    return _providerStylings.putIfAbsent(
+      legend,
+      () => styling.withLegend(legend),
+    );
   }
 
   void _clearTokens() {
@@ -252,5 +299,91 @@ class SemanticTokensViewportRendering {
     _scheduler.cancel();
     _cancelAll();
     _lineTokens.clear();
+    _providerStylings.clear();
   }
+}
+
+/// 1:1: `ViewModel.getVisibleRangesPlusViewportAboveBelow()`
+/// (`viewModelImpl.ts:635-647`), the range list upstream's
+/// `ViewportSemanticTokensContribution._tokenizeViewportNow` requests.
+///
+/// * `linesAround = Math.max(20, Math.round(layoutInfo.height / lineHeight))`
+///   view lines above and below the completely-visible band;
+/// * the completely-visible band is `getLinesViewportData()`'s
+///   `completelyVisibleStartLineNumber` / `completelyVisibleEndLineNumber`:
+///   the visible lines, trimmed by one at each edge when that edge line is
+///   only partially inside the viewport (with upstream's "only when start <
+///   end" guard);
+/// * the resulting view-line span is clamped to the view line count and
+///   converted to model ranges with hidden areas removed
+///   (`_toModelVisibleRanges`): every gap in the view-line-to-model-line
+///   mapping (a collapsed fold, a hidden zone) starts a new range, exactly
+///   like the hidden-areas subtraction upstream.
+///
+/// Port note: like `SemiCodeEditorState.visibleRanges` this builds full-line
+/// model ranges (`startColumn` 1, `endColumn` = line max column). Upstream's
+/// converted range keeps the view line's min/max column; the viewport driver
+/// only consumes the line span, so the two are equivalent there.
+List<Range> getVisibleRangesPlusViewportAboveBelow({
+  required ViewLayout layout,
+  required ViewModel viewModel,
+  required Document document,
+}) {
+  final int viewLineCount = viewModel.getLineCount();
+  final int linesAround = math.max(
+    20,
+    (layout.viewportHeight / layout.lineHeight).round(),
+  );
+  // `partialData.completelyVisibleStartLineNumber/EndLineNumber` of
+  // `viewLayout.getLinesViewportData()`.
+  int startLine = layout.firstVisibleLine;
+  int endLine = layout.lastVisibleLine;
+  if (startLine < endLine) {
+    if (layout.lineTop(startLine) < layout.viewportTop) startLine++;
+  }
+  if (startLine < endLine) {
+    if (layout.lineBottom(endLine) > layout.viewportBottom) endLine--;
+  }
+  final int startViewLine = math.max(1, startLine - linesAround);
+  final int endViewLine = math.min(viewLineCount, endLine + linesAround);
+  final int modelLineCount = document.getLineCount();
+  final List<Range> ranges = <Range>[];
+  int? runStart;
+  int? runEnd;
+  for (int viewLine = startViewLine; viewLine <= endViewLine; viewLine++) {
+    final int modelLine = viewModel.getModelLineNumber(viewLine);
+    if (modelLine < 1 || modelLine > modelLineCount) continue;
+    if (runStart == null) {
+      runStart = modelLine;
+      runEnd = modelLine;
+    } else if (modelLine == runEnd! + 1) {
+      runEnd = modelLine;
+    } else {
+      final int runStartLine = runStart;
+      final int runEndLine = runEnd;
+      ranges.add(
+        Range(
+          runStartLine,
+          1,
+          runEndLine,
+          document.getLineMaxColumn(runEndLine),
+        ),
+      );
+      runStart = modelLine;
+      runEnd = modelLine;
+    }
+  }
+  if (runStart != null) {
+    final int runStartLine = runStart;
+    final int runEndLine = runEnd!;
+    ranges.add(
+      Range(
+        runStartLine,
+        1,
+        runEndLine,
+        document.getLineMaxColumn(runEndLine),
+      ),
+    );
+  }
+  return ranges;
 }

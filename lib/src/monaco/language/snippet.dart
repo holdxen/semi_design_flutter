@@ -122,6 +122,7 @@ class Snippet {
     this.textmateString,
   }) : _unresolvedTree = null,
        _variables = const <String, String>{},
+       _resolvedOccurrences = const <String?>[],
        _isTrivialSnippet = null,
        transportTextmateString = null,
        resolvedTemplateString = null;
@@ -129,6 +130,7 @@ class Snippet {
   const Snippet._(
     this._unresolvedTree,
     this._variables,
+    this._resolvedOccurrences,
     this._isTrivialSnippet, {
     required this.text,
     required this.tabStops,
@@ -177,6 +179,19 @@ class Snippet {
   /// alongside [_unresolvedTree] so [adjustSnippetWhitespace] can resolve the
   /// adjusted tree again.
   final Map<String, String> _variables;
+
+  /// The pre-transform answer of every visited variable occurrence, in the
+  /// unresolved tree's walk order. Upstream resolves each `Variable` marker
+  /// once with the occurrence's own resolver answer; a
+  /// [SnippetVariableOccurrenceResolver] can return different values for two
+  /// occurrences of the same name (for example the multiline
+  /// `$SELECTION` indentation adjustment depends on the occurrence's
+  /// template indentation, `snippetVariables.ts:107-137`). Name-keyed
+  /// [_variables] only keeps the last answer, so the occurrence list is what
+  /// lets [adjustSnippetWhitespace] replay the original per-occurrence
+  /// answers instead of collapsing them by name. A null entry is an
+  /// unresolved occurrence (its default children stay).
+  final List<String?> _resolvedOccurrences;
 
   /// Whether the snippet is trivial in upstream `OneSnippet.isTrivialSnippet`
   /// terms: it has no placeholders, or only a final tab stop that is the
@@ -792,14 +807,17 @@ class SnippetParser {
       );
     }
     final _SnippetTree unresolvedTree = tree.clone();
+    final List<String?> resolvedOccurrences = <String?>[];
     final Map<String, String> resolved = tree.resolveVariables(
       variables,
-      resolver,
+      resolver: resolver,
+      recordOccurrences: resolvedOccurrences,
     );
     return _toSnippet(
       tree,
       unresolvedTree: unresolvedTree,
       variables: resolved,
+      resolvedOccurrences: resolvedOccurrences,
     );
   }
 
@@ -1043,12 +1061,14 @@ Snippet _toSnippet(
   _SnippetTree tree, {
   required _SnippetTree unresolvedTree,
   required Map<String, String> variables,
+  List<String?> resolvedOccurrences = const <String?>[],
 }) {
   final List<SnippetTabStop> stops = <SnippetTabStop>[];
   _collectStops(tree, tree, 0, stops, const <SnippetTabStop>[]);
   return Snippet._(
     unresolvedTree,
     variables,
+    resolvedOccurrences,
     _isTrivialSnippet(tree),
     text: tree.toString(),
     tabStops: List<SnippetTabStop>.unmodifiable(stops),
@@ -1127,11 +1147,15 @@ Snippet adjustSnippetWhitespace(
     eol: eol,
     adjustIndentation: adjustIndentation,
   );
-  tree.resolveVariables(snippet._variables);
+  tree.resolveVariables(
+    snippet._variables,
+    replayOccurrences: snippet._resolvedOccurrences,
+  );
   return _toSnippet(
     tree,
     unresolvedTree: unresolvedTree,
     variables: snippet._variables,
+    resolvedOccurrences: snippet._resolvedOccurrences,
   );
 }
 
@@ -1476,14 +1500,27 @@ class _SnippetTree extends _Marker {
   /// the answers are also stored in the effective map so a later
   /// [adjustSnippetWhitespace] replay (which has no resolver) resolves from
   /// the snapshot.
+  ///
+  /// When [replayOccurrences] is supplied (the replay path), the walk does not
+  /// consult [variables] or [resolver] at all: every visited variable
+  /// occurrence takes its pre-transform answer from that list by occurrence
+  /// index. That preserves an occurrence-aware resolver's original answer for
+  /// each occurrence (`$SELECTION` indentation, for example); the name-keyed
+  /// [variables] map alone would use the last answer for every occurrence.
+  /// When [recordOccurrences] is supplied (the parse path), the pre-transform
+  /// answer of every visited occurrence is appended to it in walk order, for
+  /// a later [adjustSnippetWhitespace] replay.
   Map<String, String> resolveVariables(
-    Map<String, String> variables, [
+    Map<String, String> variables, {
     SnippetVariableResolver? resolver,
-  ]) {
+    List<String?>? replayOccurrences,
+    List<String?>? recordOccurrences,
+  }) {
     final Map<String, String> effective = Map<String, String>.of(variables);
     final SnippetVariableOccurrenceResolver? occurrenceResolver =
         resolver is SnippetVariableOccurrenceResolver ? resolver : null;
     final Set<String> asked = <String>{};
+    int occurrenceIndex = 0;
     String templateLeadingWhitespace = '';
     walk((_Marker marker) {
       if (marker is _Text) {
@@ -1493,8 +1530,13 @@ class _SnippetTree extends _Marker {
         );
       } else if (marker is _Variable) {
         final String name = marker.name;
+        final int currentOccurrence = occurrenceIndex++;
         String? value;
-        if (variables.containsKey(name)) {
+        if (replayOccurrences != null) {
+          value = currentOccurrence < replayOccurrences.length
+              ? replayOccurrences[currentOccurrence]
+              : null;
+        } else if (variables.containsKey(name)) {
           value = variables[name];
         } else if (resolver != null &&
             (occurrenceResolver != null || asked.add(name))) {
@@ -1511,6 +1553,7 @@ class _SnippetTree extends _Marker {
           // resolver already answered (the port's map-shaped model).
           value = effective[name];
         }
+        recordOccurrences?.add(value);
         marker.resolveValue(value);
       }
       return true;

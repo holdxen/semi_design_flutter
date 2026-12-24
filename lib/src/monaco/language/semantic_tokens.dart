@@ -103,18 +103,58 @@ class SemanticTokensService {
 
   final LanguageFeatureRegistry<SemanticTokensProvider> registry;
 
-  /// The provider/resultId pair the previous response came from
-  /// (`_currentDocumentResponse` upstream).
-  SemanticTokensProvider? _lastProvider;
-  String? _lastResultId;
-  List<int> _lastRawData = const <int>[];
-  bool _invalidDeltaRefresh = false;
+  /// 1:1: `ModelSemanticColoring._currentDocumentResponse`, kept per model.
+  ///
+  /// Upstream every `ModelSemanticColoring` (one per model) owns its own
+  /// `_currentDocumentResponse` (provider + resultId + raw data). The port's
+  /// service is shared by every driver/controller, so the old single
+  /// `_lastProvider/_lastResultId/_lastRawData` state leaked across models:
+  /// one model's response was used as another model's delta handshake and
+  /// released by another model's clear/dispose. Keying the response by model
+  /// restores the per-model `_currentDocumentResponse` semantics. Identity
+  /// keyed because a model is a `Document` object.
+  final Map<Document, _ModelSemanticTokensResponse> _responses =
+      Map<Document, _ModelSemanticTokensResponse>.identity();
 
-  /// Upstream `DocumentSemanticTokensResult.provider` of the last response.
-  SemanticTokensProvider? get lastProvider => _lastProvider;
+  /// Models whose last request ended in an invalid delta that asked for an
+  /// immediate full refresh (`rejectInvalidEdits(true)`'s
+  /// `requestFullRefresh`).
+  final Set<Document> _invalidDeltaRefreshModels = Set<Document>.identity();
 
-  /// Upstream `DocumentSemanticTokensResult.tokens.resultId`.
-  String? get lastResultId => _lastResultId;
+  /// The model whose response was most recently installed, and the model of
+  /// the most recent request. Only the single-model compatibility accessors
+  /// ([lastProvider], [lastResultId], [releaseLastResult] and the no-argument
+  /// [consumeInvalidDeltaRefresh]) use them; multi-model callers use the
+  /// model-scoped methods.
+  Document? _lastInstalledModel;
+  Document? _lastTouchedModel;
+
+  _ModelSemanticTokensResponse? _responseFor(Document? model) =>
+      model == null ? null : _responses[model];
+
+  /// Upstream `DocumentSemanticTokensResult.provider` of the response
+  /// currently held for [model], or `null` when none is held.
+  SemanticTokensProvider? providerFor(Document model) =>
+      _responseFor(model)?.provider;
+
+  /// Upstream `DocumentSemanticTokensResult.tokens.resultId` of the response
+  /// currently held for [model], or `null` when none is held.
+  String? resultIdFor(Document model) => _responseFor(model)?.resultId;
+
+  /// Whether a response (and therefore a resultId delta handshake) is
+  /// currently held for [model] (`_currentDocumentResponse != null` upstream).
+  bool hasResponseFor(Document model) => _responses.containsKey(model);
+
+  /// Upstream `DocumentSemanticTokensResult.provider` of the last installed
+  /// response (single-model compatibility accessor; use [providerFor] when
+  /// several models share the service).
+  SemanticTokensProvider? get lastProvider =>
+      _responseFor(_lastInstalledModel)?.provider;
+
+  /// Upstream `DocumentSemanticTokensResult.tokens.resultId` of the last
+  /// installed response (single-model compatibility accessor; use
+  /// [resultIdFor] when several models share the service).
+  String? get lastResultId => _responseFor(_lastInstalledModel)?.resultId;
 
   /// The same request against a bare model + language id.
   ///
@@ -131,17 +171,18 @@ class SemanticTokensService {
         token ?? (CancellationTokenSource()..token).token;
     final List<SemanticTokensProvider> providers =
         registry.highestPriorityGroupFor(languageId);
+    _lastTouchedModel = model;
     if (providers.isEmpty) return null;
     // A new request starts from a clean slate; a previous request's
     // `requestFullRefresh` signal must not leak into this one.
-    _invalidDeltaRefresh = false;
+    _invalidDeltaRefreshModels.remove(model);
 
     final List<Future<Object?>> pending = <Future<Object?>>[
       for (final SemanticTokensProvider provider in providers)
         _provideOrNull(provider, model, effectiveToken),
     ];
     final List<Object?> results = await Future.wait(pending);
-    return _firstResult(providers, results);
+    return _firstResult(model, providers, results);
   }
 
   Future<SemanticTokens?> provideTokens({
@@ -174,6 +215,7 @@ class SemanticTokensService {
   /// over an error from a later provider. The port returns `null` for
   /// upstream's trailing `results[0]` (a result with no tokens).
   SemanticTokens? _firstResult(
+    Document model,
     List<SemanticTokensProvider> providers,
     List<Object?> results,
   ) {
@@ -193,19 +235,29 @@ class SemanticTokensService {
         // (`documentSemanticTokens.ts:312-315`) before installing the new one,
         // so the provider's previous result is released as soon as a new
         // response wins.
-        _disposeLastResult();
-        _lastProvider = provider;
-        _lastResultId = result.resultId;
-        _lastRawData = result.rawData;
-        return result;
+        _disposeResponse(model);
+        // Stamp the answering provider's legend on the result: upstream
+        // resolves the styling per provider (`getStyling(provider)` ->
+        // `provider.getLegend()`), so the winner's legend is what the raw
+        // token indexes refer to.
+        final SemanticTokens stamped = result.withLegend(provider.legend);
+        _responses[model] = _ModelSemanticTokensResponse(
+          provider: provider,
+          resultId: stamped.resultId,
+          rawData: stamped.rawData,
+        );
+        _lastInstalledModel = model;
+        return stamped;
       }
       if (result is SemanticTokensEdits) {
         // Only the provider that produced the previous response may send a
         // delta (`provider === lastProvider ? lastResultId : null`).
-        final bool sameProvider = identical(provider, _lastProvider);
-        if (!sameProvider) continue;
+        final _ModelSemanticTokensResponse? previous = _responseFor(model);
+        if (previous == null || !identical(provider, previous.provider)) {
+          continue;
+        }
         final List<int>? merged = applySemanticTokensEdits(
-          _lastRawData,
+          previous.rawData,
           result,
         );
         if (merged == null) {
@@ -214,24 +266,28 @@ class SemanticTokensService {
           // resultId, then drop the response and ask for full tokens again.
           // The loop returns here (`rejectInvalidEdits(true); return;`): a later
           // provider's full result is not considered.
-          _disposeLastResult();
+          _disposeResponse(model);
           _releaseResult(provider, result.resultId);
           // `requestFullRefresh` (`documentSemanticTokens.ts:335-341`); the
           // render driver clears its tokens and `schedule(0)`s a full refresh.
-          _invalidDeltaRefresh = true;
+          _invalidDeltaRefreshModels.add(model);
           return null;
         }
         final List<int> mergedData = merged;
         // The response this delta replaces is disposed when the merged
         // response is installed (`documentSemanticTokens.ts:312-315`).
-        _disposeLastResult();
-        _lastProvider = provider;
-        _lastResultId = result.resultId;
-        _lastRawData = mergedData;
+        _disposeResponse(model);
+        _responses[model] = _ModelSemanticTokensResponse(
+          provider: provider,
+          resultId: result.resultId,
+          rawData: mergedData,
+        );
+        _lastInstalledModel = model;
         return SemanticTokens(
           data: decodeSemanticTokens(mergedData, provider.legend),
           resultId: result.resultId,
           rawData: mergedData,
+          legend: provider.legend,
         );
       }
     }
@@ -248,19 +304,44 @@ class SemanticTokensService {
   }
 
   /// 1:1: `if (this._currentDocumentResponse) dispose()`
-  /// (`documentSemanticTokens.ts:312-315`): releases the response the service
-  /// currently holds and forgets the delta handshake. A no-op when none is
-  /// held.
-  void _disposeLastResult() {
-    final SemanticTokensProvider? provider = _lastProvider;
-    if (provider != null) _releaseResult(provider, _lastResultId);
-    _lastProvider = null;
-    _lastResultId = null;
-    _lastRawData = const <int>[];
+  /// (`documentSemanticTokens.ts:312-315`) for one model: releases the
+  /// response held for [model] and forgets its delta handshake. A no-op when
+  /// none is held.
+  void _disposeResponse(Document model) {
+    final _ModelSemanticTokensResponse? response = _responses.remove(model);
+    if (response != null) {
+      _releaseResult(response.provider, response.resultId);
+    }
   }
 
-  /// Releases the last response's `resultId` (`releaseDocumentSemanticTokens`).
-  void releaseLastResult() => _disposeLastResult();
+  /// Releases [model]'s response's `resultId`
+  /// (`releaseDocumentSemanticTokens`). Only that model's response and
+  /// invalid-delta refresh flag are dropped; every other model's handshake is
+  /// left untouched.
+  void releaseLastResultFor(Document model) {
+    _disposeResponse(model);
+    _invalidDeltaRefreshModels.remove(model);
+  }
+
+  /// Releases the last installed response's `resultId`
+  /// (`releaseDocumentSemanticTokens`); single-model compatibility accessor.
+  /// Multi-model callers must use [releaseLastResultFor].
+  void releaseLastResult() {
+    final Document? model = _lastInstalledModel;
+    if (model != null) releaseLastResultFor(model);
+  }
+
+  /// Releases every model's held response (service/facade teardown, e.g.
+  /// `Monaco.dispose`). Individual drivers release their own model's response
+  /// through [releaseLastResultFor] when they dispose.
+  void releaseAllResults() {
+    for (final Document model in _responses.keys.toList()) {
+      _disposeResponse(model);
+    }
+    _invalidDeltaRefreshModels.clear();
+    _lastInstalledModel = null;
+    _lastTouchedModel = null;
+  }
 
   /// 1:1: `rejectInvalidEdits(true)`'s `requestFullRefresh` signal
   /// (`documentSemanticTokens.ts:335-341`).
@@ -272,10 +353,14 @@ class SemanticTokensService {
   /// `this._fetchDocumentSemanticTokens.schedule(0)`:
   /// `_setDocumentSemanticTokens(null, complete: true)` + `schedule(0)`.
   /// Reading the flag resets it; starting the next request also resets it.
-  bool consumeInvalidDeltaRefresh() {
-    final bool value = _invalidDeltaRefresh;
-    _invalidDeltaRefresh = false;
-    return value;
+  ///
+  /// With [model] this consumes that model's flag. Without it the flag of the
+  /// model of the most recent request is consumed (single-model compatibility
+  /// accessor; multi-model callers pass their model).
+  bool consumeInvalidDeltaRefresh([Document? model]) {
+    final Document? target = model ?? _lastTouchedModel;
+    if (target == null) return false;
+    return _invalidDeltaRefreshModels.remove(target);
   }
 
   Future<Object?> _provideOrNull(
@@ -288,10 +373,12 @@ class SemanticTokensService {
       if (provider is SemanticTokensDeltaProvider) {
         final SemanticTokensDeltaProvider deltaProvider =
             provider as SemanticTokensDeltaProvider;
-        final bool sameProvider = identical(provider, _lastProvider);
+        final _ModelSemanticTokensResponse? previous = _responseFor(model);
+        final bool sameProvider =
+            previous != null && identical(provider, previous.provider);
         result = await deltaProvider.provideDocumentSemanticTokensWithResultId(
           model,
-          sameProvider ? _lastResultId : null,
+          sameProvider ? previous.resultId : null,
           token,
         );
       } else {
@@ -313,6 +400,20 @@ class SemanticTokensService {
     }
     return result;
   }
+}
+
+/// 1:1: `_currentDocumentResponse`'s stored fields
+/// (`SemanticTokensResponse`: provider + resultId + raw data), one per model.
+class _ModelSemanticTokensResponse {
+  const _ModelSemanticTokensResponse({
+    required this.provider,
+    required this.resultId,
+    required this.rawData,
+  });
+
+  final SemanticTokensProvider provider;
+  final String? resultId;
+  final List<int> rawData;
 }
 
 /// Internal marker for a provider that threw

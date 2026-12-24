@@ -71,6 +71,7 @@ class SemanticTokens {
     required this.data,
     this.resultId,
     this.rawData = const <int>[],
+    this.legend,
   });
 
   /// Decoded tokens (the shape the port's view layer paints).
@@ -82,6 +83,32 @@ class SemanticTokens {
   /// Upstream `data`: the flat delta-encoded `Uint32Array` (5 integers per
   /// token: deltaLine, deltaStart, length, tokenType, tokenModifiers).
   final List<int> rawData;
+
+  /// The legend the answering provider declared (`getLegend()`), attached by
+  /// the token services.
+  ///
+  /// Port extension: upstream resolves styling per provider
+  /// (`SemanticTokensStylingService.getStyling(provider)`), so the legend of
+  /// the provider whose result won is what `rawData`'s token-type indexes and
+  /// modifier bits refer to. Carrying it on the result lets a driver that was
+  /// handed one fixed `SemanticTokenStyling` restyle the result with the
+  /// winner's legend (see `SemanticTokenStyling.withLegend`). `null` when the
+  /// result did not come from one of the services (providers, direct
+  /// construction), in which case the driver's own styling legend is used.
+  final SemanticTokensLegend? legend;
+
+  /// A copy of this result stamped with [legend].
+  ///
+  /// Returns `this` when [legend] is already the attached legend (identity).
+  SemanticTokens withLegend(SemanticTokensLegend legend) =>
+      identical(this.legend, legend)
+      ? this
+      : SemanticTokens(
+          data: data,
+          resultId: resultId,
+          rawData: rawData,
+          legend: legend,
+        );
 }
 
 /// 1:1: `SemanticTokensEdit` (`languages.ts:2547`).

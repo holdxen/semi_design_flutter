@@ -90,6 +90,7 @@ void main() {
     bool Function()? hasProvider,
     bool Function()? hasComplete,
     List<Range> Function()? visibleRanges,
+    List<Range> Function()? visibleRangesPlusViewportAboveBelow,
     Future<SemanticTokens?> Function(Range, CancellationToken)?
     requestRangeTokens,
     void Function()? onDidChange,
@@ -102,6 +103,8 @@ void main() {
       styling: _styling(),
       requestRangeTokens: requestRangeTokens,
       visibleRanges: visibleRanges ?? () => <Range>[Range(1, 1, 3, 11)],
+      visibleRangesPlusViewportAboveBelow:
+          visibleRangesPlusViewportAboveBelow,
       isEnabled: isEnabled,
       hasProvider: hasProvider ?? () => true,
       hasCompleteSemanticTokens: hasComplete ?? () => false,
@@ -280,6 +283,115 @@ void main() {
         expect(driver.hasSomeSemanticTokens, isFalse);
       },
     );
+  });
+
+  group('per-provider styling and visible ranges', () {
+    test('a result carrying the answering provider legend is styled with '
+        'that legend, not the driver construction legend', () async {
+      // Upstream merges the styling from the provider that answered
+      // (`const styling = this._semanticTokensStylingService.getStyling(provider)`
+      // in viewportSemanticTokens.ts:179-181); the port's service stamps
+      // `provider.getLegend()` on the winning tokens (`SemanticTokens.legend`).
+      // Here the driver's own styling says index 0 is `class` (green), while
+      // the result's legend says index 0 is `function` (red).
+      final SemanticTokensLegend driverLegend = const SemanticTokensLegend(
+        tokenTypes: <String>['class'],
+      );
+      final SemanticTokensLegend providerLegend = const SemanticTokensLegend(
+        tokenTypes: <String>['function'],
+      );
+      rendering = SemanticTokensViewportRendering(
+        model: model,
+        languageId: 'dart',
+        styling: SemanticTokenStyling(
+          legend: driverLegend,
+          rules: <SemanticTokenStyleRule>[
+            SemanticTokenStyleRule.fromColorEntry('class', 0xFF00FF00),
+            SemanticTokenStyleRule.fromColorEntry('function', 0xFFFF0000),
+          ],
+        ),
+        requestRangeTokens: (Range range, CancellationToken token) async =>
+            SemanticTokens(
+              data: <SemanticToken>[
+                const SemanticToken(
+                  line: 0,
+                  character: 0,
+                  length: 5,
+                  tokenType: 'function',
+                ),
+              ],
+              rawData: <int>[0, 0, 5, 0, 0],
+              legend: providerLegend,
+            ),
+        visibleRanges: () => <Range>[Range(1, 1, 1, 11)],
+      );
+      await rendering!.refresh();
+      expect(rendering!.lineTokensFor(1).single.style.foreground, 0xFFFF0000);
+      final List<SyntaxSpan> merged = rendering!.mergeIntoLine(
+        1,
+        'class A {}',
+        <SyntaxSpan>[
+          const SyntaxSpan(start: 0, end: 10, foreground: 0xFF333333),
+        ],
+      );
+      expect(merged.first.foreground, 0xFFFF0000);
+    });
+
+    test('a result without a legend keeps the driver styling', () async {
+      // Custom `requestRangeTokens` callbacks construct tokens directly (no
+      // service), so no provider legend is attached: the construction-time
+      // styling is used, as before.
+      final SemanticTokensViewportRendering driver = build(
+        visibleRanges: () => <Range>[Range(1, 1, 1, 11)],
+        requestRangeTokens: (Range range, CancellationToken token) async =>
+            _classToken(length: 5),
+      );
+      await driver.refresh();
+      expect(driver.lineTokensFor(1).single.style.foreground, 0xFF00FF00);
+    });
+
+    test('the expanded visible-ranges callback takes precedence over the '
+        'one-row-overscan visibleRanges callback', () async {
+      // Upstream `_tokenizeViewportNow` requests
+      // `editor.getVisibleRangesPlusViewportAboveBelow()`
+      // (viewportSemanticTokens.ts:160), not the plain visible ranges.
+      final List<Range> requested = <Range>[];
+      final SemanticTokensViewportRendering driver = build(
+        visibleRanges: () => <Range>[Range(1, 1, 1, 11)],
+        visibleRangesPlusViewportAboveBelow: () =>
+            <Range>[Range(2, 1, 3, 11), Range(5, 1, 5, 11)],
+        requestRangeTokens: (Range range, CancellationToken token) async {
+          requested.add(range);
+          return _classToken(line: range.startLineNumber - 1, length: 5);
+        },
+      );
+      await driver.refresh();
+      expect(
+        requested,
+        <Range>[Range(2, 1, 3, 11), Range(5, 1, 5, 11)],
+      );
+      expect(driver.lineTokensFor(1), isEmpty);
+      expect(driver.lineTokensFor(2).single.endCharacter, 5);
+    });
+
+    test('a driver built with only the expanded visible-ranges callback '
+        'still requests its ranges', () async {
+      final List<Range> requested = <Range>[];
+      rendering = SemanticTokensViewportRendering(
+        model: model,
+        languageId: 'dart',
+        styling: _styling(),
+        requestRangeTokens: (Range range, CancellationToken token) async {
+          requested.add(range);
+          return _classToken(line: range.startLineNumber - 1, length: 5);
+        },
+        visibleRangesPlusViewportAboveBelow: () =>
+            <Range>[Range(1, 1, 2, 11)],
+      );
+      await rendering!.refresh();
+      expect(requested, <Range>[Range(1, 1, 2, 11)]);
+      expect(rendering!.hasSomeSemanticTokens, isTrue);
+    });
   });
 
   group('scheduling and disposal', () {

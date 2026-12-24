@@ -15,6 +15,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/commands/quick_access.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
@@ -180,6 +181,9 @@ Future<Position?> _currentSelection(WidgetTester tester) async {
 }
 
 void main() {
+  // Shared accepted-input memory starts empty for each test.
+  setUp(QuickAccessMemory.shared.clear);
+
   testWidgets(
     'fuzzy subsequence filtering matches anywhere in the symbol name',
     (WidgetTester tester) async {
