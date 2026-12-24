@@ -39,8 +39,8 @@
 //
 // The port implements a contained wave143 slice in `css_navigation.dart` /
 // `css_navigation_ast.dart` / `css_scss_less_parser.dart`-AST adapters;
-// covered cases assert exact upstream parity, `covered:false` fixtures are
-// documented parser-shape deviations the test asserts still differ.
+// every case asserts exact upstream parity. Wave147 closed the last
+// `covered:false` fixture (LESS block-level `&:extend(.foo);`).
 //
 // Usage (from anywhere):
 //   node test/monaco/languages/css/tools/capture_scss_less_navigation.mjs
@@ -479,7 +479,7 @@ const FIXTURES = [
       '.bar:extend(.foo) { color: blue; }\n',
   },
 
-  // ---- LESS `&:extend(...)` inside a block (documented parser-shape deviation) ----
+  // ---- LESS `&:extend(...)` inside a block ----
   {
     name: 'less_extend_block',
     language: 'less',
@@ -497,13 +497,6 @@ const FIXTURES = [
       '.a { color: @map[key]; }\n',
   },
 ];
-
-// Fixtures whose upstream result the port deliberately does not claim yet;
-// the Dart test asserts they still differ (and tells you to promote them).
-const DEVIATION_NOTES = {
-  less_extend_block:
-    'LESS block-level `&:extend(.foo);` inside a declarations block does not parse as an extend in the completion parser (the block is unclosed and the extend is dropped), so upstream ExtendsReference target navigation is missing there; selector-level `.bar:extend(.foo)` is covered.',
-};
 
 function captureFixture(fixture) {
   const service = createService(fixture.language);
@@ -552,22 +545,19 @@ const reference = {
     notes: [
       'Every character offset of every fixture is captured (allPositions), one case per position, with the full navigation result.',
       'Upstream navigation walks the SCSS/LESS parser AST through parser/cssSymbolScope.js: variable declarations/parameters/loop bindings in Declarations scopes; @mixin/@function identifiers as Mixin/Function symbols; MixinReference/function identifiers carry referenceTypes; FunctionArgument named-argument Variables; Interpolation promoted to its parent in findSymbolFromNode; FunctionParameter/FunctionArgument scope redirection in internalFindSymbol.',
-      'covered:false fixtures are documented parser-shape deviations (nested properties, @media/@supports preludes, module namespaces, @at-root, @extend !optional, LESS guards/namespaces/:extend/lookups); the test asserts they still differ and names the note.',
+      'wave147 closed the last parser-shape deviation (LESS block-level `&:extend(.foo);`); every captured fixture now matches upstream, so there are no covered:false navigation fixtures.',
     ],
   },
   fixtures: FIXTURES.map((fixture) => {
     const { positions, cases } = captureFixture(fixture);
-    const note = DEVIATION_NOTES[fixture.name];
-    const entry = {
+    return {
       name: fixture.name,
       language: fixture.language,
       text: fixture.text,
       positions,
-      covered: note === undefined,
+      covered: true,
       cases,
     };
-    if (note !== undefined) entry.note = note;
-    return entry;
   }),
 };
 
@@ -585,9 +575,6 @@ function serialize(value) {
         `      "text": ${JSON.stringify(fixture.text)},`,
         `      "positions": ${JSON.stringify(fixture.positions)},`,
         `      "covered": ${JSON.stringify(fixture.covered)},`,
-        fixture.note !== undefined
-          ? `      "note": ${JSON.stringify(fixture.note)},`
-          : null,
         '      "cases": [',
         cases,
         '      ]',

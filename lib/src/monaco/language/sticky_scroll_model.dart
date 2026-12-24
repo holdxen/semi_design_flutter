@@ -63,16 +63,27 @@
 //    outline provider mirrors that retry itself (`computeOutlineGroups`); the
 //    editor additionally re-queries on the registry `onDidChange`, like
 //    upstream's `documentSymbolProvider.onDidChange(() => this.update())`.
-//  * The folding-model provider is VALID whenever a folding source exists
-//    (`isProviderValid`), even when that source returns zero ranges: upstream
+//  * Folding-source validity (see `sticky_folding_source.dart`): upstream
 //    `StickyModelFromCandidateFoldingProvider.isModelValid` only rejects
-//    `null`, so an empty `FoldingRegions` result builds a valid empty sticky
-//    model and the chain stops instead of falling through to indentation.
-//    The port's sticky chain has no folding-range provider of its own: the
-//    view passes `isProviderValid` true when the host supplied an explicit
-//    range list or a matching `FoldingRangeService` provider exists. An empty
-//    host list means "this editor has no folding source" (INVALID, try
-//    indentation).
+//    `null`, so a present folding source that yields zero ranges still builds
+//    a VALID empty sticky model and the chain stops instead of falling through
+//    to indentation. What is INVALID is an *absent* source: upstream
+//    `StickyModelFromCandidateSyntaxFoldingProvider` is built from
+//    `FoldingController.getFoldingRangeProviders` and its `SyntaxRangeProvider`
+//    has no indentation fallback, so a provider set where every provider
+//    returned `null` (`collectSyntaxRanges` -> `null`) is INVALID. The port
+//    models this with a nullable source: `StickyModelFromFoldingProvider.regions`
+//    returns `null` for INVALID and any list (including `const []`) for a
+//    valid source; `StickyFoldingSource` / `stickyFoldingSourceFromExplicitRanges`
+//    / `computeStickyFoldingProviderSource` / `resolveStickyFoldingSource`
+//    expose the same semantics for the editor:
+//      - an explicit host folding model (`foldingRegions` / `collapsedRegions`)
+//        is present even when empty, so an explicit `foldingRegions: []` is a
+//        VALID empty model and must not fall back to indentation;
+//      - "no source" means no host list and no matching folding-range
+//        provider, or matching providers whose every result was `null`
+//        (`FoldingRangeService.provideFoldingRangesOrNull` -> `null`), which
+//        is INVALID and tries indentation.
 //  * The indentation model is always VALID (upstream `IndentRangeProvider`
 //    never returns null): zero scopes produce a valid empty sticky model.
 //    It is computed from the latest document content each time the chain runs
@@ -85,10 +96,9 @@
 //    indentation scan, `computeIndentLevel`, `offSide`, `foldingRules.markers`
 //    (`#region`/`#endregion`), the `editor.foldingMaximumRegions` cap, and the
 //    `FoldingRegions` parent indices (see [stickyElementFromIndentationScopes]).
-//    Wiring residual: the editor view's `_stickyIndentationScopes` calls
-//    `computeIndentationScopes(lines, tabSize: tabSize)` without the language's
-//    `foldingRules` or the editor's `foldingMaximumRegions`, so the live editor
-//    currently uses upstream's defaults (offSide false, no markers, 5000).
+//    The editor view's `_stickyIndentationScopes` forwards the language's
+//    `foldingRules` and the editor's `foldingMaximumRegions` and keys its cache
+//    on both, so the live indentation model matches these defaults.
 import 'dart:async';
 
 import '../controller/monaco_editor_controller.dart';
@@ -96,6 +106,7 @@ import '../textbuffer/folding_model.dart';
 import 'document_symbol.dart';
 import 'language_configuration.dart';
 import 'language_features.dart';
+import 'sticky_folding_source.dart';
 
 /// Upstream `StickyRange`: the line span a sticky element covers.
 ///
@@ -1227,7 +1238,33 @@ class StickyModelFromFoldingProvider extends StickyModelCandidateProvider {
     this.isProviderValid,
   });
 
-  final List<FoldingRegion> Function() regions;
+  /// Creates the sticky folding candidate from a resolved
+  /// [StickyFoldingSource] (see `sticky_folding_source.dart`).
+  ///
+  /// `source().regions` is `null` for [StickyFoldingSource.absent] (INVALID,
+  /// the chain tries indentation) and any list — including an explicitly
+  /// empty one — for a present source (VALID empty model).
+  factory StickyModelFromFoldingProvider.fromSource({
+    required StickyFoldingSource Function() source,
+    required int Function() versionId,
+    required String Function() languageId,
+  }) => StickyModelFromFoldingProvider(
+    regions: () => source().regions,
+    versionId: versionId,
+    languageId: languageId,
+  );
+
+  /// Reads the folding source's regions for one provider run.
+  ///
+  /// Upstream `createModelFromProvider` resolves to `FoldingRegions | null`.
+  /// `null` is the INVALID case (no folding source: no explicit host range
+  /// list, no matching provider, or every matching provider returned `null`)
+  /// and makes the chain fall through to indentation. Any non-null list —
+  /// including an explicitly empty `<FoldingRegion>[]` — is a present source:
+  /// upstream `sanitizeRanges([])` still returns a (empty) `FoldingRegions`
+  /// and `isModelValid` only rejects `null`, so a VALID empty sticky model is
+  /// built and the chain stops.
+  final List<FoldingRegion>? Function() regions;
   final int Function() versionId;
   final String Function() languageId;
 
@@ -1235,7 +1272,14 @@ class StickyModelFromFoldingProvider extends StickyModelCandidateProvider {
   /// this editor have a folding source at all (a syntax folding-range
   /// provider, or the port's explicit host range list)? A missing source is
   /// INVALID; a source that returns zero ranges is still VALID (`isModelValid`
-  /// upstream only rejects `null`). Null treats the source as present.
+  /// upstream only rejects `null`).
+  ///
+  /// Legacy hook for the editor's existing wiring: it is evaluated before
+  /// [regions], and null skips the check. New wiring should express validity
+  /// through [regions] returning `null` (for example
+  /// `() => stickyFoldingSource.regions` from
+  /// [resolveStickyFoldingSource]) instead of an `isProviderValid` bool, so
+  /// presence is not inferred from the list being non-empty.
   final bool Function()? isProviderValid;
 
   StickyModel? _stickyModel;
@@ -1250,7 +1294,26 @@ class StickyModelFromFoldingProvider extends StickyModelCandidateProvider {
     // Upstream `computeStickyModel`: `!this.isProviderValid()` -> `_invalid()`
     // (clears the previous model) and the chain tries the next provider.
     if (isProviderValid != null && !isProviderValid!()) return null;
-    return buildModelFromRegions(regions());
+    final List<FoldingRegion>? source = regions();
+    // Upstream `createModelFromProvider` -> `null`, `isModelValid(null)` false:
+    // INVALID, the chain tries the next provider (indentation).
+    if (source == null) return null;
+    return buildModelFromRegions(source);
+  }
+
+  /// Builds and records the model for [source].
+  ///
+  /// An absent source is INVALID (clears the previous model and returns null);
+  /// a present source builds a valid model even when its region list is empty.
+  /// The view's synchronous fallback can use this while the async chain is
+  /// still running.
+  StickyModel? buildModelFromSource(StickyFoldingSource source) {
+    final List<FoldingRegion>? sourceRegions = source.regions;
+    if (sourceRegions == null) {
+      _stickyModel = null;
+      return null;
+    }
+    return buildModelFromRegions(sourceRegions);
   }
 
   /// Builds and records the model from [regions]; also used by the view's

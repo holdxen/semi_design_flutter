@@ -10,8 +10,9 @@
 > （不搬 DOM、不做双轨、不做 1:1 移植），v3 的范围过小，本文按实际源码体量重新拆解。
 > 计划以**一名全职工程师**为估算单位，不含设计、产品等待时间。
 
-> **当前执行状态（2026-12-16 收尾稿）**：M0–M9 基础能力完成；M10 基础渲染与 inline 交互完成；M11 基础交付完成。
-> 自动化测试 **995 passed / 118 skipped**，`flutter analyze` 0 errors / 0 warnings，`tool/monaco_ci.sh`（test/analyze/benchmark/example analyze）通过；
+> **当前执行状态（2026-12-16 收尾稿快照；非当前计数）**：M0–M9 基础能力完成；M10 基础渲染与 inline 交互完成；M11 基础交付完成。
+> 自动化测试 **995 passed / 118 skipped（2026-12-16 快照）**，`flutter analyze` 0 errors / 0 warnings，`tool/monaco_ci.sh`（test/analyze/benchmark/example analyze）通过；
+> 当前验证（2026-12-24，wave146 后）：`flutter test test/monaco` **21275 passed / 137 skipped / 0 failed**，选项注册表 **189 spec = 87/19/83**，独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE；见 `docs/monaco_parity/status.md` 与 `docs/porting_audit/monaco_summary.md`。
 > 100k 行单行编辑的 ViewModel 更新由 47.09ms 降到约 0.15ms（identity 路径）。明细见
 > `docs/monaco_editor_baseline.md`、`docs/monaco_parity/status.md` 与 `docs/monaco_editor_release_checklist.md`。
 >

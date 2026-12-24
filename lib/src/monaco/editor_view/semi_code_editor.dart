@@ -110,6 +110,7 @@ import '../language/inline_completion.dart';
 import '../language/language_configuration.dart'
     show
         CharacterPair,
+        FoldingRules,
         LanguageConfiguration,
         LanguageConfigurationService,
         defaultLanguageConfigurations;
@@ -2612,6 +2613,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   int? _stickyIndentationScopesVersion;
   String? _stickyIndentationScopesLanguageId;
   int? _stickyIndentationScopesTabSize;
+  /// `languageConfiguration.foldingRules` (`offSide` / `markers`) and
+  /// `editor.foldingMaximumRegions` the cached indentation scopes were computed
+  /// with. Part of the scope-cache key; [_onLanguageConfigurationChanged] also
+  /// drops the cache so a replaced configuration recomputes immediately.
+  FoldingRules? _stickyIndentationScopesFoldingRules;
+  int? _stickyIndentationScopesFoldingMaximumRegions;
 
   /// Per-build cache of the rendered sticky rows: `_stickyLines()` is called
   /// from the build method and from the sticky focus commands, and the model
@@ -6348,6 +6355,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///  * `folding.ts:250`: `editor.onDidChangeModelLanguageConfiguration(() =>
   ///    onFoldingStrategyChanged())` — recreate the range provider and
   ///    recompute (`foldingRules` live in the configuration).
+  ///  * `stickyScrollModelProvider.ts:369-388`: the indentation candidate's
+  ///    `IndentRangeProvider` reads the model's language configuration
+  ///    `foldingRules` (`offSide` / `markers`), so the cached indentation
+  ///    scopes (and the model built from them) are dropped and the next build
+  ///    recomputes them with the replacement configuration.
   ///  * `bracketMatching.ts:159-163`: `_lastBracketsData = []` and
   ///    `_updateBracketsSoon.schedule()`. The port computes bracket highlights
   ///    in `_decorations()` from the current configuration and caches nothing,
@@ -6361,6 +6373,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _onLanguageConfigurationChanged() {
     if (!mounted) return;
     if (_foldingFromComputed) _scheduleFoldingRanges();
+    // `foldingRules` (offSide / markers) belong to the language configuration:
+    // drop the cached indentation scopes and their derived model so the next
+    // build recomputes the sticky indentation tree for the new configuration.
+    _stickyIndentationScopesCache = null;
+    _stickyIndentationScopesVersion = null;
+    _stickyIndentationScopesLanguageId = null;
+    _stickyIndentationScopesTabSize = null;
+    _stickyIndentationScopesFoldingRules = null;
+    _stickyIndentationScopesFoldingMaximumRegions = null;
+    _stickyIndentationModelSource = null;
+    _stickyIndentationModel = null;
     _syncMinimapSectionHeaderSnapshot();
     // `stop()` + `schedule(0)`: cancels a pending content debounce and
     // replaces it with an immediate run. The previous headers stay visible
@@ -6654,6 +6677,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Widget _buildFoldControls({
     required double glyphWidth,
     required double gutterWidth,
+    double leftInset = 0,
   }) {
     if (!_options.folding) {
       return const SizedBox.shrink();
@@ -6743,7 +6767,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                     ),
                   );
                   return Positioned(
-                    left: glyphWidth + gutterWidth - 16,
+                    // Upstream `editorOptions.ts:3099-3105`: with the minimap
+                    // on the left the glyph margin and line numbers shift
+                    // right by `minimapWidth`; the fold-control layer is in
+                    // editor-root coordinates, while the gutter was laid out
+                    // in the Row after the minimap, so add the same inset.
+                    left: leftInset + glyphWidth + gutterWidth - 16,
                     top: top,
                     width: 16,
                     height: rowHeight,
@@ -6767,7 +6796,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               // the expanded icons. `opaque: false` keeps the region from
               // blocking gutter taps while still tracking the pointer.
               Positioned(
-                left: glyphWidth,
+                left: leftInset + glyphWidth,
                 top: 0,
                 width: gutterWidth,
                 bottom: 0,
@@ -9681,9 +9710,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Positions the sticky context menu at the secondary press, clamped inside
   /// the editor viewport like `_positionedContextMenu`. The sticky widget
   /// spans the glyph margin + line-number gutter + content area (its Positioned
-  /// is `left: 0, right: minimapWidth`), so the horizontal clamp uses the outer
-  /// viewport width rather than the content-only `_scroll.viewportWidth`.
-  Widget _positionedStickyContextMenu() {
+  /// is `left: 0, right: minimapWidth` on the right and
+  /// `left: minimapWidth, right: 0` on the left), so the horizontal clamp uses
+  /// the sticky host's width rather than the content-only
+  /// `_scroll.viewportWidth`. The press position is in the sticky host's
+  /// coordinate space, so [leftInset] (the minimap width when `side: left`) is
+  /// added to translate it back into the editor-root Stack where the menu is
+  /// positioned.
+  Widget _positionedStickyContextMenu({double leftInset = 0}) {
     final Offset? position = _stickyContextMenuPosition;
     if (position == null) return const SizedBox.shrink();
     final int itemCount = _stickyContextMenuItems().length;
@@ -9693,7 +9727,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _gutterWidth() +
         (_options.glyphMargin ? _metrics.lineHeight : 0);
     final double viewportHeight = _scroll.viewportHeight;
-    final double left = position.dx.clamp(0, math.max(0, viewportWidth - 196));
+    final double left =
+        leftInset + position.dx.clamp(0, math.max(0, viewportWidth - 196));
     final double top = position.dy.clamp(
       0,
       math.max(0, viewportHeight - naturalHeight),
@@ -25185,19 +25220,37 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   /// Indentation scopes for the current document, cached per document version,
-  /// language and tab size. This stands in for upstream `IndentRangeProvider`
-  /// (`computeIndentationScopes`); the scope ends give the Shift+Click target
-  /// and the "last visible line" test the same meaning as a folding model.
+  /// language, tab size, language-configuration folding rules and
+  /// `editor.foldingMaximumRegions`. This stands in for upstream
+  /// `IndentRangeProvider` (`computeIndentationScopes`); the scope ends give the
+  /// Shift+Click target and the "last visible line" test the same meaning as a
+  /// folding model.
+  ///
+  /// Upstream `IndentRangeProvider.compute` (`indentRangeProvider.ts:29-34`)
+  /// reads `model.getOptions().tabSize`, the model's language configuration
+  /// `foldingRules` (`offSide` / `markers`, `languageConfiguration.ts`) and
+  /// `RangesLimitReporter.limit` = `editor.foldingMaximumRegions`; the port
+  /// forwards all three so the live sticky indentation tree matches the model.
+  /// The folding rules come from `controller.languageConfiguration`, which
+  /// rebuilds on a language-configuration change and triggers
+  /// [_onLanguageConfigurationChanged], dropping this cache.
   List<StickyRange> _stickyIndentationScopes() {
     final Document doc = _controller.model;
     final int tabSize = _controller.tabSize;
     final int version = doc.getVersionId();
     final String languageId = _controller.languageId;
+    final FoldingRules? foldingRules =
+        _controller.languageConfiguration?.foldingRules;
+    final int foldingMaximumRegions =
+        _controller.options.foldingMaximumRegions;
     final List<StickyRange>? cached = _stickyIndentationScopesCache;
     if (cached != null &&
         _stickyIndentationScopesVersion == version &&
         _stickyIndentationScopesLanguageId == languageId &&
-        _stickyIndentationScopesTabSize == tabSize) {
+        _stickyIndentationScopesTabSize == tabSize &&
+        identical(_stickyIndentationScopesFoldingRules, foldingRules) &&
+        _stickyIndentationScopesFoldingMaximumRegions ==
+            foldingMaximumRegions) {
       return cached;
     }
     final List<String> lines = <String>[
@@ -25207,11 +25260,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final List<StickyRange> scopes = computeIndentationScopes(
       lines,
       tabSize: tabSize,
+      foldingRules: foldingRules,
+      foldingMaximumRegions: foldingMaximumRegions,
     );
     _stickyIndentationScopesCache = scopes;
     _stickyIndentationScopesVersion = version;
     _stickyIndentationScopesLanguageId = languageId;
     _stickyIndentationScopesTabSize = tabSize;
+    _stickyIndentationScopesFoldingRules = foldingRules;
+    _stickyIndentationScopesFoldingMaximumRegions = foldingMaximumRegions;
     return scopes;
   }
 
@@ -26560,6 +26617,40 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return value.clamp(1, 3).toInt();
   }
 
+  /// `editor.minimap.size` (default `proportional`, `editorOptions.ts:3579`):
+  /// upstream's `stringSet` validator falls back to the default for an
+  /// unknown/absent value, which `minimapSizeFromOption` mirrors. Forwarded to
+  /// `EditorMinimap`; `proportional` keeps the port's scrolling window, while
+  /// `fill`/`fit` drive the contained `computeMinimapLayout` math.
+  MinimapSize get _minimapSize => minimapSizeFromOption(_minimapOption('size'));
+
+  /// `editor.minimap.side` (default `right`, `editorOptions.ts:3576`).
+  /// `left` moves the minimap strip before the glyph margin + line-number
+  /// gutter in the editor Row and shifts the gutter-relative overlays right by
+  /// the minimap width (upstream `editorOptions.ts:3099-3105`:
+  /// `glyphMarginLeft`/`lineNumbersLeft`/`decorationsLeft`/`contentLeft`
+  /// `+= minimapWidth`).
+  MinimapSide get _minimapSide => minimapSideFromOption(_minimapOption('side'));
+
+  /// `editor.minimap.showSlider` (default `mouseover`, `editorOptions.ts:3585`):
+  /// `always` paints the slider permanently; `mouseover` shows it on hover,
+  /// while dragging and for 500ms after a scroll. The live hover/drag/scroll
+  /// state is owned by `EditorMinimap` itself (it listens to `scroll` and its
+  /// own pointer events and passes `pointerOver`/`sliderActive`/
+  /// `sliderScrolling` to `MinimapPainter`), so forwarding the option is what
+  /// makes it work live; the host has no separate minimap pointer state.
+  MinimapShowSlider get _minimapShowSlider =>
+      minimapShowSliderFromOption(_minimapOption('showSlider'));
+
+  /// `editor.minimap.autohide` (default `none`, `editorOptions.ts:3586`):
+  /// `mouseover` hides the whole map unless the pointer is over it; `scroll`
+  /// shows it for 500ms after a scroll (kept while hovered, ignoring pointer
+  /// input while hidden). Like [showSlider], `EditorMinimap` owns the live
+  /// visibility state (`_pointerOver`/`_autohideScrollActive`) and passes
+  /// `autohideScrollActive` to `MinimapPainter`.
+  MinimapAutohide get _minimapAutohide =>
+      minimapAutohideFromOption(_minimapOption('autohide'));
+
   /// `editor.minimap.showRegionSectionHeaders` (default true).
   bool get _showRegionSectionHeaders =>
       _minimapOption('showRegionSectionHeaders') != false;
@@ -27196,6 +27287,95 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     required List<MonacoContentWidget> contentWidgets,
     required List<MonacoOverlayWidget> overlayWidgets,
   }) {
+    // `editor.minimap.side: 'left'` puts the minimap strip before the glyph
+    // margin + line-number gutter in the Row and shifts everything the gutters
+    // inflate to the right by `minimapWidth` (upstream `editorOptions.ts:3099-
+    // 3105`: `glyphMarginLeft`/`lineNumbersLeft`/`decorationsLeft`/
+    // `contentLeft` `+= minimapWidth`; the minimap itself sits at
+    // `minimapLeft = 0`, `editorOptions.ts:2999`). The Row's leading minimap
+    // slot moves the gutter and content, and the editor-root overlays (fold
+    // controls, sticky scroll, sticky context menu) take the same inset.
+    final MinimapSide minimapSide = options.minimap
+        ? _minimapSide
+        : MinimapSide.right;
+    final bool minimapOnLeft =
+        options.minimap && minimapSide == MinimapSide.left;
+    final double minimapLeftInset = minimapOnLeft ? minimapWidth : 0;
+    final Widget? minimapWidget = options.minimap
+        // `EditorMinimap` owns the live hover/drag/scroll visibility state
+        // (`showSlider` / `autohide`, upstream `minimap.ts:1375-1450,
+        // 1608-1621`), but its whole-map `Opacity` is computed from that state
+        // in the widget's `build` (the inner `ListenableBuilder` only repaints
+        // the canvas). Rebuilding the widget on every scroll makes the
+        // `autohide: scroll` `.active` state visible on the same frame instead
+        // of waiting for a host state change (a fresh `EditorMinimap` instance
+        // is required for its `State.build` to run).
+        ? ListenableBuilder(
+            listenable: _scroll,
+            builder: (BuildContext context, Widget? child) => Listener(
+              onPointerDown: (PointerDownEvent event) {
+                if ((event.buttons & kSecondaryButton) == 0) return;
+                _showScrollbarContextMenu(event.localPosition);
+              },
+              child: EditorMinimap(
+                document: document,
+                scroll: _scroll,
+                colors: _theme.colors,
+                width: minimapWidth,
+                lineHeight: _metrics.lineHeight,
+                metrics: _metrics,
+                lineHeights: _lineHeights,
+                viewZoneController: _mergedViewZones,
+                viewModel: _viewModel,
+                tokensColorTracker:
+                    MinimapTokensColorTracker.forRegistry(_monaco.tokenizers),
+                // Resolve minimap token scopes against the token theme the
+                // code is painted with: a custom `TextMateCodeTheme`'s
+                // compiled theme provider when the highlighter exposes one,
+                // otherwise the minimap keeps its global theme fallback.
+                tokenThemeProvider: _minimapTokenThemeProvider,
+                tokenThemeColorMap: _minimapTokenThemeColorMap,
+                sectionHeaders: _minimapSectionHeaders(),
+                sectionHeaderFontSize: _sectionHeaderFontSize,
+                sectionHeaderLetterSpacing: _sectionHeaderLetterSpacing,
+                // Nested `editor.minimap.*`: read from
+                // `extraOptions['minimap']` (upstream-shaped overrides) with
+                // the upstream defaults when absent (`renderCharacters: true`,
+                // `maxColumn: 120`, `scale: 1`, `size: proportional`,
+                // `side: right`, `showSlider: mouseover`, `autohide: none`),
+                // validated like `EditorMinimap.validate` in
+                // `editorOptions.ts` (`stringSet` parsers fall back to the
+                // default for unknown values).
+                renderCharacters: _minimapRenderCharacters,
+                maxColumn: _minimapMaxColumn,
+                scale: _minimapScale,
+                size: _minimapSize,
+                side: minimapSide,
+                showSlider: _minimapShowSlider,
+                autohide: _minimapAutohide,
+                // Upstream `editor.scrollBeyondLastLine` feeds the contained
+                // (`fill`/`fit`) line-count math (`computeContainedMinimapLineCount`,
+                // `editorOptions.ts:2815-2820`) and the contained slider's
+                // `logicalScrollHeight` (`minimap.ts:379-384`).
+                scrollBeyondLastLine: options.scrollBeyondLastLine,
+                // Upstream `minimap.ts:2173`: `this._model.getOptions().tabSize`;
+                // the port's effective editor/model tab size, which follows
+                // `editor.tabSize` unless `detectIndentation` changed it (the
+                // same value `MonacoEditorView` expands tabs with).
+                tabSize: _controller.tabSize,
+                // Per-editor `SemiCodeTheme.themeColors` (the active custom
+                // `theme:` when supplied, else the global semiTheme):
+                // resolves `minimap.foregroundOpacity` → `foregroundAlpha`
+                // even when `theme:` differs from the global theme, where
+                // `EditorMinimap`'s null default would read the global
+                // `MonacoThemes.currentTheme` table. `themeColors` also
+                // populates `_theme.colors.minimapBackground` for
+                // `minimap.background`.
+                themeColors: _theme.themeColors,
+              ),
+            ),
+          )
+        : null;
     return Stack(
       children: <Widget>[
         // CodeLens used to add a 22px top band here; lens rows are now
@@ -27207,6 +27387,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           content: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              // Minimap first when `side: left` (upstream `editorOptions.ts:
+              // 3099-3105` moves the gutter/content right by `minimapWidth`).
+              if (minimapOnLeft && minimapWidget != null) minimapWidget,
               if (options.glyphMargin)
                 EditorGlyphMargin(
                   document: document,
@@ -27921,71 +28104,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   },
                 ),
               ),
-              if (options.minimap)
-                // Upstream `mouseTarget.ts` `_hitTestMinimap` classifies a
-                // minimap press as `MouseTargetType.SCROLLBAR`. The
-                // minimap owns primary-pointer interaction, so its
-                // secondary presses are forwarded to the same handler as
-                // the scrollbars'.
-                Listener(
-                  onPointerDown: (PointerDownEvent event) {
-                    if ((event.buttons & kSecondaryButton) == 0) return;
-                    _showScrollbarContextMenu(event.localPosition);
-                  },
-                  child: EditorMinimap(
-                    document: document,
-                    scroll: _scroll,
-                    colors: _theme.colors,
-                    width: minimapWidth,
-                    lineHeight: _metrics.lineHeight,
-                    metrics: _metrics,
-                    lineHeights: _lineHeights,
-                    viewZoneController: _mergedViewZones,
-                    viewModel: _viewModel,
-                    tokensColorTracker:
-                        MinimapTokensColorTracker.forRegistry(_monaco.tokenizers),
-                    // Resolve minimap token scopes against the token theme the
-                    // code is painted with: a custom `TextMateCodeTheme`'s
-                    // compiled theme provider when the highlighter exposes one,
-                    // otherwise the minimap keeps its global theme fallback.
-                    tokenThemeProvider: _minimapTokenThemeProvider,
-                    tokenThemeColorMap: _minimapTokenThemeColorMap,
-                    sectionHeaders: _minimapSectionHeaders(),
-                    sectionHeaderFontSize: _sectionHeaderFontSize,
-                    sectionHeaderLetterSpacing: _sectionHeaderLetterSpacing,
-                    // Nested `editor.minimap.*`: read from
-                    // `extraOptions['minimap']` (upstream-shaped overrides) with
-                    // the upstream defaults when absent (`renderCharacters: true`,
-                    // `maxColumn: 120`, `scale: 1`), validated like
-                    // `EditorMinimap.validate` in `editorOptions.ts`.
-                    renderCharacters: _minimapRenderCharacters,
-                    maxColumn: _minimapMaxColumn,
-                    scale: _minimapScale,
-                    // Upstream `minimap.ts:2173`: `this._model.getOptions().tabSize`;
-                    // the port's effective editor/model tab size, which follows
-                    // `editor.tabSize` unless `detectIndentation` changed it (the
-                    // same value `MonacoEditorView` expands tabs with).
-                    tabSize: _controller.tabSize,
-                    // Per-editor `SemiCodeTheme.themeColors` (the active custom
-                    // `theme:` when supplied, else the global semiTheme):
-                    // resolves `minimap.foregroundOpacity` → `foregroundAlpha`
-                    // even when `theme:` differs from the global theme, where
-                    // `EditorMinimap`'s null default would read the global
-                    // `MonacoThemes.currentTheme` table. `themeColors` also
-                    // populates `_theme.colors.minimapBackground` for
-                    // `minimap.background`.
-                    themeColors: _theme.themeColors,
-                  ),
-                ),
+              // Upstream `mouseTarget.ts` `_hitTestMinimap` classifies a
+              // minimap press as `MouseTargetType.SCROLLBAR`. The minimap owns
+              // primary-pointer interaction, so its secondary presses are
+              // forwarded to the same handler as the scrollbars' (the
+              // `Listener` wrapping `EditorMinimap` above).
+              if (!minimapOnLeft && minimapWidget != null) minimapWidget,
             ],
           ),
         ),
-        _buildFoldControls(glyphWidth: glyphWidth, gutterWidth: gutterWidth),
+        _buildFoldControls(
+          glyphWidth: glyphWidth,
+          gutterWidth: gutterWidth,
+          leftInset: minimapLeftInset,
+        ),
         if (options.stickyScroll)
           Positioned(
             top: 0,
-            left: 0,
-            right: minimapWidth,
+            // Sticky scroll spans the gutter + content area; with the minimap
+            // on the left the host starts after the minimap strip and reaches
+            // the editor's right edge (the mirror of `right: minimapWidth`).
+            left: minimapLeftInset,
+            right: minimapOnLeft ? 0 : minimapWidth,
             // Sticky lines are interactive (click jumps to the line, like
             // Monaco's sticky scroll widget); do not wrap in IgnorePointer.
             child: ListenableBuilder(
@@ -28022,7 +28162,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             ),
           ),
         if (_stickyContextMenuPosition != null)
-          _positionedStickyContextMenu(),
+          _positionedStickyContextMenu(leftInset: minimapLeftInset),
         if (_unusualPrompt != null)
           Positioned.fill(
             child: _buildUnusualLineTerminatorsDialog(_unusualPrompt!),

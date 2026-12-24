@@ -1763,7 +1763,63 @@ class CssScssLessParser {
       if (reference != null) return reference;
     }
     if (_looksLikeNestedRule()) return _parseRuleSet(nested: true);
+    // LESS `_parseExtend`: a block-level `&:extend(.foo);` statement inside a
+    // declarations block. `_looksLikeNestedRule()` runs first (upstream
+    // `_tryParseRuleset(true)`), so `&:extend(.foo) { ... }` still becomes a
+    // ruleset; without a following `{` the extend parser takes over.
+    if (_isLessExtendBlockStart()) {
+      final CssExtendsReference? reference = _parseLessExtendBlock();
+      if (reference != null) return reference;
+    }
     return _parseDeclaration();
+  }
+
+  /// Whether the current tokens start a LESS block-level `&:extend(...)`
+  /// statement (`LESSParser._parseExtend`: `&` immediately followed by `:`,
+  /// `extend`, `(`). Whitespace after `:` / `extend` / `(` is accepted like
+  /// upstream's `acceptIdent` / `accept(ParenthesisL)`.
+  bool _isLessExtendBlockStart() {
+    if (!_isLess) return false;
+    final CssToken amp = _tokenAt(_index);
+    if (amp.type != CssTokenType.ampersand) return false;
+    final CssToken colon = _tokenAt(_index + 1);
+    if (colon.type != CssTokenType.colon || colon.start != amp.end) {
+      return false;
+    }
+    final CssToken extend = _tokenAt(_index + 2);
+    if (extend.type != CssTokenType.ident ||
+        extend.text.toLowerCase() != 'extend') {
+      return false;
+    }
+    return _tokenAt(_index + 3).type == CssTokenType.parenL;
+  }
+
+  /// Upstream `LESSParser._parseExtend` + `_completeExtends` at block level:
+  /// `&:extend(<selector list>)` becomes an `ExtendsReference` node spanning
+  /// `&` through `)`; the `;` is left for the declarations loop (upstream
+  /// `_needsSemicolonAfter` is true for `ExtendsReference`).
+  CssExtendsReference? _parseLessExtendBlock() {
+    if (!_isLess || !_isLessExtendBlockStart()) return null;
+    final CssToken amp = _advance(); // `&`
+    _advance(); // `:`
+    _advance(); // `extend`
+    _advance(); // `(`
+    final CssSelectorList? selectors = _parseSelectorList(nested: true);
+    if (selectors == null) {
+      _emitError(CssErrorCode.selectorExpected, _current);
+      return CssExtendsReference(
+        amp.start,
+        _lastEnd > amp.end ? _lastEnd : amp.end,
+      );
+    }
+    int end = _lastEnd;
+    if (_current.type == CssTokenType.parenR) {
+      end = _advance().end;
+    } else {
+      _emitError(CssErrorCode.rightParenthesisExpected, _current);
+      if (_lastEnd > end) end = _lastEnd;
+    }
+    return CssExtendsReference(amp.start, end);
   }
 
   /// Upstream LESS `_parsePlugin`: `@plugin "string";` — a string literal and a
@@ -2693,6 +2749,21 @@ class CssScssLessParser {
         parts.add(CssNode(CssNodeType.tagSelector, token.start, token.end));
         continue;
       }
+      if (_isScss &&
+          token.type == CssTokenType.delimiter &&
+          token.text == '-' &&
+          parts.isNotEmpty &&
+          !token.leadingWhitespace &&
+          _isInterpolationStartAt(_index + 1)) {
+        // SCSS `_parseIdent` / `_parseNestingSelector` consume the `-` that
+        // joins an interpolation segment to the previous identifier
+        // (`&-#{$x}`, `.#{$a}-#{$b}`). It is a standalone Delim token only
+        // when the next token is `#{` (otherwise the scanner folds it into
+        // the ident token, as in `&__elem` / `.foo-#{$x}-bar`).
+        _advance();
+        parts.add(CssNode(CssNodeType.tagSelector, token.start, token.end));
+        continue;
+      }
       if (_isInterpolationStart()) {
         if (parts.isNotEmpty && token.leadingWhitespace) break;
         if (_isLess) {
@@ -2923,6 +2994,18 @@ class CssScssLessParser {
         _advance();
         attribute.end = token.end;
         break;
+      }
+      if (_isScss && _isInterpolationStart()) {
+        // SCSS `_parseAttrib` -> `_parseIdent` accepts `#{...}` as the
+        // attribute name (`[#{$k}="x"]`). The interpolation's braces are not
+        // the ruleset body opener/closer, so skip the whole balanced
+        // interpolation before the raw attribute scan looks for `]`.
+        final int interpolationEnd = _interpolationEndIndex(_index);
+        while (!_atEnd && _index < interpolationEnd) {
+          final CssToken interpolationToken = _advance();
+          attribute.end = interpolationToken.end;
+        }
+        continue;
       }
       if (token.type == CssTokenType.curlyL ||
           token.type == CssTokenType.curlyR ||

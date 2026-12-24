@@ -31,10 +31,10 @@
 //     properties and LESS guards.
 //
 // The port implements a contained wave142 slice in `css_hover.dart` /
-// `css_selector_printing.dart` over `css_scss_less_parser.dart`; covered
-// cases assert exact upstream parity (contents + range), while the remaining
-// parser-shape gaps are captured as `covered:false` documented deviations and
-// asserted to still differ in `css_scss_less_hover_upstream_test.dart`.
+// `css_selector_printing.dart` over `css_scss_less_parser.dart`; every case
+// asserts exact upstream parity (contents + range). Wave147 closed the last
+// four parser-shape deviations (multiple selector interpolations,
+// `$a[#{$k}="x"]` attribute selectors, `&-#{$x}` suffix interpolation).
 //
 // Usage (from anywhere):
 //   node test/monaco/languages/css/tools/capture_scss_less_hover.mjs
@@ -306,19 +306,11 @@ fixture('scss_selector_interpolation', 'scss', '$name: foo;\n.#{$name} {\n  colo
 fixture('scss_selector_interpolation_list', 'scss', '$a: x;\n$b: y;\n.#{$a}-#{$b} {\n  color: red;\n}\n', [
   ['two_interps', '.#{$a}-#{$b}', '$a'],
   ['two_interps_second', '.#{$a}-#{$b}', '$b'],
-], {
-  covered: false,
-  note:
-    'SCSS selector interpolation splits at the first interpolation: the port selector node ends after `#{$a}` (`.#{$a}`, range 1..7) and the trailing `-#{$b}` is re-parsed as a ruleset, while upstream keeps one selector `.#{$a}-#{$b}` (same parser-shape deviation as the selection reference `scss_interp`); the second position falls outside any selector node.',
-});
+]);
 fixture('scss_attr_interpolation', 'scss', '$k: href;\n$a[#{$k}="x"] {\n  color: red;\n}\n', [
   ['attr', '#{$k}="x"]', '{$k}'],
   ['attr_name', '$a[#{$k}', '$a'],
-], {
-  residualProbes: new Set(['attr']),
-  note:
-    '`$a[#{$k}="x"]` starts with a `$` variable: the port parser takes `$a` as a variable declaration and re-parses `[#{$k}` as a selector, while upstream parses `$a` as the element name and `[#{$k}="x"]` as an attribute selector. The attribute-selector print rule itself is covered by `scss_attribute_*`.',
-});
+]);
 fixture('scss_at_root_selector', 'scss', '.foo {\n  @at-root .bar { color: red; }\n}\n', [
   ['at_root', '@at-root .bar', '@at-root'],
   ['bar', '@at-root .bar', '.bar'],
@@ -597,11 +589,7 @@ fixture('less_selector_interp_trailing', 'less', '@x: a;\n.foo-@{x}-bar { color:
 ]);
 fixture('scss_ampersand_suffix_interpolation', 'scss', '.block {\n  &-#{$x} { color: red; }\n}\n', [
   ['suffix_interp', '  &-#{$x}', '&-#{$x}'],
-], {
-  covered: false,
-  note:
-    'SCSS `&-#{$x}` suffix interpolation is not parsed: the port stops the `&` selector at `&-` (the `#{$x}` interpolation then opens a new at-rule/ruleset cascade), while upstream produces `<element class="block-#{$x}">` with `&-` as a `SelectorCombinator` followed by nested interpolation. Plain `&__elem` / `&--modifier` suffixes and selector interpolation are covered separately.',
-});
+]);
 
 // ---------------------------------------------------------------------------
 // Capture.
@@ -654,7 +642,7 @@ const reference = {
     notes: [
       'Captured from the shared CSSHover: SCSS/LESS differ only by parser AST (nesting selectors, placeholders, interpolation, @at-root, @extend, detached rulesets, mixins/functions/control statements, nested properties, LESS guards).',
       'wave142 covered cases: declaration/property hover (incl. SCSS nested properties whose upstream full name concatenates the parent declaration), selector printing (nesting & suffixes, placeholders, interpolation, attribute selectors, LESS :extend), SCSS @at-root selector printing (queries, trailing selectors, bare blocks, nested parent chains), @extend target hovers, @supports condition declaration hovers, at-rule data hovers, and the shared media/nested-parent selector expansion.',
-      'covered:false cases are documented parser-shape deviations (multiple selector interpolations `.#{$a}-#{$b}`, `$a`-prefixed attribute selectors, `&-#{$x}` suffix interpolation); the test asserts they still differ.',
+      'wave147 closed the last four parser-shape deviations (multiple selector interpolations `.#{$a}-#{$b}`, `$a[#{$k}="x"]` attribute selectors, `&-#{$x}` suffix interpolation): every captured case now matches upstream, so there are no covered:false hover cases.',
       'CSS sanity cases mirror the shared hover path (plus nested media/supports parent expansion and @supports condition declarations); the full 34-case CSS hover oracle remains in upstream_css_reference.json.',
     ],
   },

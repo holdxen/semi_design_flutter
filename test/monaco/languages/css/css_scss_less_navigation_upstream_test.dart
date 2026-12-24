@@ -58,12 +58,10 @@
 // `reference/upstream_scss_less_navigation_reference.json`: 34 fixtures /
 // 2,961 positions (CSS 3, SCSS 19, LESS 12), one case per character offset
 // with `definition`, `highlights` (range + kind), `references`,
-// `prepareRename` and `rename` (literal `RENAME_TO`). 33 fixtures are covered
-// at exact upstream parity; the single `covered:false` fixture
-// (`less_extend_block`) records a parser-shape gap (`&:extend(.foo);` inside
-// a declarations block is dropped by the completion parser) and the test
-// asserts it still differs. Dart never runs Node; every expectation here is
-// committed test data.
+// `prepareRename` and `rename` (literal `RENAME_TO`). All 34 fixtures are
+// covered at exact upstream parity; wave147 closed the last parser-shape gap
+// (LESS block-level `&:extend(.foo);` inside a declarations block).
+// Dart never runs Node; every expectation here is committed test data.
 
 import 'dart:convert';
 import 'dart:io';
@@ -1354,6 +1352,55 @@ void main() {
         target,
       );
     });
+
+    test('block-level &:extend targets resolve rule symbols', () {
+      const String text =
+          r'''.foo { color: red; }
+.qux { &:extend(.foo); }
+''';
+      final Range ruleSelector = _range(text, '.foo', inContext: '.foo {');
+      final Range target = _range(text, '.foo', inContext: '&:extend(.foo)');
+      final Range reference = _range(text, '&:extend(.foo)');
+      // LESS `_parseExtend` builds `ExtendsReference > Nodelist > Selector >
+      // SimpleSelector` for the block-level statement, so the target `.foo`
+      // resolves the `.foo` rule symbol like the selector-level form.
+      expect(
+        service.definition(
+          text,
+          _at(text, '.foo', inContext: '&:extend(.foo)'),
+        )!.range,
+        ruleSelector,
+      );
+      expect(
+        _highlightJson(
+          service.documentHighlights(text, _at(text, '.foo', inContext: '.foo {')),
+        ),
+        <Map<String, dynamic>>[
+          <String, dynamic>{'range': rangeList(ruleSelector), 'kind': 3},
+          <String, dynamic>{'range': rangeList(target), 'kind': 2},
+        ],
+      );
+      expect(
+        service.prepareRename(
+          text,
+          _at(text, '.foo', inContext: '&:extend(.foo)'),
+        ),
+        target,
+      );
+      // Positions on `&:extend(` itself highlight/rename the whole
+      // ExtendsReference span (upstream `getHighlightKind` = Read).
+      expect(
+        _highlightJson(
+          service.documentHighlights(
+            text,
+            _at(text, '&', inContext: '&:extend(.foo)'),
+          ),
+        ),
+        <Map<String, dynamic>>[
+          <String, dynamic>{'range': rangeList(reference), 'kind': 2},
+        ],
+      );
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -1424,10 +1471,8 @@ $c: red;
       final List<Map<String, dynamic>> deviations = fixtures
           .where((Map<String, dynamic> f) => f['covered'] == false)
           .toList();
-      expect(covered, hasLength(33));
-      expect(deviations, hasLength(1));
-      expect(deviations.single['name'], 'less_extend_block');
-      expect((deviations.single['note'] as String), isNotEmpty);
+      expect(covered, hasLength(34));
+      expect(deviations, isEmpty);
       for (final Map<String, dynamic> fixture in covered) {
         expect(fixture.containsKey('note'), isFalse);
       }
@@ -1479,17 +1524,6 @@ $c: red;
       expect(css, 3);
       expect(scss, 19);
       expect(less, 12);
-      // The deviation only concerns LESS block-level `&:extend(...)`.
-      expect(deviations.single['language'], 'less');
-    });
-
-    test('the deviation note names the missing parser feature', () {
-      final Map<String, dynamic> deviation = fixtures.firstWhere(
-        (Map<String, dynamic> f) => f['covered'] == false,
-      );
-      final String note = deviation['note'] as String;
-      expect(note, contains('&:extend(.foo)'));
-      expect(note, contains('ExtendsReference'));
     });
   });
 }

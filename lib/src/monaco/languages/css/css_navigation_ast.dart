@@ -655,16 +655,37 @@ class CssNavigationAst {
   /// SimpleSelector` tree (LESS class selectors keep the
   /// `SelectorInterpolation` name child instead of an `Identifier`).
   CssNavNode _lessExtendReference(CssNode part) {
-    final CssNavNode reference = CssNavNode(
-      CssNavType.extendsReference,
-      part.start,
+    return _lessExtendTargets(
+      CssNavNode(CssNavType.extendsReference, part.start, part.end),
+      part.start + ':extend('.length,
       part.end,
     );
-    final int innerStart = part.start + ':extend('.length;
+  }
+
+  /// LESS block-level `&:extend(...)` (`ExtendsReference` under
+  /// `Declarations`): the target list starts after `&:extend(` and ends
+  /// before the closing `)`.
+  CssNavNode _lessExtendBlockReference(CssExtendsReference reference) {
+    return _lessExtendTargets(
+      CssNavNode(
+        CssNavType.extendsReference,
+        reference.start,
+        reference.end,
+      ),
+      reference.start + '&:extend('.length,
+      reference.end,
+    );
+  }
+
+  CssNavNode _lessExtendTargets(
+    CssNavNode reference,
+    int innerStart,
+    int nodeEnd,
+  ) {
     final int innerEnd =
-        part.end > innerStart && slice(part.end - 1, part.end) == ')'
-            ? part.end - 1
-            : part.end;
+        nodeEnd > innerStart && slice(nodeEnd - 1, nodeEnd) == ')'
+            ? nodeEnd - 1
+            : nodeEnd;
     if (innerEnd <= innerStart) return reference;
     final List<CssToken> tokens = _tokensIn(innerStart, innerEnd);
     if (tokens.isEmpty) return reference;
@@ -1270,6 +1291,10 @@ class CssNavigationAst {
   /// SCSS `@extend` target: upstream `ExtendsReference > Nodelist >
   /// SimpleSelector(s)`, excluding `!optional` from the selector list.
   CssNavNode _extendsReference(CssExtendsReference reference) {
+    if (parseResult.language == CssLanguage.less &&
+        slice(reference.start, reference.end).startsWith('&:extend(')) {
+      return _lessExtendBlockReference(reference);
+    }
     final CssNavNode node = CssNavNode(
       CssNavType.extendsReference,
       reference.start,

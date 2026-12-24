@@ -457,8 +457,26 @@ _SupportsDeclaration? _supportsConditionDeclarationAt(
   int offset,
 ) {
   final String text = parsed.text;
-  final int keywordEnd = node.start + '@extend'.length;
+  final int keywordEnd;
+  if (text.startsWith('@extend', node.start)) {
+    keywordEnd = node.start + '@extend'.length;
+  } else if (text.startsWith('&:extend(', node.start)) {
+    // LESS block-level `&:extend(.foo)` (`ExtendsReference`); the target
+    // starts after the opening parenthesis.
+    keywordEnd = node.start + '&:extend('.length;
+  } else if (text.startsWith(':extend(', node.start)) {
+    keywordEnd = node.start + ':extend('.length;
+  } else {
+    keywordEnd = node.start;
+  }
   int regionEnd = node.end > text.length ? text.length : node.end;
+  if ((text.startsWith('&:extend(', node.start) ||
+          text.startsWith(':extend(', node.start)) &&
+      regionEnd > keywordEnd &&
+      text.codeUnitAt(regionEnd - 1) == 0x29 /* ) */) {
+    // Upstream's `SimpleSelector` target ends before the closing `)`.
+    regionEnd--;
+  }
   while (regionEnd > keywordEnd &&
       _isWhitespaceUnit(text.codeUnitAt(regionEnd - 1))) {
     regionEnd--;

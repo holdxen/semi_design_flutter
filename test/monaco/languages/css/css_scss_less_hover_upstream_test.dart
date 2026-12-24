@@ -45,12 +45,11 @@
 //
 // The oracle was captured node by node by
 // `tools/capture_scss_less_hover.mjs` into
-// `reference/upstream_scss_less_hover_reference.json` (284 cases: 280 covered
-// parity + 4 documented deviations; 16 CSS sanity + 181 SCSS + 87 LESS).
-// Remaining deviations are parser-shape gaps (multiple selector
-// interpolations, `$a[...]` attribute selectors, `&-#{$x}` suffix
-// interpolation); they stay `covered:false` and the tests assert they still
-// differ. Dart never runs Node; every expectation here is committed test data.
+// `reference/upstream_scss_less_hover_reference.json` (284 cases, all covered
+// parity: 16 CSS sanity + 181 SCSS + 87 LESS). Wave147 closed the last four
+// parser-shape deviations (multiple selector interpolations `.#{$a}-#{$b}`,
+// `$a[#{$k}="x"]` attribute selectors, `&-#{$x}` suffix interpolation).
+// Dart never runs Node; every expectation here is committed test data.
 
 import 'dart:convert';
 import 'dart:io';
@@ -770,8 +769,8 @@ void main() {
       final List<Map<String, dynamic>> residual = cases
           .where((Map<String, dynamic> c) => c['covered'] == false)
           .toList();
-      expect(covered.length, 280);
-      expect(residual.length, 4);
+      expect(covered.length, 284);
+      expect(residual, isEmpty);
       for (final String language in <String>['css', 'scss', 'less']) {
         expect(
           cases.where((Map<String, dynamic> c) => c['language'] == language),

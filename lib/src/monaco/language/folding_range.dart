@@ -82,7 +82,32 @@ class FoldingRangeService {
 
   final LanguageFeatureRegistry<FoldingRangeProvider> registry;
 
-  Future<List<MonacoFoldingRange>> provideFoldingRanges({
+  /// Upstream `collectSyntaxRanges` (`syntaxRangeProvider.ts:66-93`):
+  /// queries every matching provider once, keeps only foldable ranges inside
+  /// the document, and resolves equal start lines by provider order.
+  ///
+  /// The return value distinguishes the two upstream outcomes of
+  /// `SyntaxRangeProvider.compute` (syntaxRangeProvider.ts:48-61) when it has
+  /// **no** fallback range provider (which is how the sticky folding candidate
+  /// constructs it, `stickyScrollModelProvider.ts:407`):
+  ///
+  ///  * `null` — no provider returned a range array: every matching provider
+  ///    returned `null`, failed, or was skipped by cancellation. Upstream
+  ///    `collectSyntaxRanges` keeps `rangeData === null`, `compute` returns
+  ///    `null`, and `StickyModelFromCandidateFoldingProvider.isModelValid`
+  ///    (`model !== null`) rejects it -> INVALID -> the sticky chain falls
+  ///    through to indentation.
+  ///  * a list, possibly empty — at least one provider returned an array.
+  ///    `collectSyntaxRanges` initialises `rangeData = []` for any array
+  ///    result, even an empty one or one whose ranges are all impossible;
+  ///    `sanitizeRanges([])` still returns an empty `FoldingRegions`, which is
+  ///    VALID. Mixed `null` + array results therefore take the array result
+  ///    (an empty array makes the empty, valid folding model).
+  ///
+  /// This is the source-validity API for sticky scroll; the normal folding
+  /// model keeps using [provideFoldingRanges] (which maps `null` to `[]`, the
+  /// port's previous behaviour).
+  Future<List<MonacoFoldingRange>?> provideFoldingRangesOrNull({
     required MonacoEditorController controller,
     CancellationToken? token,
   }) async {
@@ -92,6 +117,7 @@ class FoldingRangeService {
     final List<FoldingRangeProvider> providers = registry.providersFor(
       controller.languageId,
     );
+    bool anyProviderReturnedArray = false;
     final List<({MonacoFoldingRange range, int rank})> candidates =
         <({MonacoFoldingRange range, int rank})>[];
     for (int rank = 0; rank < providers.length; rank++) {
@@ -100,7 +126,11 @@ class FoldingRangeService {
       try {
         final List<MonacoFoldingRange>? ranges = await provider
             .provideFoldingRanges(controller.model, effectiveToken);
+        // Upstream `collectSyntaxRanges`: a cancelled provider result is
+        // ignored before `rangeData` is touched, and only an array result
+        // (including an empty one) initialises `rangeData`.
         if (ranges == null || effectiveToken.isCancelled) continue;
+        anyProviderReturnedArray = true;
         for (final MonacoFoldingRange range in ranges) {
           // Upstream filters impossible ranges before they reach the folding
           // model: `r.start > 0 && r.end > r.start && r.end <= nLines`.
@@ -114,6 +144,7 @@ class FoldingRangeService {
         continue;
       }
     }
+    if (!anyProviderReturnedArray) return null;
     // Upstream sorts by start line and then by provider rank.
     candidates.sort((
       ({MonacoFoldingRange range, int rank}) a,
@@ -135,6 +166,21 @@ class FoldingRangeService {
     }
     return result;
   }
+
+  /// Merged folding ranges for the editor's folding model.
+  ///
+  /// Upstream's normal `SyntaxRangeProvider` is constructed with the
+  /// `IndentRangeProvider` fallback (`folding.ts:289`), so an all-null provider
+  /// set would yield indentation ranges; this port's folding path has always
+  /// produced `[]` for that case, which this method keeps. The nullable
+  /// variant [provideFoldingRangesOrNull] exposes the distinction for the
+  /// sticky folding candidate, which has no indentation fallback.
+  Future<List<MonacoFoldingRange>> provideFoldingRanges({
+    required MonacoEditorController controller,
+    CancellationToken? token,
+  }) async =>
+      await provideFoldingRangesOrNull(controller: controller, token: token) ??
+      const <MonacoFoldingRange>[];
 }
 
 /// Upstream `IndentRangeProvider` (`contrib/folding/browser/indentRangeProvider.ts`).

@@ -6,6 +6,8 @@
 > WP8-B（LSP 核心：分帧/JSON-RPC/传输/生命周期/同步/诊断）见 §1–§5；
 > WP8-F（LSP → 现有 language provider 桥）见 §6。
 
+> **当前验证（2026-12-24，wave146 后）**：`flutter test test/monaco/lsp` **287 passed / 0 failed**；`flutter test test/monaco` **21275 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave146.log`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
+
 ## 1. 范围
 
 已交付（纯 Dart，无直接 Flutter import）：
@@ -237,8 +239,8 @@ final hover = await features.hover.provideHover(model, const Position(1, 7), tok
 
 ```bash
 flutter analyze lib/src/monaco/lsp test/monaco/lsp   # No issues found
-flutter test test/monaco/lsp                         # 207 tests passed（原 128 + 新增 79）
-flutter test test/monaco                             # 3868 passed, 118 skipped（全量通过）
+flutter test test/monaco/lsp                         # 207 tests passed（原 128 + 新增 79；2026-12-16 WP8-F 快照）
+flutter test test/monaco                             # 3868 passed, 118 skipped（2026-12-16 WP8-F 快照）
 ```
 
 新增 79 条测试：`lsp_language_converters_test.dart` 29、`lsp_language_providers_test.dart` 24、`lsp_language_features_test.dart` 13、`lsp_language_binding_test.dart` 9、`lsp_language_service_integration_test.dart` 3、`lsp_language_features_stdio_test.dart` 1（真实子进程，无 Dart 时 skip）。
@@ -324,9 +326,9 @@ lib/src/monaco/lsp/
 
 ```bash
 flutter analyze lib/src/monaco/lsp test/monaco/lsp   # No issues found
-flutter test test/monaco/lsp                         # 263 tests passed
+flutter test test/monaco/lsp                         # 263 tests passed（2026-12-16 WP8-G 快照）
 flutter analyze                                      # 0 个 lsp 相关告警（全仓库仍有其他目录既有告警）
-flutter test test/monaco                             # 4100 passed, 118 skipped, 17 failed（17 条均在 diff/editor 与 controller/comment，无 lsp 失败）
+flutter test test/monaco                             # 4100 passed, 118 skipped, 17 failed（2026-12-16 WP8-G 快照；17 条均在 diff/editor 与 controller/comment，无 lsp 失败）
 ```
 
-`test/monaco` 全量运行中，`test/monaco/lsp` 全部通过；17 条失败位于 `test/monaco/diff/editor/editable_diff_editor_breadcrumbs_test.dart`（13 条）与 `test/monaco/controller/comment_upstream_test.dart`（4 条），不属于 `lsp/` 写范围，未在本任务中修改。
+2026-12-16 WP8-G 快照记录：`test/monaco` 全量运行中，`test/monaco/lsp` 全部通过；17 条失败位于 `test/monaco/diff/editor/editable_diff_editor_breadcrumbs_test.dart`（13 条）与 `test/monaco/controller/comment_upstream_test.dart`（4 条），不属于 `lsp/` 写范围，未在当次任务中修改。
