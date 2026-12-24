@@ -126,4 +126,4 @@ SemiContextMenu(
 - **长按重开**：触摸长按期间菜单已打开时不重新锚定（外部按下先关闭，再次长按重开）；上游「新触摸先关闭」语义保留。
 - **长按时长**：上游 Radix `LONG_PRESS` 为 700ms；本移植使用 `SemiGestureDetector` 的 Flutter 默认 500ms；鼠标左键长按不触发（仅 touch/stylus）。
 - **右键时机**：上游 Web 的 `contextmenu` 事件随平台（Windows 抬起、macOS/Linux 按下）；本移植统一在完整右键单击抬起时打开并锚定在抬起点，不按平台分支。
-- **`onShowAt` 扩展**：上游 Radix 无此 API；每次显示/重锚定调用一次，返回 Flutter 全局锚点优先覆盖手势/回退锚点，供手动控制 `visible` 或外部光标定位使用。它要的是 Flutter view 坐标而非 OS 屏幕坐标：`DisplayManager.getCursorPosition()` 是系统屏幕坐标，需换算窗口内容区原点/缩放（多屏、DPR）后才能传入，或改用 Flutter 指针事件的位置。
+- **`onShowAt` 扩展**：上游 Radix 无此 API；每次显示/重锚定调用一次，返回 Flutter 全局锚点优先覆盖手势/回退锚点，供手动控制 `visible` 或外部光标定位使用。它要的是 Flutter view 坐标而非 OS 屏幕坐标：`DisplayManager.getCursorPosition()` 是系统屏幕逻辑坐标，应用层可用 `cursor - WindowManager.instance.getCurrent()!.contentBounds.toRect().topLeft` 转成当前窗口内容区坐标（逐次取当前窗口；多屏/DPR 以 nativeapi 0.5+ 的统一逻辑屏幕坐标为准），或改用 Flutter 指针事件的位置。

@@ -290,7 +290,12 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   void _show() {
     if (_entry != null) {
-      // Re-shown during the hide animation: keep the entry, play in again.
+      // Re-shown during the hide animation: keep the entry, but a new show may
+      // have a new anchor (onShowAt or a second gesture) and should not restore
+      // submenus from the previous opening. The entry's layout is otherwise
+      // only measured after a rebuild.
+      _closeLevelsFrom(1);
+      _scheduleMeasure();
       _controller.forward();
       return;
     }

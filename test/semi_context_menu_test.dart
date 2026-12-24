@@ -54,6 +54,7 @@ SemiContextMenu _menu({
   bool closeOnEsc = true,
   bool enabled = true,
   bool longPressEnabled = true,
+  bool motion = false,
   bool? visible,
   ValueChanged<bool>? onVisibleChange,
   Offset? Function()? onShowAt,
@@ -61,7 +62,7 @@ SemiContextMenu _menu({
   VoidCallback? onEscKeyDown,
 }) => SemiContextMenu(
   nodes: nodes,
-  motion: false,
+  motion: motion,
   closeOnEsc: closeOnEsc,
   enabled: enabled,
   longPressEnabled: longPressEnabled,
@@ -168,6 +169,41 @@ void main() {
       expect(find.byType(SemiMenuSurface), findsOneWidget);
       final rect = tester.getRect(find.byType(SemiMenuSurface));
       expect(rect.topLeft, const Offset(302, 202));
+    });
+
+    testWidgets('re-show during the hide animation uses the new anchor', (
+      tester,
+    ) async {
+      var showAt = const Offset(150, 120);
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(
+          _menu(
+            nodes: _basicNodes(hits),
+            motion: true,
+            onShowAt: () => showAt,
+            child: _trigger(),
+          ),
+        ),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(152, 122),
+      );
+
+      // The old menu is still fading out when the second click completes. The
+      // immutable OverlayEntry is reused, but onShowAt's new anchor must still
+      // be measured and applied before the menu fades back in.
+      showAt = const Offset(300, 200);
+      await _rightClickAt(tester, const Offset(180, 160));
+      await tester.pumpAndSettle();
+      expect(find.byType(SemiMenuSurface), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(302, 202),
+      );
     });
 
     testWidgets('re-anchoring dismisses the old menu before reopening it', (
