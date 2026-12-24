@@ -81,25 +81,34 @@
 // (`findDocumentSymbols2` + flat `findDocumentSymbols`) and folding ranges
 // (`getFoldingRanges`) are ported in wave140 over the SCSS/LESS parser AST;
 // the oracle is `test/monaco/languages/css/reference/
-// upstream_scss_less_symbols_folding_reference.json` (43 symbol cases: 40
-// covered parity + 3 documented parser-level deviations; 30 folding cases all
-// covered). Wave141 ports SCSS/LESS document colors and a contained
+// upstream_scss_less_symbols_folding_reference.json` (52 symbol cases, all
+// covered parity after wave151 closed the three keyframes parser-level
+// deviations; 30 folding cases all covered). Wave141 ports SCSS/LESS document
+// colors and a contained
 // selection-range slice (parameter-list `Nodelist` wrappers, LESS `.mixin`
 // inner identifiers; wave150 closes the remaining parser-shape deviations so
 // `upstream_scss_less_selection_colors_reference.json` records 217/217 color
-// cases and 56/56 selection cases as covered parity).
+// cases and 62/62 selection cases as covered parity; wave153 adds SCSS
+// `@at-root` interpolation / selector lists, LESS selector-level guards and
+// SCSS module preludes / `@include module.mixin`).
 // Wave142 ports SCSS/LESS hover over the same parser AST (`css_hover.dart`,
 // `css_selector_printing.dart`; oracle
-// `upstream_scss_less_hover_reference.json`: 284 cases, 280 covered parity +
-// 4 documented parser-shape deviations). Wave143 ports SCSS/LESS navigation
+// `upstream_scss_less_hover_reference.json`: 303 cases, all covered parity
+// after wave147; wave151 verified the upstream `PseudoSelector` hover data
+// branch is unreachable dead code). Wave143 ports SCSS/LESS navigation
 // (`css_navigation.dart` / `css_navigation_ast.dart`; oracle
-// `upstream_scss_less_navigation_reference.json`: 34 fixtures / 2,961
-// positions, 33 covered + 1 documented parser-shape deviation for LESS
-// block-level `&:extend(...)`). Formatting remains CSS-only;
-// `css_scss_less_parser.dart` is a completion-oriented parser, not a full
-// port. See `css_completion.dart` for the exact completion surface and
-// remaining gaps (SCSS `module.mixin` namespaces, `@import` string paths,
-// arbitrary identifier interpolation, ...).
+// `upstream_scss_less_navigation_reference.json`: 37 fixtures / 3,446
+// positions, all covered parity after wave147 closed the LESS block-level
+// `&:extend(...)` deviation). Formatting is shared with CSS: upstream's
+// CSS/SCSS/LESS language services all use the same parser-independent
+// `format` (`cssFormatter.js` + `beautify-css.js`), and `CssLanguageService`
+// delegates to the same `CssFormatter` for every language id; wave153 pins
+// `reference/upstream_scss_less_formatting_reference.json` for SCSS/LESS
+// document and range formatting. `css_scss_less_parser.dart` is a
+// completion-oriented parser, not a full port. See `css_completion.dart` for
+// the exact completion surface and
+// remaining gaps (participant-only `doComplete2` paths, completion items
+// inside complete `@content(...)` arguments, the client capability knob, ...).
 // Navigation deviations (custom-property sets, grid-line names, unicode
 // ranges) are listed in `css_navigation.dart`.
 //

@@ -24,9 +24,13 @@
 // `upstream_scss_less_selection_colors_reference.json`). Hover is claimed for
 // SCSS/LESS since wave142 (`upstream_scss_less_hover_reference.json`);
 // navigation is claimed for SCSS/LESS since wave143
-// (`upstream_scss_less_navigation_reference.json`: 33 covered fixtures + 1
-// documented parser-shape deviation). Formatting remains CSS-only in this
-// slice.
+// (`upstream_scss_less_navigation_reference.json`: 37 fixtures / 3,446
+// positions, all covered parity after wave147). Formatting is shared by all
+// three: upstream `getCSSLanguageService` / `getSCSSLanguageService` /
+// `getLESSLanguageService` expose the same AST-independent `format`, and
+// `CssLanguageService.format` / `formatRange` run it for every language id;
+// wave153 captures SCSS/LESS formatting in
+// `upstream_scss_less_formatting_reference.json`.
 
 /// The language flavour of a [CssParseResult] / completion request.
 enum CssLanguage { css, scss, less }

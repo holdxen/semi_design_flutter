@@ -13,13 +13,13 @@
 // `stickyElementFromIndentationScopes` (the tree is built from the ranges and
 // its depth-first pre-order is the flat ascending-start order).
 //
-// Upstream's `Markers with stateful flags` test is not repeated: the port's
-// `FoldingMarkers` carries the two regex sources but no regex flags, so the
-// combined-pattern branch always applies (the port has no `i`/`g` flags to
-// test). Everything else in `indentRangeProvider.test.ts`, plus the
-// `RangesCollector.toIndentRanges` limit branch and `computeIndentLevel`, is
-// covered here.
+// Upstream's `Markers with stateful flags` test is included below: the sticky
+// `computeIndentationScopes` adapter delegates to the folding model's
+// `computeIndentRangesFromLines`, which models `FoldingMarkers.startFlags`/
+// `endFlags` (JS `g`/`i` stateful flags). The `RangesCollector` limit fixtures
+// use the shared `FoldingRangesCollector` (`folding_range.dart`).
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/language/folding_range.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_configuration.dart';
 import 'package:semi_design_flutter/src/monaco/language/sticky_scroll_model.dart';
 
@@ -562,6 +562,110 @@ void main() {
         reason: 'upstream — Issue 79359',
       );
     });
+
+    test('upstream: markers with stateful flags', () {
+      // `indentRangeProvider.test.ts:335-371` — the four upstream
+      // `Markers with stateful flags` assertions. The sticky adapter shares
+      // the folding scanner (`computeIndentRangesFromLines`), so the JS `g`/`i`
+      // flags reach the marker matcher and `start.flags === end.flags` is no
+      // longer assumed.
+      _expectRanges(
+        const <String>['#region', 'content', '#endregion'],
+        <_IndentRange>[_r(1, 3, -1)],
+        foldingRules: const FoldingRules(
+          markers: FoldingMarkers(
+            start: r'^\s*#region\b',
+            end: r'^\s*#endregion\b',
+            startFlags: 'g',
+            endFlags: 'g',
+          ),
+        ),
+        reason: 'upstream — Markers with stateful flags: both /g',
+      );
+      _expectRanges(
+        const <String>['#REGION', 'content', '#endregion'],
+        <_IndentRange>[_r(1, 3, -1)],
+        foldingRules: const FoldingRules(
+          markers: FoldingMarkers(
+            start: r'^\s*#region\b',
+            end: r'^\s*#endregion\b',
+            startFlags: 'gi',
+            endFlags: 'g',
+          ),
+        ),
+        reason: 'upstream — Markers with stateful flags: start /gi, end /g',
+      );
+      _expectRanges(
+        const <String>['#REGION', 'content', '#ENDREGION'],
+        const <_IndentRange>[],
+        foldingRules: const FoldingRules(
+          markers: FoldingMarkers(
+            start: r'^\s*#region\b',
+            end: r'^\s*#endregion\b',
+            startFlags: 'gi',
+            endFlags: 'g',
+          ),
+        ),
+        reason:
+            'upstream — Markers with stateful flags: end /g misses #ENDREGION',
+      );
+      _expectRanges(
+        const <String>['#REGION', 'content', '#ENDREGION'],
+        const <_IndentRange>[],
+        foldingRules: const FoldingRules(
+          markers: FoldingMarkers(
+            start: r'^\s*#region\b',
+            end: r'^\s*#endregion\b',
+            startFlags: 'g',
+            endFlags: 'gi',
+          ),
+        ),
+        reason:
+            'upstream — Markers with stateful flags: start /g misses #REGION',
+      );
+    });
+
+    test('delegates to computeIndentRangesFromLines (flags and limit)', () {
+      const List<String> lines = <String>[
+        /* 1*/ '#REGION',
+        /* 2*/ '  class A {',
+        /* 3*/ '    void foo() {',
+        /* 4*/ '      log();',
+        /* 5*/ '    }',
+        /* 6*/ '  }',
+        /* 7*/ '#endregion',
+      ];
+      const FoldingRules rules = FoldingRules(
+        markers: FoldingMarkers(
+          start: r'^\s*#region\b',
+          end: r'^\s*#endregion\b',
+          startFlags: 'gi',
+          endFlags: 'g',
+        ),
+      );
+      final List<MonacoFoldingRange> folding = computeIndentRangesFromLines(
+        lines,
+        tabSize: 4,
+        foldingRules: rules,
+        foldingMaximumRegions: 2,
+      );
+      final List<StickyRange> sticky = computeIndentationScopes(
+        lines,
+        tabSize: 4,
+        foldingRules: rules,
+        foldingMaximumRegions: 2,
+      );
+      expect(
+        sticky.map(
+          (StickyRange range) => (range.startLineNumber, range.endLineNumber),
+        ),
+        folding.map(
+          (MonacoFoldingRange range) => (range.startLine, range.endLine),
+        ),
+        reason: 'the sticky adapter maps inclusive folding ranges 1:1',
+      );
+      expect(sticky, isNotEmpty);
+    });
   });
 
   group('IndentRangeProvider limit (foldingMaximumRegions)', () {
@@ -637,7 +741,9 @@ void main() {
 
     test('RangesCollector.toIndentRanges limit branch recomputes indents from '
         'line content', () {
-      final IndentRangeCollector collector = IndentRangeCollector(limit: 3);
+      // The shared collector from the folding path (`folding_range.dart`) is
+      // the one `computeIndentationScopes` now delegates to.
+      final FoldingRangesCollector collector = FoldingRangesCollector(limit: 3);
       // Bottom-up insertion (descending starts); indents 0, 1, 2, 2.
       collector.insertFirst(7, 8, 2);
       collector.insertFirst(5, 6, 2);
@@ -658,18 +764,19 @@ void main() {
       // boundary slot, (7,8) does not.
       expect(
         <(int, int)>[
-          for (final StickyRange range in collector.toIndentRanges(
-            lines,
-            tabSize: 4,
-          ))
-            (range.startLineNumber, range.endLineNumber),
+          for (final MonacoFoldingRange range
+              in collector.toIndentRangesFromLineContent(
+                (int lineNumber) => lines[lineNumber - 1],
+                tabSize: 4,
+              ))
+            (range.startLine, range.endLine),
         ],
         <(int, int)>[(1, 4), (3, 4), (5, 6)],
       );
     });
 
     test('RangesCollector drops regions past MAX_LINE_NUMBER', () {
-      final IndentRangeCollector collector = IndentRangeCollector();
+      final FoldingRangesCollector collector = FoldingRangesCollector();
       // Upstream `MAX_LINE_NUMBER = 0xFFFFFF`.
       collector.insertFirst(0x1000000, 0x1000000, 0);
       expect(collector.length, 0);

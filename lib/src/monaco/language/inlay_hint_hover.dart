@@ -13,13 +13,59 @@
 // editor's hover widget can render/sort them like any other markdown hover
 // participant. Resolving the part's `location` model and querying its hover
 // providers needs the model resolver service, which the port does not have:
-// the caller passes the already-computed location hovers in, and that is
-// reported as a hook.
+// [InlayHintsHover.computePartsAsync] takes an [InlayHintLocationHoverResolver]
+// hook that supplies the location's hover results (contents + provider
+// ordinal); `computeParts` still accepts already-computed contents for a
+// synchronous caller. The hook is reported to the host (SemiCodeEditor).
 import '../controller/editor_options.dart' show MonacoMultiCursorModifier;
 import '../textbuffer/range.dart' show Range;
 import 'code_lens.dart' show MonacoCommand;
 import 'hover.dart' show MonacoHoverPart;
 import 'inlay_hint.dart';
+import 'language_features.dart'
+    show CancellationToken, CancellationTokenSource;
+import 'navigation.dart' show MonacoLocation;
+
+/// One hover result obtained for a label part's `location` target.
+///
+/// Upstream `_resolveInlayHintLabelPartHover` iterates
+/// `getHoverProviderResultsAsAsyncIterable(hoverProvider, model, position,
+/// token)` and for each non-empty result emits
+/// `new MarkdownHover(this, part.item.anchor.range, item.hover.contents, false,
+/// 2 + item.ordinal)`. [ordinal] is that result's `item.ordinal` (the hover
+/// provider's registry index); [contents] is the text the port's hover model
+/// carries (`MonacoHoverPart.contents`).
+class InlayHintLocationHover {
+  const InlayHintLocationHover({
+    required this.contents,
+    required this.ordinal,
+  });
+
+  final String contents;
+  final int ordinal;
+
+  @override
+  String toString() => 'InlayHintLocationHover($ordinal, "$contents")';
+}
+
+/// The host hook that resolves the hover results of a part's `location`
+/// (`_resolveInlayHintLabelPartHover`).
+///
+/// Upstream creates a model reference for `location.uri`, returns early when
+/// `hoverProvider.has(model)` is false, and queries the hover providers at
+/// `(range.startLineNumber, range.startColumn)`. The port has no
+/// `ITextModelService` / multi-model hover registry, so the host supplies the
+/// already-resolved results: a same-document resolver can call
+/// `HoverService.provideHover(controller: controller, position: ...)` and map
+/// its `parts` to `InlayHintLocationHover(contents: part.contents, ordinal:
+/// part.ordinal)`. Return an empty list when the target model has no hover
+/// provider (upstream's early return); throwing loses only the location
+/// hovers (provider failures are isolated upstream).
+typedef InlayHintLocationHoverResolver =
+    Future<List<InlayHintLocationHover>> Function(
+      MonacoLocation location,
+      CancellationToken token,
+    );
 
 /// 1:1: `InlayHintsHover`.
 abstract final class InlayHintsHover {
@@ -46,7 +92,11 @@ abstract final class InlayHintsHover {
   ///
   /// [labelLocationHovers] are the hover *contents* of the part's `location`,
   /// already fetched by the caller; they are emitted with
-  /// [labelLocationHoverBaseOrdinal] + index.
+  /// [labelLocationHoverBaseOrdinal] + index (the legacy string-only shape).
+  /// [labelLocationHoverResults] carry each result's own provider ordinal, so
+  /// they are emitted with [labelLocationHoverBaseOrdinal] + `result.ordinal`
+  /// — upstream's `2 + item.ordinal`. Non-empty contents only
+  /// (`isEmptyMarkdownString` upstream).
   ///
   /// Emission order matches upstream (item tooltip, double-click hint, part
   /// tooltip, link hint, location hovers); the ordinals are what the hover
@@ -56,6 +106,8 @@ abstract final class InlayHintsHover {
     required MonacoMultiCursorModifier multiCursorModifier,
     required bool isMacintosh,
     List<String> labelLocationHovers = const <String>[],
+    List<InlayHintLocationHover> labelLocationHoverResults =
+        const <InlayHintLocationHover>[],
   }) {
     final InlayHintItem item = part.item;
     final InlayHintLabelPart labelPart = part.part;
@@ -81,6 +133,12 @@ abstract final class InlayHintsHover {
       multiCursorModifier: multiCursorModifier,
       isMacintosh: isMacintosh,
     );
+    final List<InlayHintLocationHover> locationHovers =
+        <InlayHintLocationHover>[
+      for (int i = 0; i < labelLocationHovers.length; i++)
+        InlayHintLocationHover(contents: labelLocationHovers[i], ordinal: i),
+      ...labelLocationHoverResults,
+    ];
     final List<MonacoHoverPart> result = <MonacoHoverPart>[
       ?itemTooltip,
       ?doubleClick,
@@ -91,14 +149,104 @@ abstract final class InlayHintsHover {
           ordinal: linkHintOrdinal,
           range: item.anchor.range,
         ),
-      for (int i = 0; i < labelLocationHovers.length; i++)
-        MonacoHoverPart(
-          contents: labelLocationHovers[i],
-          ordinal: labelLocationHoverBaseOrdinal + i,
-          range: item.anchor.range,
-        ),
+      for (final InlayHintLocationHover hover in locationHovers)
+        if (hover.contents.isNotEmpty)
+          MonacoHoverPart(
+            contents: hover.contents,
+            ordinal: labelLocationHoverBaseOrdinal + hover.ordinal,
+            range: item.anchor.range,
+          ),
     ];
     return result;
+  }
+
+  /// 1:1: `_resolveInlayHintLabelPartHover` — the part's `location` hover
+  /// results, filtered to non-empty contents (`isEmptyMarkdownString`).
+  ///
+  /// Returns no results when the part has no `location`, no resolver was
+  /// supplied, the target model has no hover provider (the resolver returns
+  /// an empty list), or the token was cancelled. A throwing resolver loses
+  /// only the location hovers.
+  static Future<List<InlayHintLocationHover>> resolveLabelPartLocationHovers({
+    required RenderedInlayHintLabelPart part,
+    InlayHintLocationHoverResolver? resolver,
+    CancellationToken? token,
+  }) async {
+    final MonacoLocation? location = part.part.location;
+    if (location == null || resolver == null) {
+      return const <InlayHintLocationHover>[];
+    }
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
+    if (effectiveToken.isCancelled) {
+      return const <InlayHintLocationHover>[];
+    }
+    List<InlayHintLocationHover> results;
+    try {
+      results = await resolver(location, effectiveToken);
+    } catch (_) {
+      return const <InlayHintLocationHover>[];
+    }
+    if (effectiveToken.isCancelled) {
+      return const <InlayHintLocationHover>[];
+    }
+    return <InlayHintLocationHover>[
+      for (final InlayHintLocationHover result in results)
+        if (result.contents.isNotEmpty) result,
+    ];
+  }
+
+  /// 1:1: the `(3)` branch's hover parts — each result anchored on
+  /// `part.item.anchor.range` with ordinal `2 + result.ordinal`.
+  static List<MonacoHoverPart> labelLocationHoverParts({
+    required RenderedInlayHintLabelPart part,
+    required List<InlayHintLocationHover> results,
+  }) =>
+      <MonacoHoverPart>[
+        for (final InlayHintLocationHover result in results)
+          if (result.contents.isNotEmpty)
+            MonacoHoverPart(
+              contents: result.contents,
+              ordinal: labelLocationHoverBaseOrdinal + result.ordinal,
+              range: part.item.anchor.range,
+            ),
+      ];
+
+  /// 1:1: `computeAsync` — resolves the hint item, then the part location's
+  /// own hover results through [resolveLabelLocationHovers], and emits the
+  /// same parts as [computeParts] (location results with `2 + ordinal`).
+  ///
+  /// Upstream awaits `part.item.resolve(token)` first; a cancelled token
+  /// yields no parts at all. Without a resolver (or without a `location`) only
+  /// the synchronous parts are produced — the host hook is what
+  /// [SemiCodeEditor] still has to wire (model reference + target hover
+  /// providers).
+  static Future<List<MonacoHoverPart>> computePartsAsync({
+    required RenderedInlayHintLabelPart part,
+    required MonacoMultiCursorModifier multiCursorModifier,
+    required bool isMacintosh,
+    InlayHintLocationHoverResolver? resolveLabelLocationHovers,
+    CancellationToken? token,
+    List<String> labelLocationHovers = const <String>[],
+  }) async {
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
+    await part.item.resolve(effectiveToken);
+    if (effectiveToken.isCancelled) return const <MonacoHoverPart>[];
+    final List<InlayHintLocationHover> locationHovers =
+        await resolveLabelPartLocationHovers(
+      part: part,
+      resolver: resolveLabelLocationHovers,
+      token: effectiveToken,
+    );
+    if (effectiveToken.isCancelled) return const <MonacoHoverPart>[];
+    return computeParts(
+      part: part,
+      multiCursorModifier: multiCursorModifier,
+      isMacintosh: isMacintosh,
+      labelLocationHovers: labelLocationHovers,
+      labelLocationHoverResults: locationHovers,
+    );
   }
 
   /// 1:1: the keyboard label used by the link hint:

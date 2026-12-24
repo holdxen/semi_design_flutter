@@ -544,6 +544,205 @@ void main() {
       );
     });
   });
+
+  // Upstream `LanguageFilter.isBuiltin` (`languageSelector.ts:20-24`) is
+  // stamped per extension by the extension host (`extHostTypeConverters.ts:
+  // 190-206`) and folds into every selector filter
+  // (`extHostLanguageFeatures.ts:2243-2245`); equal-priority non-builtin
+  // providers sort ahead of builtin ones (`languageFeatureRegistry.ts:217-223`).
+  // The LSP binding is the port's extension-host registration seam: an
+  // explicitly attached server is non-builtin by default, and a host embedding
+  // a builtin language server opts in with `isBuiltin: true`.
+  group('builtin registration flag', () {
+    test('defaults to non-builtin and keeps the LSP priority', () async {
+      final _Manual m = _Manual();
+      addTearDown(m.dispose);
+      m.binding.attach();
+      await m.client.start();
+      await waitFor(() => m.binding.isRegistered);
+
+      expect(m.binding.isBuiltin, isFalse);
+      final List<LanguageFeatureEntry<HoverProvider>> hoverEntries = m
+          .hover
+          .registry
+          .orderedEntriesFor('dart');
+      expect(hoverEntries, hasLength(1));
+      expect(hoverEntries.single.priority, 100);
+      expect(hoverEntries.single.isBuiltin, isFalse);
+      expect(
+        m.completion.registry.orderedEntriesFor('dart').single.isBuiltin,
+        isFalse,
+      );
+      expect(
+        m.rename.registry.orderedEntriesFor('dart').single.isBuiltin,
+        isFalse,
+      );
+      expect(
+        m.documentSymbols.registry.orderedEntriesFor('dart').single.isBuiltin,
+        isFalse,
+      );
+      expect(
+        m.formatting.registry.orderedEntriesFor('dart').single.isBuiltin,
+        isFalse,
+      );
+    });
+
+    test(
+      'isBuiltin: true marks every tracked-language provider builtin',
+      () async {
+        final _Manual m = _Manual();
+        final LspLanguageFeatureBinding binding = LspLanguageFeatureBinding(
+          features: m.features,
+          services: m.services,
+          isBuiltin: true,
+        );
+        addTearDown(binding.detach);
+        addTearDown(m.dispose);
+        binding.attach();
+        await m.client.start();
+        await waitFor(() => binding.isRegistered);
+
+        expect(binding.isBuiltin, isTrue);
+        expect(binding.registeredLanguages, <String>['dart']);
+        for (final LanguageFeatureEntry<Object> entry
+            in <LanguageFeatureEntry<Object>>[
+              ...m.completion.registry.orderedEntriesFor('dart'),
+              ...m.hover.registry.orderedEntriesFor('dart'),
+              ...m.rename.registry.orderedEntriesFor('dart'),
+              ...m.documentSymbols.registry.orderedEntriesFor('dart'),
+              ...m.formatting.registry.orderedEntriesFor('dart'),
+            ]) {
+          expect(entry.isBuiltin, isTrue);
+          expect(entry.priority, 100);
+        }
+      },
+    );
+
+    test('isBuiltin: true is folded into an explicit selector', () async {
+      final _Manual m = _Manual();
+      final HoverService hover = HoverService();
+      final LspLanguageFeatureBinding binding = LspLanguageFeatureBinding(
+        features: m.features,
+        services: LspLanguageServiceSet(hover: hover),
+        selector: const LanguageSelector.language('dart'),
+        isBuiltin: true,
+      );
+      addTearDown(binding.detach);
+      addTearDown(m.dispose);
+      binding.attach();
+      await m.client.start();
+      await waitFor(() => binding.isRegistered);
+
+      final LanguageFeatureEntry<HoverProvider> entry = hover.registry
+          .orderedEntriesFor('dart')
+          .single;
+      expect(entry.isBuiltin, isTrue);
+      expect(entry.priority, 100);
+    });
+
+    test('a builtin LanguageSelector marks the registration builtin', () async {
+      final _Manual m = _Manual();
+      final HoverService hover = HoverService();
+      final LspLanguageFeatureBinding binding = LspLanguageFeatureBinding(
+        features: m.features,
+        services: LspLanguageServiceSet(hover: hover),
+        selector: const LanguageSelector.language('dart', isBuiltin: true),
+      );
+      addTearDown(binding.detach);
+      addTearDown(m.dispose);
+      binding.attach();
+      await m.client.start();
+      await waitFor(() => binding.isRegistered);
+
+      expect(hover.registry.orderedEntriesFor('dart').single.isBuiltin, isTrue);
+    });
+
+    test(
+      'builtin LSP providers sort after equal-priority non-builtin providers '
+      'registered before them',
+      () async {
+        final _Manual m = _Manual();
+        m.hover.registry.register(
+          selector: const LanguageSelector.language('dart'),
+          provider: _FixedHover(),
+          priority: 100,
+        );
+        final LspLanguageFeatureBinding binding = LspLanguageFeatureBinding(
+          features: m.features,
+          services: LspLanguageServiceSet(hover: m.hover),
+          isBuiltin: true,
+        );
+        addTearDown(binding.detach);
+        addTearDown(m.dispose);
+        binding.attach();
+        await m.client.start();
+        await waitFor(() => binding.isRegistered);
+
+        final List<LanguageFeatureEntry<HoverProvider>> entries = m
+            .hover
+            .registry
+            .orderedEntriesFor('dart');
+        expect(entries, hasLength(2));
+        expect(entries.first.provider, isA<_FixedHover>());
+        expect(entries.first.isBuiltin, isFalse);
+        expect(entries.first.priority, 100);
+        expect(entries.last.provider, isA<LspHoverProvider>());
+        expect(entries.last.isBuiltin, isTrue);
+        expect(entries.last.priority, 100);
+        expect(m.hover.registry.providersFor('dart').first, isA<_FixedHover>());
+      },
+    );
+
+    test('a non-builtin LSP provider keeps later-registration-first order at '
+        'equal priority', () async {
+      final _Manual m = _Manual();
+      m.hover.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _FixedHover(),
+        priority: 100,
+      );
+      addTearDown(m.dispose);
+      m.binding.attach();
+      await m.client.start();
+      await waitFor(() => m.binding.isRegistered);
+
+      final List<LanguageFeatureEntry<HoverProvider>> entries = m.hover.registry
+          .orderedEntriesFor('dart');
+      expect(entries, hasLength(2));
+      expect(entries.first.provider, isA<LspHoverProvider>());
+      expect(entries.first.isBuiltin, isFalse);
+      expect(entries.last.provider, isA<_FixedHover>());
+      expect(entries.last.isBuiltin, isFalse);
+    });
+
+    test('builtin de-prioritisation stays within the same priority', () async {
+      final _Manual m = _Manual();
+      m.hover.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _FixedHover(),
+        priority: 50,
+      );
+      final LspLanguageFeatureBinding binding = LspLanguageFeatureBinding(
+        features: m.features,
+        services: LspLanguageServiceSet(hover: m.hover),
+        isBuiltin: true,
+      );
+      addTearDown(binding.detach);
+      addTearDown(m.dispose);
+      binding.attach();
+      await m.client.start();
+      await waitFor(() => binding.isRegistered);
+
+      final List<LanguageFeatureEntry<HoverProvider>> entries = m.hover.registry
+          .orderedEntriesFor('dart');
+      expect(entries, hasLength(2));
+      expect(entries.first.provider, isA<LspHoverProvider>());
+      expect(entries.first.isBuiltin, isTrue);
+      expect(entries.first.priority, 100);
+      expect(entries.last.provider, isA<_FixedHover>());
+      expect(entries.last.priority, 50);
+    });
+  });
 }
 
 /// A controller over the fixture's tracked document, so the provider under

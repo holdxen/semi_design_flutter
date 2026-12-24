@@ -44,8 +44,11 @@
 // (`NestedProperties > Declarations`). Initial selector parts follow the
 // language: SCSS keeps Identifier leaves / interpolation merging and `%`
 // placeholders, LESS maps class/tag name parts to `SelectorInterpolation`.
-// The one remaining oracle deviation is LESS block-level `&:extend(...)` in
-// a declarations block (the completion parser drops it).
+// Wave147 closed the last oracle deviation (LESS block-level `&:extend(...)`
+// in a declarations block); all 37 navigation fixtures / 3,446 positions are
+// covered parity. Wave151 made SCSS/LESS keyframes use the parser's
+// `keyframeIdentifier` (whole `#{...}` identifier span, absent on the
+// missing-identifier recovery shapes) like CSS.
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
@@ -345,6 +348,14 @@ class CssNavigationAst {
     );
     CssNavNode? segment;
     for (final CssNode child in selector.children) {
+      if (child.type == CssNodeType.lessGuard) {
+        // Upstream `Selector > LessGuard` (selector-level CSS guard). It is
+        // a direct selector child, not a selector compound, so it must not be
+        // wrapped in a synthetic SimpleSelector segment.
+        final CssNavNode? guard = _lessGuardNode(child);
+        if (guard != null) node.add(guard);
+        continue;
+      }
       if (child.type == CssNodeType.combinator) {
         node.add(_combinator(child));
         segment = null;
@@ -998,40 +1009,7 @@ class CssNavigationAst {
       declaration.children,
       CssNodeType.lessGuard,
     );
-    if (guardNode != null) {
-      final CssNavNode guard = CssNavNode(
-        CssNavType.undefined,
-        guardNode.start,
-        guardNode.end,
-      );
-      final CssNode? listNode = _childOfType(
-        guardNode.children,
-        CssNodeType.nodelist,
-      );
-      if (listNode != null && listNode.start >= 0) {
-        final CssNavNode list = CssNavNode(
-          CssNavType.undefined,
-          listNode.start,
-          listNode.end,
-        )..isNodelist = true;
-        guard.add(list);
-        for (final CssNode conditionNode in listNode.children) {
-          if (conditionNode.type != CssNodeType.guardCondition) continue;
-          final CssNavNode condition = CssNavNode(
-            CssNavType.undefined,
-            conditionNode.start,
-            conditionNode.end,
-          );
-          list.add(condition);
-          for (final CssNode child in conditionNode.children) {
-            if (child is CssValueExpression) {
-              condition.add(_expression(child));
-            }
-          }
-        }
-      }
-      return guard;
-    }
+    if (guardNode != null) return _lessGuardNode(guardNode);
     CssValueExpression? value;
     for (final CssNode child in declaration.children) {
       if (child is CssValueExpression) value = child;
@@ -1073,6 +1051,44 @@ class CssNavigationAst {
     );
     list.add(condition);
     condition.add(_expression(value));
+    return guard;
+  }
+
+  /// Builds the upstream `LessGuard > Nodelist > GuardCondition > Expression`
+  /// nav subtree from a parsed `CssNodeType.lessGuard` node. Shared by
+  /// mixin-declaration guards and selector-level CSS guards.
+  CssNavNode? _lessGuardNode(CssNode guardNode) {
+    final CssNavNode guard = CssNavNode(
+      CssNavType.undefined,
+      guardNode.start,
+      guardNode.end,
+    );
+    final CssNode? listNode = _childOfType(
+      guardNode.children,
+      CssNodeType.nodelist,
+    );
+    if (listNode != null && listNode.start >= 0) {
+      final CssNavNode list = CssNavNode(
+        CssNavType.undefined,
+        listNode.start,
+        listNode.end,
+      )..isNodelist = true;
+      guard.add(list);
+      for (final CssNode conditionNode in listNode.children) {
+        if (conditionNode.type != CssNodeType.guardCondition) continue;
+        final CssNavNode condition = CssNavNode(
+          CssNavType.undefined,
+          conditionNode.start,
+          conditionNode.end,
+        );
+        list.add(condition);
+        for (final CssNode child in conditionNode.children) {
+          if (child is CssValueExpression) {
+            condition.add(_expression(child));
+          }
+        }
+      }
+    }
     return guard;
   }
 
@@ -1180,6 +1196,35 @@ class CssNavigationAst {
             ]
           : <int>[CssNavReferenceType.mixin];
       node.add(_mixinIdentifierNode(identifier, referenceTypes));
+    }
+    if (!_isLess) {
+      // SCSS `@include module.mixin`: upstream `MixinReference` children are
+      // `(Identifier, Module, Nodelist)`. The port parser models the Module
+      // node (with the upstream current-token range quirk) and its module
+      // identifier child; the qualifier is a module reference candidate used
+      // by the highlight fallback.
+      final CssNode? moduleNode = _childOfType(
+        reference.children,
+        CssNodeType.module,
+      );
+      if (moduleNode != null) {
+        final CssNavNode module = CssNavNode(
+          CssNavType.module,
+          moduleNode.start,
+          moduleNode.end,
+        );
+        for (final CssNode child in moduleNode.children) {
+          if (child is CssIdentifier) {
+            final CssNavNode qualifier = _identifierNode(
+              child.start,
+              child.end,
+            );
+            qualifier.referenceTypes = <int>[CssNavReferenceType.module];
+            module.add(qualifier);
+          }
+        }
+        node.add(module);
+      }
     }
     if (prefix.namespaces.isNotEmpty) {
       final CssNavNode namespaces = CssNavNode(
@@ -2570,10 +2615,30 @@ class CssNavigationAst {
         node.add(
           CssNavNode(CssNavType.stringLiteral, child.start, child.end),
         );
+      } else if (child.type == CssNodeType.forwardVisibility) {
+        node.add(_forwardVisibilityNode(child));
       }
     }
     final CssNavNode? configs = _moduleConfigurationList(atRule, tokens);
     if (configs != null) node.add(configs);
+    return node;
+  }
+
+  /// SCSS `@forward "x" show $a, b;` / `hide ...`: upstream
+  /// `ForwardVisibility > (Identifier, VariableName, Identifier)`.
+  CssNavNode _forwardVisibilityNode(CssNode visibility) {
+    final CssNavNode node = CssNavNode(
+      CssNavType.undefined,
+      visibility.start,
+      visibility.end,
+    );
+    for (final CssNode child in visibility.children) {
+      if (child is CssVariable) {
+        node.add(CssNavNode(CssNavType.variableName, child.start, child.end));
+      } else if (child is CssIdentifier) {
+        node.add(_identifierNode(child.start, child.end));
+      }
+    }
     return node;
   }
 
@@ -2585,6 +2650,46 @@ class CssNavigationAst {
     CssAtRule atRule,
     List<CssToken> tokens,
   ) {
+    // Wave153: the completion parser now keeps the upstream AST
+    // `Use/Forward > Nodelist > ModuleConfiguration > (value, Variable)`.
+    // Build the nav subtree directly from those nodes; the token scan below
+    // remains as the fallback for malformed preludes.
+    final CssNode? configList = _childOfType(
+      atRule.children,
+      CssNodeType.nodelist,
+    );
+    if (configList != null &&
+        configList.children.any(
+          (CssNode child) =>
+              child.type == CssNodeType.moduleConfiguration,
+        )) {
+      final CssNavNode list = CssNavNode(
+        CssNavType.undefined,
+        configList.start,
+        configList.end,
+      )..isNodelist = true;
+      for (final CssNode configNode in configList.children) {
+        if (configNode.type != CssNodeType.moduleConfiguration) continue;
+        final CssNavNode config = CssNavNode(
+          CssNavType.moduleConfiguration,
+          configNode.start,
+          configNode.end,
+        );
+        for (final CssNode child in configNode.children) {
+          if (child is CssValueExpression) {
+            config.add(_expression(child));
+          } else if (child is CssVariable) {
+            config.add(
+              CssNavNode(CssNavType.variableName, child.start, child.end),
+            );
+          } else if (child is CssIdentifier) {
+            config.add(_identifierNode(child.start, child.end));
+          }
+        }
+        list.add(config);
+      }
+      if (list.children.isNotEmpty) return list;
+    }
     int withIndex = -1;
     for (int i = 0; i < tokens.length; i++) {
       if (tokens[i].type == CssTokenType.ident &&
@@ -2847,6 +2952,99 @@ class CssNavigationAst {
       atRule.start,
       atRule.end,
     );
+    // Wave153: the parser's synthetic at-root selector nodes mirror upstream
+    // `Ruleset > Nodelist > Selector > (SimpleSelector placeholder + trailing
+    // compounds)` (and comma-separated trailing selectors). Build the nav
+    // tree from them so query variants, selector lists, interpolation and
+    // pseudo/combinator selectors match upstream; the token fallback below
+    // remains for malformed headers.
+    List<CssNode> wrappers = <CssNode>[];
+    int listStart = atRule.start;
+    int listEnd = atRule.start;
+    final CssNode? selectorList = _childOfType(
+      atRule.children,
+      CssNodeType.nodelist,
+    );
+    if (selectorList != null) {
+      for (final CssNode child in selectorList.children) {
+        if (child.type == CssNodeType.compoundSelector) wrappers.add(child);
+      }
+      if (wrappers.isNotEmpty) {
+        listStart = selectorList.start;
+        listEnd = selectorList.end;
+      }
+    }
+    if (wrappers.isEmpty) {
+      for (final CssNode child in atRule.children) {
+        if (child.type == CssNodeType.compoundSelector) wrappers.add(child);
+      }
+      if (wrappers.isNotEmpty) {
+        listStart = wrappers.first.start;
+        listEnd = wrappers.last.end;
+      }
+    }
+    if (wrappers.isNotEmpty) {
+      final CssNavNode list = CssNavNode(
+        CssNavType.undefined,
+        listStart,
+        listEnd,
+      )..isNodelist = true;
+      node.add(list);
+      for (final CssNode wrapper in wrappers) {
+        final CssNavNode selector = CssNavNode(
+          CssNavType.selector,
+          wrapper.start,
+          wrapper.end,
+        );
+        list.add(selector);
+        CssNavNode? segment;
+        for (final CssNode part in wrapper.children) {
+          if (part.type == CssNodeType.preludeTerm) {
+            final CssNavNode simple = CssNavNode(
+              CssNavType.simpleSelector,
+              part.start,
+              part.end,
+            );
+            final CssNavNode placeholder = CssNavNode(
+              CssNavType.selectorPlaceholder,
+              part.start,
+              part.end,
+            );
+            simple.add(placeholder);
+            for (final CssNode child in part.children) {
+              if (child.type == CssNodeType.tagSelector ||
+                  child.type == CssNodeType.identifier) {
+                placeholder.add(_identifierNode(child.start, child.end));
+              }
+            }
+            selector.add(simple);
+            segment = simple;
+            continue;
+          }
+          if (part.type == CssNodeType.combinator) {
+            selector.add(_combinator(part));
+            segment = null;
+            continue;
+          }
+          if (part.type == CssNodeType.compoundSelector) {
+            final CssNavNode target = CssNavNode(
+              CssNavType.simpleSelector,
+              part.start,
+              part.end,
+            );
+            selector.add(target);
+            _addCompoundParts(target, part);
+            segment = target;
+            continue;
+          }
+          if (segment != null && part.start > segment.end) segment = null;
+          segment ??= _newSegment(selector, part);
+          _addSelectorPart(segment, part);
+        }
+      }
+      if (atRule.block != null) node.add(_declarations(atRule.block!));
+      return node;
+    }
     final int keywordEnd = _atKeywordEnd(atRule.start);
     final int blockStart = atRule.block?.start ?? atRule.end;
     final List<CssToken> tokens = _tokensIn(keywordEnd, blockStart);
@@ -2895,21 +3093,38 @@ class CssNavigationAst {
       atRule.start,
       atRule.end,
     );
-    final int keywordEnd = _atKeywordEnd(atRule.start);
-    final int preludeEnd = atRule.block?.start ?? atRule.end;
-    final List<CssToken> tokens = _tokensIn(keywordEnd, preludeEnd);
-    CssToken? name;
-    for (final CssToken token in tokens) {
-      if (token.type == CssTokenType.ident) {
-        name = token;
-        break;
-      }
+    // Upstream `Keyframe.getIdentifier()` is the whole identifier node the
+    // SCSS/LESS parser built: `#{...}` interpolation pieces included
+    // (`@keyframes #{$name}` -> one identifier spanning `#{$name}`), and no
+    // identifier node at all when it failed (`@keyframes;` / `@keyframes {`,
+    // where the at-rule's range spans the resynced following tokens).
+    final CssNode? identifier = atRule.keyframeIdentifier;
+    if (identifier != null) {
+      final CssNavNode identifierNode = _identifierNode(
+        identifier.start,
+        identifier.end,
+      );
+      identifierNode.referenceTypes = <int>[CssNavReferenceType.keyframe];
+      node.add(identifierNode);
+      node.keyframeIdentifier = identifierNode;
     }
-    if (name != null) {
-      final CssNavNode identifier = _identifierNode(name.start, name.end);
-      identifier.referenceTypes = <int>[CssNavReferenceType.keyframe];
-      node.add(identifier);
-      node.keyframeIdentifier = identifier;
+    final int keywordEnd = _atKeywordEnd(atRule.start);
+    if (identifier == null && atRule.block != null) {
+      // Fallback for a parser shape that did not attach `keyframeIdentifier`
+      // (no block: the missing-identifier recovery has no prelude at all).
+      final List<CssToken> tokens = _tokensIn(keywordEnd, atRule.block!.start);
+      for (final CssToken token in tokens) {
+        if (token.type == CssTokenType.ident) {
+          final CssNavNode identifier = _identifierNode(
+            token.start,
+            token.end,
+          );
+          identifier.referenceTypes = <int>[CssNavReferenceType.keyframe];
+          node.add(identifier);
+          node.keyframeIdentifier = identifier;
+          break;
+        }
+      }
     }
     node.add(CssNavNode(CssNavType.undefined, atRule.start, keywordEnd));
     final CssDeclarations? block = atRule.block;

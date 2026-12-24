@@ -225,4 +225,32 @@ void main() {
       expect(service.validateMarkers(''), isEmpty);
     });
   });
+
+  group('wave151 keyframes identifier recovery', () {
+    test('missing identifier reports at the first token after @keyframes', () {
+      // CSS `_parseKeyframeIdent` accepts exactly one Ident token: `;` is not
+      // an identifier, so `css-identifierexpected` lands there and the
+      // `[CurlyR]` resync scans the following ruleset to its closing `}`.
+      final List<CssDiagnostic> semi = service.validate(
+        '@keyframes;\n.b { color: red; }\n',
+      );
+      expect(
+        semi.map((CssDiagnostic d) => d.code),
+        <String>[CssErrorCode.identifierExpected],
+      );
+      expect(rangeList(semi.single.range), <int>[1, 11, 1, 12]);
+
+      // A parsed identifier must be followed by `{`; the extra prelude token
+      // reports `css-lcurlyexpected` and `[CurlyR, SemiColon]` resync consumes
+      // the declaration's `;`, so `.a` still parses afterwards.
+      final List<CssDiagnostic> extra = service.validate(
+        '@keyframes fade x; .a { color: red; }\n',
+      );
+      expect(
+        extra.map((CssDiagnostic d) => d.code),
+        <String>[CssErrorCode.leftCurlyExpected],
+      );
+      expect(rangeList(extra.single.range), <int>[1, 17, 1, 18]);
+    });
+  });
 }

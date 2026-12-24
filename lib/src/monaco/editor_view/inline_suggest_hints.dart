@@ -137,19 +137,41 @@
 //      `isCollapsedInView(indicatorIsHoverVisible: ...)`. `inlineSuggest.edits`
 //      is still untyped: the toggle writes the dotted `extraOptions` key
 //      (`:18244-18290`).
-//   7. Provider gaps: `MonacoInlineCompletion` carries neither `warning` nor
-//      `commands`, and `InlineCompletionList` carries no `commands`; the model
-//      accepts warning / extra commands (`updateWarning`,
-//      `updateExtraCommands`; callbacks and command routing are wired), but
-//      the host cannot feed them from the language layer yet. `isVisible`
-//      filtering is not ported either: `itemCount` is every candidate the host
-//      cycles through (see [suggestionItemCount]).
-//   8. Other known approximations: `triggerExplicitly` does not reuse
-//      `UpdateRequest.satisfies` (an explicit trigger always re-requests; see
-//      `_scheduleInlineCompletion`, `:17833-17867`); the hover toolbar is
-//      anchored through the content-widget registry instead of a hover part
+//   7. Provider gaps (wave152 closed the language-layer half): the provider
+//      types now live in `language/inline_completion.dart`:
+//      `MonacoInlineCompletion.warning`, `InlineCompletionList.commands` and
+//      the `InlineCompletionWarning` / `InlineCompletionCommand` /
+//      `InlineCompletionMarkdownString` types (re-exported here);
+//      `InlineCompletionService.provideCompletionsList` keeps the list
+//      wrapper; `inlineCompletionItemIsVisible` /
+//      `inlineCompletionVisibleItems` port `inlineCompletionIsVisible`
+//      (`model/inlineCompletionIsVisible.ts`) and
+//      `_inlineSuggestionItems`'s visible filter; and
+//      `InlineCompletionUpdateRequest.satisfies` /
+//      `inlineCompletionRequestSatisfies` port `UpdateRequest.satisfies`
+//      (`inlineCompletionsSource.ts:577-584`). The model accepts the values
+//      through [InlineCompletionsHintsModel.updateSelectionDetails] (warning
+//      from the selected candidate, commands from its source list) and
+//      [InlineCompletionsHintsModel.updateCompletions] (visible candidate
+//      count). Wave153 wired the host: `_requestInlineCompletion` builds the
+//      `InlineCompletionUpdateRequest`, joins a satisfying in-flight request,
+//      returns early when the cached list satisfies, uses
+//      `provideCompletionsList` + `inlineCompletionVisibleItems`, stores the
+//      visible items / list commands / last request, and passes warning +
+//      list commands through `updateSelectionDetails`; derived typing /
+//      partial-accept remainders copy `warning` (quick suggestions clear
+//      commands). Covered by `inline_completions_semi_wiring_test.dart` (11).
+//   8. Other known approximations: request-time visibility filtering only
+//      (cursor-move re-evaluation / hydration is unported); the hover toolbar
+//      is anchored through the content-widget registry instead of a hover part
 //      and `PositionAffinity` only models left/right; `dropDownVisible` is per
-//      model rather than one static shared by all editors.
+//      model rather than one static shared by all editors; hover state only
+//      recomputes on mouse/key events (not scroll without mouse move); hover
+//      placement approximates the upstream content-hover widget; typed
+//      `inlineSuggest.edits` sub-options / Action2 toggled menu metadata, NES
+//      inline-edit/rename-symbol state, and forward-stability/Hydrated/
+//      snippetInfo/additionalTextEdits/list-level suppressSuggestions remain
+//      unported.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -160,7 +182,20 @@ import '../commands/command_catalog.dart' show MonacoViewCommands;
 import '../controller/editor_options.dart'
     show MonacoInlineSuggestShowToolbar;
 import '../language/inline_completion.dart'
-    show InlineCompletionTriggerKind;
+    show
+        InlineCompletionCommand,
+        InlineCompletionTriggerKind,
+        InlineCompletionWarning,
+        MonacoInlineCompletion;
+
+// The provider-facing types live in the language layer next to
+// `MonacoInlineCompletion` / `InlineCompletionList`; re-exported here so
+// existing hosts/tests that import only this file keep working.
+export '../language/inline_completion.dart'
+    show
+        InlineCompletionCommand,
+        InlineCompletionMarkdownString,
+        InlineCompletionWarning;
 
 /// Ids upstream creates locally in `inlineCompletionsHintsWidget.ts` /
 /// `base/browser/ui/toolbar/toolbar.ts`.
@@ -245,67 +280,6 @@ class InlineHintPosition {
 
   @override
   String toString() => 'InlineHintPosition($lineNumber,$column)';
-}
-
-/// `IMarkdownString` subset for `InlineCompletionWarning.message`.
-@immutable
-class InlineCompletionMarkdownString {
-  const InlineCompletionMarkdownString(this.value);
-
-  final String value;
-
-  @override
-  bool operator ==(Object other) =>
-      other is InlineCompletionMarkdownString && other.value == value;
-
-  @override
-  int get hashCode => value.hashCode;
-}
-
-/// 1:1: `InlineCompletionWarning` (`editor/common/languages.ts:908-911`).
-///
-/// [message] is either a `String` or an [InlineCompletionMarkdownString].
-/// [icon] (`IconPath` = `ThemeIcon`) is carried for API parity; the hints
-/// widget itself renders only the message (upstream does the same:
-/// `_warningMessageContentNode` reads `warning.message` only).
-@immutable
-class InlineCompletionWarning {
-  const InlineCompletionWarning({required this.message, this.icon});
-
-  final Object message;
-  final String? icon;
-
-  @override
-  bool operator ==(Object other) =>
-      other is InlineCompletionWarning &&
-      other.message == message &&
-      other.icon == icon;
-
-  @override
-  int get hashCode => Object.hash(message, icon);
-}
-
-/// `InlineCompletionCommand = { command: Command; icon?: ThemeIcon }`
-/// (`editor/common/languages.ts:943`), flattened into the fields the hints
-/// widget reads (`c.command.id`, `.title`, `.tooltip`, `.arguments`).
-@immutable
-class InlineCompletionCommand {
-  const InlineCompletionCommand({
-    required this.id,
-    required this.title,
-    this.tooltip = '',
-    this.arguments = const <Object?>[],
-    this.icon,
-  });
-
-  final String id;
-  final String title;
-  final String tooltip;
-  final List<Object?> arguments;
-
-  /// Codicon name for the upstream `ThemeIcon` when the provider supplies one
-  /// (the hints widget does not paint it in the secondary dropdown).
-  final String? icon;
 }
 
 /// How one toolbar entry is rendered. Mirrors the distinct action shapes the
@@ -671,8 +645,10 @@ class InlineCompletionsHintsModel extends ChangeNotifier {
   /// `model.inlineCompletionItems.length` — the *visible* inline completions
   /// (`_inlineSuggestionItems` filters `completion.isVisible(...)` at
   /// `inlineCompletionsModel.ts:528-546` before `_inlineCompletionItems`).
-  /// The port has no `isVisible` filter yet, so the host should pass the
-  /// number of candidates it is actually cycling through.
+  /// The host must pass the number of candidates it is actually cycling
+  /// through, i.e. `inlineCompletionVisibleItems(items, model, cursor).length`
+  /// from `language/inline_completion.dart` (which filters with
+  /// `inlineCompletionIsVisible`, `model/inlineCompletionIsVisible.ts`).
   int get suggestionItemCount => _suggestionItemCount;
 
   /// `model.inlineCompletionsCount` (`inlineCompletionsModel.ts:581-587`):
@@ -956,7 +932,8 @@ class InlineCompletionsHintsModel extends ChangeNotifier {
   ///   * `lastTriggerKind` — `model.lastTriggerKind`; null resets to "no
   ///     inline completion state" (count undefined);
   ///   * `itemCount` — `inlineCompletionItems.length` (the visible
-  ///     candidates, see [suggestionItemCount]);
+  ///     candidates — pass `inlineCompletionVisibleItems(...).length`, see
+  ///     [suggestionItemCount]);
   ///   * `selectedIndex` — `selectedInlineCompletionIndex` (0-based).
   ///
   /// Runs the two 100 ms timers exactly like the counts autorun
@@ -1045,6 +1022,38 @@ class InlineCompletionsHintsModel extends ChangeNotifier {
     if (listEquals(_extraCommands, commands)) return;
     _extraCommands = List<InlineCompletionCommand>.unmodifiable(commands);
     _commit();
+  }
+
+  /// Feeds the two provider-derived toolbar values for one selected
+  /// completion in a single host sync:
+  ///
+  /// ```ts
+  /// public readonly warning = derived(this, reader => {
+  ///     return this.inlineCompletionState.read(reader)?.inlineSuggestion?.warning;
+  /// });
+  /// public readonly activeCommands = derivedOpts({ owner: this, equalsFn: arrayEqualsC() },
+  ///     r => this.selectedInlineCompletion.read(r)?.source.inlineSuggestions.commands ?? []
+  /// );
+  /// ```
+  ///
+  /// [item] is the selected [MonacoInlineCompletion]; its [MonacoInlineCompletion.warning]
+  /// becomes [warning]. [listCommands] is the source list's
+  /// [InlineCompletionList.commands] — upstream reads `commands` from the
+  /// *list*, not from the item — and becomes [extraCommands]. A null [item]
+  /// clears both (`selectedInlineCompletion?.source... ?? []` and
+  /// `inlineSuggestion?.warning` → undefined). `onRelayout` fires when the
+  /// warning changes (via [updateWarning]).
+  void updateSelectionDetails({
+    required MonacoInlineCompletion? item,
+    List<InlineCompletionCommand> listCommands =
+        const <InlineCompletionCommand>[],
+  }) {
+    updateWarning(item?.warning);
+    updateExtraCommands(
+      item == null
+          ? const <InlineCompletionCommand>[]
+          : List<InlineCompletionCommand>.unmodifiable(listCommands),
+    );
   }
 
   /// Replaces the legacy `MenuId.InlineCompletionsActions` actions (host

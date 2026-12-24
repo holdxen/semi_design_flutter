@@ -35,6 +35,11 @@ String _defaultFontFamily() {
   }
 }
 
+/// 1:1: `EDITOR_FONT_DEFAULTS.fontFamily` (`fontInfo.ts:222-236`) for the
+/// host platform: the CSS font-family list Monaco uses as its default and as
+/// the fallback appended after a configured family (e.g. inlay-hint label CSS).
+String monacoDefaultFontFamily() => _defaultFontFamily();
+
 /// How long lines are wrapped. Mirrors `editor.wordWrap`.
 enum MonacoWordWrap { off, on, wordWrapColumn, bounded }
 
@@ -589,22 +594,104 @@ class MonacoFindOptions {
   );
 }
 
+/// 1:1: `editor.inlayHints.enabled` (`'on' | 'onUnlessPressed' |
+/// 'offUnlessPressed' | 'off'`, `editorOptions.ts:3390-3401`).
+///
+/// Upstream `EditorInlayHints.validate` also accepts a bool and normalises it
+/// (`true` → `'on'`, `false` → `'off'`); [fromValue] does the same.
+enum MonacoInlayHintsEnabled {
+  on('on'),
+  onUnlessPressed('onUnlessPressed'),
+  offUnlessPressed('offUnlessPressed'),
+  off('off');
+
+  const MonacoInlayHintsEnabled(this.monacoValue);
+
+  /// The raw configuration value (`'on'`, ...).
+  final String monacoValue;
+
+  /// 1:1: `EditorInlayHints.validate`: `typeof input.enabled === 'boolean'`
+  /// is normalised to `'on'` / `'off'`; an unknown value falls back to the
+  /// default `'on'` (`stringSet`).
+  static MonacoInlayHintsEnabled fromValue(
+    Object? value, {
+    MonacoInlayHintsEnabled fallback = on,
+  }) {
+    if (value is MonacoInlayHintsEnabled) return value;
+    if (value is bool) return value ? on : off;
+    if (value is String) {
+      for (final MonacoInlayHintsEnabled candidate in values) {
+        if (candidate.monacoValue == value) return candidate;
+      }
+    }
+    return fallback;
+  }
+
+  /// 1:1: `_update()`'s `if (options.enabled === 'off') return;` — whether
+  /// the editor asks providers for hints at all.
+  bool get isEnabled => this != off;
+
+  /// 1:1: `InlayHintsController._update()`'s `_activeRenderMode` for a
+  /// modifier state:
+  /// `newRenderMode = e.altKey && e.ctrlKey && !(e.shiftKey || e.metaKey) ? altMode : defaultMode`.
+  ///
+  /// `on` is always visible, `off` never, `onUnlessPressed` hides while the
+  /// Ctrl+Alt (Ctrl+Option on macOS) chord is held, and `offUnlessPressed`
+  /// shows only while it is held.
+  bool showsInlayHints({
+    bool altKey = false,
+    bool ctrlKey = false,
+    bool shiftKey = false,
+    bool metaKey = false,
+  }) {
+    final bool pressed = altKey && ctrlKey && !(shiftKey || metaKey);
+    switch (this) {
+      case on:
+        return true;
+      case off:
+        return false;
+      case onUnlessPressed:
+        return !pressed;
+      case offUnlessPressed:
+        return pressed;
+    }
+  }
+}
+
 /// 1:1: `IEditorInlayHintsOptions` (`src/vs/editor/common/config/
 /// editorOptions.ts`, `EditorInlayHints.defaults`).
 ///
-/// `enabled: 'on' | 'off' | 'offUnlessPressed' | 'onUnlessPressed'` is reduced
-/// to a bool: the port does not model the pressed-state visibility; `false`
-/// covers both `off` variants.
+/// [enabledMode] keeps upstream's four-value enum; [enabled] is the previous
+/// bool surface, retained so callers that only distinguish on/off keep
+/// compiling (`false` only for `off`; both `*UnlessPressed` modes are enabled
+/// and gated at render time by [MonacoInlayHintsEnabled.showsInlayHints]).
 class MonacoInlayHintsOptions {
   const MonacoInlayHintsOptions({
-    this.enabled = true,
+    bool? enabled,
+    MonacoInlayHintsEnabled? enabledMode,
     this.fontSize = 0,
     this.fontFamily = '',
     this.padding = false,
     this.maximumLength = 43,
-  }) : assert(maximumLength >= 0);
+  }) : enabled = enabledMode == null
+           ? (enabled ?? true)
+           : enabledMode != MonacoInlayHintsEnabled.off,
+       enabledMode = enabledMode ??
+           (enabled == false
+               ? MonacoInlayHintsEnabled.off
+               : MonacoInlayHintsEnabled.on),
+       assert(maximumLength >= 0),
+       assert(
+         enabled == null ||
+             enabledMode == null ||
+             enabled == (enabledMode != MonacoInlayHintsEnabled.off),
+       );
 
+  /// The previous bool surface: false only for `'off'`.
   final bool enabled;
+
+  /// 1:1: `editor.inlayHints.enabled`.
+  final MonacoInlayHintsEnabled enabledMode;
 
   /// `fontSize?: number` — `0` means the editor font size (and so do values
   /// below `5` or above the editor font size, see `_getLayoutInfo`).
@@ -621,30 +708,46 @@ class MonacoInlayHintsOptions {
 
   MonacoInlayHintsOptions copyWith({
     bool? enabled,
+    MonacoInlayHintsEnabled? enabledMode,
     int? fontSize,
     String? fontFamily,
     bool? padding,
     int? maximumLength,
-  }) => MonacoInlayHintsOptions(
-    enabled: enabled ?? this.enabled,
-    fontSize: fontSize ?? this.fontSize,
-    fontFamily: fontFamily ?? this.fontFamily,
-    padding: padding ?? this.padding,
-    maximumLength: maximumLength ?? this.maximumLength,
-  );
+  }) {
+    final MonacoInlayHintsEnabled mode = enabledMode ??
+        (enabled == null
+            ? this.enabledMode
+            : (enabled
+                ? MonacoInlayHintsEnabled.on
+                : MonacoInlayHintsEnabled.off));
+    return MonacoInlayHintsOptions(
+      enabledMode: mode,
+      fontSize: fontSize ?? this.fontSize,
+      fontFamily: fontFamily ?? this.fontFamily,
+      padding: padding ?? this.padding,
+      maximumLength: maximumLength ?? this.maximumLength,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
       other is MonacoInlayHintsOptions &&
       other.enabled == enabled &&
+      other.enabledMode == enabledMode &&
       other.fontSize == fontSize &&
       other.fontFamily == fontFamily &&
       other.padding == padding &&
       other.maximumLength == maximumLength;
 
   @override
-  int get hashCode =>
-      Object.hash(enabled, fontSize, fontFamily, padding, maximumLength);
+  int get hashCode => Object.hash(
+    enabled,
+    enabledMode,
+    fontSize,
+    fontFamily,
+    padding,
+    maximumLength,
+  );
 }
 
 /// Subset of `editor.parameterHints`.
@@ -2021,7 +2124,7 @@ class MonacoEditorOptions {
       case 'inlayHints':
         return <String, Object?>{
           ...sub('inlayHints'),
-          'enabled': inlayHints.enabled ? 'on' : 'off',
+          'enabled': inlayHints.enabledMode.monacoValue,
           'fontSize': inlayHints.fontSize,
           'fontFamily': inlayHints.fontFamily,
           'padding': inlayHints.padding,

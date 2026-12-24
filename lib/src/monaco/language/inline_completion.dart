@@ -1,4 +1,6 @@
 // Inline-completion providers and their feature service.
+import 'dart:math' as math;
+
 import '../controller/monaco_editor_controller.dart';
 import '../diff/abstract_text.dart'
     show AbstractText, PositionOffsetTransformer;
@@ -237,12 +239,277 @@ int inlineCompletionNextLineEnd(String text) {
   return newline < 0 ? text.length : newline + 1;
 }
 
+/// 1:1: `matchesSubString` (`base/common/filters.ts:110-134`): [word] is
+/// matched as a case-insensitive subsequence of [wordToMatchAgainst] (the
+/// upstream matcher skips characters of the target, it does not require a
+/// contiguous substring).
+bool inlineCompletionMatchesSubString(String word, String wordToMatchAgainst) {
+  if (word.length > wordToMatchAgainst.length) return false;
+  final String lowerWord = word.toLowerCase();
+  final String lowerTarget = wordToMatchAgainst.toLowerCase();
+  int i = 0;
+  for (int j = 0; j < lowerTarget.length && i < lowerWord.length; j++) {
+    if (lowerWord.codeUnitAt(i) == lowerTarget.codeUnitAt(j)) i++;
+  }
+  return i == lowerWord.length;
+}
+
+/// 1:1: `TextModel.getLineIndentColumn` (`common/model/textModel.ts:2125`) =
+/// `indentOfLine(line) + 1` (`:2166-2176`, spaces and tabs only).
+int _indentColumnOfLine(Document model, int lineNumber) {
+  final String line = model.getLineContent(lineNumber);
+  int indent = 0;
+  while (indent < line.length) {
+    final String c = line[indent];
+    if (c != ' ' && c != '\t') break;
+    indent++;
+  }
+  return indent + 1;
+}
+
+/// 1:1: `inlineCompletionIsVisible` (`model/inlineCompletionIsVisible.ts:13-56`):
+/// whether [singleTextEdit] yields visible ghost text in [model] at
+/// [cursorPosition].
+///
+/// * the edit is minimized by removing the common prefix with the model text
+///   ([singleTextRemoveCommonPrefix]); an empty remainder is never visible;
+/// * [originalRange] (upstream `InlineCompletionItem._originalRange`) must
+///   start where the current edit starts — after a typing edit has shifted an
+///   item, its new edit no longer does and the item is hidden;
+/// * the minimized edit must start on the cursor's line;
+/// * the text before the cursor must extend the document's text before the
+///   cursor (`startsWith`), and the text after the cursor must be matched as a
+///   subsequence by the completion's remaining text
+///   ([inlineCompletionMatchesSubString]);
+/// * both comparisons strip leading indentation when the edit starts inside the
+///   line's indentation (`getLineIndentColumn`).
+bool inlineCompletionIsVisible(
+  TextReplacement singleTextEdit,
+  Range? originalRange,
+  Document model,
+  Position cursorPosition,
+) {
+  final TextReplacement minimizedReplacement = singleTextRemoveCommonPrefix(
+    singleTextEdit,
+    model,
+  );
+  final Range editRange = singleTextEdit.range;
+  if (originalRange != null &&
+      !Position.equals(
+        originalRange.getStartPosition(),
+        editRange.getStartPosition(),
+      )) {
+    return false;
+  }
+  if (cursorPosition.lineNumber != minimizedReplacement.range.startLineNumber) {
+    return false;
+  }
+  // "if the completion is empty after removing the common prefix of the
+  // completion and the model, the completion item would not be visible".
+  if (minimizedReplacement.isEmpty) return false;
+
+  // We might consider comparing by .toLowerText, but this requires
+  // GhostTextReplacement.
+  final String originalValue = model.getValueInRange(
+    minimizedReplacement.range,
+    EndOfLinePreference.lf,
+  );
+  final String filterText = minimizedReplacement.text;
+
+  final int cursorPosIndex = math.max(
+    0,
+    cursorPosition.column - minimizedReplacement.range.startColumn,
+  );
+
+  final int filterBeforeEnd = math.min(cursorPosIndex, filterText.length);
+  String filterTextBefore = filterText.substring(0, filterBeforeEnd);
+  String filterTextAfter = filterText.substring(filterBeforeEnd);
+
+  final int originalBeforeEnd = math.min(cursorPosIndex, originalValue.length);
+  String originalValueBefore = originalValue.substring(0, originalBeforeEnd);
+  String originalValueAfter = originalValue.substring(originalBeforeEnd);
+
+  final int originalValueIndent = _indentColumnOfLine(
+    model,
+    minimizedReplacement.range.startLineNumber,
+  );
+  if (minimizedReplacement.range.startColumn <= originalValueIndent) {
+    // Remove indentation.
+    originalValueBefore = originalValueBefore.trimLeft();
+    if (originalValueBefore.isEmpty) {
+      originalValueAfter = originalValueAfter.trimLeft();
+    }
+    filterTextBefore = filterTextBefore.trimLeft();
+    if (filterTextBefore.isEmpty) {
+      filterTextAfter = filterTextAfter.trimLeft();
+    }
+  }
+
+  return filterTextBefore.startsWith(originalValueBefore) &&
+      inlineCompletionMatchesSubString(originalValueAfter, filterTextAfter);
+}
+
+/// The `TextReplacement` the port builds for [item] at [cursorPosition]: the
+/// provider's range clamped like `TextModel.validateRange` (relaxed here via
+/// [Document.validateRangeRelaxed]), or the collapsed caret when the item is
+/// range-less (the port's `_validatedInlineRange` semantics; upstream's
+/// `getDefaultRange` word/line-end default is not modelled by the port).
+TextReplacement inlineCompletionTextReplacement(
+  MonacoInlineCompletion item,
+  Document model,
+  Position cursorPosition,
+) {
+  final Range range = item.range == null
+      ? Range.fromPositions(cursorPosition, cursorPosition)
+      : model.validateRangeRelaxed(item.range!);
+  return TextReplacement(range, item.insertText);
+}
+
+/// Whether [item] is a visible candidate: `InlineCompletionItem.isVisible`
+/// (`model/inlineSuggestionItem.ts:380-383`) → `inlineCompletionIsVisible`.
+///
+/// [originalRange] mirrors `InlineCompletionItem._originalRange`; when omitted
+/// the item's own (clamped) edit range is used, which is what a freshly
+/// constructed item stores.
+bool inlineCompletionItemIsVisible(
+  MonacoInlineCompletion item,
+  Document model,
+  Position cursorPosition, {
+  Range? originalRange,
+}) {
+  final TextReplacement replacement = inlineCompletionTextReplacement(
+    item,
+    model,
+    cursorPosition,
+  );
+  return inlineCompletionIsVisible(
+    replacement,
+    originalRange ?? replacement.range,
+    model,
+    cursorPosition,
+  );
+}
+
+/// `InlineCompletionsModel._inlineSuggestionItems`
+/// (`model/inlineCompletionsModel.ts:528-546`): the visible candidates of
+/// [items] at [cursorPosition] — every non-inline-edit completion for which
+/// `completion.isVisible(this.textModel, cursorPosition)` holds. The host
+/// should select/cycle/count over this list, not the raw provider items.
+///
+/// Host wiring still owed in `semi_code_editor.dart`: `_requestInlineCompletion`
+/// should filter with this helper before storing `_inlineCompletionItems`
+/// (cycling, `_inlineCompletionIndex` and the hints count then operate on
+/// visible candidates only) and `_syncInlineHintsModel` then passes
+/// `_inlineCompletionItems.length` as `itemCount`.
+List<MonacoInlineCompletion> inlineCompletionVisibleItems(
+  List<MonacoInlineCompletion> items,
+  Document model,
+  Position cursorPosition,
+) => <MonacoInlineCompletion>[
+  for (final MonacoInlineCompletion item in items)
+    if (inlineCompletionItemIsVisible(item, model, cursorPosition)) item,
+];
+
+/// `IMarkdownString` subset for [InlineCompletionWarning.message]
+/// (`editor/common/languages.ts:908-911`; only `value` is needed by the hints
+/// warning node).
+class InlineCompletionMarkdownString {
+  const InlineCompletionMarkdownString(this.value);
+
+  final String value;
+
+  @override
+  bool operator ==(Object other) =>
+      other is InlineCompletionMarkdownString && other.value == value;
+
+  @override
+  int get hashCode => value.hashCode;
+
+  @override
+  String toString() => 'InlineCompletionMarkdownString($value)';
+}
+
+/// 1:1: `InlineCompletionWarning` (`editor/common/languages.ts:908-911`).
+///
+/// [message] is either a `String` or an [InlineCompletionMarkdownString].
+/// [icon] (`IconPath` = `ThemeIcon`) is carried for API parity; the hints
+/// widget itself renders only the message (upstream does the same:
+/// `_warningMessageContentNode` reads `warning.message` only).
+class InlineCompletionWarning {
+  const InlineCompletionWarning({required this.message, this.icon});
+
+  final Object message;
+  final String? icon;
+
+  @override
+  bool operator ==(Object other) =>
+      other is InlineCompletionWarning &&
+      other.message == message &&
+      other.icon == icon;
+
+  @override
+  int get hashCode => Object.hash(message, icon);
+
+  @override
+  String toString() => 'InlineCompletionWarning($message)';
+}
+
+/// `InlineCompletionCommand = { command: Command; icon?: ThemeIcon }`
+/// (`editor/common/languages.ts:943`), flattened into the fields the hints
+/// widget reads (`c.command.id`, `.title`, `.tooltip`, `.arguments`).
+///
+/// Commands in this shape are list-level in upstream
+/// (`InlineCompletions.commands`, `:953-958`) and feed
+/// `InlineCompletionsModel.activeCommands` for the selected completion's
+/// source list.
+class InlineCompletionCommand {
+  const InlineCompletionCommand({
+    required this.id,
+    required this.title,
+    this.tooltip = '',
+    this.arguments = const <Object?>[],
+    this.icon,
+  });
+
+  final String id;
+  final String title;
+  final String tooltip;
+  final List<Object?> arguments;
+
+  /// Codicon name for the upstream `ThemeIcon` when the provider supplies one
+  /// (the hints widget does not paint it in the secondary dropdown).
+  final String? icon;
+
+  @override
+  bool operator ==(Object other) =>
+      other is InlineCompletionCommand &&
+      other.id == id &&
+      other.title == title &&
+      other.tooltip == tooltip &&
+      other.icon == icon &&
+      _listEquals(other.arguments, arguments);
+
+  @override
+  int get hashCode =>
+      Object.hash(id, title, tooltip, icon, Object.hashAll(arguments));
+}
+
+bool _listEquals(List<Object?> a, List<Object?> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 class MonacoInlineCompletion {
   const MonacoInlineCompletion({
     required this.insertText,
     this.range,
     this.filterText,
     this.suppressSuggestions = false,
+    this.warning,
   });
 
   final String insertText;
@@ -256,12 +523,32 @@ class MonacoInlineCompletion {
   /// the suggest widget is not shown automatically
   /// (`canShowQuickSuggest` in `contrib/suggest/browser/suggestModel.ts`).
   final bool suppressSuggestions;
+
+  /// `InlineCompletion.warning` (`editor/common/languages.ts:896`): the
+  /// warning shown by the hints content widget while this candidate is
+  /// selected (`InlineCompletionsModel.warning` → `state.inlineSuggestion.
+  /// warning`, `inlineCompletionsModel.ts:754-756`; `inlineSuggestionItem.ts:
+  /// 117` reads `_sourceInlineCompletion.warning` from the selected item).
+  final InlineCompletionWarning? warning;
 }
 
+/// `InlineCompletions` (`editor/common/languages.ts:953-964`): the provider's
+/// answer. In upstream the plural `commands` lives on the *list* (not on an
+/// item) and becomes `InlineCompletionsModel.activeCommands` for the selected
+/// completion's source list (`inlineCompletionsModel.ts:575-577`); per-item
+/// state is [MonacoInlineCompletion.warning].
 class InlineCompletionList {
-  const InlineCompletionList({required this.items});
+  const InlineCompletionList({
+    required this.items,
+    this.commands = const <InlineCompletionCommand>[],
+  });
 
   final List<MonacoInlineCompletion> items;
+
+  /// `InlineCompletions.commands`: provider commands associated with every
+  /// completion in this list. They are shown as extra actions in the hints
+  /// toolbar's more-actions dropdown (`updateExtraCommands`).
+  final List<InlineCompletionCommand> commands;
 }
 
 abstract interface class InlineCompletionProvider {
@@ -286,6 +573,90 @@ class InlineCompletionContext {
   final InlineCompletionTriggerKind triggerKind;
 }
 
+/// 1:1: `UpdateRequest` (`model/inlineCompletionsSource.ts:563-584`), the
+/// request identity `InlineCompletionsSource.fetch` compares to decide whether
+/// an in-flight or completed provider response already answers a new request:
+///
+/// ```ts
+/// const request = new UpdateRequest(position, context, this._textModel.getVersionId(), new Set(providers));
+/// if (this._updateOperation.value?.request.satisfies(request)) { return ...; }
+/// else if (target?.request?.satisfies(request)) { return Promise.resolve(true); }
+/// ```
+///
+/// The port's [InlineCompletionContext] has no `selectedSuggestionInfo` (there
+/// are no suggest-widget inline completion requests), so that comparison of
+/// upstream `satisfies` is omitted; position, trigger kind, version and
+/// provider-subset conditions are 1:1.
+///
+/// Host wiring still owed in `semi_code_editor.dart`: build the incoming
+/// request in `_requestInlineCompletion` from
+/// `_controller.primarySelection.getPosition()`, the request trigger kind,
+/// `_controller.model.getVersionId()` and
+/// `service.registry.providersFor(_controller.languageId).toSet()`. Before
+/// incrementing `_inlineRequest` / cancelling the token, return early when
+/// [inlineCompletionRequestSatisfies] accepts `_inlineCompletionLastRequest`
+/// (the selected index and ghost text stay untouched), and record the request
+/// when the answer is stored; clear it in `_hideInlineCompletion`. That makes
+/// `_onInlineHintsTriggerExplicitly` → `_scheduleInlineCompletion(explicit:
+/// true)` reuse a cached satisfying explicit response on hover instead of
+/// refetching and resetting the selection (upstream `fetch`:
+/// `inlineCompletionsSource.ts:170-174`).
+class InlineCompletionUpdateRequest {
+  const InlineCompletionUpdateRequest({
+    required this.position,
+    required this.context,
+    required this.versionId,
+    this.providers = const <InlineCompletionProvider>{},
+  });
+
+  final Position position;
+  final InlineCompletionContext context;
+  final int versionId;
+  final Set<InlineCompletionProvider> providers;
+
+  /// `UpdateRequest.satisfies(other)`:
+  ///
+  /// ```ts
+  /// return this.position.equals(other.position)
+  ///     && equalsIfDefined(this.context.selectedSuggestionInfo, other.context.selectedSuggestionInfo, thisEqualsC())
+  ///     && (other.context.triggerKind === InlineCompletionTriggerKind.Automatic
+  ///         || this.context.triggerKind === InlineCompletionTriggerKind.Explicit)
+  ///     && this.versionId === other.versionId
+  ///     && isSubset(other.providers, this.providers);
+  /// ```
+  ///
+  /// So a cached automatic request only answers automatic requests; a cached
+  /// explicit request answers both automatic and explicit requests when the
+  /// position/version match and the new request's providers are a subset of
+  /// the cached request's providers (`isSubset(other.providers,
+  /// this.providers)` — a cached response that queried {A, B} can answer a
+  /// request over {A}, but a cached response over {A} cannot answer a request
+  /// that also needs {B}).
+  bool satisfies(InlineCompletionUpdateRequest other) =>
+      Position.equals(position, other.position) &&
+      (other.context.triggerKind == InlineCompletionTriggerKind.automatic ||
+          context.triggerKind == InlineCompletionTriggerKind.explicit) &&
+      versionId == other.versionId &&
+      other.providers.every(providers.contains);
+
+  bool get isExplicitRequest =>
+      context.triggerKind == InlineCompletionTriggerKind.explicit;
+
+  @override
+  String toString() =>
+      'InlineCompletionUpdateRequest($position, '
+      '${context.triggerKind.name}, v$versionId, ${providers.length} providers)';
+}
+
+/// `cached?.satisfies(request)`: whether a cached (completed or in-flight)
+/// provider response for [cached] already answers [request], so the host can
+/// skip refetching and keep the current selection
+/// (`inlineCompletionsSource.ts:170-174`). A null cache never satisfies.
+bool inlineCompletionRequestSatisfies(
+  InlineCompletionUpdateRequest? cached,
+  InlineCompletionUpdateRequest request,
+) => cached != null && cached.satisfies(request);
+
 /// Optional capability for [InlineCompletionProvider] implementations that
 /// want the trigger context. The base interface stays source-compatible with
 /// existing providers; the service prefers this method when present
@@ -307,7 +678,11 @@ class InlineCompletionService {
 
   final LanguageFeatureRegistry<InlineCompletionProvider> registry;
 
-  Future<List<MonacoInlineCompletion>> provideCompletions({
+  /// The winning provider's [InlineCompletionList] — keeping list-level data
+  /// such as `commands` (`InlineCompletions.commands`) — or null when no
+  /// provider returned a non-empty list. [provideCompletions] is the
+  /// items-only convenience.
+  Future<InlineCompletionList?> provideCompletionsList({
     required MonacoEditorController controller,
     required Position position,
     CancellationToken? token,
@@ -318,7 +693,7 @@ class InlineCompletionService {
     for (final InlineCompletionProvider provider in registry.providersFor(
       controller.languageId,
     )) {
-      if (effectiveToken.isCancelled) return const <MonacoInlineCompletion>[];
+      if (effectiveToken.isCancelled) return null;
       try {
         final InlineCompletionContextProvider? contextual =
             provider is InlineCompletionContextProvider
@@ -339,12 +714,28 @@ class InlineCompletionService {
         if (list != null &&
             list.items.isNotEmpty &&
             !effectiveToken.isCancelled) {
-          return list.items;
+          return list;
         }
       } catch (_) {
         continue;
       }
     }
-    return const <MonacoInlineCompletion>[];
+    return null;
+  }
+
+  /// The winning provider's items (`provideCompletionsList()?.items`).
+  Future<List<MonacoInlineCompletion>> provideCompletions({
+    required MonacoEditorController controller,
+    required Position position,
+    CancellationToken? token,
+    InlineCompletionContext context = const InlineCompletionContext(),
+  }) async {
+    final InlineCompletionList? list = await provideCompletionsList(
+      controller: controller,
+      position: position,
+      token: token,
+      context: context,
+    );
+    return list?.items ?? const <MonacoInlineCompletion>[];
   }
 }

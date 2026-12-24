@@ -273,7 +273,7 @@ const FIXTURES = [
       '@return $x;\n',
   },
 
-  // ---- SCSS nested properties (documented parser-shape deviation) ----
+  // ---- SCSS nested properties (wave147: covered parity) ----
   {
     name: 'scss_nested_props',
     language: 'scss',
@@ -286,7 +286,7 @@ const FIXTURES = [
       '}\n',
   },
 
-  // ---- SCSS @media / @supports preludes (documented parser-shape deviation) ----
+  // ---- SCSS @media / @supports preludes (wave147: covered parity) ----
   {
     name: 'scss_media_supports',
     language: 'scss',
@@ -306,7 +306,7 @@ const FIXTURES = [
       '.a { color: t.$primary; width: m.div(1px, 2px); }\n',
   },
 
-  // ---- SCSS @at-root (documented parser-shape deviation) ----
+  // ---- SCSS @at-root (wave147: covered parity) ----
   {
     name: 'scss_at_root',
     language: 'scss',
@@ -452,7 +452,7 @@ const FIXTURES = [
       'a { color: #abc; }\n',
   },
 
-  // ---- LESS guards (documented parser-shape deviation) ----
+  // ---- LESS guards (wave147: covered parity) ----
   {
     name: 'less_guard',
     language: 'less',
@@ -461,7 +461,7 @@ const FIXTURES = [
       '.a { .m(1px); }\n',
   },
 
-  // ---- LESS namespace mixin references (documented parser-shape deviation) ----
+  // ---- LESS namespace mixin references (wave147: covered parity) ----
   {
     name: 'less_namespace',
     language: 'less',
@@ -488,13 +488,43 @@ const FIXTURES = [
       '.qux { &:extend(.foo); }\n',
   },
 
-  // ---- LESS lookup (documented parser-shape deviation) ----
+  // ---- LESS lookup (wave147: covered parity) ----
   {
     name: 'less_lookup',
     language: 'less',
     text:
       '@map: { key: value; };\n' +
       '.a { color: @map[key]; }\n',
+  },
+
+  // ---- wave153: @at-root selector variants, selector-level LESS guards,
+  // SCSS module preludes / module members ----
+  {
+    name: 'wave153_scss_at_root_variants',
+    language: 'scss',
+    text:
+      '@at-root .x-#{$k} { color: red; }\n' +
+      '@at-root (without: media) { .a { color: red; } }\n' +
+      '@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n' +
+      '@at-root .f, .g { color: green; }\n',
+  },
+  {
+    name: 'wave153_less_guard_selector_conditions',
+    language: 'less',
+    text:
+      '.a when (@x), (@y) and not (@z) { color: red; }\n' +
+      '.outer { .b when (@x) and (@y) { color: blue; } }\n' +
+      '.l when not (@mode = dark) { color: white; }\n',
+  },
+  {
+    name: 'wave153_scss_module_preludes',
+    language: 'scss',
+    text:
+      '@use "x" as m with ($a: red !default);\n' +
+      '@forward "y" as y-* with ($c: blue);\n' +
+      '@forward "z" show $a, b;\n' +
+      '@forward "w" hide $e, f;\n' +
+      '.a { color: m.$a; @include m.f(1); @include m.g; }\n',
   },
 ];
 
@@ -546,6 +576,7 @@ const reference = {
       'Every character offset of every fixture is captured (allPositions), one case per position, with the full navigation result.',
       'Upstream navigation walks the SCSS/LESS parser AST through parser/cssSymbolScope.js: variable declarations/parameters/loop bindings in Declarations scopes; @mixin/@function identifiers as Mixin/Function symbols; MixinReference/function identifiers carry referenceTypes; FunctionArgument named-argument Variables; Interpolation promoted to its parent in findSymbolFromNode; FunctionParameter/FunctionArgument scope redirection in internalFindSymbol.',
       'wave147 closed the last parser-shape deviation (LESS block-level `&:extend(.foo);`); every captured fixture now matches upstream, so there are no covered:false navigation fixtures.',
+      'wave153 adds three fixtures (37 total): SCSS `@at-root` interpolation / query and comma selector variants (upstream models each at-root header as a Ruleset selector), LESS selector-level guard conditions (`when` comma / `and` / `not`), and SCSS module preludes (`@use ... with`, `@forward ... as/with/show/hide`, module members and `@include module.mixin`).',
     ],
   },
   fixtures: FIXTURES.map((fixture) => {

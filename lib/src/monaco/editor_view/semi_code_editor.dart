@@ -104,7 +104,8 @@ import '../language/folding_range.dart';
 import '../language/hover.dart';
 import '../language/fuzzy_match.dart';
 import '../language/inlay_hint.dart';
-import '../language/inlay_hint_hover.dart' show InlayHintsHover;
+import '../language/inlay_hint_hover.dart'
+    show InlayHintLocationHover, InlayHintsHover;
 import '../language/inlay_hint_locations.dart'
     show InlayHintPartAction, InlayHintPartActivation;
 import '../language/inline_completion.dart';
@@ -1513,6 +1514,12 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// alive on blur, `inlineCompletionsController.ts:281-283`).
   bool get inlineHintsDropDownVisibleForTest;
 
+  /// Runs `_requestInlineCompletion` directly, for tests that need an
+  /// automatic (or explicit) request at the current position/model version
+  /// without the typing debounce — e.g. to observe `UpdateRequest.satisfies`
+  /// answering a later automatic request from a cached explicit response.
+  Future<void> requestInlineCompletionForTest({bool explicit = false});
+
   /// The suggest contribution's item/state context keys, for tests: the values
   /// `_buildKeyContext` publishes for `contrib/suggest/browser/suggest.ts`
   /// `Context` — `suggestWidgetDetailsVisible`, `suggestWidgetDetailsFocused`,
@@ -1547,6 +1554,13 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// before inner) like upstream's `FoldingRegions`.
   List<FoldingRegion> get foldingRegionsForTest;
 
+  /// The last computed (provider / indentation) folding ranges applied for
+  /// the current document. They are already sanitized/capped with the live
+  /// `editor.foldingMaximumRegions` (the collector applies the limit while
+  /// collecting); an option change recomputes instead of re-truncating this
+  /// cache. Tests use it to assert that cache stays consistent with the model.
+  List<MonacoFoldingRange> get lastComputedFoldingRangesForTest;
+
   /// The sticky folding candidate's resolved source: an explicit host list or
   /// a provider array is PRESENT; the indentation fallback (no service, no
   /// matching provider, all-null provider result, or the `indentation`
@@ -1558,6 +1572,12 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// one), for tests that observe controller-level language-configuration
   /// wiring such as [MonacoEditorController.languageConfigurationService].
   MonacoEditorController get controllerForTest;
+
+  /// The inlay-hint injection layer owned by the current pass, for tests that
+  /// observe the `_updateHintsDecorators` wiring (render mode, active label
+  /// part, trigger modifier, resolved CSS properties). Null before the first
+  /// pass.
+  InlayHintsInjectionLayer? get inlayLayerForTest;
 
   /// `ViewModel.setHiddenAreas` hook: hides the given 1-based model line
   /// ranges `[startLineNumber, endLineNumberExclusive)` on the editor's
@@ -1613,6 +1633,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   @override
   MonacoEditorController get controllerForTest => _controller;
+
+  @override
+  InlayHintsInjectionLayer? get inlayLayerForTest => _inlayLayer;
 
   @override
   void setHiddenAreasForTest(
@@ -1947,6 +1970,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   List<FoldingRegion> get foldingRegionsForTest =>
       List<FoldingRegion>.unmodifiable(_foldingRegions);
 
+  @override
+  List<MonacoFoldingRange> get lastComputedFoldingRangesForTest =>
+      List<MonacoFoldingRange>.unmodifiable(_lastComputedFoldingRanges);
+
   @visibleForTesting
   @override
   StickyFoldingSource get stickyFoldingSourceForTest => _stickyFoldingSource;
@@ -2123,6 +2150,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   SignatureHelpTriggerKind? _pendingSignatureKind;
   String? _pendingSignatureTriggerCharacter;
   SnippetSession? _snippetSession;
+  /// Caller-order main replacement ranges for a multi-cursor snippet
+  /// completion accepted through the `applyEdits` additions batch. The batch
+  /// merges fragments in document order, so the active placeholder
+  /// occurrences come back in that order; [Selection]s can only be told apart
+  /// by their position in the occurrence list, so remember the main ranges to
+  /// restore the upstream caller order (primary first) on every placeholder
+  /// move, like upstream's `snippets[idx]` array order
+  /// (`snippetSession.ts:577-580`). Null for every other snippet session.
+  List<({int start, int end})>? _snippetCallerOrderRanges;
   /// The controller-owned snippet session last observed (a new identity means
   /// `editor.action.insertSnippet` started/replaced its session).
   SnippetSession? _observedControllerSnippetSession;
@@ -2200,20 +2236,37 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _suppressInline = false;
   String _inlineBaseValue = '';
 
-  /// The provider's candidates of the current inline completion request and
-  /// the index of the selected one (`InlineCompletionsModel.
-  /// _inlineCompletionItems` / `_selectedInlineCompletionId`). Empty once the
-  /// ghost text is a derived remainder (typing, partial accept) or an inline
-  /// quick suggestion.
+  /// The provider's **visible** candidates of the current inline completion
+  /// request (`inlineCompletionVisibleItems`, `inlineCompletionsModel.ts:
+  /// 528-546`) and the index of the selected one (`_inlineCompletionItems` /
+  /// `_selectedInlineCompletionId`). Cycling and the hints count operate on
+  /// this list only. Empty once the ghost text is a derived remainder
+  /// (typing, partial accept) or an inline quick suggestion.
   List<MonacoInlineCompletion> _inlineCompletionItems =
       const <MonacoInlineCompletion>[];
   int _inlineCompletionIndex = 0;
 
-  /// Whether the candidate list was fetched explicitly and still describes the
-  /// current document (`UpdateRequest.satisfies`,
-  /// `inlineCompletionsSource.ts:577-584`: same position and model version);
-  /// only such a list answers `next()` / `previous()` without asking the
-  /// providers again.
+  /// `InlineCompletions.commands` of the stored list, read by
+  /// `InlineCompletionsModel.activeCommands` for the selected candidate
+  /// (`inlineCompletionsModel.ts:575-577`). Empty once the ghost text is a
+  /// derived remainder (typing, partial accept) or an inline quick suggestion.
+  List<InlineCompletionCommand> _inlineCompletionCommands =
+      const <InlineCompletionCommand>[];
+
+  /// The request that produced the stored list (`UpdateRequest` cache,
+  /// `inlineCompletionsSource.ts:170-174`); clear it with the list.
+  InlineCompletionUpdateRequest? _inlineCompletionLastRequest;
+
+  /// An in-flight request and its future: an incoming request it satisfies
+  /// joins it instead of cancelling it
+  /// (`this._updateOperation.value?.request.satisfies(request)`).
+  InlineCompletionUpdateRequest? _inlineCompletionInFlightRequest;
+  Future<void>? _inlineCompletionInFlight;
+
+  /// Whether the candidate list was fetched explicitly and is still current
+  /// (`_inlineCompletionLastRequest` / `_inlineCompletionListCurrent`); only
+  /// such a list answers `next()` / `previous()` without asking the providers
+  /// again. Any model edit or derived remainder clears it.
   bool _inlineCompletionListExplicit = false;
   bool _inlineCompletionListCurrent = false;
 
@@ -2304,6 +2357,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Cancels the lazily started `InlayHintItem.resolve` of the hovered part
   /// (`_installLinkGesture`'s `sessionStore` cancellation token).
   CancellationTokenSource? _inlayHoverResolveToken;
+
+  /// `InlayHintsHover.computePartsAsync`'s result for the current
+  /// [_inlayHoveredHit] part (including its `location`'s own hover rows).
+  /// The hover overlay is built synchronously, so the async participant
+  /// result is cached here and cleared when the pointer leaves / the part
+  /// changes (upstream `InlayHintsHover.computeAsync` cancels with the hover
+  /// operation).
+  List<MonacoHoverPart> _inlayResolvedHoverParts = const <MonacoHoverPart>[];
+  RenderedInlayHintLabelPart? _inlayResolvedHoverPart;
+
+  /// Last decoration inputs applied to [_inlayLayer] (`_activeRenderMode` /
+  /// `_activeInlayHintPart` / `hasTriggerModifier` / fragments), so a
+  /// keyboard chord change can tell whether the decoration pass must run.
+  InlayHintsFragments? _inlayDecoratedFragments;
+  InlayHintRenderMode _inlayDecoratedRenderMode = InlayHintRenderMode.normal;
+  RenderedInlayHintLabelPart? _inlayDecoratedActivePart;
+  bool _inlayDecoratedTriggerModifier = false;
+  InlayHintRenderMode _inlayObservedRenderMode = InlayHintRenderMode.normal;
   Timer? _colorTimer;
   List<MonacoColorInformation> _documentColors =
       const <MonacoColorInformation>[];
@@ -2594,11 +2665,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `editor.foldingStrategy` is `indentation` or no provider matches.
   bool _foldingFromComputed = false;
 
-  /// The untruncated computed result (provider or indentation fallback) for
-  /// the current document, so a
-  /// `editor.foldingMaximumRegions` change re-truncates without re-querying
-  /// (upstream re-runs `onModelChanged`; the stored ranges make that cheap and
-  /// keep the request/version guard state intact).
+  /// The last computed result (provider or indentation fallback) applied for
+  /// the current document. It is already capped/sanitized with the live
+  /// `editor.foldingMaximumRegions` (the provider collector and
+  /// `computeIndentRanges` apply the limit while collecting), so it is only
+  /// bookkeeping; an option change re-runs the compute like upstream
+  /// `onModelChanged` instead of re-truncating this cached list.
   List<MonacoFoldingRange> _lastComputedFoldingRanges =
       const <MonacoFoldingRange>[];
 
@@ -2761,9 +2833,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   List<FoldingRegion>? _stickyLimitedFoldingInput;
   List<FoldingRegion>? _stickyLimitedFoldingResult;
   int _stickyLimitedFoldingLimit = -1;
+  int _stickyLimitedFoldingLineCount = -1;
   List<FoldingRegion>? _stickyLimitedCollapsedInput;
   List<FoldingRegion>? _stickyLimitedCollapsedResult;
   int _stickyLimitedCollapsedLimit = -1;
+  int _stickyLimitedCollapsedLineCount = -1;
 
   /// Synchronous folding / indentation models and the inputs they were built
   /// from. They back the sticky widget while the async chain is pending and
@@ -4115,22 +4189,25 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
   }
 
-  /// Upstream `RangesCollector.toIndentRanges` (`foldingRanges.ts:194-201`,
-  /// called by both `IndentRangeProvider` and `sanitizeRanges`):
-  /// `editor.foldingMaximumRegions` truncates by nesting level — shallower
-  /// levels are kept whole and the level that crosses the cap is filled up to
-  /// the limit. A host-supplied `foldingRegions` / `collapsedRegions` list
-  /// stands in for that provider result, so the same cap applies to it
-  /// (upstream never has an uncapped range provider).
+  /// Upstream `sanitizeRanges(rangeData, foldingRangesLimit)` +
+  /// `FoldingRegions.sanitizeAndMerge` (`syntaxRangeProvider.ts:172-210`,
+  /// `foldingRanges.ts:301-392`): a host-supplied `foldingRegions` /
+  /// `collapsedRegions` list stands in for the provider result, so its
+  /// non-manual ranges are sanitized and capped by the same collector:
   ///
-  /// The input is ordered like `sanitizeRanges` / `_sortedFoldRegions`
-  /// (start ascending, outer before inner) before the nesting levels are
-  /// assigned; the kept regions keep their original [FoldingRegion] objects
-  /// (their `kind` / `isCollapsed` flags survive truncation). Manual
-  /// (`isManual`) regions are not provider ranges: like upstream
-  /// `FoldingModel.update` -> `sanitizeAndMerge`, a user-defined range is
-  /// merged after the provider ranges are capped and does not consume the
-  /// `editor.foldingMaximumRegions` budget.
+  ///  * sorted by start line (outer before inner for equal starts) and
+  ///    assigned their list rank;
+  ///  * `sanitizeFoldingRanges(..., limit: editor.foldingMaximumRegions,
+  ///    lineCount: model.getLineCount())` drops impossible ranges, dedupes
+  ///    equal starts, sanitizes crossings and applies the collector's
+  ///    nesting-level histogram limit;
+  ///  * the kept ranges map back to the original [FoldingRegion] objects
+  ///    (their `kind` / `isCollapsed` flags survive);
+  ///  * manual (`isManual`) ranges are not provider ranges: like upstream
+  ///    `FoldingModel.update` -> `sanitizeAndMerge`, they are merged after the
+  ///    provider ranges are capped and do not consume the
+  ///    `editor.foldingMaximumRegions` budget, winning at equal start lines and
+  ///    discarding provider ranges they cross past.
   List<FoldingRegion> _limitHostFoldingRegions(List<FoldingRegion> regions) {
     if (regions.isEmpty) return regions;
     final List<FoldingRegion> manual = <FoldingRegion>[];
@@ -4148,37 +4225,111 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return b.endLine.compareTo(a.endLine);
     });
     final List<MonacoFoldingRange> ranges = <MonacoFoldingRange>[
-      for (final FoldingRegion region in sorted)
+      for (int i = 0; i < sorted.length; i++)
         MonacoFoldingRange(
-          startLine: region.startLine,
-          endLine: region.endLine,
+          startLine: sorted[i].startLine,
+          endLine: sorted[i].endLine,
+          kind: FoldingRangeKind.fromValue(sorted[i].kind?.name),
+          rank: i,
         ),
     ];
-    final List<MonacoFoldingRange> limited = limitFoldingRanges(
+    final List<MonacoFoldingRange> kept = sanitizeFoldingRanges(
       ranges,
-      _options.foldingMaximumRegions,
+      limit: _options.foldingMaximumRegions,
+      lineCount: _controller.model.getLineCount(),
     );
-    List<FoldingRegion> kept = sorted;
-    if (limited.length != ranges.length) {
-      kept = <FoldingRegion>[];
-      int cursor = 0;
-      for (final MonacoFoldingRange range in limited) {
-        while (cursor < sorted.length && !identical(ranges[cursor], range)) {
-          cursor++;
-        }
-        if (cursor >= sorted.length) break;
-        kept.add(sorted[cursor]);
-        cursor++;
-      }
-    }
-    if (manual.isEmpty) return kept;
-    final List<FoldingRegion> merged = <FoldingRegion>[...kept, ...manual];
-    merged.sort((FoldingRegion a, FoldingRegion b) {
+    final List<FoldingRegion> providers = <FoldingRegion>[
+      for (final MonacoFoldingRange range in kept) sorted[range.rank],
+    ];
+    if (manual.isEmpty) return providers;
+    manual.sort((FoldingRegion a, FoldingRegion b) {
       final int byStart = a.startLine.compareTo(b.startLine);
       if (byStart != 0) return byStart;
       return b.endLine.compareTo(a.endLine);
     });
-    return merged;
+    return _mergeManualFoldingRegions(providers, manual);
+  }
+
+  /// Upstream `FoldingRegions.sanitizeAndMerge(rangesA, rangesB,
+  /// maxLineNumber)` (`foldingRanges.ts:301-392`) for the host-list stand-in:
+  /// [providers] is the sanitized/capped provider list and [manual] the
+  /// user-defined (`isManual`) ranges, both sorted by start line. The merge
+  /// walks the two lists in ascending start order:
+  ///
+  ///  * an equal start line keeps the manual range (user-defined wins);
+  ///  * a manual range that starts inside a provider range and extends past
+  ///    its end discards that provider range;
+  ///  * accepted ranges must be valid (`end > start`, `start > previous start`,
+  ///    `end <= lineCount`) and fully contained in the current enclosing range
+  ///    (`topStackedRange.end >= end`), which is how upstream rejects
+  ///    crossings/equal starts introduced by the merge.
+  ///
+  /// The provider list was already capped inside `sanitizeFoldingRanges`, so
+  /// manual ranges never consume the `editor.foldingMaximumRegions` budget.
+  List<FoldingRegion> _mergeManualFoldingRegions(
+    List<FoldingRegion> providers,
+    List<FoldingRegion> manual,
+  ) {
+    final int lineCount = _controller.model.getLineCount();
+    final List<FoldingRegion> accepted = <FoldingRegion>[];
+    final List<FoldingRegion> stacked = <FoldingRegion>[];
+    FoldingRegion? topStacked;
+    int prevLineNumber = 0;
+    int indexA = 0;
+    int indexB = 0;
+    FoldingRegion? nextA = providers.isEmpty ? null : providers[0];
+    FoldingRegion? nextB = manual.isEmpty ? null : manual[0];
+    void accept(FoldingRegion range) {
+      while (topStacked != null && topStacked!.endLine < range.startLine) {
+        topStacked = stacked.isEmpty ? null : stacked.removeLast();
+      }
+      if (range.endLine > range.startLine &&
+          range.startLine > prevLineNumber &&
+          range.endLine <= lineCount &&
+          (topStacked == null || topStacked!.endLine >= range.endLine)) {
+        accepted.add(range);
+        prevLineNumber = range.startLine;
+        if (topStacked != null) stacked.add(topStacked!);
+        topStacked = range;
+      }
+    }
+
+    while (nextA != null || nextB != null) {
+      FoldingRegion? useRange;
+      if (nextB != null &&
+          (nextA == null || nextA.startLine >= nextB.startLine)) {
+        if (nextA != null && nextA.startLine == nextB.startLine) {
+          useRange = nextB;
+          indexA++;
+          nextA = indexA < providers.length ? providers[indexA] : null;
+        } else {
+          useRange = nextB;
+        }
+        indexB++;
+        nextB = indexB < manual.length ? manual[indexB] : null;
+      } else {
+        // `nextA` is next: look ahead in the manual list for a range that
+        // starts inside it and ends past it (the user-defined range wins, so
+        // this provider range is skipped).
+        final FoldingRegion currentA = nextA!;
+        bool conflict = false;
+        int scanIndex = indexB;
+        FoldingRegion? prescanB = nextB;
+        while (prescanB != null && prescanB.startLine <= currentA.endLine) {
+          if (prescanB.endLine > currentA.endLine) {
+            conflict = true;
+            break;
+          }
+          scanIndex++;
+          prescanB = scanIndex < manual.length ? manual[scanIndex] : null;
+        }
+        if (!conflict) useRange = currentA;
+        indexA++;
+        nextA = indexA < providers.length ? providers[indexA] : null;
+      }
+      if (useRange != null) accept(useRange);
+    }
+    return accepted;
   }
 
   /// Installs the full host list (so a later `foldingMaximumRegions` change
@@ -4326,6 +4477,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ranges = await service.provideFoldingRangesOrNull(
         controller: _controller,
         token: token,
+        foldingMaximumRegions: _options.foldingMaximumRegions,
       );
     } catch (_) {
       // `provideFoldingRanges` isolates provider failures; an unexpected
@@ -4357,22 +4509,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   /// The sticky folding candidate's syntax source from a provider's range
-  /// array, capped by `editor.foldingMaximumRegions`.
+  /// array, already sanitized and capped by `editor.foldingMaximumRegions`.
   ///
   /// Upstream `StickyModelFromCandidateSyntaxFoldingProvider`
   /// (`stickyScrollModelProvider.ts:313-320,402-407`) constructs its
   /// `SyntaxRangeProvider` with the editor's `RangesLimitReporter`, so
   /// `sanitizeRanges` truncates the sticky model's `FoldingRegions` exactly
   /// like the normal folding model (`SyntaxRangeProvider.compute` ->
-  /// `sanitizeRanges(ranges, limit)`). An array result stays PRESENT even when
-  /// the cap drops every range (a valid empty model).
+  /// `sanitizeRanges(ranges, limit)`). `provideFoldingRangesOrNull` receives
+  /// the editor's `foldingMaximumRegions` and performs that collector pass, so
+  /// this maps the returned (already capped) ranges directly; re-applying
+  /// `limitFoldingRanges` would select ranges by a different nesting tree than
+  /// the upstream collector. An array result stays PRESENT even when the cap
+  /// drops every range (a valid empty model).
   StickyFoldingSource _stickyFoldingSourceFromProviderRanges(
     List<MonacoFoldingRange> ranges,
   ) => StickyFoldingSource.present(<FoldingRegion>[
-    for (final MonacoFoldingRange range in limitFoldingRanges(
-      ranges,
-      _options.foldingMaximumRegions,
-    ))
+    for (final MonacoFoldingRange range in ranges)
       FoldingRegion(
         startLine: range.startLine,
         endLine: range.endLine,
@@ -4394,25 +4547,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _controller.model,
       tabSize: _controller.tabSize,
       foldingRules: _controller.languageConfiguration?.foldingRules,
+      // Upstream `IndentRangeProvider` gets the editor's
+      // `RangesLimitReporter` (`editor.foldingMaximumRegions`), so the
+      // collector applies the cap while collecting (indent histogram, not the
+      // port's post-hoc tree nesting approximation).
+      foldingMaximumRegions: _options.foldingMaximumRegions,
     );
     _lastComputedFoldingRanges = ranges;
     _applyComputedFoldingRanges(ranges);
   }
 
-  /// Applies computed ranges, mirroring upstream `FoldingModel.update` +
-  /// `RangesCollector.toIndentRanges`:
+  /// Applies computed ranges, mirroring upstream `FoldingModel.update`:
   ///
-  ///  * `editor.foldingMaximumRegions` truncates by nesting level;
+  ///  * the ranges are already sanitized/capped by the provider collector
+  ///    (`provideFoldingRangesOrNull`) or `computeIndentRanges`, both called
+  ///    with `editor.foldingMaximumRegions`; re-limiting here would be a
+  ///    second, differently-selected truncation;
   ///  * ranges the user created manually survive the refresh (a user-defined
   ///    range wins over computed ranges it overlaps);
   ///  * a collapsed computed range stays collapsed unless its span changed and
   ///    a selection now starts inside its hidden area (upstream
   ///    `sanitizeAndMerge`'s `startsInside(start + 1, end + 1)` rule).
   void _applyComputedFoldingRanges(List<MonacoFoldingRange> ranges) {
-    final List<MonacoFoldingRange> provider = limitFoldingRanges(
-      ranges,
-      _options.foldingMaximumRegions,
-    );
+    final List<MonacoFoldingRange> provider = ranges;
     final List<FoldingRegion> previous = _foldingRegions;
     final List<FoldingRegion> manual = <FoldingRegion>[
       for (final FoldingRegion region in previous)
@@ -5217,6 +5374,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _scroll.addListener(_onScrollForSemanticTokens);
     HardwareKeyboard.instance.addHandler(_onHardwareKeyForLinkHover);
     HardwareKeyboard.instance.addHandler(_onHardwareKeyForStickyScroll);
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyForInlayHints);
     _attachCursorHistoryScroll();
     _hadFocus = _focus.hasFocus;
     _syncFoldingSourceFromWidget();
@@ -6248,6 +6406,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _scroll.removeListener(_onScrollForSemanticTokens);
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyForLinkHover);
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyForStickyScroll);
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyForInlayHints);
     _stickyModelTimer?.cancel();
     _stickyModelTimer = null;
     _stickyModelToken?.cancel();
@@ -7778,8 +7937,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // Upstream `onDidChangeConfiguration`: `editor.folding` enables/disables
       // the folding model, `editor.foldingStrategy` re-selects the range
       // provider (`onFoldingStrategyChanged`), `editor.foldingMaximumRegions`
-      // re-runs `onModelChanged` (here: re-truncates the cached computed
-      // result), and `editor.showFoldingControls` only changes icon visibility
+      // re-runs `onModelChanged` (a fresh compute with the new collector
+      // limit), and `editor.showFoldingControls` only changes icon visibility
       // (the view rebuilds below).
       final bool foldingEnabledChanged =
           _lastFoldingEnabled != _options.folding;
@@ -7804,26 +7963,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _currentModelHasFoldedImports = false;
       }
       if (_foldingFromComputed && _options.folding) {
-        if (foldingEnabledChanged || foldingStrategyChanged) {
-          _scheduleFoldingRanges();
-        } else if (foldingLimitChanged &&
-            _lastComputedFoldingRanges.isNotEmpty) {
-          // `editor.foldingMaximumRegions` changes re-run `onModelChanged`
-          // upstream, which resets the guard before the fresh range set is
-          // applied.
+        if (foldingEnabledChanged ||
+            foldingStrategyChanged ||
+            foldingLimitChanged) {
+          // Upstream `onModelChanged` rebuilds the folding model for a
+          // folding / strategy / maximum-regions change
+          // (`folding.ts:155-163`): the limit is read again by the provider's
+          // collector (`provideFoldingRangesOrNull` /
+          // `computeIndentRanges`), so raising it restores ranges the previous
+          // cap dropped instead of re-truncating an already capped cache. The
+          // rebuild also resets the once-per-model imports-folded guard.
           _currentModelHasFoldedImports = false;
-          _applyComputedFoldingRanges(_lastComputedFoldingRanges);
-          if (_stickyFoldingProviderSource.isPresent) {
-            // The sticky candidate's `SyntaxRangeProvider` reads the same
-            // `foldingMaximumRegions` limit upstream, so its cached source is
-            // re-truncated too (the raw array stays in
-            // `_lastComputedFoldingRanges` so raising the cap restores it).
-            _setStickyFoldingProviderSource(
-              _stickyFoldingSourceFromProviderRanges(
-                _lastComputedFoldingRanges,
-              ),
-            );
-          }
+          _scheduleFoldingRanges();
         }
       }
       if (!_foldingFromComputed && foldingLimitChanged) {
@@ -16536,6 +16687,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             // `InSnippetMode && HasPrevTabstop` (`snippetController2.ts:359-368`);
             // at the first placeholder Shift+Tab falls through to `outdent`.
             snippet.previous();
+            _restoreSnippetCallerSelectionOrder(snippet);
             if (!snippet.modeState.inSnippetMode) _endSnippetSession(snippet);
             return KeyEventResult.handled;
           }
@@ -16545,6 +16697,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           // (`_updateState`, `:248-251`): the Tab is consumed here and the
           // following Tab falls through to indentation.
           snippet.next();
+          _restoreSnippetCallerSelectionOrder(snippet);
           if (!snippet.modeState.inSnippetMode) _endSnippetSession(snippet);
           return KeyEventResult.handled;
         }
@@ -18349,7 +18502,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _inlayTimer?.cancel();
     _colorTimer?.cancel();
     _lensTimer?.cancel();
-    if (widget.inlayHintService == null || !_options.inlayHints.enabled) {
+    // Upstream `_update()` returns early only for `enabled === 'off'`; the
+    // `onUnlessPressed` / `offUnlessPressed` modes are still computed and
+    // decorated (as invisible decorations) so a chord change can reveal them
+    // without re-querying providers.
+    if (widget.inlayHintService == null ||
+        !_options.inlayHints.enabledMode.isEnabled) {
       _clearInlayHints();
       return;
     }
@@ -18368,8 +18526,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _inlayToken = null;
     _inlayFragments?.dispose();
     _inlayFragments = null;
-    _inlayLayer?.removeAllDecorations();
-    if (_inlayHints.isNotEmpty && mounted) {
+    final InlayHintsInjectionLayer? oldLayer = _inlayLayer;
+    if (oldLayer != null && !oldLayer.document.isDisposed) {
+      oldLayer.removeAllDecorations();
+    }
+    final bool hadHover =
+        _inlayHoveredHit != null || _inlayResolvedHoverPart != null;
+    _inlayHoverResolveToken?.cancel();
+    _inlayHoverResolveToken = null;
+    _inlayHoveredHit = null;
+    _inlayResolvedHoverPart = null;
+    _inlayResolvedHoverParts = const <MonacoHoverPart>[];
+    _inlayDecoratedFragments = null;
+    _inlayDecoratedActivePart = null;
+    _inlayDecoratedTriggerModifier = false;
+    if ((_inlayHints.isNotEmpty || hadHover) && mounted) {
       setState(() => _inlayHints = const <MonacoInlayHint>[]);
     }
   }
@@ -18384,7 +18555,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// compatibility path for hosts that do not run a layer.
   Future<void> _refreshInlayHints() async {
     final InlayHintService? service = widget.inlayHintService;
-    if (service == null || !_options.inlayHints.enabled) {
+    if (service == null || !_options.inlayHints.enabledMode.isEnabled) {
       _clearInlayHints();
       return;
     }
@@ -18420,18 +18591,108 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final InlayHintsFragments? previous = _inlayFragments;
     _inlayFragments = fragments;
     previous?.dispose();
-    final InlayHintsInjectionLayer layer = _inlayLayer ??=
-        InlayHintsInjectionLayer(document: _controller.model);
-    layer.update(
-      fragments.items,
-      layout: _inlayLayoutInfo(),
-      maximumLength: _options.inlayHints.maximumLength,
-    );
+    // A model change replaces the document the layer is bound to; drop the
+    // old decorations and rebuild the layer on the live model.
+    if (_inlayLayer == null ||
+        !identical(_inlayLayer!.document, _controller.model)) {
+      final InlayHintsInjectionLayer? oldLayer = _inlayLayer;
+      if (oldLayer != null && !oldLayer.document.isDisposed) {
+        oldLayer.removeAllDecorations();
+      }
+      _inlayLayer = InlayHintsInjectionLayer(document: _controller.model);
+    }
+    _inlayDecoratedFragments = null;
+    _updateInlayLayerDecorations(force: true);
     setState(() {
       _inlayHints = <MonacoInlayHint>[
         for (final InlayHintItem item in fragments.items) item.hint,
       ];
     });
+  }
+
+  /// 1:1: `_update()`'s `_activeRenderMode` evaluated for the live modifier
+  /// state (`ModifierKeyEmitter`'s `e.altKey && e.ctrlKey && !(e.shiftKey ||
+  /// e.metaKey)` chord through [inlayHintRenderModeFor]).
+  InlayHintRenderMode _currentInlayRenderMode() {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    bool held(LogicalKeyboardKey left, LogicalKeyboardKey right) =>
+        pressed.contains(left) || pressed.contains(right);
+    return inlayHintRenderModeFor(
+      _options.inlayHints.enabledMode,
+      altKey: held(LogicalKeyboardKey.altLeft, LogicalKeyboardKey.altRight),
+      ctrlKey: held(
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.controlRight,
+      ),
+      shiftKey: held(
+        LogicalKeyboardKey.shiftLeft,
+        LogicalKeyboardKey.shiftRight,
+      ),
+      metaKey: held(LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.metaRight),
+    );
+  }
+
+  /// 1:1: `_activeInlayHintPart`: the hovered label part only counts when it
+  /// carries a `command` or `location` (`inlayHintsController.ts:340-341`).
+  RenderedInlayHintLabelPart? get _inlayActivePart {
+    final RenderedInlayHintLabelPart? part = _inlayHoveredHit?.part;
+    if (part == null) return null;
+    final InlayHintLabelPart labelPart = part.part;
+    return labelPart.command != null || labelPart.location != null
+        ? part
+        : null;
+  }
+
+  /// `ClickLinkGesture`'s `hasTriggerModifier` for this editor's
+  /// `editor.multiCursorModifier` (`clickLinkGesture.ts:112-125`):
+  /// `altKey` is the Ctrl/Cmd modifier, else Alt. Matches the view's
+  /// `_inlayLinkTriggerPressed` gate that decides whether a click executes
+  /// the active link.
+  bool get _inlayTriggerModifierPressed {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    if (_options.multiCursorModifier == MonacoMultiCursorModifier.altKey) {
+      return _ctrlOrMetaPressed();
+    }
+    return pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+  }
+
+  /// Re-runs the decoration pass (`_updateHintsDecorators`) for the cached
+  /// [InlayHintsFragments] with the live render mode / active label part /
+  /// trigger modifier. Upstream does this from its `ModifierKeyEmitter` and
+  /// `ClickLinkGesture` listeners without re-querying providers.
+  void _updateInlayLayerDecorations({bool force = false}) {
+    final InlayHintsInjectionLayer? layer = _inlayLayer;
+    final InlayHintsFragments? fragments = _inlayFragments;
+    if (layer == null || fragments == null) return;
+    final InlayHintRenderMode renderMode = _currentInlayRenderMode();
+    final RenderedInlayHintLabelPart? activePart = _inlayActivePart;
+    final bool hasTriggerModifier = _inlayTriggerModifierPressed;
+    _inlayObservedRenderMode = renderMode;
+    if (!force &&
+        identical(fragments, _inlayDecoratedFragments) &&
+        renderMode == _inlayDecoratedRenderMode &&
+        identical(activePart, _inlayDecoratedActivePart) &&
+        hasTriggerModifier == _inlayDecoratedTriggerModifier) {
+      return;
+    }
+    _inlayDecoratedFragments = fragments;
+    _inlayDecoratedRenderMode = renderMode;
+    _inlayDecoratedActivePart = activePart;
+    _inlayDecoratedTriggerModifier = hasTriggerModifier;
+    layer.update(
+      fragments.items,
+      layout: _inlayLayoutInfo(),
+      maximumLength: _options.inlayHints.maximumLength,
+      renderMode: renderMode,
+      activePart: activePart,
+      hasTriggerModifier: hasTriggerModifier,
+    );
+    // The injected runs live on the model's decorations; the view reads them
+    // on build, so a decoration-only change must rebuild the rows.
+    if (mounted) setState(() {});
   }
 
   /// 1:1: `InlayHintsController._getLayoutInfo()` with the editor's own font.
@@ -18476,19 +18737,46 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// `_getInlayHintLabelPart` resolved through the layer that owns the
   /// decorations: the hit test reads the model's injected runs, so the part is
-  /// the one actually rendered under the pointer.
+  /// the one actually rendered under the pointer. Invisible render mode has
+  /// no injection to hit (`_activeRenderMode === RenderMode.Invisible`).
   InlayHintInjectedTextHit? _inlayHitAt(int lineNumber, int outputOffset) {
-    if (!_options.inlayHints.enabled) return null;
+    if (!_options.inlayHints.enabledMode.isEnabled) return null;
+    if (_currentInlayRenderMode() == InlayHintRenderMode.invisible) return null;
     return _inlayLayer?.hitTest(
       lineNumber: lineNumber,
       outputOffset: outputOffset,
     );
   }
 
+  /// Drops the hovered label part / its resolved hover rows and cancels the
+  /// in-flight `computePartsAsync` (upstream clears the link-gesture
+  /// sessionStore and cancels the hover operation's token).
+  void _clearInlayHoverState() {
+    _inlayHoverResolveToken?.cancel();
+    _inlayHoverResolveToken = null;
+    final bool had =
+        _inlayHoveredHit != null || _inlayResolvedHoverPart != null;
+    if (!had) return;
+    void clear() {
+      _inlayHoveredHit = null;
+      _inlayResolvedHoverPart = null;
+      _inlayResolvedHoverParts = const <MonacoHoverPart>[];
+    }
+
+    if (mounted) {
+      setState(clear);
+    } else {
+      clear();
+    }
+  }
+
   /// 1:1: `_installLinkGesture().onMouseMoveOrRelevantKeyDown` — tracks the
   /// label part under the pointer and lazily resolves the hint item
   /// (`labelPart.item.resolve(cts.token)`), so its `tooltip` / `label` /
   /// `textEdits` are available when the hover renders.
+  /// The hovered part also drives `_activeInlayHintPart`: only parts with a
+  /// `command` or `location` get the active-link underline, and the pointer
+  /// cursor / link colour needs the ClickLinkGesture trigger modifier.
   void _onHoverInlayHint(({int lineNumber, int outputOffset})? location) {
     InlayHintInjectedTextHit? hit;
     if (location != null && _hoverShouldShow()) {
@@ -18505,46 +18793,184 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (hit == null) {
       _inlayHoverResolveToken?.cancel();
       _inlayHoverResolveToken = null;
-      if (previous != null) setState(() => _inlayHoveredHit = null);
+      final bool hadActive =
+          previous != null || _inlayDecoratedActivePart != null;
+      if (previous != null || _inlayResolvedHoverPart != null) {
+        setState(() {
+          _inlayHoveredHit = null;
+          _inlayResolvedHoverPart = null;
+          _inlayResolvedHoverParts = const <MonacoHoverPart>[];
+        });
+      }
+      if (hadActive) _updateInlayLayerDecorations();
       return;
     }
     if (changed) {
       _inlayHoverResolveToken?.cancel();
       final CancellationTokenSource token = _inlayHoverResolveToken =
           CancellationTokenSource();
-      setState(() => _inlayHoveredHit = hit);
-      unawaited(() async {
-        await hit!.item.resolve(token.token);
-        if (!mounted || !identical(_inlayHoveredHit, hit)) return;
-        if (token.isCancelled) return;
-        // The resolved `tooltip` / `textEdits` change the hover contents
-        // (`InlayHintsHover.computeParts`); the running request is untouched.
-        setState(() {});
-      }());
+      setState(() {
+        _inlayHoveredHit = hit;
+        _inlayResolvedHoverPart = null;
+        _inlayResolvedHoverParts = const <MonacoHoverPart>[];
+      });
+      // Re-decorate now so the active-link underline / trigger-modifier colour
+      // reflects the hovered part (`_updateHintsDecorators`).
+      _updateInlayLayerDecorations();
+      unawaited(_resolveInlayHoverParts(hit, token));
+    } else {
+      // Same part: a mouse move may have changed the trigger-modifier state
+      // the active link is rendered with.
+      _updateInlayLayerDecorations();
     }
   }
 
-  /// 1:1: `InlayHintsHover.computeAsync` for the part under the pointer.
-  ///
-  /// The part's `location` hovers (ordinals `2 + i`) need the model resolver
-  /// and the target document's hover providers, which the port does not have;
-  /// `inlay_hint_hover.dart` records that as its hook, so no location hovers
-  /// are passed. Parts are sorted by `ordinal`, which is what the hover widget
-  /// upstream (`markdownHoverParticipant`) does before rendering them.
-  List<MonacoHoverPart> _inlayHoverParts() {
-    final RenderedInlayHintLabelPart? part = _inlayHoveredHit?.part;
-    if (part == null) return const <MonacoHoverPart>[];
-    final List<MonacoHoverPart> parts =
-        InlayHintsHover.computeParts(
+  /// 1:1: `InlayHintsHover.computeAsync` for the part under the pointer: it
+  /// awaits `part.item.resolve`, resolves the part's `location` hovers through
+  /// [_resolveInlayLocationHovers], and builds the same rows as
+  /// `computeParts` (location results at `2 + ordinal`). The result is cached
+  /// for the synchronous hover build; a cancelled token / replaced part drops
+  /// it (the token is cancelled on pointer leave, part change and chord
+  /// invisibility).
+  Future<void> _resolveInlayHoverParts(
+    InlayHintInjectedTextHit hit,
+    CancellationTokenSource token,
+  ) async {
+    final RenderedInlayHintLabelPart? part = hit.part;
+    if (part == null) return;
+    final List<MonacoHoverPart> computed =
+        await InlayHintsHover.computePartsAsync(
           part: part,
           multiCursorModifier: _options.multiCursorModifier,
           isMacintosh:
               currentMonacoOperatingSystem() == MonacoOperatingSystem.mac,
-        )..sort(
-          (MonacoHoverPart a, MonacoHoverPart b) =>
-              a.ordinal.compareTo(b.ordinal),
+          resolveLabelLocationHovers: _resolveInlayLocationHovers,
+          token: token.token,
         );
-    return parts;
+    if (!mounted || token.isCancelled || !identical(_inlayHoveredHit, hit)) {
+      return;
+    }
+    final List<MonacoHoverPart> sorted = List<MonacoHoverPart>.of(computed)
+      ..sort(
+        (MonacoHoverPart a, MonacoHoverPart b) =>
+            a.ordinal.compareTo(b.ordinal),
+      );
+    setState(() {
+      _inlayResolvedHoverPart = part;
+      _inlayResolvedHoverParts = sorted;
+    });
+  }
+
+  /// The `_resolveInlayHintLabelPartHover` host hook for
+  /// `InlayHintsHover.computePartsAsync`: resolves the part's `location`
+  /// target (`createModelReference(location.uri)` upstream) to a controller
+  /// and queries the editor's [HoverService] for its hover results at
+  /// `(range.startLineNumber, range.startColumn)`.
+  ///
+  /// Same-document locations (an empty uri or [_documentUri]) use the live
+  /// [_controller]. A foreign uri is resolved through the host's
+  /// [SemiCodeEditor.resolveReferenceDocument] hook (the port has no per-uri
+  /// language registry, so the target hover providers use the current
+  /// language, like the reference-peek preview). No hover service, no
+  /// resolved document, or a throwing hook yields no location hovers
+  /// (`hoverProvider.has(model)` false upstream). The resolver returns the
+  /// non-empty [MonacoHoverPart]s as [InlayHintLocationHover]s carrying each
+  /// provider's ordinal (upstream `2 + item.ordinal`).
+  Future<List<InlayHintLocationHover>> _resolveInlayLocationHovers(
+    MonacoLocation location,
+    CancellationToken token,
+  ) async {
+    final HoverService? service = widget.hoverService;
+    if (service == null) return const <InlayHintLocationHover>[];
+    final String uri = location.uri ?? '';
+    MonacoEditorController target = _controller;
+    if (uri.isNotEmpty && uri != _documentUri) {
+      final Future<Document?> Function(String uri)? resolver =
+          widget.resolveReferenceDocument;
+      if (resolver == null) return const <InlayHintLocationHover>[];
+      Document? foreignDocument;
+      try {
+        foreignDocument = await resolver(uri);
+      } catch (_) {
+        return const <InlayHintLocationHover>[];
+      }
+      if (foreignDocument == null ||
+          foreignDocument.isDisposed ||
+          token.isCancelled) {
+        return const <InlayHintLocationHover>[];
+      }
+      target = MonacoEditorController(
+        model: foreignDocument,
+        languageId: _controller.languageId,
+        options: _controller.options,
+        documentUri: uri,
+      );
+    }
+    try {
+      final MonacoHover? hover = await service.provideHover(
+        controller: target,
+        position: Position(
+          location.range.startLineNumber,
+          location.range.startColumn,
+        ),
+        token: token,
+      );
+      if (hover == null || token.isCancelled) {
+        return const <InlayHintLocationHover>[];
+      }
+      return <InlayHintLocationHover>[
+        for (final MonacoHoverPart part in hover.parts)
+          if (part.contents.isNotEmpty)
+            InlayHintLocationHover(
+              contents: part.contents,
+              ordinal: part.ordinal,
+            ),
+      ];
+    } catch (_) {
+      return const <InlayHintLocationHover>[];
+    } finally {
+      if (!identical(target, _controller)) target.dispose();
+    }
+  }
+
+  /// 1:1: `InlayHintsController._update()`'s `ModifierKeyEmitter` listener:
+  /// the `onUnlessPressed` / `offUnlessPressed` render mode follows the
+  /// Alt+Ctrl chord, and a change re-decorates the cached hints
+  /// (`_updateHintsDecorators`). The `ClickLinkGesture` trigger modifier also
+  /// re-evaluates the hovered part's active-link style on key down/up.
+  bool _onHardwareKeyForInlayHints(KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyUpEvent) return false;
+    if (widget.inlayHintService == null) return false;
+    final InlayHintRenderMode mode = _currentInlayRenderMode();
+    final bool renderModeChanged = mode != _inlayObservedRenderMode;
+    _inlayObservedRenderMode = mode;
+    if (mode == InlayHintRenderMode.invisible) {
+      // No injected text to point at: the link-gesture session ends.
+      _clearInlayHoverState();
+    }
+    _updateInlayLayerDecorations();
+    if (renderModeChanged) {
+      // Upstream `_update()` schedules a provider pass after the chord change
+      // (`scheduler.schedule(0)`) on top of the immediate re-decorate.
+      _scheduleInlayHints();
+    }
+    return false;
+  }
+
+  /// 1:1: `InlayHintsHover.computeAsync` for the part under the pointer.
+  ///
+  /// The rows come from [_resolveInlayHoverParts] (the async participant
+  /// pass). The hover overlay is built synchronously, so until that pass
+  /// answers (or when no part is hovered) this yields no rows. Parts are
+  /// sorted by `ordinal`, which is what the hover widget upstream
+  /// (`markdownHoverParticipant`) does before rendering them.
+  List<MonacoHoverPart> _inlayHoverParts() {
+    final RenderedInlayHintLabelPart? part = _inlayHoveredHit?.part;
+    if (part == null) return const <MonacoHoverPart>[];
+    if (!identical(_inlayResolvedHoverPart, part)) {
+      return const <MonacoHoverPart>[];
+    }
+    return _inlayResolvedHoverParts;
   }
 
   /// Whether the inlay-hint hover participant has rows to show for the
@@ -18554,6 +18980,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool get _inlayHoverVisible {
     final Position? position = _hoverPosition;
     if (position == null || _inlayHoveredHit == null) return false;
+    if (_currentInlayRenderMode() == InlayHintRenderMode.invisible) {
+      return false;
+    }
     return _hoverAnswerPosition == position;
   }
 
@@ -18648,7 +19077,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // Compatibility path only: the view prefers the model's injected runs
     // whenever the document carries them, and this list stays for hosts that
     // render `EditorInlayHint` without a layer.
-    if (_inlayHints.isEmpty || !_options.inlayHints.enabled) {
+    // Invisible render mode (`onUnlessPressed` with the chord held /
+    // `offUnlessPressed` without it) must not leak the overlay list either.
+    if (_inlayHints.isEmpty ||
+        !_options.inlayHints.enabledMode.isEnabled ||
+        _currentInlayRenderMode() == InlayHintRenderMode.invisible) {
       return const <EditorInlayHint>[];
     }
     final Color fg = _theme.colors.foreground;
@@ -18785,6 +19218,46 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         selection.startColumn != selection.endColumn) {
       return;
     }
+    final Position position = selection.getPosition();
+    final InlineCompletionContext context = InlineCompletionContext(
+      triggerKind: explicit
+          ? InlineCompletionTriggerKind.explicit
+          : InlineCompletionTriggerKind.automatic,
+    );
+    // `InlineCompletionsSource.fetch`: `new UpdateRequest(position, context,
+    // this._textModel.getVersionId(), new Set(providers))`.
+    final InlineCompletionUpdateRequest incoming =
+        InlineCompletionUpdateRequest(
+          position: position,
+          context: context,
+          versionId: _controller.model.getVersionId(),
+          providers: service.registry
+              .providersFor(_controller.languageId)
+              .toSet(),
+        );
+    // `this._updateOperation.value?.request.satisfies(request)`: an identical
+    // in-flight request is joined instead of being cancelled and restarted.
+    final Future<void>? inFlight = _inlineCompletionInFlight;
+    if (inFlight != null &&
+        inlineCompletionRequestSatisfies(
+          _inlineCompletionInFlightRequest,
+          incoming,
+        )) {
+      await inFlight;
+      return;
+    }
+    // `target?.request?.satisfies(request)`: a completed list whose request
+    // satisfies the incoming one answers it from the cache — no provider call,
+    // and the selected index / ghost text stay untouched (e.g. hover's
+    // `triggerExplicitly` on a cached explicit list).
+    if (!_inlinePending &&
+        _inlineCompletionListCurrent &&
+        inlineCompletionRequestSatisfies(
+          _inlineCompletionLastRequest,
+          incoming,
+        )) {
+      return;
+    }
     final int request = ++_inlineRequest;
     _inlineRequestEmpty = false;
     // `CancellationToken`: a superseded or cancelled request must not resolve
@@ -18793,29 +19266,51 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final CancellationTokenSource tokenSource = CancellationTokenSource();
     _inlineToken = tokenSource;
     _inlinePending = true;
-    final Position position = _controller.primarySelection.getPosition();
-    final List<MonacoInlineCompletion> items;
+    final Completer<void> inFlightCompleter = Completer<void>();
+    _inlineCompletionInFlight = inFlightCompleter.future;
+    _inlineCompletionInFlightRequest = incoming;
+    final InlineCompletionList? list;
     try {
-      items = await service.provideCompletions(
+      list = await service.provideCompletionsList(
         controller: _controller,
         position: position,
         token: tokenSource.token,
-        context: InlineCompletionContext(
-          triggerKind: explicit
-              ? InlineCompletionTriggerKind.explicit
-              : InlineCompletionTriggerKind.automatic,
-        ),
+        context: context,
       );
     } finally {
-      if (request == _inlineRequest) _inlinePending = false;
+      if (request == _inlineRequest) {
+        _inlinePending = false;
+        _inlineCompletionInFlight = null;
+        _inlineCompletionInFlightRequest = null;
+      }
+      if (!inFlightCompleter.isCompleted) inFlightCompleter.complete();
     }
     if (!mounted || request != _inlineRequest || tokenSource.isCancelled) {
       return;
     }
-    if (items.isEmpty) {
-      // `_selectedInlineCompletionId.set(undefined, undefined)`: a cycling
-      // action on an empty answer leaves no suggestion.
+    // `InlineCompletionsModel._inlineSuggestionItems`
+    // (`inlineCompletionsModel.ts:528-546`): only visible candidates are
+    // cycled, counted and shown; the raw provider list may contain items the
+    // current model text hides (`completion.isVisible(...)`).
+    final List<MonacoInlineCompletion> visible = list == null
+        ? const <MonacoInlineCompletion>[]
+        : inlineCompletionVisibleItems(list.items, _controller.model, position);
+    if (visible.isEmpty) {
+      // `_selectedInlineCompletionId.set(undefined, undefined)` /
+      // `createStateWithAppliedResults([])`: an empty answer — no provider
+      // list or only hidden candidates — leaves no suggestion and drops the
+      // cached list.
       _inlineRequestEmpty = true;
+      _inlineCompletionItems = const <MonacoInlineCompletion>[];
+      _inlineCompletionIndex = 0;
+      _inlineCompletionCommands = const <InlineCompletionCommand>[];
+      _inlineCompletionLastRequest = null;
+      _inlineCompletionListCurrent = false;
+      _inlineCompletionListExplicit = false;
+      if (_inlineCompletion != null) {
+        setState(() => _inlineCompletion = null);
+      }
+      _syncInlineHintsModel();
       return;
     }
     if (_controller.primarySelection.getPosition() != position ||
@@ -18826,11 +19321,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     setState(() {
-      _inlineCompletionItems = items;
+      _inlineCompletionItems = visible;
       _inlineCompletionIndex = 0;
       _inlineCompletionListExplicit = explicit;
       _inlineCompletionListCurrent = true;
-      _inlineCompletion = items.first;
+      _inlineCompletion = visible.first;
+      _inlineCompletionCommands = list!.commands;
+      _inlineCompletionLastRequest = incoming;
       _inlineBaseValue = _controller.value;
     });
     _syncInlineHintsModel();
@@ -18902,8 +19399,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _inlineToken?.cancel();
     _inlineToken = null;
     _inlinePending = false;
+    _inlineCompletionInFlight = null;
+    _inlineCompletionInFlightRequest = null;
     _inlineCompletionItems = const <MonacoInlineCompletion>[];
     _inlineCompletionIndex = 0;
+    _inlineCompletionCommands = const <InlineCompletionCommand>[];
+    _inlineCompletionLastRequest = null;
     _inlineCompletionListExplicit = false;
     _inlineCompletionListCurrent = false;
     if (_inlineCompletion != null) {
@@ -18936,9 +19437,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// is fed from the ghost-text fields — anchor from
   /// [`_inlineGhostDisplayOffset`], trigger kind from
   /// `_inlineCompletionListExplicit` / `_inlineCompletion` (explicit /
-  /// automatic / null), `itemCount = _inlineCompletionItems.length` and
-  /// `selectedIndex = _inlineCompletionIndex` — plus the live hover state and
-  /// `showToolbar`. Every write of those fields is followed by a call to
+  /// automatic / null), `itemCount = _inlineCompletionItems.length` (the
+  /// visible candidates), `selectedIndex = _inlineCompletionIndex`, and the
+  /// selected candidate's warning + source list's commands
+  /// (`updateSelectionDetails`) — plus the live hover state and `showToolbar`.
+  /// Every write of those fields is followed by a call to
   /// [_syncInlineHintsModel] (a hide goes through [_hideInlineCompletion],
   /// which does it too).
   void _syncInlineHintsModel() {
@@ -18987,6 +19490,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         );
         model.updateGhostText(anchor);
       }
+      // `InlineCompletionsModel.warning` / `.activeCommands`
+      // (`inlineCompletionsModel.ts:575-577,754-756`): the selected
+      // candidate's warning and its source list's commands (`?? []` without a
+      // selected candidate). A derived remainder / quick suggestion carries no
+      // commands (`_inlineCompletionCommands` is cleared on those paths).
+      model.updateSelectionDetails(
+        item: item,
+        listCommands: item == null
+            ? const <InlineCompletionCommand>[]
+            : _inlineCompletionCommands,
+      );
       _updateInlineHintsHover();
       model.updateShowToolbar(_options.inlineSuggest.showToolbar);
     } finally {
@@ -19365,6 +19879,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _inlineBaseValue = current;
     // The other candidates were computed for the previous model version
     // (`UpdateRequest.satisfies` compares `versionId`).
+    _inlineCompletionCommands = const <InlineCompletionCommand>[];
+    _inlineCompletionLastRequest = null;
     _inlineCompletionListCurrent = false;
     _inlineCompletion = remaining.isEmpty
         ? null
@@ -19372,6 +19888,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             insertText: remaining,
             range: shiftedRange,
             filterText: item.filterText,
+            warning: item.warning,
           );
     return true;
   }
@@ -19647,10 +20164,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     setState(() {
       _inlineCompletion = remainder.isEmpty
           ? null
-          : MonacoInlineCompletion(insertText: remainder);
+          : MonacoInlineCompletion(
+              insertText: remainder,
+              warning: item.warning,
+            );
       _inlineBaseValue = _controller.value;
       // The edit bumped the model version: `UpdateRequest.satisfies` no
       // longer holds for the candidate list.
+      _inlineCompletionCommands = const <InlineCompletionCommand>[];
+      _inlineCompletionLastRequest = null;
       _inlineCompletionListCurrent = false;
     });
     _syncInlineHintsModel();
@@ -19979,6 +20501,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       setState(() {
         _inlineCompletionItems = const <MonacoInlineCompletion>[];
         _inlineCompletionListCurrent = false;
+        _inlineCompletionCommands = const <InlineCompletionCommand>[];
+        _inlineCompletionLastRequest = null;
         _inlineCompletion = MonacoInlineCompletion(insertText: tail);
         _inlineBaseValue = _controller.value;
       });
@@ -20710,6 +21234,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }) {
     if (_acceptingSuggest) return;
     _acceptingSuggest = true;
+    _snippetCallerOrderRanges = null;
     // Upstream `suggestController.ts:450` `_insertSuggestion(..., {
     // clipboardText: event.model.clipboardText })`: the snapshot
     // `SuggestModel` pre-read when the list was installed
@@ -20758,7 +21283,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // (`snippetSession.ts:554-575`) resolves `$SELECTION`/`$TM_*` against
       // the editor's current selection (not the completion's replacement
       // range). Snapshot it before the accept rewrites the selection below.
-      final Selection acceptSelection = _controller.primarySelection;
+      // Upstream `createEditsAndSnippetsFromSelections` resolves variables for
+      // every current editor selection (one snippet per selection, with the
+      // original caller index for `$CURSOR_INDEX`/`$CURSOR_NUMBER` and the
+      // overtyping capturer), keeping the primary cursor first even when it
+      // is not the left-most selection (`snippetSession.ts:532-577`). Snapshot
+      // the full selection list before the accept rewrites it.
+      final List<Selection> acceptSelections = List<Selection>.of(
+        _controller.selections,
+      );
+      final Selection acceptSelection = acceptSelections.isNotEmpty
+          ? acceptSelections.first
+          : _controller.primarySelection;
       final Position caret = _controller.primarySelection.getPosition();
       final int caretOffset = _controller.model.getOffsetAt(
         caret.lineNumber,
@@ -20917,22 +21453,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         // disables indentation adjustment for the additional edits (upstream
         // applies them with plain `executeEdits`); the main edit follows the
         // item's KeepWhitespace rule (`suggestController.ts:444-450`).
-        final List<SnippetEdit> snippetEdits = <SnippetEdit>[
-          // The main snippet edit is first so `SnippetSession.applyEdits`
-          // gives it caller order 0 (upstream `createEditsAndSnippetsFromSelections`
-          // uses the single editor selection with idx 0 for the suggestion's
-          // snippet insertion, `snippetSession.ts:554-575,715-722`). The
-          // additions are plain escaped text, so their per-edit index is
-          // unobservable.
-          SnippetEdit(
-            range: Range(
-              _controller.model.getPositionAt(startOffset).lineNumber,
-              _controller.model.getPositionAt(startOffset).column,
-              _controller.model.getPositionAt(endOffset).lineNumber,
-              _controller.model.getPositionAt(endOffset).column,
-            ),
-            template: insert,
-          ),
+        final int mainCount = acceptSelections.length;
+        // Upstream `createEditsAndSnippetsFromSelections` replaces the
+        // `overwriteBefore`/`overwriteAfter` extension of the primary around
+        // every selection, growing a secondary selection only when its
+        // extension text equals the primary's (`snippetSession.ts:520-549`).
+        final List<({int start, int end})> mainRanges = mainCount > 1
+            ? _snippetAcceptRanges(
+                selections: acceptSelections,
+                primaryStart: startOffset,
+                primaryEnd: endOffset,
+                caretOffset: caretOffset,
+              )
+            : <({int start, int end})>[
+                (start: startOffset, end: endOffset),
+              ];
+        Range rangeOf(int start, int end) => Range(
+          _controller.model.getPositionAt(start).lineNumber,
+          _controller.model.getPositionAt(start).column,
+          _controller.model.getPositionAt(end).lineNumber,
+          _controller.model.getPositionAt(end).column,
+        );
+        final List<SnippetEdit> additionEdits = <SnippetEdit>[
           for (final ({MonacoTextEdit edit, int start, int end, int order})
               entry
               in additions)
@@ -20942,6 +21484,97 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               keepWhitespace: true,
             ),
         ];
+        final List<SnippetEdit> snippetEdits;
+        SnippetVariableResolverFactory? batchResolverFactory;
+        if (mainCount > 1) {
+          // The drop/paste `applyEdits` merge parses each fragment
+          // without a final tab stop (it appends one `$0` to the merged
+          // template), whereas upstream suggestion accept parses every
+          // selection with `insertFinalTabstop: true` (`new SnippetParser()
+          // .parse(template, true, enforceFinalTabstop)` in
+          // `createEditsAndSnippetsFromSelections`, `snippetSession.ts:554`),
+          // giving every cursor its own final tab stop. Serialize each main
+          // template with that final tab stop so the batch behaves the same;
+          // variables stay as template syntax and are resolved per fragment.
+          final String perSelectionTemplate = SnippetParser.parse(
+            insert,
+            insertFinalTabstop: true,
+          ).toTextmateString(preserveTransformFlags: true);
+          final int firstLineFirstNonWhitespace = _controller.model
+              .getLineFirstNonWhitespaceColumn(
+                acceptSelection.positionLineNumber,
+              );
+          final List<SnippetEdit> mainEdits = <SnippetEdit>[];
+          for (int i = 0; i < mainCount; i++) {
+            // `adjustWhitespace || (idx > 0 && firstLineFirstNonWhitespace !==
+            // model.getLineFirstNonWhitespaceColumn(selection.positionLineNumber))`
+            // (`snippetSession.ts:561-563`): a secondary selection on a
+            // differently indented line is adjusted even with KeepWhitespace.
+            final bool adjustIndentation =
+                !item.keepWhitespace ||
+                (i > 0 &&
+                    firstLineFirstNonWhitespace !=
+                        _controller.model.getLineFirstNonWhitespaceColumn(
+                          acceptSelections[i].positionLineNumber,
+                        ));
+            mainEdits.add(
+              SnippetEdit(
+                range: rangeOf(
+                  mainRanges[i].start,
+                  mainRanges[i].end,
+                ),
+                template: perSelectionTemplate,
+                keepWhitespace: !adjustIndentation,
+              ),
+            );
+          }
+          // Main edits keep caller order 0..N-1 so the resolver context's
+          // `index` is the upstream `idx` (primary stays index 0 even when it
+          // is not the left-most selection); additions follow as plain escaped
+          // text with an unobservable per-edit index.
+          snippetEdits = <SnippetEdit>[...mainEdits, ...additionEdits];
+          final SnippetVariableResolverFactory batchFactory =
+              snippetVariableResolverFactory(
+                hostResolver: widget.snippetVariableResolver,
+                readClipboardText: snippetReadClipboardText,
+                // Upstream `suggestController.ts:451`: the suggestion accept
+                // is the only caller that passes `overtypingCapturer` into
+                // `snippetController.insert`, into every per-edit resolver.
+                overtypingCapturer: _controller.snippetOvertypingCapturer,
+              );
+          batchResolverFactory = (SnippetVariableContext context) {
+            // `applyEdits` replaces the edit context's selection with the
+            // replacement range and counts additions in `count`; restore the
+            // upstream per-selection context: the pre-insert editor selection
+            // (not the expanded replacement range) and the selection count.
+            final SnippetVariableContext effective = context.index < mainCount
+                ? SnippetVariableContext(
+                    controller: context.controller,
+                    index: context.index,
+                    count: mainCount,
+                    template: context.template,
+                    selection: acceptSelections[context.index],
+                  )
+                : SnippetVariableContext(
+                    controller: context.controller,
+                    index: 0,
+                    count: mainCount,
+                    template: context.template,
+                    selection: acceptSelection,
+                  );
+            return batchFactory(effective);
+          };
+        } else {
+          // Single-cursor path: unchanged from wave150 (main edit caller order
+          // 0, additions escaped text after it).
+          snippetEdits = <SnippetEdit>[
+            SnippetEdit(
+              range: rangeOf(startOffset, endOffset),
+              template: insert,
+            ),
+            ...additionEdits,
+          ];
+        }
         // A snippet completion replacement cancels a drop/paste snippet
         // session (upstream has one `SnippetController2` session per editor,
         // `snippetController2.ts:148-160`).
@@ -20955,61 +21588,134 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             _controller,
             snippetEdits,
             adjustWhitespace: !item.keepWhitespace,
-            // Upstream suggestion accept resolves the snippet with
-            // `SelectionBasedVariableResolver(model, editor.getSelection(),
-            // 0, overtypingCapturer)` (`snippetSession.ts:554-575`; selection
-            // = the current editor selection, not the replacement range), so
-            // the main edit (caller order 0) uses `acceptSelection`: an empty
-            // collapsed selection falls through to the overtyped snapshot
-            // even when the edit range covers the typed prefix. The
-            // additions keep their escaped-text edit contexts.
-            resolverFactory: (SnippetVariableContext context) {
-              final SnippetVariableContext effective =
-                  context.index == 0
-                  ? SnippetVariableContext(
-                      controller: context.controller,
-                      index: 0,
-                      count: 1,
-                      template: context.template,
-                      selection: acceptSelection,
-                    )
-                  : context;
-              return snippetVariableResolverFactory(
-                hostResolver: widget.snippetVariableResolver,
-                readClipboardText: snippetReadClipboardText,
-                // Upstream `suggestController.ts:451`: the suggestion accept
-                // is the only caller that passes `overtypingCapturer` into
-                // `snippetController.insert`, into every per-edit resolver of
-                // `createEditsAndSnippetsFromEdits`.
-                overtypingCapturer: _controller.snippetOvertypingCapturer,
-              )(effective);
-            },
+            resolverFactory:
+                batchResolverFactory ??
+                // Upstream suggestion accept resolves the snippet with
+                // `SelectionBasedVariableResolver(model, editor.getSelection(),
+                // 0, overtypingCapturer)` (`snippetSession.ts:554-575`; selection
+                // = the current editor selection, not the replacement range), so
+                // the main edit (caller order 0) uses `acceptSelection`: an empty
+                // collapsed selection falls through to the overtyped snapshot
+                // even when the edit range covers the typed prefix. The
+                // additions keep their escaped-text edit contexts.
+                (SnippetVariableContext context) {
+                  final SnippetVariableContext effective =
+                      context.index == 0
+                      ? SnippetVariableContext(
+                          controller: context.controller,
+                          index: 0,
+                          count: 1,
+                          template: context.template,
+                          selection: acceptSelection,
+                        )
+                      : context;
+                  return snippetVariableResolverFactory(
+                    hostResolver: widget.snippetVariableResolver,
+                    readClipboardText: snippetReadClipboardText,
+                    overtypingCapturer: _controller.snippetOvertypingCapturer,
+                  )(effective);
+                },
           );
         } finally {
           _suppressSuggest = false;
         }
         _snippetSession = session;
+        _snippetCallerOrderRanges =
+            session != null && session.isActive && mainCount > 1
+            ? mainRanges
+            : null;
         if (session != null && !session.isActive) {
           // Without placeholders `applyEdits` selects the end of EVERY edit;
-          // keep only the main edit's caret so an additional edit does not add
+          // keep only the main edit carets so an additional edit does not add
           // a secondary cursor.
-          final List<({int start, int order})> starts =
-              <({int start, int order})>[
-                for (final ({MonacoTextEdit edit, int start, int end, int order})
-                    entry
-                    in additions)
-                  (start: entry.start, order: entry.order),
-                (start: startOffset, order: additions.length),
-              ]..sort((({int start, int order}) a, ({int start, int order}) b) {
-                final int byStart = a.start.compareTo(b.start);
-                return byStart != 0 ? byStart : a.order.compareTo(b.order);
-              });
-          final int mainIndex = starts.indexWhere(
-            (({int start, int order}) entry) => entry.order == additions.length,
-          );
-          final List<Selection> selections = _controller.selections;
-          if (mainIndex >= 0 && mainIndex < selections.length) {
-            _controller.setSelections(<Selection>[selections[mainIndex]]);
+          if (mainCount > 1) {
+            // `applyEdits` returns the edit-end selections in range-sorted
+            // order; map them back to the caller's selection order (primary
+            // first), so all main cursors survive and additions add none.
+            final List<({int start, int end, int order})> sortedOps =
+                <({int start, int end, int order})>[
+                  for (int i = 0; i < mainRanges.length; i++)
+                    (
+                      start: mainRanges[i].start,
+                      end: mainRanges[i].end,
+                      order: i,
+                    ),
+                  for (final ({MonacoTextEdit edit, int start, int end, int order})
+                      entry
+                      in additions)
+                    (
+                      start: entry.start,
+                      end: entry.end,
+                      order: mainCount + entry.order,
+                    ),
+                ]..sort((
+                  ({int start, int end, int order}) a,
+                  ({int start, int end, int order}) b,
+                ) {
+                  final int byStart = a.start.compareTo(b.start);
+                  if (byStart != 0) return byStart;
+                  final int byEnd = a.end.compareTo(b.end);
+                  return byEnd != 0 ? byEnd : a.order.compareTo(b.order);
+                });
+            final List<Selection> selections = _controller.selections;
+            if (selections.length == sortedOps.length) {
+              final List<Selection?> mainSelections =
+                  List<Selection?>.filled(mainCount, null);
+              for (int i = 0; i < sortedOps.length; i++) {
+                final int order = sortedOps[i].order;
+                if (order < mainCount) {
+                  mainSelections[order] = selections[i];
+                }
+              }
+              if (mainSelections.every(
+                (Selection? selection) => selection != null,
+              )) {
+                _controller.setSelections(
+                  mainSelections.cast<Selection>(),
+                );
+              }
+            }
+          } else {
+            final List<({int start, int order})> starts =
+                <({int start, int order})>[
+                  for (final ({
+                    MonacoTextEdit edit,
+                    int start,
+                    int end,
+                    int order,
+                  })
+                      entry
+                      in additions)
+                    (start: entry.start, order: entry.order),
+                  (start: startOffset, order: additions.length),
+                ]..sort((({int start, int order}) a, ({int start, int order}) b) {
+                  final int byStart = a.start.compareTo(b.start);
+                  return byStart != 0 ? byStart : a.order.compareTo(b.order);
+                });
+            final int mainIndex = starts.indexWhere(
+              (({int start, int order}) entry) => entry.order == additions.length,
+            );
+            final List<Selection> selections = _controller.selections;
+            if (mainIndex >= 0 && mainIndex < selections.length) {
+              _controller.setSelections(<Selection>[selections[mainIndex]]);
+            }
+          }
+        } else if (session != null && mainCount > 1) {
+          // `applyEdits` merges fragments in range order, so it emits the
+          // active placeholder occurrences in document order. Upstream keeps
+          // one `OneSnippet` per caller selection (`snippets[idx]`), so the
+          // primary cursor stays first even when it is not the left-most one
+          // (`snippetSession.ts:532-534,577`). Restore that caller order.
+          final List<Selection> reordered =
+              _reorderSnippetSelectionsByCaller(
+                _controller.selections,
+                mainRanges,
+              );
+          if (!Selection.selectionsArrEqual(
+            reordered,
+            _controller.selections,
+          )) {
+            _controller.setSelections(reordered);
           }
         }
         break accept;
@@ -21166,6 +21872,90 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // also keeps treating `CompletionItemKind.snippet` as a snippet
       // template for providers that predate the rule field.
       if (asSnippet) {
+        if (acceptSelections.length > 1) {
+          // Multi-cursor snippet suggestion accept, no additional edits:
+          // upstream `snippetController.insert(template,
+          // {overwriteBefore, overwriteAfter, ...})` ->
+          // `SnippetSession.createEditsAndSnippetsFromSelections`
+          // (`snippetSession.ts:505-583`): one parsed/resolved `OneSnippet`
+          // per editor selection at the `overwrite[Before|After]`-extended
+          // selection, with per-selection variable resolvers and the caller
+          // index for `$CURSOR_INDEX`/`$CURSOR_NUMBER`/clipboard spread. The
+          // wave149 multi-selection `SnippetSession.fromSource.start()` seam
+          // does exactly that from the current editor selections; pass a
+          // resolver factory that restores the *pre-insert* editor selection
+          // per caller index (the start seam sees the replacement range as
+          // its selection) and the pre-insert selection count (it counts the
+          // selections, which is also the upstream `count` here).
+          final List<({int start, int end})> mainRanges =
+              _snippetAcceptRanges(
+                selections: acceptSelections,
+                primaryStart: startOffset,
+                primaryEnd: endOffset,
+                caretOffset: caretOffset,
+              );
+          _controller.setSelections(<Selection>[
+            for (final ({int start, int end}) range in mainRanges)
+              Selection(
+                _controller.model.getPositionAt(range.start).lineNumber,
+                _controller.model.getPositionAt(range.start).column,
+                _controller.model.getPositionAt(range.end).lineNumber,
+                _controller.model.getPositionAt(range.end).column,
+              ),
+          ]);
+          // A snippet completion replacement cancels a drop/paste snippet
+          // session (upstream has one `SnippetController2` session per editor,
+          // `snippetController2.ts:148-160`).
+          _controller.cancelActiveSnippetSession();
+          _dropController.cancelActiveSnippetSession();
+          _snippetSession?.dispose();
+          final SnippetVariableResolverFactory batchFactory =
+              snippetVariableResolverFactory(
+                hostResolver: widget.snippetVariableResolver,
+                readClipboardText: snippetReadClipboardText,
+                // Upstream `suggestController.ts:451` passes the capturer
+                // explicitly on the suggestion accept path only.
+                overtypingCapturer: _controller.snippetOvertypingCapturer,
+              );
+          final SnippetSession session = SnippetSession.fromSource(
+            controller: _controller,
+            source: insert,
+            // `adjustWhitespace: !(insertTextRules & KeepWhitespace)`
+            // (`suggestController.ts:444-450`); the secondary-selection
+            // indentation overrule is applied by the multi-selection start
+            // seam (`snippetSession.ts:516-518,561-563`).
+            adjustWhitespace: !item.keepWhitespace,
+            resolverFactory: (SnippetVariableContext context) {
+              final int index = context.index.clamp(
+                0,
+                acceptSelections.length - 1,
+              );
+              return batchFactory(
+                SnippetVariableContext(
+                  controller: context.controller,
+                  index: index,
+                  count: acceptSelections.length,
+                  template: context.template,
+                  selection: acceptSelections[index],
+                ),
+              );
+            },
+          );
+          _snippetSession = session;
+          _suppressSuggest = true;
+          try {
+            session.start();
+          } finally {
+            _suppressSuggest = false;
+          }
+          if (resolveLateAdditionalEdits) {
+            _scheduleAcceptedSuggestionResolve(
+              acceptResolution!,
+              mainEditEnd: mainEditEnd,
+            );
+          }
+          break accept;
+        }
         _controller.setSelections(<Selection>[
           Selection(
             _controller.model.getPositionAt(startOffset).lineNumber,
@@ -21291,6 +22081,154 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // (and its undo-stop) the accepted item's `command` runs.
     final MonacoCommand? command = item.command;
     if (command != null) _runAcceptedSuggestionCommand(command);
+  }
+
+  /// The `snippetSelection` ranges upstream
+  /// `SnippetSession.createEditsAndSnippetsFromSelections` builds for every
+  /// editor selection (`snippetSession.ts:520-549`).
+  ///
+  /// `overwriteBefore`/`overwriteAfter` come from the accepted item's
+  /// `getOverwriteInfo` (`suggestController.ts:573-587`), which is the
+  /// primary's replacement extension around its position. A secondary
+  /// selection is extended the same way only when the extended text equals
+  /// the primary's `firstBeforeText`/`firstAfterText`; otherwise it is
+  /// replaced as-is. With an overwrite of 0 both `adjustSelection` calls
+  /// return the selection itself, so the original selection start/end is
+  /// kept (a non-empty selection is replaced, not collapsed at its active
+  /// end). The ranges are returned in caller selection order (primary
+  /// first), so they can be passed to `SnippetSession` in that order.
+  ///
+  /// [primaryStart]/[primaryEnd]/[caretOffset] are the already-computed
+  /// primary replacement offsets (the same ones the single-cursor path
+  /// uses, including commit-character consumption and insert/replace mode).
+  List<({int start, int end})> _snippetAcceptRanges({
+    required List<Selection> selections,
+    required int primaryStart,
+    required int primaryEnd,
+    required int caretOffset,
+  }) {
+    final String oldValue = _controller.value;
+    final int overwriteBefore = caretOffset - primaryStart;
+    final int overwriteAfter = primaryEnd - caretOffset;
+    final String beforeText = oldValue.substring(primaryStart, caretOffset);
+    final String afterText = oldValue.substring(caretOffset, primaryEnd);
+    final List<({int start, int end})> ranges = <({int start, int end})>[
+      (start: primaryStart, end: primaryEnd),
+    ];
+    for (int i = 1; i < selections.length; i++) {
+      final Selection selection = selections[i];
+      final Position position = selection.getPosition();
+      final int positionOffset = _completionOffsetAt(
+        position.lineNumber,
+        position.column,
+      );
+      final int selectionStart = _completionOffsetAt(
+        selection.startLineNumber,
+        selection.startColumn,
+      );
+      final int selectionEnd = _completionOffsetAt(
+        selection.endLineNumber,
+        selection.endColumn,
+      );
+      int start = selectionStart;
+      int end = selectionEnd;
+      if (overwriteBefore > 0) {
+        final int candidateStart = _completionOffsetAt(
+          position.lineNumber,
+          position.column - overwriteBefore,
+        );
+        if (positionOffset - candidateStart == overwriteBefore &&
+            oldValue.substring(candidateStart, positionOffset) == beforeText) {
+          start = candidateStart;
+        }
+      }
+      if (overwriteAfter > 0) {
+        final int candidateEnd = _completionOffsetAt(
+          position.lineNumber,
+          position.column + overwriteAfter,
+        );
+        if (candidateEnd - positionOffset == overwriteAfter &&
+            oldValue.substring(positionOffset, candidateEnd) == afterText) {
+          end = candidateEnd;
+        }
+      }
+      if (end < start) {
+        start = selectionStart;
+        end = selectionEnd;
+      }
+      ranges.add((start: start, end: end));
+    }
+    return ranges;
+  }
+
+  /// Restores the caller's selection order after the range-sorted
+  /// `SnippetSession.applyEdits` batch selected the active placeholder
+  /// occurrences.
+  ///
+  /// Upstream `createEditsAndSnippetsFromSelections` stores each snippet with
+  /// the index of its originating selection (`edits[idx] = ...`,
+  /// `snippets[idx] = new OneSnippet(...)`, `snippetSession.ts:577-580`), so
+  /// "the primary cursor stays primary despite not being the one with lowest
+  /// start position". `applyEdits` instead merges the fragments in range
+  /// order, and the active placeholder group's occurrences follow the merged
+  /// template (document) order. Every main fragment uses the same template,
+  /// so the occurrences of the active group are uniform per fragment; split
+  /// the current selection list into `mainRanges.length` equal chunks in
+  /// document order and stable-sort those chunks by the caller's selection
+  /// order. Returns [current] unchanged when the count is not uniform (for
+  /// example a template whose placeholder count differs between fragments).
+  List<Selection> _reorderSnippetSelectionsByCaller(
+    List<Selection> current,
+    List<({int start, int end})> mainRanges,
+  ) {
+    final int mainCount = mainRanges.length;
+    if (mainCount <= 1 || current.isEmpty || current.length % mainCount != 0) {
+      return current;
+    }
+    final int perFragment = current.length ~/ mainCount;
+    final List<int> sortedMain = List<int>.generate(mainCount, (int i) => i)
+      ..sort((int a, int b) {
+        final int byStart = mainRanges[a].start.compareTo(mainRanges[b].start);
+        if (byStart != 0) return byStart;
+        final int byEnd = mainRanges[a].end.compareTo(mainRanges[b].end);
+        return byEnd != 0 ? byEnd : a.compareTo(b);
+      });
+    final List<int> rank = List<int>.filled(mainCount, 0);
+    for (int pos = 0; pos < mainCount; pos++) {
+      rank[sortedMain[pos]] = pos;
+    }
+    final List<Selection> reordered = List<Selection>.filled(
+      current.length,
+      current.first,
+    );
+    for (int caller = 0; caller < mainCount; caller++) {
+      final int pos = rank[caller];
+      for (int j = 0; j < perFragment; j++) {
+        reordered[caller * perFragment + j] = current[pos * perFragment + j];
+      }
+    }
+    return Selection.selectionsArrEqual(reordered, current)
+        ? current
+        : reordered;
+  }
+
+  /// Restores caller selection order after a snippet Tab/Shift+Tab moved the
+  /// active placeholder group, for a session started through the multi-cursor
+  /// `applyEdits` additions batch (see [_snippetCallerOrderRanges]). Other
+  /// sessions (single cursor, no-addition multi-selection `fromSource.start`)
+  /// already emit their placeholder occurrences in caller order, so this is a
+  /// no-op for them.
+  void _restoreSnippetCallerSelectionOrder(SnippetSession session) {
+    final List<({int start, int end})>? ranges = _snippetCallerOrderRanges;
+    if (ranges == null || !identical(session, _snippetSession)) return;
+    final List<Selection> current = _controller.selections;
+    final List<Selection> reordered = _reorderSnippetSelectionsByCaller(
+      current,
+      ranges,
+    );
+    if (!Selection.selectionsArrEqual(reordered, current)) {
+      _controller.setSelections(reordered);
+    }
   }
 
   /// `suggestController.ts:459-471`: the post-accept `CompletionItem.command`.
@@ -23301,6 +24239,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   @override
   bool get inlineHintsDropDownVisibleForTest =>
       _inlineHintsModel?.dropDownVisible ?? false;
+
+  @override
+  Future<void> requestInlineCompletionForTest({bool explicit = false}) =>
+      _requestInlineCompletion(explicit: explicit);
 
   @override
   Map<String, Object?> suggestContextKeysForTest() => _suggestContextKeys();
@@ -26063,10 +27005,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final List<FoldingRegion>? raw = widget.foldingRegions;
     if (raw == null) return null;
     final int limit = _options.foldingMaximumRegions;
+    final int lineCount = _controller.model.getLineCount();
     if (!identical(raw, _stickyLimitedFoldingInput) ||
-        _stickyLimitedFoldingLimit != limit) {
+        _stickyLimitedFoldingLimit != limit ||
+        _stickyLimitedFoldingLineCount != lineCount) {
       _stickyLimitedFoldingInput = raw;
       _stickyLimitedFoldingLimit = limit;
+      _stickyLimitedFoldingLineCount = lineCount;
       _stickyLimitedFoldingResult = _limitHostFoldingRegions(raw);
     }
     return _stickyLimitedFoldingResult;
@@ -26078,10 +27023,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final List<FoldingRegion>? raw = widget.collapsedRegions;
     if (raw == null) return null;
     final int limit = _options.foldingMaximumRegions;
+    final int lineCount = _controller.model.getLineCount();
     if (!identical(raw, _stickyLimitedCollapsedInput) ||
-        _stickyLimitedCollapsedLimit != limit) {
+        _stickyLimitedCollapsedLimit != limit ||
+        _stickyLimitedCollapsedLineCount != lineCount) {
       _stickyLimitedCollapsedInput = raw;
       _stickyLimitedCollapsedLimit = limit;
+      _stickyLimitedCollapsedLineCount = lineCount;
       _stickyLimitedCollapsedResult = _limitHostFoldingRegions(raw);
     }
     return _stickyLimitedCollapsedResult;
@@ -28582,6 +29530,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                               : const <EditorInlayHint>[],
                                           injectedTextColors:
                                               _injectedTextColors,
+                                          injectedTextCssProperties:
+                                              (LineInjectedText run) =>
+                                                  _inlayLayer
+                                                      ?.cssPropertiesForRun(run),
                                           multiCursorModifier:
                                               options.multiCursorModifier,
                                           extraKeybindings: <KeybindingRule>[

@@ -87,6 +87,7 @@ class JsonLanguageModeConfig {
     this.schemas = const <JsonSchemaAssociation>[],
     this.completionContributions = const <JsonCompletionContribution>[],
     this.markerOwner,
+    this.isBuiltin = true,
     this.symbolResultLimit,
     this.foldingRangeLimit,
     this.includeValueTemplates = true,
@@ -106,6 +107,7 @@ class JsonLanguageModeConfig {
     this.schemas = const <JsonSchemaAssociation>[],
     this.completionContributions = const <JsonCompletionContribution>[],
     this.markerOwner,
+    this.isBuiltin = true,
     this.symbolResultLimit,
     this.foldingRangeLimit,
     this.includeValueTemplates = true,
@@ -147,6 +149,22 @@ class JsonLanguageModeConfig {
 
   /// MarkerService owner; defaults to `builtin:<languageId>`.
   final String? markerOwner;
+
+  /// Whether the providers registered by [JsonLanguageMode.register] carry
+  /// the builtin selector flag (`LanguageFilter.isBuiltin`,
+  /// `languageSelector.ts:20-24`), the counterpart of the extension host's
+  /// `isBuiltin: extension?.isBuiltin` when it serializes document selectors
+  /// (`extHostTypeConverters.ts:190-206`, `extHostLanguageFeatures.ts:2243-2245`).
+  ///
+  /// Upstream `json` and `jsonc` are served by the builtin
+  /// `json-language-features` extension, so the default is `true`; its
+  /// providers therefore sort after non-builtin providers of the same
+  /// priority even when registered later (`languageFeatureRegistry.ts:217-223`).
+  /// Upstream has no per-provider opt-out: the flag comes from the extension
+  /// metadata. The port exposes it at the mode level so a host reusing this
+  /// mode to model a non-builtin extension can pass `false` (the selector and
+  /// registration then behave like an ordinary non-builtin provider).
+  final bool isBuiltin;
 
   /// Mirrors upstream `context.resultLimit` for document symbols.
   final int? symbolResultLimit;
@@ -453,10 +471,12 @@ class JsonLanguageMode {
   /// Any subset of services may be passed; omitted services are left untouched.
   /// Each registration is added under `LanguageSelector.language(languageId)`
   /// with [priority] (default `0`, so an LSP provider registered at priority
-  /// `100` wins, matching the WP8 design). Dispose the returned registration
-  /// (or call [dispose] on the mode) to unregister. The `completion` and
-  /// `hover` parameters wire the JSON completion/hover providers into the
-  /// existing `CompletionService` / `HoverService`.
+  /// `100` wins, matching the WP8 design), marked builtin according to
+  /// [JsonLanguageModeConfig.isBuiltin] (default `true`, from upstream's
+  /// builtin `json-language-features` extension). Dispose the returned
+  /// registration (or call [dispose] on the mode) to unregister. The
+  /// `completion` and `hover` parameters wire the JSON completion/hover
+  /// providers into the existing `CompletionService` / `HoverService`.
   ///
   /// Calling [register] more than once adds independent registrations; each
   /// handle removes only its own entries.
@@ -489,6 +509,7 @@ class JsonLanguageMode {
     }
     final LanguageSelector languageSelector = LanguageSelector.language(
       languageId,
+      isBuiltin: config.isBuiltin,
     );
     final List<MonacoDisposable> disposables = <MonacoDisposable>[];
     if (documentSymbols != null) {

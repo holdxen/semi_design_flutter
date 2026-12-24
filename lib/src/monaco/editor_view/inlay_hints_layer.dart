@@ -30,14 +30,28 @@
 //    (`currentLineInfo.totalLen` bookkeeping), and the decoration list stops
 //    after [maxDecorations] injections;
 //  * `_getLayoutInfo` resolves the effective font size / family and
-//    `isUniform` exactly as upstream does.
+//    `isUniform` exactly as upstream does;
+//  * `_updateHintsDecorators`' per-part `CssProperties` (font size/family,
+//    vertical align, unicode bidi, cursor, active-link underline/colour and the
+//    `editor.inlayHints.padding` box with its per-corner border radius) are
+//    computed into [InlayHintCssProperties] next to the decoration; the port
+//    has no DOM/CSS, so a host style hook applies those values to the row;
+//  * `_update`'s `RenderMode` is [InlayHintRenderMode]: when `invisible` the
+//    decoration is still created but carries no `before`/`after` injection;
+//  * `widthInEm` is an em measurement against the *editor* font size:
+//    [injectedTextWidthInPixelsForRun] is the exact pixel width and
+//    [injectedTextCellsForRun] converts it with a host text measurement
+//    (falling back to the supplied `charWidth` only when unavailable).
 //
 // Not ported here (they need editor state, reported as hooks): the
 // `_cursorInfo` fixed-length pass (it keeps the caret from jumping while
-// typing), the `DynamicCssRules` class-name refs (Dart has no CSS; the kind is
-// reported through [inlayHintForegroundColorId] /
-// [inlayHintBackgroundColorId] instead), and the accessibility
-// `getInlayHintsForLine` view.
+// typing), the accessibility `getInlayHintsForLine` view, and applying
+// [InlayHintCssProperties] / a host `measureText` in the row renderer
+// (`EditorViewport` / `MonacoEditorView`) and feeding the hovered
+// `activePart` / trigger-modifier state and [InlayHintRenderMode] from
+// `SemiCodeEditor`.
+import '../controller/editor_options.dart'
+    show MonacoInlayHintsEnabled, monacoDefaultFontFamily;
 import '../language/inlay_hint.dart';
 import '../textbuffer/decorations.dart'
     show DecorationSpec, ModelDecoration, ModelDecorationInjectedTextOptions;
@@ -45,6 +59,7 @@ import '../textbuffer/document.dart';
 import '../textbuffer/interval_tree.dart'
     show DecorationOptionsLike, TrackedRangeStickiness;
 import '../textbuffer/line_injected_text.dart';
+import 'font_family.dart' show resolveMonacoFontFamily;
 
 /// Sentinel attached to a padding whitespace injection.
 ///
@@ -61,6 +76,35 @@ class InlayHintWhitespaceData {
 /// The shared padding-whitespace payload.
 const InlayHintWhitespaceData inlayHintWhitespaceData =
     InlayHintWhitespaceData();
+
+/// 1:1: `InlayHintsController`'s private `RenderMode` (`Normal`, `Invisible`).
+///
+/// In `Invisible` mode `_updateHintsDecorators` still creates the decoration
+/// (and its metadata) but leaves `[item.anchor.direction]` undefined, so no
+/// injected text exists for the row, the hit test or the caret projection.
+enum InlayHintRenderMode { normal, invisible }
+
+/// 1:1: `_update()`'s `_activeRenderMode` for the current modifier state.
+///
+/// `enabled === 'on'` → always normal, `'off'` → always invisible,
+/// `'onUnlessPressed'` → invisible while `Alt+Ctrl` (macOS `Ctrl+Option`) is
+/// held, `'offUnlessPressed'` → normal only while it is held
+/// (`e.altKey && e.ctrlKey && !(e.shiftKey || e.metaKey)`).
+InlayHintRenderMode inlayHintRenderModeFor(
+  MonacoInlayHintsEnabled enabled, {
+  bool altKey = false,
+  bool ctrlKey = false,
+  bool shiftKey = false,
+  bool metaKey = false,
+}) =>
+    enabled.showsInlayHints(
+      altKey: altKey,
+      ctrlKey: ctrlKey,
+      shiftKey: shiftKey,
+      metaKey: metaKey,
+    )
+        ? InlayHintRenderMode.normal
+        : InlayHintRenderMode.invisible;
 
 /// 1:1: `InlayHintsController._getLayoutInfo()`.
 class InlayHintLayoutInfo {
@@ -117,16 +161,193 @@ class InlayHintLayoutInfo {
   /// `editor.fontFamily`.
   final String editorFontFamily;
 
-  /// 1:1: `const widthInPixels = (fontSize / 3) | 0; widthInEm = widthInPixels /
-  /// editorFontSize;` — the em width of one padding half.
+  /// 1:1: `const widthInPixels = (fontSize / 3) | 0;` — the pixel width one
+  /// padding half reserves (computed from the *resolved hint* font size).
+  int get whitespaceWidthInPixels => (fontSize / 3).floor();
+
+  /// 1:1: `widthInEm = widthInPixels / editorFontSize;` — the em width of one
+  /// padding half.
   double get whitespaceWidthInEm {
-    final int widthInPixels = (fontSize / 3).floor();
+    final int widthInPixels = whitespaceWidthInPixels;
     return editorFontSize <= 0 ? 0 : widthInPixels / editorFontSize;
+  }
+
+  /// 1:1: the `CssProperties` object `_updateHintsDecorators` builds for one
+  /// label part (`inlayHintsController.ts:607-674`).
+  ///
+  /// [isFirst] / [isLastOrTooLong] are the loop's `isFirst` and
+  /// `isLast || tooLong`, which drive the `padding` / `borderRadius` box when
+  /// `editor.inlayHints.padding` is on. [activePart] is the hovered label part
+  /// (`_activeInlayHintPart?.part`): only a link part (`command || location`)
+  /// gets the underline, and only with [hasTriggerModifier] the active-link
+  /// colour and pointer cursor. Parts that carry `textEdits` always get
+  /// `cursor: default`.
+  InlayHintCssProperties labelPartCssProperties({
+    required InlayHintItem item,
+    required int partIndex,
+    required bool isFirst,
+    required bool isLastOrTooLong,
+    RenderedInlayHintLabelPart? activePart,
+    bool hasTriggerModifier = false,
+  }) {
+    final InlayHintLabelPart labelPart = item.hint.parts[partIndex];
+    final bool isActiveLink = activePart != null &&
+        identical(activePart.item, item) &&
+        activePart.index == partIndex &&
+        labelPart.isLink;
+    final int quarter = (fontSize / 4).floor();
+    final int pad = quarter < 1 ? 1 : quarter;
+
+    String? padding;
+    String? borderRadius;
+    if (this.padding) {
+      if (isFirst && isLastOrTooLong) {
+        // only element
+        padding = '1px ${pad}px';
+        borderRadius = '${quarter}px';
+      } else if (isFirst) {
+        // first element
+        padding = '1px 0 1px ${pad}px';
+        borderRadius = '${quarter}px 0 0 ${quarter}px';
+      } else if (isLastOrTooLong) {
+        // last element
+        padding = '1px ${pad}px 1px 0';
+        borderRadius = '0 ${quarter}px ${quarter}px 0';
+      } else {
+        padding = '1px 0 1px 0';
+      }
+    }
+
+    String? cursor;
+    if (item.hint.hasTextEdits) cursor = 'default';
+    String? textDecoration;
+    String foregroundColorId = inlayHintForegroundColorId(item.hint.kind);
+    if (isActiveLink) {
+      textDecoration = 'underline';
+      if (hasTriggerModifier) {
+        cursor = 'pointer';
+        foregroundColorId = activeLinkForegroundColorId;
+      }
+    }
+    return InlayHintCssProperties(
+      fontSize: fontSize,
+      fontFamily: fontFamily,
+      fontFamilyFallback: editorDefaultFontFamilyFallback(),
+      verticalAlign: isUniform ? 'baseline' : 'middle',
+      unicodeBidi: 'isolate',
+      cursor: cursor,
+      textDecoration: textDecoration,
+      padding: padding,
+      borderRadius: borderRadius,
+      foregroundColorId: foregroundColorId,
+      backgroundColorId: inlayHintBackgroundColorId(item.hint.kind),
+      isActiveLink: isActiveLink,
+      hasTriggerModifier: hasTriggerModifier,
+      hasTextEdits: item.hint.hasTextEdits,
+    );
   }
 
   @override
   String toString() => 'InlayHintLayoutInfo($fontSize, $fontFamily, '
       'padding: $padding, uniform: $isUniform)';
+}
+
+/// 1:1: the resolved `CssProperties` `_updateHintsDecorators` computes for one
+/// inlay-hint label part.
+///
+/// The port has no DOM/CSS engine: upstream writes these values into inline
+/// `style` on the injected label span (`fontSize`, `fontFamily`, ...). The
+/// values here are already resolved against the layout and theme, so a host
+/// style hook can build a Flutter `TextStyle` / padding box from them:
+///  * `fontSize` (px) / `fontFamily` / `fontFamilyFallback` → `TextStyle`;
+///  * `verticalAlign` (`baseline` when uniform, else `middle`) and
+///    `unicodeBidi: 'isolate'`;
+///  * `cursor` (`default` for double-click text edits, `pointer` on an active
+///    link with the trigger modifier);
+///  * `textDecoration: 'underline'` on the active link part;
+///  * `padding` / `borderRadius` when `editor.inlayHints.padding` is on (the
+///    CSS four-value shorthand strings);
+///  * `foregroundColorId` / `backgroundColorId` — registered theme colour ids
+///    (`inlayHintForegroundColorId` / `inlayHintBackgroundColorId`, and
+///    `editorLink.activeForeground` for an active link with the trigger).
+class InlayHintCssProperties {
+  const InlayHintCssProperties({
+    required this.fontSize,
+    required this.fontFamily,
+    required this.fontFamilyFallback,
+    required this.verticalAlign,
+    required this.unicodeBidi,
+    required this.cursor,
+    required this.textDecoration,
+    required this.padding,
+    required this.borderRadius,
+    required this.foregroundColorId,
+    required this.backgroundColorId,
+    required this.isActiveLink,
+    required this.hasTriggerModifier,
+    required this.hasTextEdits,
+  });
+
+  /// `fontSize: `${fontSize}px`` — the resolved hint font size.
+  final int fontSize;
+
+  /// The value of upstream's `--code-editorInlayHintsFontFamily` CSS variable:
+  /// `options.fontFamily || editor.fontFamily`.
+  final String fontFamily;
+
+  /// `${EDITOR_FONT_DEFAULTS.fontFamily}` — the CSS fallback list appended
+  /// after [fontFamily] (`fontInfo.ts:222-236`).
+  final List<String> fontFamilyFallback;
+
+  /// `verticalAlign: isUniform ? 'baseline' : 'middle'`.
+  final String verticalAlign;
+
+  /// `unicodeBidi: 'isolate'`.
+  final String unicodeBidi;
+
+  /// `'default'` when the hint has `textEdits`; `'pointer'` on an active link
+  /// part with the trigger modifier; otherwise null.
+  final String? cursor;
+
+  /// `'underline'` for the active label-part link, otherwise null.
+  final String? textDecoration;
+
+  /// The `padding` shorthand (e.g. `1px 4px`) or null when
+  /// `editor.inlayHints.padding` is off.
+  final String? padding;
+
+  /// The `borderRadius` shorthand (e.g. `4px 0 0 4px`) or null.
+  final String? borderRadius;
+
+  /// The resolved `color` theme id.
+  final String foregroundColorId;
+
+  /// The resolved `backgroundColor` theme id.
+  final String backgroundColorId;
+
+  /// Whether this part is the hovered label part and a link
+  /// (`command || location`).
+  final bool isActiveLink;
+
+  /// Whether the click trigger modifier was held for the active link
+  /// (`_activeInlayHintPart.hasTriggerModifier`).
+  final bool hasTriggerModifier;
+
+  /// `isNonEmptyArray(item.hint.textEdits)`.
+  final bool hasTextEdits;
+
+  @override
+  String toString() => 'InlayHintCssProperties($fontSize px, $fontFamily, '
+      'padding: $padding, color: $foregroundColorId)';
+}
+
+/// 1:1: `EDITOR_FONT_DEFAULTS.fontFamily` (`fontInfo.ts:222-236`) parsed into
+/// the CSS fallback list appended after the resolved inlay font family
+/// (`fontFamily: var(--code-editorInlayHintsFontFamily), ${EDITOR_FONT_DEFAULTS.fontFamily}`).
+List<String> editorDefaultFontFamilyFallback() {
+  final ({String family, List<String> fallback}) resolved =
+      resolveMonacoFontFamily(monacoDefaultFontFamily());
+  return <String>[resolved.family, ...resolved.fallback];
 }
 
 /// One planned injected-text decoration (upstream
@@ -140,6 +361,7 @@ class InlayHintDecorationSpec {
     required this.cursorStops,
     this.attachedData,
     this.widthInEm,
+    this.cssProperties,
   });
 
   final InlayHintItem item;
@@ -159,6 +381,10 @@ class InlayHintDecorationSpec {
   /// Non-null for width-only (whitespace) injections.
   final double? widthInEm;
 
+  /// 1:1: the `CssProperties` of a label-part injection; null for padding
+  /// whitespace (upstream styles the whitespace with a fixed `width` only).
+  final InlayHintCssProperties? cssProperties;
+
   @override
   String toString() =>
       'InlayHintDecorationSpec($direction, "$content", stops $cursorStops)';
@@ -171,6 +397,7 @@ class InlayHintInjectedTextHit {
     required this.item,
     this.part,
     this.isWhitespace = false,
+    this.cssProperties,
   });
 
   final LineInjectedText injectedText;
@@ -180,47 +407,104 @@ class InlayHintInjectedTextHit {
   final RenderedInlayHintLabelPart? part;
 
   final bool isWhitespace;
+
+  /// The label part's resolved CSS properties (null for padding runs).
+  final InlayHintCssProperties? cssProperties;
+
+  @override
+  String toString() => 'InlayHintInjectedTextHit($item, $part, '
+      'whitespace: $isWhitespace)';
 }
 
 /// 1:1: `fixSpace(str)` — `str.replace(/[ \t]/g, '\xa0')`.
 String fixInlayHintSpace(String text) =>
     text.replaceAll(RegExp('[ \t]'), '\u00a0');
 
+/// Measures the advance width in logical pixels of [text] in the host's editor
+/// row font — the Flutter counterpart of the canvas `measureText` / `FontInfo`
+/// measurement Monaco does. The layer queries it for `' '` (the character a
+/// width-only padding run materialises).
+typedef InlayHintTextMeasure = double Function(String text);
+
+/// The exact pixel width upstream's fixed-width injected text reserves.
+///
+/// `widthInEm` is an em measurement against the *editor* font size
+/// (`fontInfo.fontSize`), not the resolved hint font size the padding was
+/// computed from: upstream lays a fixed-width run out in
+/// `widthInEm * fontInfo.fontSize` pixels
+/// (`monospaceLineBreaksComputer.ts:421/452`, `inlayHintsController.ts:565-566`).
+/// This is the exact value the character-grid materialisation approximates.
+double injectedTextWidthInPixelsForRun(
+  LineInjectedText run, {
+  required double fontSize,
+}) {
+  final double? widthInEm = run.options.widthInEm;
+  if (widthInEm == null || widthInEm <= 0 || fontSize <= 0) {
+    return 0;
+  }
+  return widthInEm * fontSize;
+}
+
 /// The character cells one injected run occupies on the ported character grid.
 ///
-/// Upstream lays fixed-width injected text out by measuring its em width
-/// (`_getLayoutInfo`'s `widthInEm` is consumed by
-/// `LineInjectedText.getFixedWidthInjectedTextRanges` and the line renderer
-/// paints the run in a box of that width). The port's rows lay text out on a
-/// character grid, so a width-only run (the `paddingLeft` / `paddingRight`
-/// whitespace) is materialised as `ceil(widthInEm * fontSize / charWidth)`
-/// space cells. The row renderer and the column mapping must agree on that
-/// number, which is why the rule lives next to the layer that creates the runs.
+/// Upstream paints a width-only run in a box of `widthInEm * editorFontSize`
+/// pixels. The port's rows lay text out on a character grid, so the run (the
+/// `paddingLeft` / `paddingRight` whitespace) is materialised as space cells
+/// covering that exact pixel width:
+/// `ceil(widthInPixels / measuredSpaceWidth)`.
+///
+/// The cell advance comes from the host's [measureText] when available (the
+/// real font metrics of the row's font); [charWidth] is only the fallback when
+/// no measurer is supplied or it cannot produce a positive finite advance.
+/// The row renderer and the column mapping must agree on the cell count, which
+/// is why the rule lives next to the layer that creates the runs.
 int injectedTextCellsForRun(
   LineInjectedText run, {
   required double fontSize,
   required double charWidth,
+  InlayHintTextMeasure? measureText,
 }) {
-  final double? widthInEm = run.options.widthInEm;
-  if (widthInEm == null || widthInEm <= 0 || fontSize <= 0 || charWidth <= 0) {
-    return 0;
+  final double widthInPixels = injectedTextWidthInPixelsForRun(
+    run,
+    fontSize: fontSize,
+  );
+  if (widthInPixels <= 0) return 0;
+  double cellWidth = charWidth;
+  if (measureText != null) {
+    try {
+      final double measured = measureText(' ');
+      if (measured.isFinite && measured > 0) {
+        cellWidth = measured;
+      }
+    } catch (_) {
+      // Measurement unavailable: fall back to the supplied char width.
+    }
   }
-  return (widthInEm * fontSize / charWidth).ceil();
+  if (!cellWidth.isFinite || cellWidth <= 0) return 0;
+  return (widthInPixels / cellWidth).ceil();
 }
 
-/// 1:1: `_fillInColors` — the theme colour ids per [InlayHintKind].
+/// 1:1: `_fillInColors` — the registered theme colour ids per [InlayHintKind]
+/// (`platform/theme/common/colors/editorColors.ts:206-228`: the JS constant
+/// `editorInlayHintTypeForeground` is registered as
+/// `'editorInlayHint.typeForeground'`, and so on).
 String inlayHintForegroundColorId(InlayHintKind kind) => switch (kind) {
-      InlayHintKind.parameter => 'editorInlayHintParameterForeground',
-      InlayHintKind.type => 'editorInlayHintTypeForeground',
-      InlayHintKind.other => 'editorInlayHintForeground',
+      InlayHintKind.parameter => 'editorInlayHint.parameterForeground',
+      InlayHintKind.type => 'editorInlayHint.typeForeground',
+      InlayHintKind.other => 'editorInlayHint.foreground',
     };
 
 /// 1:1: `_fillInColors` — the background theme colour ids per [InlayHintKind].
 String inlayHintBackgroundColorId(InlayHintKind kind) => switch (kind) {
-      InlayHintKind.parameter => 'editorInlayHintParameterBackground',
-      InlayHintKind.type => 'editorInlayHintTypeBackground',
-      InlayHintKind.other => 'editorInlayHintBackground',
+      InlayHintKind.parameter => 'editorInlayHint.parameterBackground',
+      InlayHintKind.type => 'editorInlayHint.typeBackground',
+      InlayHintKind.other => 'editorInlayHint.background',
     };
+
+/// 1:1: `colors.editorActiveLinkForeground` — registered as
+/// `'editorLink.activeForeground'` (`editorColors.ts:114`); the active link
+/// part's `color` when the trigger modifier is held.
+const String activeLinkForegroundColorId = 'editorLink.activeForeground';
 
 /// Applies inlay hints to a model's line as **real** injected text.
 ///
@@ -250,17 +534,42 @@ class InlayHintsInjectionLayer {
   InlayHintDecorationSpec? decorationMetadata(String decorationId) =>
       _metadata[decorationId];
 
+  InlayHintCssProperties? _cssPropertiesForAttachedData(Object? attachedData) {
+    if (attachedData == null) return null;
+    for (final InlayHintDecorationSpec spec in _metadata.values) {
+      if (identical(spec.attachedData, attachedData)) {
+        return spec.cssProperties;
+      }
+    }
+    return null;
+  }
+
+  /// The resolved `CssProperties` of the label part an injected run carries
+  /// (`InlayHintDecorationSpec.cssProperties`); null for a padding-whitespace
+  /// run or a run the layer does not own.
+  ///
+  /// A host style hook (`EditorViewport` / `MonacoEditorView`) can map a
+  /// [LineInjectedText] through this and attach `fontSize` / `fontFamily` /
+  /// padding / underline to the row span.
+  InlayHintCssProperties? cssPropertiesForRun(LineInjectedText run) =>
+      _cssPropertiesForAttachedData(run.options.attachedData);
+
   /// Builds the planned decorations for [items] without touching the model.
   ///
   /// Mirrors `_updateHintsDecorators`' loop:
   /// `paddingLeft` → whitespace, then every label part (trimmed to
   /// [maximumLength]), then `paddingRight` → whitespace, skipping whole hints
   /// once the line already exceeded [maximumLength] and stopping at
-  /// [maxDecorations].
+  /// [maxDecorations]. Each label-part spec also carries the part's resolved
+  /// [InlayHintCssProperties]; [renderMode] is upstream's `_activeRenderMode`
+  /// (in `invisible` mode the decoration is emitted without an injection).
   List<InlayHintDecorationSpec> buildDecorationSpecs({
     required List<InlayHintItem> items,
     required InlayHintLayoutInfo layout,
     int maximumLength = 43,
+    InlayHintRenderMode renderMode = InlayHintRenderMode.normal,
+    RenderedInlayHintLabelPart? activePart,
+    bool hasTriggerModifier = false,
   }) {
     final List<InlayHintDecorationSpec> specs = <InlayHintDecorationSpec>[];
     final double whitespaceWidthInEm = layout.whitespaceWidthInEm;
@@ -271,17 +580,23 @@ class InlayHintsInjectionLayer {
       int cursorStops,
       Object? attachedData, {
       double? widthInEm,
+      InlayHintCssProperties? cssProperties,
     }) {
       final bool isAfter =
           item.anchor.direction == InlayHintAnchorDirection.after;
-      final ModelDecorationInjectedTextOptions injected =
-          ModelDecorationInjectedTextOptions(
-        content: content,
-        inlineClassNameAffectsLetterSpacing: true,
-        cursorStops: cursorStops,
-        attachedData: attachedData,
-        widthInEm: widthInEm,
-      );
+      // 1:1: `[item.anchor.direction]: this._activeRenderMode === RenderMode.Normal ? opts : undefined`
+      // — an invisible decoration is still applied (and carries metadata) but
+      // injects no text.
+      final ModelDecorationInjectedTextOptions? injected =
+          renderMode == InlayHintRenderMode.normal
+              ? ModelDecorationInjectedTextOptions(
+                  content: content,
+                  inlineClassNameAffectsLetterSpacing: true,
+                  cursorStops: cursorStops,
+                  attachedData: attachedData,
+                  widthInEm: widthInEm,
+                )
+              : null;
       final bool isCollapsed = item.anchor.range.isEmptyRange();
       specs.add(InlayHintDecorationSpec(
         item: item,
@@ -290,6 +605,7 @@ class InlayHintsInjectionLayer {
         cursorStops: cursorStops,
         attachedData: attachedData,
         widthInEm: widthInEm,
+        cssProperties: cssProperties,
         decoration: DecorationSpec(
           range: item.anchor.range,
           options: DecorationOptionsLike(
@@ -339,6 +655,15 @@ class InlayHintsInjectionLayer {
               '${keep <= 0 ? '' : textLabel.substring(0, keep)}\u2026';
           tooLong = true;
         }
+        final InlayHintCssProperties cssProperties =
+            layout.labelPartCssProperties(
+          item: item,
+          partIndex: i,
+          isFirst: i == 0,
+          isLastOrTooLong: isLast || tooLong,
+          activePart: activePart,
+          hasTriggerModifier: hasTriggerModifier,
+        );
         addInjectedText(
           item,
           fixInlayHintSpace(textLabel),
@@ -346,6 +671,7 @@ class InlayHintsInjectionLayer {
               ? InjectedTextCursorStops.right
               : InjectedTextCursorStops.none,
           RenderedInlayHintLabelPart(item, i),
+          cssProperties: cssProperties,
         );
         if (tooLong) break;
       }
@@ -366,11 +692,17 @@ class InlayHintsInjectionLayer {
     List<InlayHintItem> items, {
     required InlayHintLayoutInfo layout,
     int maximumLength = 43,
+    InlayHintRenderMode renderMode = InlayHintRenderMode.normal,
+    RenderedInlayHintLabelPart? activePart,
+    bool hasTriggerModifier = false,
   }) {
     final List<InlayHintDecorationSpec> specs = buildDecorationSpecs(
       items: items,
       layout: layout,
       maximumLength: maximumLength,
+      renderMode: renderMode,
+      activePart: activePart,
+      hasTriggerModifier: hasTriggerModifier,
     );
     final List<String> newIds = document.deltaDecorations(
       decorationIds,
@@ -439,6 +771,7 @@ class InlayHintsInjectionLayer {
         injectedText: injected,
         item: attachedData.item,
         part: attachedData,
+        cssProperties: _cssPropertiesForAttachedData(attachedData),
       );
     }
     // Padding whitespace carries the shared sentinel, so the owning item is

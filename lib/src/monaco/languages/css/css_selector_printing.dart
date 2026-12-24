@@ -233,6 +233,13 @@ _Element? _processPart(
   _SelectorElementBuilder builder,
   _Element? firstElement,
 ) {
+  // Upstream `SelectorElementBuilder.processSelector` only processes
+  // `SimpleSelector` children and combinators; a selector-level `LessGuard`
+  // child (`.a when (@mode = dark)`) is skipped entirely by
+  // `selectorToMarkedString` (`selector.getChildren()` check
+  // `selectorChild instanceof SimpleSelector`). Without this the guard text
+  // would leak into the printed element / specificity.
+  if (part.type == CssNodeType.lessGuard) return firstElement;
   if (part.type == CssNodeType.combinator) {
     builder.previousCombinator = _nodeText(parsed, part);
     return firstElement;
@@ -720,7 +727,10 @@ void _addSpecificity(_Specificity target, _Specificity delta) {
 // covered by one `Selector` node. The port keeps a tolerant `CssAtRule`
 // (`css_scss_less_parser.dart`), so hover reconstructs the selector printing
 // from the at-rule's prelude text without changing the shared parser AST
-// (selection ranges keep their documented `covered:false` deviation).
+// (wave150 closed the selection-range parser-shape deviations; all 62 captured
+// selection cases are covered parity after wave153; selector-level
+// `LessGuard` children are skipped by selector printing exactly like
+// upstream's `SimpleSelector`-only traversal).
 
 class _AtRootInfo {
   const _AtRootInfo({
@@ -752,14 +762,21 @@ bool _isSpaceUnit(int codeUnit) =>
     codeUnit == 0x0d ||
     codeUnit == 0x0c;
 
-_AtRootInfo _atRootInfo(CssParseResult parsed, CssAtRule atRule) {
+_AtRootInfo _atRootInfo(
+  CssParseResult parsed,
+  CssAtRule atRule, {
+  int? rangeEnd,
+}) {
   final String text = parsed.text;
-  int blockStart = atRule.block?.start ?? atRule.end;
+  int blockStart = rangeEnd ?? atRule.block?.start ?? atRule.end;
   if (blockStart > text.length) blockStart = text.length;
+  if (blockStart < atRule.start) blockStart = atRule.start;
   int preludeEnd = blockStart;
-  while (preludeEnd > atRule.start &&
-      _isSpaceUnit(text.codeUnitAt(preludeEnd - 1))) {
-    preludeEnd--;
+  if (rangeEnd == null) {
+    while (preludeEnd > atRule.start &&
+        _isSpaceUnit(text.codeUnitAt(preludeEnd - 1))) {
+      preludeEnd--;
+    }
   }
   final int keywordEnd = atRule.start + 8; // '@at-root'
   int p = keywordEnd;
@@ -874,8 +891,13 @@ CssSelectorMarkup? cssAtRootSelectorMarkup(
   CssParseResult parsed,
   CssAtRule atRule, {
   String? mediaText,
+  int? selectorEnd,
 }) {
-  final _AtRootInfo info = _atRootInfo(parsed, atRule);
+  final _AtRootInfo info = _atRootInfo(
+    parsed,
+    atRule,
+    rangeEnd: selectorEnd,
+  );
   if (info.bare) return null;
   final _RootElement root = _RootElement();
   final _SelectorElementBuilder builder = _SelectorElementBuilder(root);

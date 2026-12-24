@@ -42,16 +42,19 @@
 // SCSS/LESS symbol kinds, body hierarchy, parser-context rules and the
 // `// #region` line-comment folding markers; the oracle lives in
 // `reference/upstream_scss_less_symbols_folding_reference.json`
-// (43 symbol cases: 40 covered parity + 3 documented parser deviations;
-// 30 folding cases all covered). Wave141 adds SCSS/LESS document colors (full
+// (52 symbol cases, all covered parity after wave151 closed the keyframes
+// parser deviations; 30 folding cases all covered). Wave141 adds SCSS/LESS document colors (full
 // parity for the captured fixtures: map keys, parameter defaults, named
 // arguments, guards, module `with`, `@content` args and `@media` /
 // `@container` / `@supports` preludes) and a contained selection-range slice
 // (parameter-list `Nodelist` wrappers, LESS `.mixin` inner identifiers,
 // mixin/function/`@include ... using` shapes); the oracle is
 // `reference/upstream_scss_less_selection_colors_reference.json` (wave150:
-// all 217 color cases and all 56 selection cases are `covered:true` parity;
-// wave148 + wave150 closed every parser-shape deviation). Wave142 ports
+// all 217 color cases are `covered:true` parity; wave153 adds six selection
+// fixtures for SCSS `@at-root` interpolation / selector lists, LESS
+// selector-level guards and SCSS module preludes / `@include module.mixin`,
+// bringing the selection oracle to all 62 cases `covered:true`; wave148 +
+// wave150 closed every parser-shape deviation). Wave142 ports
 // SCSS/LESS hover over the
 // same parser AST: `CssHoverComputer` (`css_hover.dart`) and
 // `css_selector_printing.dart` now match upstream's shared `CSSHover` for
@@ -59,8 +62,9 @@
 // suffixes, placeholders, interpolation, attribute selectors, LESS
 // `:extend`), SCSS `@at-root` selectors, `@extend` targets, `@supports`
 // condition declarations and keyframe-selector nulls; the oracle is
-// `reference/upstream_scss_less_hover_reference.json` (284 cases: 280 covered
-// parity + 4 documented parser-shape deviations), and the parser's at-rule
+// `reference/upstream_scss_less_hover_reference.json` (303 cases, all covered
+// parity after wave147; wave151 verified the upstream `PseudoSelector` hover
+// data branch is unreachable dead code), and the parser's at-rule
 // prelude scan now skips `#{...}`/`@{...}` interpolation braces. Wave143 ports
 // SCSS/LESS navigation (`css_navigation.dart` / `css_navigation_ast.dart`)
 // over the same parser AST: variables, mixins, functions, parameters, named
@@ -69,11 +73,16 @@
 // preludes, `@import`/`@use`/`@forward` shapes and module namespaces for SCSS,
 // plus LESS variables/mixins/functions/imports, guards, namespace chains,
 // lookups and selector-level `:extend`; the oracle is
-// `reference/upstream_scss_less_navigation_reference.json` (34 fixtures /
-// 2,961 positions: 33 covered fixtures at exact parity + 1 documented
-// parser-shape deviation for LESS block-level `&:extend(...)`). SCSS/LESS
-// formatting remains CSS-only (it still runs the CSS surface / is not
-// claimed); see `css_completion.dart` for the completion surface and gaps.
+// `reference/upstream_scss_less_navigation_reference.json` (37 fixtures /
+// 3,446 positions, all covered parity after wave147 closed the LESS
+// block-level `&:extend(...)` deviation). Formatting is shared by CSS / SCSS
+// / LESS: upstream `getCSSLanguageService` / `getSCSSLanguageService` /
+// `getLESSLanguageService` all expose the same AST-independent `format`
+// (`cssFormatter.js` + `beautify-css.js`), and [format]/[formatRange] run
+// that same `CssFormatter` regardless of `languageId`; wave153 pins the
+// SCSS/LESS document + range formatting fixtures in
+// `reference/upstream_scss_less_formatting_reference.json`. See
+// `css_completion.dart` for the completion surface and gaps.
 //
 // Wave145 ports document links and file-import resolution
 // (`css_document_links.dart` / `css_uri.dart`): CSS `url()` + `@import`
@@ -309,8 +318,9 @@ class CssLanguageService {
   /// selector suffixes, placeholders, selector interpolation, attribute
   /// selectors, SCSS `@at-root` selectors, `@extend` targets, `@supports`
   /// condition declarations, LESS `:extend(...)`, and keyframe selectors
-  /// (null); see `css_hover.dart` for the coverage and the reference's
-  /// `covered:false` parser-shape deviations.
+  /// (null); see `css_hover.dart` for the coverage (303/303 reference cases
+  /// covered after wave147; wave151 verified the upstream `PseudoSelector`
+  /// hover data branch is unreachable dead code).
   CssHover? hover(
     String text,
     Position position, {
@@ -362,8 +372,8 @@ class CssLanguageService {
   ///
   /// With `languageId: 'scss'` / `'less'` this walks the SCSS/LESS parser
   /// AST (`css_scss_less_parser.dart`); covered constructs are listed in
-  /// `reference/upstream_scss_less_selection_colors_reference.json` (all 56
-  /// captured fixtures are `covered:true` parity after wave150: rules,
+  /// `reference/upstream_scss_less_selection_colors_reference.json` (all 62
+  /// captured fixtures are `covered:true` parity after wave153: rules,
   /// selectors, declarations, values, variables, mixin/function parameter
   /// lists, `@include` arguments, nested rules, comments, `@content` blocks,
   /// SCSS map/list entries and `@if`/`@else`, SCSS/LESS media preludes, LESS

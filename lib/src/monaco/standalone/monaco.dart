@@ -485,7 +485,8 @@ class MonacoOnEnterRule {
 /// the conditional `notIn`/`beforeText` data), `surroundingPairs`,
 /// `wordPattern`, `indentationRules`, `onEnterRules`, `folding` (mapped to the
 /// port's `foldingRules`) and `autoCloseBefore`. Regexes are source strings,
-/// as everywhere else in the port (Dart has no first-class regex literal).
+/// as everywhere else in the port (Dart has no first-class regex literal);
+/// `folding.markers` also keep their JS `flags` via [FoldingMarkers].
 ///
 /// Upstream's TypeScript `LanguageConfiguration` is generally obtained by
 /// `JSON.parse`-ing a `language-configuration.json` (through the extension
@@ -497,8 +498,10 @@ class MonacoOnEnterRule {
 ///
 /// Port limitations (documented on the fields below): `colorizedBracketPairs`
 /// and the deprecated `__electricCharacterSupport` have no port model and are
-/// ignored; `lineComment.noIndent`, regex flags and `autoClosingPairs[].notIn`/
-/// `beforeText` consumption are not wired into the editing controllers yet.
+/// ignored; `lineComment.noIndent`, regex flags for the fields without a flag
+/// slot (`wordPattern`, `indentationRules`, `onEnterRules`, `beforeText`) and
+/// `autoClosingPairs[].notIn`/`beforeText` consumption are not wired into the
+/// editing controllers yet (`folding.markers` flags are preserved).
 ///
 /// Null list fields mean "not declared": the registry composition
 /// (`combineLanguageConfigurations`) then falls back to a lower-priority
@@ -687,12 +690,22 @@ class MonacoLanguageConfiguration {
           rawMarkers,
           'folding.markers',
         );
+        // Upstream `_parseRegex` compiles each marker into a `RegExp`; the
+        // port's [FoldingMarkers] carries the source and the JS flag string
+        // separately, so `pattern` and `flags` are both preserved.
+        final _ConfigRegex start = _configRegex(
+          markersMap['start'],
+          'folding.markers.start',
+        );
+        final _ConfigRegex end = _configRegex(
+          markersMap['end'],
+          'folding.markers.end',
+        );
         markers = FoldingMarkers(
-          start: _configRegexSource(
-            markersMap['start'],
-            'folding.markers.start',
-          ),
-          end: _configRegexSource(markersMap['end'], 'folding.markers.end'),
+          start: start.pattern,
+          end: end.pattern,
+          startFlags: start.flags,
+          endFlags: end.flags,
         );
       }
       folding = FoldingRules(offSide: offSide == true, markers: markers);
@@ -822,14 +835,17 @@ String _configString(Object? value, String path) {
   );
 }
 
+/// One upstream JSON regex value: `RegExp | { pattern: string; flags?: string }`
+/// (`languageConfigurationExtensionPoint.ts:21-27,460-477`) split into its
+/// source and JavaScript flag string. A plain string has no flags (`''`).
+typedef _ConfigRegex = ({String pattern, String flags});
+
 /// Parses an upstream `RegExp | { pattern: string; flags?: string }` JSON
-/// value into the port's regex-source string.
-///
-/// Regex flags have no field in the port's [LanguageConfiguration] (all regex
-/// fields are plain source strings), so a valid `flags` string is accepted
-/// but not preserved. Invalid shapes throw [FormatException].
-String _configRegexSource(Object? value, String path) {
-  if (value is String) return value;
+/// value. Invalid shapes throw [FormatException]; flag validity is checked by
+/// the folding scanner when the regex is compiled (the port accepts arbitrary
+/// regex sources and only consumes flags where it models them).
+_ConfigRegex _configRegex(Object? value, String path) {
+  if (value is String) return (pattern: value, flags: '');
   if (value is Map) {
     final String pattern = _configString(value['pattern'], '$path.pattern');
     final Object? flags = value['flags'];
@@ -838,13 +854,22 @@ String _configRegexSource(Object? value, String path) {
         '$path.flags: expected a string, got ${flags.runtimeType}',
       );
     }
-    return pattern;
+    return (pattern: pattern, flags: flags is String ? flags : '');
   }
   throw FormatException(
     '$path: expected a regex source string or an object with a pattern, got '
     '${value.runtimeType}',
   );
 }
+
+/// Parses an upstream regex value into the port's regex-source string.
+///
+/// This is used for the fields whose port model has no flag slot
+/// (`wordPattern`, `indentationRules`, `onEnterRules`, `beforeText`): a valid
+/// `flags` string is accepted but not preserved. `folding.markers` uses
+/// [_configRegex] directly so `startFlags`/`endFlags` reach the scanner.
+String _configRegexSource(Object? value, String path) =>
+    _configRegex(value, path).pattern;
 
 CharacterPair _configCharacterPair(Object? value, String path) {
   if (value is List) {

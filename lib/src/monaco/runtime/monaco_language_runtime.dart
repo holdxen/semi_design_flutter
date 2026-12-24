@@ -32,6 +32,16 @@
 //     the "opened" editor is a headless controller; `options.
 //     onMarkerControllerOpened` lets a UI host show it / reveal NearTop.
 //
+// Builtin selector flag (`LanguageFilter.isBuiltin`): the JSON/JSONC modes and
+// the CSS/SCSS/LESS document-link providers stand in for VS Code's builtin
+// `json-language-features` / `css-language-features` extensions, so they
+// register with the flag on (`options.jsonBuiltin` / `jsoncBuiltin` /
+// `cssBuiltin`, default `true`). Explicitly attached LSP servers are not
+// builtin extensions unless the host opts in with
+// `MonacoLspServerConfig.isBuiltin` / `attachLspClient(..., isBuiltin: true)`.
+// Equal-priority non-builtin providers sort ahead of builtin ones
+// (`languageFeatureRegistry.ts:217-223`); priority still wins first.
+//
 // Controller wiring boundary
 // --------------------------
 // `MonacoEditorController` only accepts `formattingService`,
@@ -135,6 +145,7 @@ class MonacoLanguageRuntime {
           formattingOptions: options.jsonFormatting,
           schemas: options.schemas,
           markerOwner: options.jsonMarkerOwner,
+          isBuiltin: options.jsonBuiltin,
           uriResolver: _jsonUriResolver,
           languageIdResolver: _jsonLanguageIdResolver,
         ),
@@ -170,6 +181,7 @@ class MonacoLanguageRuntime {
           formattingOptions: options.jsoncFormatting,
           schemas: options.schemas,
           markerOwner: options.jsoncMarkerOwner,
+          isBuiltin: options.jsoncBuiltin,
           uriResolver: _jsonUriResolver,
           languageIdResolver: _jsonLanguageIdResolver,
         ),
@@ -200,6 +212,7 @@ class MonacoLanguageRuntime {
         importAliases: options.cssImportAliases,
         fileSystemProvider: options.cssFileSystemProvider,
         priority: options.cssPriority,
+        isBuiltin: options.cssBuiltin,
       );
     }
     for (final MonacoLspServerConfig config in lspServers) {
@@ -962,6 +975,7 @@ class MonacoLanguageRuntime {
       ownsClient: true,
       featureOptions: config.featureOptions,
       documentSymbolLabel: config.documentSymbolLabel,
+      isBuiltin: config.isBuiltin,
     );
   }
 
@@ -981,6 +995,12 @@ class MonacoLanguageRuntime {
   /// registration label. `null` leaves the provider label-less unless
   /// [MonacoLanguageRuntimeOptions.documentSymbolLabelResolver] resolves an
   /// extension label at outline time.
+  ///
+  /// [isBuiltin] marks the attached server's extension as builtin (the
+  /// counterpart of [MonacoLspServerConfig.isBuiltin]): its providers are then
+  /// de-prioritised against equal-priority non-builtin providers. The default
+  /// is `false`; an explicitly attached client is not a builtin extension
+  /// unless the host says so.
   MonacoLspClientHandle attachLspClient(
     LspClient client, {
     Set<String>? languageIds,
@@ -988,6 +1008,7 @@ class MonacoLanguageRuntime {
     LspLanguageFeatureOptions featureOptions =
         const LspLanguageFeatureOptions(),
     String? documentSymbolLabel,
+    bool isBuiltin = false,
   }) {
     _checkNotDisposed();
     if (_lspHandles.any(
@@ -1008,6 +1029,7 @@ class MonacoLanguageRuntime {
       ownsClient: ownsClient,
       featureOptions: featureOptions,
       documentSymbolLabel: documentSymbolLabel,
+      isBuiltin: isBuiltin,
     );
   }
 
@@ -1307,6 +1329,7 @@ class MonacoLanguageRuntime {
     required bool ownsClient,
     required LspLanguageFeatureOptions featureOptions,
     String? documentSymbolLabel,
+    bool isBuiltin = false,
   }) {
     final LspLanguageFeatures features = LspLanguageFeatures(
       client: client,
@@ -1317,6 +1340,7 @@ class MonacoLanguageRuntime {
       features: features,
       services: services.toLspServiceSet(),
       priority: options.lspPriority,
+      isBuiltin: isBuiltin,
     );
     final MonacoLspClientHandle handle = MonacoLspClientHandle(
       id: client.id,

@@ -31,10 +31,14 @@
 //
 // The oracle is captured from node by
 // `tools/capture_scss_less_symbols_folding.mjs` into
-// `reference/upstream_scss_less_symbols_folding_reference.json` (43 symbol
-// cases: 40 covered parity + 3 documented parser-level deviations; 30 folding
-// cases: all covered). Dart never runs Node; every expectation here is
-// committed test data.
+// `reference/upstream_scss_less_symbols_folding_reference.json` (52 symbol
+// cases, all covered parity; 30 folding cases, all covered). Wave151 closed
+// the three wave140 parser-level deviations by porting upstream keyframes
+// identifier parsing + missing-identifier recovery: SCSS `@keyframes
+// #{$name}` identifier interpolation, `@keyframes;` resync spanning the
+// following ruleset, and CSS `@keyframes { ... }` ending at the first keyframe
+// selector's `}`. No documented symbol/folding deviations remain. Dart never
+// runs Node; every expectation here is committed test data.
 
 import 'dart:convert';
 import 'dart:io';
@@ -135,7 +139,7 @@ void main() {
     }
   });
 
-  group('documented deviations (port still differs from upstream)', () {
+  group('documented deviations (none remain after wave151)', () {
     for (final Map<String, dynamic> entry in symbolCases) {
       if (entry['covered'] == true) continue;
       final String name = entry['name'] as String;
@@ -222,11 +226,17 @@ void main() {
       }
       expect(
         symbolCases.where((Map<String, dynamic> c) => c['covered'] == true),
-        hasLength(greaterThanOrEqualTo(40)),
+        hasLength(greaterThanOrEqualTo(52)),
       );
       expect(
         foldingCases.where((Map<String, dynamic> c) => c['covered'] == true),
         hasLength(greaterThanOrEqualTo(30)),
+      );
+      // Wave151 promoted the last three keyframes symbol deviations; all
+      // captured symbol/folding cases are exact-parity expectations now.
+      expect(
+        symbolCases.where((Map<String, dynamic> c) => c['covered'] != true),
+        isEmpty,
       );
       // CSS sanity + SCSS + LESS are all represented in both captures.
       for (final String language in <String>['css', 'scss', 'less']) {
@@ -320,6 +330,98 @@ void main() {
             .map((CssSymbolInformation s) => s.name),
         <String>['@keyframes fade', '\$start', '\$inner'],
       );
+    });
+
+    test('SCSS keyframes identifiers include interpolation pieces', () {
+      // Upstream `SCSSParser._parseKeyframeIdent` -> `_parseIdent`: the
+      // identifier is the contiguous run of Ident / `#{...}` pieces, so the
+      // whole `#{$a}-#{$b}` (or `spin-#{$name}`) is the symbol name suffix and
+      // selection range. `$a` / `$b` do not leak out of the identifier as
+      // body variables or extra symbols.
+      const String text = '\$a: x; \$b: y;\n'
+          '@keyframes #{\$a}-#{\$b} {\n'
+          '  from { opacity: 0; }\n'
+          '}\n'
+          '@keyframes spin-#{\$a} {\n'
+          '  from { opacity: 0; }\n'
+          '}\n';
+      final CssLanguageService service = _service('scss');
+      final List<CssDocumentSymbol> symbols = service.documentSymbols(text);
+      expect(
+        symbols.map((CssDocumentSymbol s) => s.name),
+        <String>[
+          '\$a',
+          '\$b',
+          '@keyframes #{\$a}-#{\$b}',
+          '@keyframes spin-#{\$a}',
+        ],
+      );
+      final List<CssDocumentSymbol> keyframes =
+          symbols.where((CssDocumentSymbol s) => s.name.startsWith('@keyframes')).toList();
+      expect(keyframes[0].range, hasRange(2, 1, 4, 2));
+      expect(keyframes[0].selectionRange, hasRange(2, 12, 2, 23));
+      expect(keyframes[0].children, isEmpty);
+      expect(keyframes[1].range, hasRange(5, 1, 7, 2));
+      expect(keyframes[1].selectionRange, hasRange(5, 12, 5, 22));
+      expect(keyframes[1].children, isEmpty);
+      // Flat output has the same identifier name (no interpolation split).
+      expect(
+        service
+            .symbolInformations(text)
+            .map((CssSymbolInformation s) => s.name),
+        <String>[
+          '\$a',
+          '\$b',
+          '@keyframes #{\$a}-#{\$b}',
+          '@keyframes spin-#{\$a}',
+        ],
+      );
+    });
+
+    test('missing keyframes identifier resyncs to the first closing brace', () {
+      // Upstream `_parseKeyframe`: a missing `_parseKeyframeIdent` finishes
+      // with `css-identifierexpected` and resyncs `[CurlyR]` token-by-token
+      // (no brace nesting), consuming the first `}`. The range spans whatever
+      // follows up to that `}`; the stylesheet then continues after it.
+      for (final String language in <String>['scss', 'less']) {
+        final List<CssDocumentSymbol> symbols = _service(language)
+            .documentSymbols('@keyframes;\n.b { color: red; }\n'
+                '.c { color: blue; }\n');
+        expect(
+          symbols.map((CssDocumentSymbol s) => s.name),
+          <String>['@keyframes ', '.c'],
+          reason: language,
+        );
+        // The `;` and `.b { ... }` are scanned over and `.b`'s `}` consumed.
+        expect(symbols.first.range, hasRange(1, 1, 2, 19), reason: language);
+        expect(
+          symbols.first.selectionRange,
+          hasRange(1, 1, 1, 1),
+          reason: language,
+        );
+        expect(symbols.first.children, isEmpty, reason: language);
+        expect(symbols[1].range, hasRange(3, 1, 3, 20), reason: language);
+      }
+      // CSS `@keyframes { ... }`: the first `}` is the `from` keyframe
+      // selector's closing brace, so the node ends there. The outer `}` is
+      // recovered as a stray stylesheet token and `to { ... }` / `.c` parse
+      // as top-level rulesets afterwards.
+      final List<CssDocumentSymbol> css = _service('css').documentSymbols(
+        '@keyframes {\n'
+        '  from { opacity: 0; }\n'
+        '  to { opacity: 1; }\n'
+        '}\n'
+        '.c { color: red; }\n',
+      );
+      expect(
+        css.map((CssDocumentSymbol s) => s.name),
+        <String>['@keyframes ', 'to', '.c'],
+      );
+      expect(css.first.range, hasRange(1, 1, 2, 23));
+      expect(css.first.selectionRange, hasRange(1, 1, 1, 1));
+      expect(css[1].range, hasRange(3, 3, 3, 21));
+      expect(css[1].selectionRange, hasRange(3, 3, 3, 5));
+      expect(css[2].range, hasRange(5, 1, 5, 19));
     });
 
     test('media name excludes outer comments and keeps the query text', () {

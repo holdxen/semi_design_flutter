@@ -118,6 +118,22 @@ enum CssNodeType {
   /// Media condition group (`(...)` / nested condition) inside a media query
   /// prelude.
   mediaCondition,
+
+  /// SCSS `@use` / `@forward ... with (...)` configuration entry
+  /// (`ModuleConfiguration`: `$var: value [!default]`) and its parent
+  /// `Nodelist`; the node carries the `Variable` and value children.
+  moduleConfiguration,
+
+  /// SCSS `@forward "x" as ns;` / `@include ns.mixin`: upstream `Module`
+  /// wrapper. For mixin references its range is the current token at creation
+  /// time (the opening `(`), which is why selection ranges inside an
+  /// `@include ns.f(...)` path see that upstream quirk.
+  module,
+
+  /// SCSS `@forward "x" show $a, b;` / `hide ...` visibility list
+  /// (upstream `ForwardVisibility`): the keyword identifier followed by the
+  /// listed variables / identifiers.
+  forwardVisibility,
 }
 
 /// Base class for all CSS AST nodes. Offsets are UTF-16, `end` exclusive.
@@ -138,9 +154,11 @@ class CssNode {
   ///   * SCSS/LESS function/mixin parameter default expressions (upstream
   ///     `FunctionParameter` children; the port keeps them on the side so
   ///     selection ranges inside defaults stay as captured);
-  ///   * SCSS named mixin-reference argument values, LESS guard condition
-  ///     expressions, SCSS `@use`/`@forward ... with (...)` module config
-  ///     values, `@content(...)` arguments;
+  ///   * SCSS named mixin-reference argument values and `@content(...)`
+  ///     arguments (LESS guard condition expressions and SCSS module
+  ///     `with (...)` config values are ordinary AST children since
+  ///     wave153: `LessGuard` under the selector/mixin declaration,
+  ///     `Nodelist > ModuleConfiguration` under `@use`/`@forward`);
   ///   * SCSS/LESS `@media` / `@container` prelude expressions (wrapped in a
   ///     synthetic `mediaFeature` node) and `@supports` declaration values.
   ///
@@ -1184,26 +1202,11 @@ class CssParser {
           atRule.addChild(atRule.prelude!);
         }
       case CssAtRuleKind.keyframes:
-        if (preludeTokens.isEmpty) {
-          // Upstream reports `identifier expected` at the block/semicolon/EOF.
-          _emitError(CssErrorCode.identifierExpected, _current);
-        }
-        final CssToken? ident = preludeTokens
-            .where((CssToken t) => t.type == CssTokenType.ident)
-            .cast<CssToken?>()
-            .firstWhere((CssToken? t) => true, orElse: () => null);
-        if (ident != null) {
-          final CssNode identifier = CssNode(
-            CssNodeType.preludeTerm,
-            ident.start,
-            ident.end,
-          );
-          atRule.keyframeIdentifier = identifier;
-        }
         // Upstream's Keyframe node keeps the at-keyword as a child after the
         // identifier, so selection inside `@keyframes` resolves to the
-        // keyword range; the identifier is kept only for the symbol selection
-        // range and is not discoverable through `findChildAtOffset`.
+        // keyword range. The identifier/body recovery lives in
+        // `_finishKeyframesAtRule` (upstream `_parseKeyframe`'s
+        // `_parseKeyframeIdent()` + `_parseBody` resync).
         atRule.prelude = null;
         atRule.addChild(
           CssNode(CssNodeType.preludeTerm, atToken.start, atToken.end),
@@ -1227,6 +1230,15 @@ class CssParser {
           atRule.prelude = _parseGenericPrelude(preludeTokens);
           if (atRule.prelude != null) atRule.addChild(atRule.prelude!);
         }
+    }
+
+    if (kind == CssAtRuleKind.keyframes) {
+      return _finishKeyframesAtRule(
+        atRule,
+        atToken,
+        preludeStartIndex,
+        preludeEndIndex,
+      );
     }
 
     if (supportsFailedPreludeEnd >= 0) {
@@ -1302,6 +1314,97 @@ class CssParser {
       atRule.end = semicolon.end;
     } else {
       atRule.end = _lastEnd > atToken.end ? _lastEnd : atToken.end;
+    }
+    return atRule;
+  }
+
+  /// Upstream `_parseKeyframe()` after the at-keyword:
+  ///
+  /// ```
+  /// if (!node.setIdentifier(this._parseKeyframeIdent())) {
+  ///     return this.finish(node, IdentifierExpected, [CurlyR]);
+  /// }
+  /// return this._parseBody(node, this._parseKeyframeSelector.bind(this));
+  /// ```
+  ///
+  /// CSS `_parseKeyframeIdent()` is `_parseIdent([Keyframe])`, which accepts
+  /// exactly one `Ident` token. A missing identifier therefore reports
+  /// `css-identifierexpected` at the first token after the at-keyword and
+  /// resyncs `[CurlyR]`: it scans token by token (no brace nesting) to the
+  /// first `}` of the rest of the document and CONSUMES it. That is why
+  /// `@keyframes { from { opacity: 0; } }` ends at the first keyframe
+  /// selector's `}` (leaving the outer `}` to stylesheet recovery), and
+  /// `@keyframes; .b { ... }` spans the following ruleset. When no `}` is
+  /// found the node ends at the at-keyword (upstream `finish` uses
+  /// `prevToken`, which resync does not advance past EOF).
+  ///
+  /// A parsed identifier is followed by `_parseBody`: the token after it must
+  /// be `{`, otherwise `css-lcurlyexpected` is reported there and
+  /// `[CurlyR, SemiColon]` is resynced (both stop tokens are consumed).
+  CssAtRule _finishKeyframesAtRule(
+    CssAtRule atRule,
+    CssToken atToken,
+    int preludeStartIndex,
+    int preludeEndIndex,
+  ) {
+    final CssToken? ident = preludeStartIndex < preludeEndIndex &&
+            _tokens[preludeStartIndex].type == CssTokenType.ident
+        ? _tokens[preludeStartIndex]
+        : null;
+    if (ident == null) {
+      // Rewind to the first token after the at-keyword: upstream calls
+      // `_parseKeyframeIdent()` there (not at the token after the prelude).
+      _index = preludeStartIndex;
+      _lastEnd = atToken.end;
+      _prevToken = atToken;
+      _emitError(CssErrorCode.identifierExpected, _current);
+      while (!_atEnd && _current.type != CssTokenType.curlyR) {
+        // Upstream `resync([CurlyR])` scans without updating `prevToken`.
+        _index++;
+      }
+      if (!_atEnd) {
+        final CssToken stop = _tokens[_index];
+        _index++;
+        _lastEnd = stop.end;
+        _prevToken = stop;
+        atRule.end = stop.end;
+      } else {
+        atRule.end = atToken.end;
+      }
+      return atRule;
+    }
+    atRule.keyframeIdentifier = CssNode(
+      CssNodeType.preludeTerm,
+      ident.start,
+      ident.end,
+    );
+    // Move to the token after the identifier (it may be before the scanned
+    // prelude end when extra tokens follow the identifier).
+    _index = preludeStartIndex + 1;
+    _lastEnd = ident.end;
+    _prevToken = ident;
+    if (_current.type == CssTokenType.curlyL) {
+      atRule.hasBlock = true;
+      final CssDeclarations block = _parseDeclarations(
+        bodyKind: _BodyKind.keyframes,
+      );
+      atRule.addChild(block);
+      atRule.block = block;
+      atRule.end = block.end;
+      return atRule;
+    }
+    _emitError(CssErrorCode.leftCurlyExpected, _current);
+    while (!_atEnd &&
+        _current.type != CssTokenType.curlyR &&
+        _current.type != CssTokenType.semicolon) {
+      _advance();
+    }
+    if (!_atEnd) {
+      final CssToken stop = _advance();
+      atRule.end = stop.end;
+    } else {
+      // `resync` did not consume a stop token: `finish` uses `prevToken`.
+      atRule.end = ident.end;
     }
     return atRule;
   }

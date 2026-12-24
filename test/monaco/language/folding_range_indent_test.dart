@@ -7,8 +7,11 @@
 // whitespace-only lines (`computeIndentLevel` returns -1) are skipped, so they
 // stay inside the enclosing block, and tabs expand to the next `tabSize` stop.
 //
-// The port has no `foldingRules` yet, so only the `offSide: false` / no-marker
-// form is ported (off-side languages and `#region` markers remain open gaps).
+// wave151: `computeIndentRanges` now ports the full upstream `computeRanges`
+// (off-side rule, region markers with JS regex flags, collector-internal
+// `editor.foldingMaximumRegions` limit). This file keeps the original quick
+// indentation smoke tests; `folding_model_parity_test.dart` holds every
+// upstream fixture, the marker fixtures, flag fixtures and the limit fixtures.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/language/folding_range.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';

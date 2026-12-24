@@ -40,12 +40,11 @@ List<SyntaxSpan> shiftSpansForTabs(
   if (!raw.contains('\t')) return spans;
   return <SyntaxSpan>[
     for (final SyntaxSpan span in spans)
-      SyntaxSpan(
-        start: visualColumnForRawIndex(raw, span.start, tabSize),
-        end: visualColumnForRawIndex(raw, span.end, tabSize),
-        foreground: span.foreground,
-        background: span.background,
-        fontStyle: span.fontStyle,
+      // Only the offsets change: every styling field (including the CSS-facing
+      // font/decoration/padding metadata) must survive the tab remap.
+      span.withOffsets(
+        visualColumnForRawIndex(raw, span.start, tabSize),
+        visualColumnForRawIndex(raw, span.end, tabSize),
       ),
   ];
 }

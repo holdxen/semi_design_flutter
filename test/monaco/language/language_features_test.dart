@@ -55,8 +55,8 @@ void main() {
     test('highestPriorityGroupFor orders equal priorities '
         'later-registration-first', () {
       // Upstream `LanguageFeatureRegistry._compareByScoreAndTime`
-      // (`languageFeatureRegistry.ts:206-227`): higher score first, then a
-      // later `_time` first.
+      // (`languageFeatureRegistry.ts:210-232`): higher score first, then
+      // non-builtin before builtin, then a later `_time` first.
       final LanguageFeatureRegistry<String> registry =
           LanguageFeatureRegistry<String>();
       registry.register(
@@ -83,8 +83,8 @@ void main() {
     test('providersFor orders equal priorities later-registration-first', () {
       // Upstream `LanguageFeatureRegistry.ordered(model)` uses the same
       // `_compareByScoreAndTime` comparator as `orderedGroups(model)[0]`
-      // (`languageFeatureRegistry.ts:134-156,206-227`): higher score first,
-      // then later `_time` first.
+      // (`languageFeatureRegistry.ts:134-156,210-232`): higher score first,
+      // then non-builtin before builtin, then later `_time` first.
       final LanguageFeatureRegistry<String> registry =
           LanguageFeatureRegistry<String>();
       registry.register(
@@ -249,9 +249,9 @@ void main() {
         provider: 'json-top',
         priority: 99,
       );
-      // Equal priorities are ordered later-registration-first, matching
-      // upstream `orderedGroups(model)[0]` (`languageFeatureRegistry.ts:
-      // 206-227`).
+      // Equal priorities are ordered non-builtin-before-builtin, then
+      // later-registration-first, matching upstream
+      // `orderedGroups(model)[0]` (`languageFeatureRegistry.ts:210-232`).
       expect(registry.topPriorityProvidersFor('dart'), <String>[
         'top-second',
         'top-first',

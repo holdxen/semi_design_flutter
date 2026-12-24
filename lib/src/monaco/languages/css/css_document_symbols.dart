@@ -225,6 +225,15 @@ class _SymbolCollector {
 
   /// All non-comment tokens between the at-keyword and the body `{` (or `;`).
   Iterable<CssToken> _atRulePreludeTokens(CssAtRule node) sync* {
+    if (node.kind == CssAtRuleKind.keyframes &&
+        node.keyframeIdentifier == null &&
+        node.block == null) {
+      // Missing keyframes identifier (`@keyframes;` / `@keyframes {`):
+      // upstream has no identifier node and no prelude, and its `[CurlyR]`
+      // resync spans following rulesets inside the at-rule's range. Those
+      // resynced tokens are not prelude tokens.
+      return;
+    }
     final int atEnd = node.start + 1 + node.name.length;
     final int boundary = node.block?.start ?? node.semicolonOffset ?? node.end;
     for (final CssToken token in parseResult.allTokens) {
@@ -282,9 +291,13 @@ class _SymbolCollector {
 
   /// `@keyframes <identifier>` name + selection range.
   ///
-  /// The CSS parser attaches `keyframeIdentifier`; the SCSS/LESS generic
-  /// at-rule parser does not, so derive it from the first non-comment prelude
-  /// token (SCSS ident, vendor-prefixed at-rule, LESS `@name` variable).
+  /// All three parsers attach `keyframeIdentifier` as the whole identifier
+  /// span: CSS `Ident`; SCSS contiguous Ident / `#{...}` interpolation pieces
+  /// (`#{$name}`, `spin-#{$name}`, `#{$a}-#{$b}`); LESS Ident / `@name` /
+  /// `$name`. A missing identifier (the at-rule recovers to the first `}`)
+  /// has no identifier and no prelude, which yields `@keyframes ` with a
+  /// zero-width selection at the at-keyword. The token fallback remains for a
+  /// parser shape that does not attach the field.
   ({String name, int selectionStart, int selectionEnd}) _keyframesSymbol(
     CssAtRule node,
   ) {

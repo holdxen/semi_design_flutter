@@ -840,6 +840,7 @@ void main() {
           'listFocus': true,
           'treeElementCanCollapse': false,
           'treeElementCanExpand': false,
+          'hasSymbols': false,
         },
       );
       expect(
@@ -899,6 +900,7 @@ void main() {
           'listFocus': true,
           'treeElementCanCollapse': false,
           'treeElementCanExpand': false,
+          'hasSymbols': false,
         });
 
         // Up from the first reference focuses the expanded a.dart file row.
@@ -955,6 +957,7 @@ void main() {
         'listFocus': true,
         'treeElementCanCollapse': false,
         'treeElementCanExpand': false,
+        'hasSymbols': false,
       });
 
       // ArrowUp focuses the expanded a.dart file row.

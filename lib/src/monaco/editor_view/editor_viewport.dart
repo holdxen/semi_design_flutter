@@ -28,7 +28,8 @@ import 'editor_inlay_hint.dart';
 import 'editor_lines_viewport.dart';
 import 'editor_row_source.dart';
 import 'editor_row_window.dart';
-import 'inlay_hints_layer.dart' show injectedTextCellsForRun;
+import 'inlay_hints_layer.dart'
+    show InlayHintCssProperties, injectedTextCellsForRun;
 import 'line_heights.dart';
 import 'long_lines_helper.dart';
 import 'syntax_highlighter.dart';
@@ -61,6 +62,7 @@ class EditorViewport extends StatefulWidget {
     this.transformSpans,
     this.injectedDisplayText,
     this.injectedTextColors,
+    this.injectedTextCssProperties,
     this.inlayHints = const <EditorInlayHint>[],
     this.lineHeights,
     this.viewZoneController,
@@ -184,6 +186,20 @@ class EditorViewport extends StatefulWidget {
   /// text style.
   final ({Color? foreground, Color? background}) Function(LineInjectedText run)?
   injectedTextColors;
+
+  /// Optional resolved per-run CSS properties of an inlay-hint label part,
+  /// resolved by the host from its `InlayHintsInjectionLayer`:
+  ///
+  /// `(LineInjectedText run) => _inlayLayer?.cssPropertiesForRun(run)`
+  ///
+  /// Upstream writes these values onto the injected label span's inline style
+  /// (`inlayHintsController.ts` `_updateHintsDecorators`): `fontSize`,
+  /// `fontFamily` + fallback, `textDecoration: 'underline'` for an active link,
+  /// `cursor`, and the `editor.inlayHints.padding` box (`padding` /
+  /// `borderRadius`). Returning null (or leaving the hook unset) leaves the run
+  /// in the base style, the behaviour before CSS properties were consumed.
+  final InlayHintCssProperties? Function(LineInjectedText run)?
+  injectedTextCssProperties;
 
   /// Model-positioned inlay hints injected into row text.
   final List<EditorInlayHint> inlayHints;
@@ -408,9 +424,20 @@ class _EditorViewportState extends State<EditorViewport> {
 
         // Content width for horizontal scrolling. A monospace row's width is its column
         // count times the character width, so this does not need to shape the text a
-        // second time — the rows will shape themselves during layout. View zones may
-        // demand a wider content area (`minWidthInPx`); fold that in.
-        int widestColumns = 0;
+        // second time — the rows will shape themselves during layout. A span with CSS
+        // horizontal padding (`editor.inlayHints.padding` → `WidgetSpan` placeholders
+        // built by `editor_line.dart`) shapes wider than its character grid by that
+        // padding in pixels, so the row's rendered span padding is added before the
+        // widest row is chosen. View zones may demand a wider content area
+        // (`minWidthInPx`); fold that in.
+        double rowsWidth = 0;
+        // The row container positions rows itself from `offsetY`, so scrollOffset
+        // goes to *it* rather than to a scroll view — one owner of the vertical
+        // translation. Zones are materialised in the same container at
+        // `ResolvedViewZone.top`; they occupy non-overlapping bands between rows.
+        final List<Widget> children = <Widget>[];
+        final List<ResolvedViewZone> zones = layout.zonesInViewport;
+        int zoneIndex = 0;
         for (int row = window.firstBuilt; row <= window.lastBuilt; row++) {
           final String raw = _rows.textOf(row);
           final RenderedLineTruncation? truncation = truncateLineForRendering(
@@ -423,22 +450,15 @@ class _EditorViewportState extends State<EditorViewport> {
                     truncation.suffix.length;
           final int columns =
               contentColumns + _rows.indentOf(row) + _hintColumnsForRow(row);
-          if (columns > widestColumns) widestColumns = columns;
-        }
-        final double rowsWidth = widestColumns * widget.metrics.charWidth;
-        final double zoneMinWidth = layout.minZoneWidth;
-        _reportContentWidth(
-          rowsWidth > zoneMinWidth ? rowsWidth : zoneMinWidth,
-        );
+          // Build the row's final `EditorLine` once and use it for both the width
+          // measurement and the rendered slot, so the reported width sees the same
+          // spans (bracket colouring, host transform, injected runs) the row shapes.
+          final EditorLine line = _editorLineForRow(row);
+          final double rowWidth =
+              columns * widget.metrics.charWidth +
+              _horizontalCssPaddingOf(line);
+          if (rowWidth > rowsWidth) rowsWidth = rowWidth;
 
-        // The row container positions rows itself from `offsetY`, so scrollOffset
-        // goes to *it* rather than to a scroll view — one owner of the vertical
-        // translation. Zones are materialised in the same container at
-        // `ResolvedViewZone.top`; they occupy non-overlapping bands between rows.
-        final List<Widget> children = <Widget>[];
-        final List<ResolvedViewZone> zones = layout.zonesInViewport;
-        int zoneIndex = 0;
-        for (int row = window.firstBuilt; row <= window.lastBuilt; row++) {
           final double rowTop = layout.lineTop(row);
           while (zoneIndex < zones.length && zones[zoneIndex].top < rowTop) {
             final Widget? zoneSlot = _buildViewZoneSlot(
@@ -449,7 +469,7 @@ class _EditorViewportState extends State<EditorViewport> {
             if (zoneSlot != null) children.add(zoneSlot);
             zoneIndex++;
           }
-          children.add(_buildEditorLineSlot(row, layout));
+          children.add(_buildEditorLineSlot(row, layout, line));
         }
         while (zoneIndex < zones.length) {
           final Widget? zoneSlot = _buildViewZoneSlot(
@@ -460,6 +480,10 @@ class _EditorViewportState extends State<EditorViewport> {
           if (zoneSlot != null) children.add(zoneSlot);
           zoneIndex++;
         }
+        final double zoneMinWidth = layout.minZoneWidth;
+        _reportContentWidth(
+          rowsWidth > zoneMinWidth ? rowsWidth : zoneMinWidth,
+        );
 
         return ClipRect(
           child: SizedBox(
@@ -530,8 +554,14 @@ class _EditorViewportState extends State<EditorViewport> {
     );
   }
 
-  /// Builds one row slot, applying bracket colors on top of the syntax spans when enabled.
-  Widget _buildEditorLineSlot(int row, ViewLayout layout) {
+  /// Builds one row's final [EditorLine]: display text (tab/whitespace
+  /// expansion), bracket colours on top of the syntax spans, the host span
+  /// transform, injected text and the truncation suffix.
+  ///
+  /// One row is built once per build and its result feeds both the content-width
+  /// measurement and the rendered slot, so the same spans determine the shaped
+  /// row and the reported width.
+  EditorLine _editorLineForRow(int row) {
     final int indent = _rows.indentOf(row);
     final String fullRawText = _rows.textOf(row);
     final RenderedLineTruncation? truncation = truncateLineForRendering(
@@ -572,13 +602,7 @@ class _EditorViewportState extends State<EditorViewport> {
     if (indent > 0) {
       spans = <SyntaxSpan>[
         for (final SyntaxSpan span in spans)
-          SyntaxSpan(
-            start: span.start + indent,
-            end: span.end + indent,
-            foreground: span.foreground,
-            background: span.background,
-            fontStyle: span.fontStyle,
-          ),
+          span.withOffsets(span.start + indent, span.end + indent),
       ];
       brackets = <int, int>{
         for (final MapEntry<int, int> entry in brackets.entries)
@@ -684,6 +708,18 @@ class _EditorViewportState extends State<EditorViewport> {
         ];
       }
     }
+    // In view space this is the row number; the gutter and hit-testing use
+    // `modelLineOf` when they need the model line. Naming it `lineNumber` keeps
+    // `EditorLine` unchanged for callers that do not fold.
+    return EditorLine(
+      lineNumber: _rows.isViewSpace ? _rows.modelLineOf(row) : row,
+      text: text,
+      spans: spans,
+    );
+  }
+
+  /// Builds one row slot from the row's already-computed [line].
+  Widget _buildEditorLineSlot(int row, ViewLayout layout, EditorLine line) {
     return EditorLineSlot(
       // Keyed by row, not by model line: a wrapped model line occupies several rows and
       // the keys must stay unique.
@@ -697,14 +733,7 @@ class _EditorViewportState extends State<EditorViewport> {
         rowNumber: row,
         onRenderObject: widget.onRowRenderObject,
         child: EditorLineWidget.fromMetrics(
-          line: EditorLine(
-            // In view space this is the row number; the gutter and hit-testing use
-            // `modelLineOf` when they need the model line. Naming it `lineNumber` keeps
-            // `EditorLine` unchanged for callers that do not fold.
-            lineNumber: _rows.isViewSpace ? _rows.modelLineOf(row) : row,
-            text: text,
-            spans: spans,
-          ),
+          line: line,
           style: widget.textStyle,
           metrics: widget.metrics,
           isViewZoneBackdrop: _isBackdropRowOfViewZone(row, layout),
@@ -742,13 +771,7 @@ class _EditorViewportState extends State<EditorViewport> {
     return <SyntaxSpan>[
       for (final SyntaxSpan span in spans)
         if (span.start < length)
-          SyntaxSpan(
-            start: span.start,
-            end: span.end > length ? length : span.end,
-            foreground: span.foreground,
-            background: span.background,
-            fontStyle: span.fontStyle,
-          ),
+          span.withOffsets(span.start, span.end > length ? length : span.end),
     ];
   }
 
@@ -770,13 +793,15 @@ class _EditorViewportState extends State<EditorViewport> {
     for (final int rawOffset in offsets) {
       if (rawOffset < 0 || rawOffset >= text.length) continue;
       final SyntaxSpan? base = cells[rawOffset];
-      cells[rawOffset] = SyntaxSpan(
-        start: rawOffset,
-        end: rawOffset + 1,
-        foreground: color.toARGB32(),
-        background: base?.background,
-        fontStyle: base?.fontStyle ?? 0,
-      );
+      cells[rawOffset] = base == null
+          ? SyntaxSpan(
+              start: rawOffset,
+              end: rawOffset + 1,
+              foreground: color.toARGB32(),
+            )
+          : base
+                .withOffsets(rawOffset, rawOffset + 1)
+                .withForeground(color.toARGB32());
     }
     final List<SyntaxSpan> result = <SyntaxSpan>[];
     int i = 0;
@@ -787,21 +812,10 @@ class _EditorViewportState extends State<EditorViewport> {
         continue;
       }
       int end = i + 1;
-      while (end < text.length &&
-          cells[end]?.foreground == span.foreground &&
-          cells[end]?.background == span.background &&
-          cells[end]?.fontStyle == span.fontStyle) {
+      while (end < text.length && (cells[end]?.sameStyle(span) ?? false)) {
         end++;
       }
-      result.add(
-        SyntaxSpan(
-          start: i,
-          end: end,
-          foreground: span.foreground,
-          background: span.background,
-          fontStyle: span.fontStyle,
-        ),
-      );
+      result.add(span.withOffsets(i, end));
       i = end;
     }
     return result;
@@ -871,6 +885,7 @@ class _EditorViewportState extends State<EditorViewport> {
           content: content,
           foreground: colors?.foreground,
           background: colors?.background,
+          cssProperties: widget.injectedTextCssProperties?.call(run),
         ),
       );
     }
@@ -879,11 +894,38 @@ class _EditorViewportState extends State<EditorViewport> {
 
   /// The character-grid width of one injected run (`injectedTextCellsForRun`),
   /// with this viewport's font metrics.
+  ///
+  /// The cell advance comes from the host's real text measurement of `' '` in
+  /// the row font (`TextPainter` — upstream's canvas `measureText`); the fixed
+  /// [EditorLineMetrics.charWidth] stays only as the fallback when the font
+  /// cannot be measured.
   int _injectedCellsForRun(LineInjectedText run) => injectedTextCellsForRun(
     run,
     fontSize: widget.textStyle.fontSize ?? 0,
     charWidth: widget.metrics.charWidth,
+    measureText: _measureSpaceWidth,
   );
+
+  TextStyle? _spaceWidthStyle;
+  double? _spaceWidth;
+
+  /// Measures `' '` with the row's base [TextStyle] through a one-line
+  /// `TextPainter` (the Flutter counterpart of canvas `measureText`).
+  ///
+  /// Cached per row style: a build asks for the same metric once per
+  /// padding run, and the shaped rows shape with the same style.
+  double _measureSpaceWidth(String text) {
+    final TextStyle style = widget.textStyle;
+    if (text == ' ' && _spaceWidthStyle == style && _spaceWidth != null) {
+      return _spaceWidth!;
+    }
+    final double width = measureTextWithStyle(style, text);
+    if (text == ' ') {
+      _spaceWidthStyle = style;
+      _spaceWidth = width.isFinite ? width : null;
+    }
+    return width;
+  }
 
   List<EditorInlayHint> _hintsForRow(int row) {
     // One owner per row: a host that supplies the injection hook never reaches
@@ -993,15 +1035,7 @@ class _EditorViewportState extends State<EditorViewport> {
               segmentStart + insertedAtOrBefore(segmentStart);
           final int finalEnd = cut + insertedBefore(cut);
           if (finalEnd > finalStart) {
-            outSpans.add(
-              SyntaxSpan(
-                start: finalStart,
-                end: finalEnd,
-                foreground: span.foreground,
-                background: span.background,
-                fontStyle: span.fontStyle,
-              ),
-            );
+            outSpans.add(span.withOffsets(finalStart, finalEnd));
           }
         }
         segmentStart = cut;
@@ -1026,12 +1060,7 @@ class _EditorViewportState extends State<EditorViewport> {
         buffer.write(entry.run.content);
         outLength += entry.run.content.length;
         outSpans.add(
-          SyntaxSpan(
-            start: start,
-            end: outLength,
-            foreground: entry.run.foreground?.toARGB32() ?? baseColor,
-            background: entry.run.background?.toARGB32(),
-          ),
+          _injectedSyntaxSpan(entry.run, start, outLength, baseColor),
         );
         entryIndex++;
       }
@@ -1065,12 +1094,42 @@ class _EditorViewportState extends State<EditorViewport> {
     return out;
   }
 
+  /// Horizontal CSS padding (left + right) the row's rendered spans add to the
+  /// shaped paragraph.
+  ///
+  /// `editor_line.dart` lays `SyntaxSpan.paddingLeft` / `paddingRight` out as
+  /// `WidgetSpan` placeholders, so a row carrying an
+  /// `editor.inlayHints.padding` label is wider than its character grid by
+  /// those pixels. Adding this to the grid estimate keeps `onContentWidthMeasured`
+  /// in step with the shaped row (the scroll extent would otherwise
+  /// under-report the padded label).
+  double _horizontalCssPaddingOf(EditorLine line) {
+    if (line.spans.isEmpty || line.text.isEmpty) return 0;
+    double padding = 0;
+    int cursor = 0;
+    // Mirror `_buildTextLayout` in `editor_line.dart`: spans are consumed in
+    // order, overlapping/empty spans contribute nothing, and a span that starts
+    // before the cursor is clipped (its padding is still laid out for the
+    // visible part).
+    for (final SyntaxSpan span in line.spans) {
+      final int start = span.start < cursor ? cursor : span.start;
+      final int end = span.end > line.text.length ? line.text.length : span.end;
+      if (end <= start) continue;
+      padding += span.paddingLeft + span.paddingRight;
+      cursor = end;
+    }
+    return padding;
+  }
+
   /// Width of the widest visible row, reported once per build when it changed.
   ///
   /// Only *visible* rows are measured, so a file whose longest line is off-screen
   /// reports a smaller width until it scrolls into view. Monaco has the same property
   /// and handles it by widening the scrollable area as lines are discovered; the
   /// callback contract here is the same, so a host can do that.
+  ///
+  /// The reported row width is its character-grid estimate plus
+  /// [_horizontalCssPaddingOf], the CSS horizontal padding the shaped row adds.
   double _reportContentWidth(double widestRow) {
     final double measured = widestRow + _gutterInset;
     final double? last = _lastReportedWidth;
@@ -1116,12 +1175,96 @@ class _InjectedRun {
     required this.content,
     this.foreground,
     this.background,
+    this.cssProperties,
   });
 
   final int rawIndex;
   final String content;
   final Color? foreground;
   final Color? background;
+
+  /// Resolved inlay-hint label-part CSS properties (font size/family/fallback,
+  /// active-link underline/cursor, padding box + radii), or null for the
+  /// legacy overlay runs and width-only padding whitespace.
+  final InlayHintCssProperties? cssProperties;
+}
+
+/// Builds the injected run's [SyntaxSpan], applying the resolved
+/// [InlayHintCssProperties] the host returned for the run.
+///
+  /// CSS `padding` / `borderRadius` shorthands are expanded to the four CSS
+  /// edges/corners here (the layer keeps upstream's shorthand strings; the
+  /// renderer needs numbers). A malformed shorthand contributes no box rather
+  /// than failing the row.
+  ///
+  /// `InlayHintCssProperties.verticalAlign` (`baseline` vs `middle`) and
+  /// `unicodeBidi` (`isolate`) intentionally stay metadata on the resolved CSS
+  /// object: Flutter has no per-span `vertical-align` baseline shift and a
+  /// `TextSpan` has no `unicode-bidi: isolate` switch (direction is a
+  /// paragraph-level property, and injecting Unicode isolate controls would
+  /// change text offsets and caret mapping). They are therefore not mapped onto
+  /// `SyntaxSpan` fields; the span carries font/decoration/padding only.
+SyntaxSpan _injectedSyntaxSpan(
+  _InjectedRun run,
+  int start,
+  int end,
+  int baseColor,
+) {
+  final InlayHintCssProperties? css = run.cssProperties;
+  final List<double>? padding = _parseCssPxShorthand(css?.padding);
+  final List<double>? radius = _parseCssPxShorthand(css?.borderRadius);
+  return SyntaxSpan(
+    start: start,
+    end: end,
+    foreground: run.foreground?.toARGB32() ?? baseColor,
+    background: run.background?.toARGB32(),
+    fontSize: css?.fontSize.toDouble(),
+    fontFamily: css?.fontFamily,
+    fontFamilyFallback: css?.fontFamilyFallback,
+    textDecoration: css?.textDecoration,
+    cursor: css?.cursor,
+    // CSS order: top, right, bottom, left.
+    paddingTop: padding?.elementAtOrNull(0) ?? 0,
+    paddingRight: padding?.elementAtOrNull(1) ?? 0,
+    paddingBottom: padding?.elementAtOrNull(2) ?? 0,
+    paddingLeft: padding?.elementAtOrNull(3) ?? 0,
+    // CSS order: top-left, top-right, bottom-right, bottom-left.
+    borderRadiusTopLeft: radius?.elementAtOrNull(0) ?? 0,
+    borderRadiusTopRight: radius?.elementAtOrNull(1) ?? 0,
+    borderRadiusBottomRight: radius?.elementAtOrNull(2) ?? 0,
+    borderRadiusBottomLeft: radius?.elementAtOrNull(3) ?? 0,
+  );
+}
+
+/// Expands a CSS `padding` / `border-radius` shorthand of `px` lengths to its
+/// four values in CSS order (1, 2, 3 or 4 values, per CSS shorthand rules).
+///
+/// The inlay layer emits strings like `1px 3px` or `1px 0 1px 3px`; null is
+/// returned for a missing or malformed value so the caller keeps zero padding.
+List<double>? _parseCssPxShorthand(String? shorthand) {
+  if (shorthand == null) return null;
+  final List<double> values = <double>[];
+  for (final String token in shorthand.trim().split(RegExp(r'\s+'))) {
+    if (token.isEmpty) continue;
+    final String number = token.endsWith('px')
+        ? token.substring(0, token.length - 2)
+        : token;
+    final double? value = double.tryParse(number);
+    if (value == null || !value.isFinite || value < 0) return null;
+    values.add(value);
+  }
+  switch (values.length) {
+    case 1:
+      return <double>[values[0], values[0], values[0], values[0]];
+    case 2:
+      return <double>[values[0], values[1], values[0], values[1]];
+    case 3:
+      return <double>[values[0], values[1], values[2], values[1]];
+    case 4:
+      return values;
+    default:
+      return null;
+  }
 }
 
 /// Reports its child's `RenderEditorLine` to a callback as it mounts and unmounts.

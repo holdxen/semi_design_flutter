@@ -19,6 +19,15 @@
 // The LSP providers are registered at priority [priority] (default `100`,
 // design §4.4: LSP 100, built-in 0), so they are consulted before built-in
 // providers of the same language.
+//
+// Builtin de-prioritisation (`languageFeatureRegistry.ts:217-223`) applies
+// when a language server extension is itself builtin (upstream's builtin
+// `json-language-features` / `css-language-features` / `html-language-features`
+// servers). Hosts opt in with [LspLanguageFeatureBinding.isBuiltin]; the
+// default is `false` because an explicitly attached LSP server is not a
+// builtin extension. The flag is folded into every selector and registration
+// the same way the extension host folds `extension.isBuiltin` into each
+// document selector (`extHostTypeConverters.ts:190-206`).
 
 import 'dart:async';
 
@@ -128,6 +137,7 @@ class LspLanguageFeatureBinding {
     required this.services,
     this.selector,
     this.priority = 100,
+    this.isBuiltin = false,
     this.requireServerCapability = true,
     String? documentSymbolLabel,
   }) : documentSymbolLabel =
@@ -144,6 +154,21 @@ class LspLanguageFeatureBinding {
 
   /// Registration priority (higher wins). Design default for LSP: `100`.
   final int priority;
+
+  /// Whether this LSP server's extension is builtin, i.e. the port's half of
+  /// upstream `LanguageFilter.isBuiltin` (`languageSelector.ts:20-24`) as the
+  /// extension host stamps it from `IExtensionDescription.isBuiltin`
+  /// (`extHostTypeConverters.ts:190-206`, `extHostLanguageFeatures.ts:2243-2245`).
+  ///
+  /// Upstream's builtin `json-language-features`, `css-language-features` and
+  /// `html-language-features` servers are builtin extensions, so a host that
+  /// embeds one of those servers through this bridge passes `true`; a
+  /// user-installed language server extension is not builtin and keeps the
+  /// default `false`. The flag is applied to every registration this binding
+  /// makes (selector and registration-level), so builtin providers sort after
+  /// non-builtin providers of the same priority even when registered later
+  /// (`languageFeatureRegistry.ts:217-223`).
+  final bool isBuiltin;
 
   /// When `true` (default), a feature is only registered when the server
   /// advertised the corresponding capability in `initialize`.
@@ -254,8 +279,8 @@ class LspLanguageFeatureBinding {
 
   void _registerFor(String key) {
     final LanguageSelector languageSelector = key == '*'
-        ? selector ?? LanguageSelector.pattern(_matchAll)
-        : LanguageSelector.language(key);
+        ? selector ?? LanguageSelector.pattern(_matchAll, isBuiltin: isBuiltin)
+        : LanguageSelector.language(key, isBuiltin: isBuiltin);
     final LspLanguageFeatures f = features;
     final LspLanguageServiceSet s = services;
 
@@ -436,6 +461,7 @@ class LspLanguageFeatureBinding {
         provider: provider,
         priority: priority,
         label: registrationLabel,
+        isBuiltin: isBuiltin,
       ),
     );
   }

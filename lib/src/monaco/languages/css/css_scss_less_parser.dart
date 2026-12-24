@@ -101,16 +101,29 @@
 //
 // Not modelled (documented remaining gaps in `css_completion.dart`):
 // `@content(...)` arguments keep the tolerant `CssAtRule` shape with no
-// `FunctionArgument` children (upstream throws `func.getIdentifier is not a
-// function` for a complete variable/literal argument — captured in
-// `scssCompletionThrows`; the port returns no items). Wave140 ports SCSS/LESS
+// `FunctionArgument` children; they are parsed into `colorOnlyChildren` (plus
+// validation markers), so *completion inside* a complete argument still
+// returns no items (upstream proposes interpolation variables / `var()`
+// custom properties there). Wave151 ports the upstream crash shape from those
+// arguments: a complete argument throws `CssCompletionException` with
+// upstream's `func.getIdentifier is not a function` message at the argument's
+// inclusive range (`scssCompletionThrows` holds the two captured calls).
+// Wave140 ports SCSS/LESS
 // symbols/folding, and wave141 ports document colors plus a contained
 // selection-range slice (parameter-list `Nodelist` wrapper, LESS `.mixin`
 // inner identifier); the color-only subtrees (parameter defaults, named
-// argument values, LESS guard conditions, module `with` values, `@content`
-// arguments and `@media`/`@container`/`@supports` prelude values) are stored
-// in `CssNode.colorOnlyChildren` so they do not disturb the selection /
-// completion spine. Formatting remains CSS-only; hover is ported in wave142
+// argument values, `@content` arguments and `@media`/`@container`/`@supports`
+// prelude values) are stored in `CssNode.colorOnlyChildren` so they do not
+// disturb the selection / completion spine. Wave153 models the remaining
+// upstream AST nodes directly: selector-level `LessGuard` nodes are attached
+// to their selector children (like mixin declaration guards), module
+// `with (...)` configuration entries are `Nodelist > ModuleConfiguration >
+// (value, Variable)` children of `@use`/`@forward`, `show`/`hide` lists are
+// `ForwardVisibility` nodes, `@include module.mixin` carries the upstream
+// `Module` child (range quirk included), and `@at-root` trailing selectors
+// are parsed as a real selector list (`#{...}` interpolation, pseudo,
+// combinator and comma cases). Formatting is shared by CSS/SCSS/LESS (the
+// upstream `format` function is parser-independent); hover is ported in wave142
 // and navigation in wave143 on top of this AST (`css_hover.dart` /
 // `css_selector_printing.dart`, `css_navigation_ast.dart` /
 // `css_navigation.dart`; the walks tolerate the port-specific
@@ -236,21 +249,30 @@
 //     immediately (no missing-`{` resync), letting the Stylesheet parse the
 //     following `$var: value` declaration.
 // Remaining gaps after wave139: the `@content` complete-argument upstream
-// TypeError (completion; the port returns an empty list). Wave140 covers
+// TypeError (completion; wave151 now reproduces the throw in
+// `CssCompletionException`; completion items inside complete arguments remain
+// unported). Wave140 covers
 // SCSS/LESS symbols/folding; wave141 covers SCSS/LESS document colors (full
 // captured parity) and a contained selection-range slice, with the remaining
 // selection AST gaps captured as `covered:false` deviations in
 // `upstream_scss_less_selection_colors_reference.json` (wave150 closed the
 // last ten: SCSS control statements, map/list entries and named-argument
 // wrappers, SCSS/LESS media preludes, LESS namespaces, guards, detached
-// mixin references and lookups — all 56 selection and 217 color fixtures are
-// now covered parity). Wave142 ports
-// SCSS/LESS hover over this AST (`upstream_scss_less_hover_reference.json`:
-// 280/284 covered + 4 parser-shape deviations). Wave143 ports SCSS/LESS
-// navigation over this AST (`upstream_scss_less_navigation_reference.json`:
-// 34 fixtures / 2,961 positions, 33 covered + 1 documented parser-shape
-// deviation for LESS block-level `&:extend(...)`); formatting remains
-// CSS-only. See `css_diagnostics.dart` for the validation gap notes.
+// mixin references and lookups — all 62 selection and 217 color fixtures are
+// now covered parity; wave153 adds the six exotic-form selection fixtures).
+// Wave142 ports SCSS/LESS hover over this AST
+// (`upstream_scss_less_hover_reference.json`: 303 cases, all covered parity
+// after wave147; wave151 verified the upstream PseudoSelector hover data
+// branch is unreachable dead code). Wave143 ports SCSS/LESS navigation over
+// this AST (`upstream_scss_less_navigation_reference.json`: 37 fixtures /
+// 3,446 positions, all covered parity after wave147 closed the LESS
+// block-level `&:extend(...)` deviation); formatting is the shared
+// parser-independent CSS formatter (wave153 oracle:
+// `upstream_scss_less_formatting_reference.json`). Wave151
+// ports upstream keyframes identifier parsing + missing-identifier recovery
+// for symbols/navigation (52 covered symbol cases, no symbol/folding
+// deviations remain). See `css_diagnostics.dart` for the validation gap
+// notes.
 //
 // Validation (contained slice, see `css_diagnostics.dart`): the parser scans
 // with `CssScanner(lineComments: true)` (SCSS/LESS `//` comments are skipped,
@@ -613,7 +635,12 @@ class CssScssLessParser {
   /// token's range; the EOF token collapses to an empty range at document
   /// end, matching upstream markers at EOF). Errors on the same token start
   /// are deduplicated like upstream `markError` (`lastErrorToken`).
-  void _emitError(String code, CssToken token, {String? message}) {
+  void _emitError(
+    String code,
+    CssToken token, {
+    String? message,
+    int? end,
+  }) {
     if (_errorTokens.contains(token.start)) return;
     _errorTokens.add(token.start);
     _addError(
@@ -621,6 +648,7 @@ class CssScssLessParser {
       code,
       token,
       message: message,
+      end: end,
     );
   }
 
@@ -663,11 +691,12 @@ class CssScssLessParser {
     String code,
     CssToken token, {
     String? message,
+    int? end,
   }) {
     errors.add(
       CssParseError(
         start: token.start,
-        end: token.end,
+        end: end ?? token.end,
         code: code,
         message: message ?? cssParseErrorMessages[code] ?? code,
       ),
@@ -1071,7 +1100,13 @@ class CssScssLessParser {
     if (isAs) {
       _advance();
       if (_current.type == CssTokenType.ident) {
-        _advance();
+        final CssToken alias = _advance();
+        // Upstream `setIdentifier(this._parseIdent([Module]), 0)`: the alias
+        // is attached at child index 0, before the string literal.
+        _insertModuleIdentifier(
+          atRule,
+          CssIdentifier(alias.start, alias.end, alias.text),
+        );
       } else if (_current.type == CssTokenType.star) {
         _advance();
       } else {
@@ -1101,7 +1136,11 @@ class CssScssLessParser {
         _emitError(CssErrorCode.identifierExpected, _current);
         return true;
       }
-      _advance();
+      final CssToken alias = _advance();
+      _insertModuleIdentifier(
+        atRule,
+        CssIdentifier(alias.start, alias.end, alias.text),
+      );
       // Wildcard must be adjacent to the identifier (`hasWhitespace() ||
       // !acceptDelim('*')` -> WildcardExpected at the current token).
       if (_current.type != CssTokenType.star || _current.leadingWhitespace) {
@@ -1117,15 +1156,26 @@ class CssScssLessParser {
     } else if (_current.type == CssTokenType.ident &&
         (_current.text.toLowerCase() == 'hide' ||
             _current.text.toLowerCase() == 'show')) {
-      _advance(); // hide / show
+      final CssToken keyword = _advance(); // hide / show
+      final List<CssNode> members = <CssNode>[
+        CssIdentifier(keyword.start, keyword.end, keyword.text),
+      ];
       int listed = 0;
       while (true) {
         if (_isScssVariableStart()) {
-          _advance();
-          _advance();
+          final CssToken dollar = _advance();
+          final CssToken name = _advance();
+          members.add(
+            CssVariable(
+              dollar.start,
+              name.end,
+              text.substring(dollar.start, name.end),
+            ),
+          );
           listed++;
         } else if (_current.type == CssTokenType.ident) {
-          _advance();
+          final CssToken name = _advance();
+          members.add(CssIdentifier(name.start, name.end, name.text));
           listed++;
         } else {
           break;
@@ -1138,6 +1188,17 @@ class CssScssLessParser {
         _emitError(CssErrorCode.identifierOrVariableExpected, _current);
         return true;
       }
+      // Upstream `ForwardVisibility`: `show`/`hide` identifier plus the
+      // listed `$variables` / identifiers in source order.
+      final CssNode visibility = CssNode(
+        CssNodeType.forwardVisibility,
+        keyword.start,
+        members.last.end,
+      );
+      for (final CssNode member in members) {
+        visibility.addChild(member);
+      }
+      atRule.addChild(visibility);
     }
     if (_current.type != CssTokenType.semicolon && !_atEnd) {
       _emitError(CssErrorCode.semiColonExpected, _current);
@@ -1162,36 +1223,84 @@ class CssScssLessParser {
       return true;
     }
     _advance(); // `(`
-    if (!_parseScssModuleConfigDeclaration(atRule)) {
+    final List<CssNode> configs = <CssNode>[];
+    if (!_parseScssModuleConfigDeclaration(atRule, configs)) {
       _emitError(CssErrorCode.variableNameExpected, _current);
+      _attachModuleConfigurationList(atRule, configs);
       return true;
     }
     while (_current.type == CssTokenType.comma) {
       _advance();
       if (_current.type == CssTokenType.parenR) break;
-      if (!_parseScssModuleConfigDeclaration(atRule)) {
+      if (!_parseScssModuleConfigDeclaration(atRule, configs)) {
         _emitError(CssErrorCode.variableNameExpected, _current);
+        _attachModuleConfigurationList(atRule, configs);
         return true;
       }
     }
     if (_current.type != CssTokenType.parenR) {
       _emitError(CssErrorCode.rightParenthesisExpected, _current);
+      _attachModuleConfigurationList(atRule, configs);
       return true;
     }
     _advance(); // `)`
+    _attachModuleConfigurationList(atRule, configs);
     return false;
+  }
+
+  /// Attaches the upstream `Use/Forward > Nodelist > ModuleConfiguration`
+  /// wrapper for the parsed configuration entries. The Nodelist spans from the
+  /// first to the last configuration (same range as a single configuration,
+  /// so selection skips it).
+  void _attachModuleConfigurationList(CssAtRule atRule, List<CssNode> configs) {
+    if (configs.isEmpty) return;
+    final CssNode list = CssNode(
+      CssNodeType.nodelist,
+      configs.first.start,
+      configs.last.end,
+    );
+    for (final CssNode config in configs) {
+      list.addChild(config);
+    }
+    atRule.addChild(list);
+  }
+
+  /// Inserts the `as <alias>` identifier at upstream's child index 0 (before
+  /// the module string literal). The upstream child order makes selection
+  /// skip the alias (the string child is searched first by
+  /// `findFirstChildBeforeOffset`), so the port mirrors both the node and the
+  /// order.
+  void _insertModuleIdentifier(CssAtRule atRule, CssIdentifier identifier) {
+    identifier.parent = atRule;
+    atRule.children.insert(0, identifier);
   }
 
   /// Upstream SCSS `_parseModuleConfigDeclaration`: `$var: expr [!default]`.
   /// Returns `false` when no variable starts the declaration; value/colon
   /// errors emit `css-varvalueexpected` at the current token and stop before
   /// the next `,` / `)` (upstream `resyncStopTokens`).
-  bool _parseScssModuleConfigDeclaration(CssAtRule atRule) {
+  bool _parseScssModuleConfigDeclaration(
+    CssAtRule atRule,
+    List<CssNode> configs,
+  ) {
     if (!_isScssVariableStart()) return false;
-    _advance(); // `$`
-    _advance(); // name
+    final CssToken dollar = _advance(); // `$`
+    final CssToken variableName = _advance(); // name
+    final int variableEnd = variableName.end;
+    final CssVariable variable = CssVariable(
+      dollar.start,
+      variableEnd,
+      text.substring(dollar.start, variableEnd),
+    );
     if (_current.type != CssTokenType.colon) {
       _emitError(CssErrorCode.variableValueExpected, _current);
+      final CssNode config = CssNode(
+        CssNodeType.moduleConfiguration,
+        dollar.start,
+        _lastEnd > dollar.start ? _lastEnd : dollar.start,
+      );
+      config.addChild(variable);
+      configs.add(config);
       while (!_atEnd &&
           _current.type != CssTokenType.comma &&
           _current.type != CssTokenType.parenR) {
@@ -1219,12 +1328,16 @@ class CssScssLessParser {
       }
       return true;
     }
-    // Upstream `ModuleConfiguration` attaches each declaration as a
-    // `Declaration` -> `Expression` child (`with ($primary: red)`), so
-    // document colors report the configured values. The port keeps the
-    // captured expressions out of [children] (selection ranges for the module
-    // prelude stay as captured for completion).
-    atRule.colorOnlyChildren.add(value);
+    // Upstream `ModuleConfiguration` children are `[value, Variable]` (the
+    // value is attached at index 0 by `setValue`, then the variable). The
+    // value subtree feeds document colors, selection ranges and completion.
+    final CssNode config = CssNode(
+      CssNodeType.moduleConfiguration,
+      dollar.start,
+      value.end,
+    );
+    config.addChild(value);
+    config.addChild(variable);
     if (_current.type == CssTokenType.bang) {
       _advance();
       if (_current.type == CssTokenType.ident &&
@@ -1234,7 +1347,11 @@ class CssScssLessParser {
       } else {
         _emitError(CssErrorCode.unknownKeyword, _current);
       }
+      // Upstream `finish(node)` includes the consumed `!default` flag in the
+      // ModuleConfiguration range (the node has no `Prio` child).
+      config.end = _lastEnd > config.end ? _lastEnd : config.end;
     }
+    configs.add(config);
     return true;
   }
 
@@ -1651,11 +1768,10 @@ class CssScssLessParser {
 
   /// Upstream SCSS `_parseMixinContent`: `@content` with an optional `(args)`
   /// list of `_parseFunctionArgument()`s. The port keeps a tolerant
-  /// `CssAtRule` (no `FunctionArgument` children: upstream's completion for a
-  /// complete argument to `MixinContentReference` throws
-  /// `func.getIdentifier is not a function`, and the port intentionally
-  /// returns no items) but mirrors the markers: an argument that fails after
-  /// a comma reports `css-expressionexpected`, a missing `)` reports
+  /// `CssAtRule` (no `FunctionArgument` children, arguments live in
+  /// `colorOnlyChildren` for colors/completion-crash detection) and mirrors
+  /// the markers: an argument that fails after a comma reports
+  /// `css-expressionexpected`, a missing `)` reports
   /// `css-rparentexpected` at the current token, and the trailing `;` is left
   /// for the declaration/stylesheet loop exactly like upstream.
   CssAtRule _parseScssMixinContentReference() {
@@ -2303,6 +2419,14 @@ class CssScssLessParser {
       }
       _advance();
     }
+    if (atRule.kind == CssAtRuleKind.keyframes) {
+      return _finishScssLessKeyframesAtRule(
+        atRule,
+        at,
+        preludeStartIndex,
+        _index,
+      );
+    }
     if (atRule.lowerName == 'at-root') {
       // Upstream parses `@at-root` as a RuleSet whose selector starts with an
       // `@at-root [(with|without: ...)]` SelectorPlaceholder followed by any
@@ -2355,6 +2479,185 @@ class CssScssLessParser {
     return atRule;
   }
 
+  /// Upstream SCSS/LESS `_parseKeyframe()` after the at-keyword:
+  ///
+  /// ```
+  /// if (!node.setIdentifier(this._parseKeyframeIdent())) {
+  ///     return this.finish(node, IdentifierExpected, [CurlyR]);
+  /// }
+  /// return this._parseBody(node, this._parseKeyframeSelector.bind(this));
+  /// ```
+  ///
+  /// `_parseKeyframeIdent()` is SCSS `_parseIdent([Keyframe])` (Ident /
+  /// `#{...}` interpolation / `-`+interpolation, continued contiguously) or
+  /// LESS `_parseIdent || _parseVariable` (Ident, `@name`, `$name`). When it
+  /// fails, `finish(IdentifierExpected, [CurlyR])` reports
+  /// `css-identifierexpected` at the first token after the at-keyword and
+  /// resyncs token-by-token to the first `}` (no brace nesting) and CONSUMES
+  /// it. So `@keyframes; .b { ... }` spans `.b`'s closing brace and leaves the
+  /// following stylesheet statements to parse normally, while a document with
+  /// no `}` ends the node at the at-keyword (upstream `finish` uses
+  /// `prevToken`, which resync does not advance at EOF).
+  ///
+  /// A parsed identifier must be followed by `{` (`_parseBody`); otherwise
+  /// `css-lcurlyexpected` is reported at the token after the identifier and
+  /// `[CurlyR, SemiColon]` is resynced (both stop tokens consumed).
+  CssAtRule _finishScssLessKeyframesAtRule(
+    CssAtRule atRule,
+    CssToken at,
+    int preludeStartIndex,
+    int preludeEndIndex,
+  ) {
+    final ({int end, int nextIndex})? identifier =
+        _scssLessKeyframesIdentifier(preludeStartIndex, preludeEndIndex);
+    if (identifier == null) {
+      // Rewind to the first token after the at-keyword: upstream calls
+      // `_parseKeyframeIdent()` there (not at the token after the prelude).
+      _index = preludeStartIndex;
+      _lastEnd = at.end;
+      _prevToken = at;
+      // SCSS `$name` is ONE `VariableName` token upstream (`$name`), while
+      // this scanner splits it into `$` + ident; a missing-identifier marker
+      // therefore spans the whole `$name` like upstream.
+      int? errorEnd;
+      if (_isScss &&
+          _current.type == CssTokenType.dollar &&
+          _peek(1).type == CssTokenType.ident &&
+          _peek(1).start == _current.end) {
+        errorEnd = _peek(1).end;
+      }
+      _emitError(
+        CssErrorCode.identifierExpected,
+        _current,
+        end: errorEnd,
+      );
+      while (!_atEnd && _current.type != CssTokenType.curlyR) {
+        // Upstream `resync([CurlyR])` scans without updating `prevToken` or
+        // `prevToken`'s end (`_lastEnd`).
+        _index++;
+      }
+      if (!_atEnd) {
+        final CssToken stop = _advance(); // consumes the first `}`
+        atRule.end = stop.end;
+      } else {
+        atRule.end = at.end;
+      }
+      return atRule;
+    }
+    atRule.keyframeIdentifier = CssNode(
+      CssNodeType.preludeTerm,
+      _tokens[preludeStartIndex].start,
+      identifier.end,
+    );
+    _index = identifier.nextIndex;
+    _lastEnd = identifier.end;
+    _prevToken = _tokens[_index - 1];
+    if (_current.type == CssTokenType.curlyL) {
+      final CssDeclarations block = _parseDeclarations(keyframesBody: true);
+      atRule.hasBlock = true;
+      atRule.addChild(block);
+      atRule.block = block;
+      atRule.end = block.end;
+      return atRule;
+    }
+    _emitError(CssErrorCode.leftCurlyExpected, _current);
+    while (!_atEnd &&
+        _current.type != CssTokenType.curlyR &&
+        _current.type != CssTokenType.semicolon) {
+      _advance();
+    }
+    if (!_atEnd) {
+      final CssToken stop = _advance();
+      atRule.end = stop.end;
+    } else {
+      atRule.end = identifier.end;
+    }
+    return atRule;
+  }
+
+  /// Upstream keyframes identifier range (`_parseKeyframeIdent`) over the
+  /// prelude tokens, or `null` when no identifier parses.
+  ///
+  /// * SCSS `_parseIdent`: `Ident`, `#{...}` interpolation or `-`/`--`
+  ///   immediately followed by an interpolation; then contiguous (no
+  ///   whitespace) `Ident`, interpolation or `[\w-]` tokens. This is what
+  ///   makes `@keyframes #{$name}`, `spin-#{$name}`, `#{$a}-#{$b}` and
+  ///   `fade#{$name}` one identifier whose whole span is the symbol selection
+  ///   range (upstream symbol name `@keyframes <identifier text>`).
+  /// * LESS `_parseIdent || _parseVariable`: one `Ident`, an `@name`
+  ///   (`AtKeyword`) or a contiguous `@`/`$` + `Ident`/`AtKeyword`
+  ///   (`_parseVariable`).
+  ///
+  /// Returns the identifier's end offset and the token index after it.
+  ({int end, int nextIndex})? _scssLessKeyframesIdentifier(
+    int startIndex,
+    int endIndex,
+  ) {
+    if (startIndex >= endIndex) return null;
+    final CssToken first = _tokens[startIndex];
+    if (_isLess) {
+      if (first.type == CssTokenType.ident ||
+          first.type == CssTokenType.atKeyword) {
+        return (end: first.end, nextIndex: startIndex + 1);
+      }
+      if ((first.type == CssTokenType.dollar ||
+              (first.type == CssTokenType.delimiter &&
+                  (first.text == '@' || first.text == r'$'))) &&
+          startIndex + 1 < endIndex &&
+          _tokens[startIndex + 1].start == first.end &&
+          (_tokens[startIndex + 1].type == CssTokenType.ident ||
+              _tokens[startIndex + 1].type == CssTokenType.atKeyword)) {
+        final CssToken name = _tokens[startIndex + 1];
+        return (end: name.end, nextIndex: startIndex + 2);
+      }
+      return null;
+    }
+    int i = startIndex;
+    int? end;
+    if (first.type == CssTokenType.ident) {
+      end = first.end;
+      i = startIndex + 1;
+    } else if (_isInterpolationStartAt(startIndex)) {
+      i = _interpolationEndIndex(startIndex);
+      end = _tokens[i - 1].end;
+    } else if (first.type == CssTokenType.delimiter && first.text == '-') {
+      // Upstream `_parseIdent`'s `indentInterpolation` helper: `-` / `--`
+      // followed without whitespace by an interpolation.
+      int j = startIndex + 1;
+      if (j < endIndex &&
+          _tokens[j].start == first.end &&
+          _tokens[j].type == CssTokenType.delimiter &&
+          _tokens[j].text == '-') {
+        j++;
+      }
+      if (j >= endIndex ||
+          _tokens[j].start != _tokens[j - 1].end ||
+          !_isInterpolationStartAt(j)) {
+        return null;
+      }
+      i = _interpolationEndIndex(j);
+      end = _tokens[i - 1].end;
+    } else {
+      return null;
+    }
+    while (i < endIndex && _tokens[i].start == end) {
+      if (_isInterpolationStartAt(i)) {
+        i = _interpolationEndIndex(i);
+        end = _tokens[i - 1].end;
+        continue;
+      }
+      final CssToken t = _tokens[i];
+      if (t.type == CssTokenType.ident ||
+          (t.text.isNotEmpty && RegExp(r'^[\w-]').hasMatch(t.text))) {
+        end = t.end;
+        i++;
+        continue;
+      }
+      break;
+    }
+    return (end: end!, nextIndex: i);
+  }
+
   /// Adds upstream-shaped selection nodes for SCSS `@at-root`:
   /// `RuleSet > Selector > SimpleSelector(placeholder) + trailing
   /// SimpleSelector`. The port keeps the enclosing `CssAtRule`; the attached
@@ -2391,8 +2694,11 @@ class CssScssLessParser {
           if (tokens[i].type == CssTokenType.colon &&
               i + 1 < close &&
               tokens[i + 1].type == CssTokenType.ident) {
+            // Upstream's query value is a plain `Identifier` child of the
+            // SelectorPlaceholder (not an ElementNameSelector), so selector
+            // completion's existing-node lookup does not pick it up.
             queryIdentifier = CssNode(
-              CssNodeType.tagSelector,
+              CssNodeType.identifier,
               tokens[i + 1].start,
               tokens[i + 1].end,
             );
@@ -2403,6 +2709,67 @@ class CssScssLessParser {
     }
     final List<CssToken> trailing =
         next < tokens.length ? tokens.sublist(next) : <CssToken>[];
+    final CssNode placeholder = CssNode(
+      CssNodeType.preludeTerm,
+      atRule.start,
+      placeholderEnd,
+    );
+    if (queryIdentifier != null) placeholder.addChild(queryIdentifier);
+    // Wave153: the trailing selector is a real SCSS selector list
+    // (`@at-root .a-#{$x}:hover > .b, .c`). Reuse the parser's selector
+    // grammar (speculatively, rolling back marker/state changes) so the
+    // synthetic nodes carry the same children as upstream
+    // (`ClassSelector > Identifier > Interpolation`, pseudo, attribute,
+    // combinator, comma-separated selectors). All synthetic wrappers keep
+    // non-selector node types so hover keeps reaching the at-rule.
+    if (trailing.isNotEmpty) {
+      final List<Object?> snapshot = _snapshotAll();
+      final int savedErrorCount = _errors.length;
+      _index = startIndex + next;
+      // Rewind the "last consumed token" cursor too: the prelude scan already
+      // advanced `_lastEnd` past the trailing selector, and the selector
+      // parsers use `_lastEnd` as the end of the node they just finished.
+      if (_index > 0) {
+        _prevToken = _tokens[_index - 1];
+        _lastEnd = _prevToken!.end;
+      } else {
+        _prevToken = null;
+        _lastEnd = 0;
+      }
+      final CssSelectorList? parsed = _parseSelectorList(nested: false);
+      final List<CssSelector> parsedSelectors = parsed == null
+          ? <CssSelector>[]
+          : parsed.children.whereType<CssSelector>().toList();
+      final bool clean = parsedSelectors.isNotEmpty &&
+          _index == endIndex &&
+          _errors.length == savedErrorCount;
+      _restoreAll(snapshot);
+      if (clean) {
+        // Upstream `Ruleset > Nodelist` (the selector list) whose first
+        // selector starts with the `@at-root` placeholder and the remaining
+        // selectors are plain trailing selectors.
+        final CssNode selectorList = CssNode(
+          CssNodeType.nodelist,
+          atRule.start,
+          parsedSelectors.last.end,
+        );
+        for (int i = 0; i < parsedSelectors.length; i++) {
+          final CssSelector parsedSelector = parsedSelectors[i];
+          final CssNode selector = CssNode(
+            CssNodeType.compoundSelector,
+            i == 0 ? atRule.start : parsedSelector.start,
+            parsedSelector.end,
+          );
+          if (i == 0) selector.addChild(placeholder);
+          for (final CssNode child in parsedSelector.children) {
+            selector.addChild(child);
+          }
+          selectorList.addChild(selector);
+        }
+        atRule.addChild(selectorList);
+        return;
+      }
+    }
     final int wrapperEnd =
         trailing.isNotEmpty ? trailing.last.end : placeholderEnd;
     final CssNode wrapper = CssNode(
@@ -2410,12 +2777,6 @@ class CssScssLessParser {
       atRule.start,
       wrapperEnd,
     );
-    final CssNode placeholder = CssNode(
-      CssNodeType.preludeTerm,
-      atRule.start,
-      placeholderEnd,
-    );
-    if (queryIdentifier != null) placeholder.addChild(queryIdentifier);
     wrapper.addChild(placeholder);
     int k = 0;
     while (k < trailing.length) {
@@ -3128,7 +3489,7 @@ class CssScssLessParser {
     final List<CssNode> compounds = <CssNode>[];
     bool hasContent = false;
     int? guardEnd;
-    final List<CssValueExpression> guardValues = <CssValueExpression>[];
+    final List<CssNode> guardNodes = <CssNode>[];
     if (nested && _current.type == CssTokenType.combinator) {
       final CssToken combinator = _advance();
       compounds.add(
@@ -3149,8 +3510,14 @@ class CssScssLessParser {
         // (so `a when (@x > 1) { ... }` is a guarded selector while
         // `a when b { ... }` is a descendant selector).
         final List<Object?> guardState = _markState();
-        guardValues.clear();
-        if (_parseLessGuard(guardValues) != null &&
+        final CssNode? guard = _parseLessGuard();
+        if (guard != null) {
+          // Upstream unconditionally attaches the `LessGuard` node to the
+          // selector children before testing for `{`; a failed guard attempt
+          // restores only the scanner position, the node stays attached.
+          guardNodes.add(guard);
+        }
+        if (guard != null &&
             _current.type == CssTokenType.curlyL) {
           guardEnd = _lastEnd;
           break;
@@ -3181,16 +3548,20 @@ class CssScssLessParser {
       if (node.start < start) start = node.start;
       if (node.end > end) end = node.end;
     }
+    for (final CssNode guard in guardNodes) {
+      if (guard.start < start) start = guard.start;
+      if (guard.end > end) end = guard.end;
+    }
     final CssSelector selector = CssSelector(start, end);
     for (final CssNode node in compounds) {
       selector.addChild(node);
     }
     // Upstream attaches the `LessGuard` node to the guarded selector
     // (`Selector` children); its condition expressions therefore contribute
-    // document colors (`a when (@x = red)`). The port keeps the guard
-    // expressions out of [children] (selection ranges for guards stay as
-    // captured) and exposes them for color discovery only.
-    if (guardEnd != null) selector.colorOnlyChildren.addAll(guardValues);
+    // document colors (`a when (@x = red)`), selection ranges and navigation.
+    for (final CssNode guard in guardNodes) {
+      selector.addChild(guard);
+    }
     return selector;
   }
 
@@ -5169,6 +5540,7 @@ class CssScssLessParser {
     final CssToken name = _advance();
     CssIdentifier identifier = CssIdentifier(name.start, name.end, name.text);
     int referenceEnd = identifier.end;
+    CssNode? moduleNode;
     // Module accessor `module.mixin`: the first identifier becomes the Module
     // identifier (dropped from completion), the second is the reference's
     // identifier. Upstream requires no whitespace before or after the dot;
@@ -5181,8 +5553,21 @@ class CssScssLessParser {
       referenceEnd = dot.end;
       if (_current.type == CssTokenType.ident && !_current.leadingWhitespace) {
         final CssToken second = _advance();
+        final CssIdentifier moduleIdentifier = identifier;
         identifier = CssIdentifier(second.start, second.end, second.text);
         referenceEnd = second.end;
+        // Upstream builds the `Module` wrapper *after* consuming the second
+        // identifier, so `create(nodes.Module)` captures the current token
+        // (the opening `(`, `using`, `{`, `;` or EOF) as its range; the first
+        // identifier is its child. Selection at that token sees the Module
+        // node, which is why the port models this upstream quirk.
+        final CssToken afterSecond = _current;
+        moduleNode = CssNode(
+          CssNodeType.module,
+          afterSecond.start,
+          afterSecond.end,
+        );
+        moduleNode.addChild(moduleIdentifier);
       } else if (!_current.leadingWhitespace) {
         // Upstream `finish(node, IdentifierExpected, [CurlyR])` after the
         // module accessor's second identifier fails: the node identifier is
@@ -5210,6 +5595,7 @@ class CssScssLessParser {
         identifier: identifier,
       );
       ref.addChild(identifier);
+      if (moduleNode != null) ref.addChild(moduleNode);
       if (content != null) ref.addChild(content);
       return ref;
     }
@@ -5262,6 +5648,7 @@ class CssScssLessParser {
       arguments: arguments,
     );
     ref.addChild(identifier);
+    if (moduleNode != null) ref.addChild(moduleNode);
     ref.addChild(arguments);
     if (arguments.children.isEmpty) {
       // Upstream `getArguments()` attaches an empty `Nodelist` (-1/-1) after

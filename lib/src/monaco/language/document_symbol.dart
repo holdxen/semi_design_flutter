@@ -449,9 +449,12 @@ String? documentSymbolProviderLabel({
 /// second registry; [DocumentSymbolService.orderedOutlineProviders] merges both
 /// registries into one list using the same ordering semantics as upstream:
 /// higher [priority] (selector score counterpart) first, equal priorities
-/// later [registrationOrder] first (`languageFeatureRegistry.ts:206-227`; the
-/// port has no `isBuiltin` selector flag, so upstream's builtin
-/// de-prioritisation step has no counterpart).
+/// non-builtin before builtin, then later [registrationOrder] first
+/// (`languageFeatureRegistry.ts:210-232` `_compareByScoreAndTime`: score
+/// descending, builtin de-prioritised, time descending). [isBuiltin] mirrors
+/// upstream `LanguageFilter.isBuiltin` (`languageSelector.ts:20-24`) and the
+/// registration/selector `isBuiltin` flag in
+/// [LanguageFeatureRegistry.register].
 class OutlineProviderEntry {
   const OutlineProviderEntry({
     required this.provider,
@@ -459,6 +462,7 @@ class OutlineProviderEntry {
     required this.index,
     required this.priority,
     required this.registrationOrder,
+    this.isBuiltin = false,
     this.displayName,
   });
 
@@ -481,6 +485,12 @@ class OutlineProviderEntry {
   /// later.
   final int registrationOrder;
 
+  /// Whether the provider came from a builtin extension / was registered with
+  /// the builtin flag. Upstream `isBuiltinSelector` reads this from the
+  /// selector (`languageFeatureRegistry.ts:234-244`); the port carries the
+  /// effective flag (selector or registration level) through the merge.
+  final bool isBuiltin;
+
   /// Upstream `DocumentSymbolProvider.displayName`, resolved through
   /// [documentSymbolProviderLabel]: the registration label
   /// (`DocumentSymbolProviderMetadata.label` counterpart) when one was passed,
@@ -492,6 +502,7 @@ class OutlineProviderEntry {
   String toString() =>
       'OutlineProviderEntry(${isLegacy ? 'legacy' : 'hierarchical'} '
       '#$index, priority $priority, order $registrationOrder'
+      '${isBuiltin ? ', builtin' : ''}'
       '${displayName == null ? '' : ', $displayName'})';
 }
 
@@ -500,6 +511,7 @@ typedef _OutlineProviderCandidate = ({
   bool isLegacy,
   int priority,
   int registrationOrder,
+  bool isBuiltin,
   String? displayName,
 });
 
@@ -546,16 +558,23 @@ class DocumentSymbolService {
   /// [label] semantics follow [documentSymbolProviderLabel]: it wins over the
   /// provider's structural `displayName` and is kept verbatim; an empty label
   /// falls through to [labelResolver]/`displayName`, like upstream's `||`.
+  ///
+  /// [isBuiltin] matches [LanguageFeatureRegistry.register]'s parameter and is
+  /// OR'ed with [LanguageSelector.isBuiltin]; builtin providers lose
+  /// equal-priority ordering to non-builtin ones in
+  /// [orderedOutlineProviders].
   MonacoDisposable registerDocumentSymbolProvider(
     DocumentSymbolProvider provider, {
     required LanguageSelector selector,
     int priority = 0,
     String? label,
+    bool isBuiltin = false,
   }) => registry.register(
     selector: selector,
     provider: provider,
     priority: priority,
     label: label,
+    isBuiltin: isBuiltin,
   );
 
   /// Registers a legacy flat [SymbolInformationProvider]; [label] has the same
@@ -563,29 +582,34 @@ class DocumentSymbolService {
   ///
   /// Upstream has no legacy registry (the extension host normalises flat
   /// `SymbolInformation[]` into `DocumentSymbol[]` before registration), so
-  /// the label is stored in the same way as for hierarchical providers.
+  /// the label and [isBuiltin] are stored in the same way as for hierarchical
+  /// providers.
   MonacoDisposable registerSymbolInformationProvider(
     SymbolInformationProvider provider, {
     required LanguageSelector selector,
     int priority = 0,
     String? label,
+    bool isBuiltin = false,
   }) => symbolInformationRegistry.register(
     selector: selector,
     provider: provider,
     priority: priority,
     label: label,
+    isBuiltin: isBuiltin,
   );
 
   /// The single ordered outline provider list upstream's
   /// `OutlineModel.create` reads from `documentSymbolProvider.ordered(model)`.
   ///
-  /// Both port registries are merged by priority descending and, for equal
-  /// priorities, later registration first. The shared
-  /// [LanguageFeatureRegistry] registration clock makes those times
-  /// comparable across the two registries, so a legacy provider and a
-  /// hierarchical provider can interleave exactly like providers in upstream's
-  /// one registry. [OutlineProviderEntry.index] is assigned after sorting,
-  /// matching upstream's provider index (used for `root/provider_<index>` and
+  /// Both port registries are merged by priority descending; for equal
+  /// priorities, non-builtin providers precede builtin ones and then later
+  /// registration comes first (`_compareByScoreAndTime`: score, builtin
+  /// de-prioritisation, time). The shared [LanguageFeatureRegistry]
+  /// registration clock makes those times comparable across the two
+  /// registries, so a legacy provider and a hierarchical provider can
+  /// interleave exactly like providers in upstream's one registry.
+  /// [OutlineProviderEntry.index] is assigned after sorting, matching
+  /// upstream's provider index (used for `root/provider_<index>` and
   /// `OutlineGroup.order`); [OutlineProviderEntry.displayName] is resolved
   /// through [documentSymbolProviderLabel] (registration label, else
   /// [labelResolver], else the provider's structural `displayName`).
@@ -598,6 +622,7 @@ class DocumentSymbolService {
           isLegacy: false,
           priority: entry.priority,
           registrationOrder: entry.registrationOrder,
+          isBuiltin: entry.isBuiltin,
           displayName: _labelFor(entry.provider, entry.label),
         ),
       for (final LanguageFeatureEntry<SymbolInformationProvider> entry
@@ -607,12 +632,16 @@ class DocumentSymbolService {
           isLegacy: true,
           priority: entry.priority,
           registrationOrder: entry.registrationOrder,
+          isBuiltin: entry.isBuiltin,
           displayName: _labelFor(entry.provider, entry.label),
         ),
     ];
     merged.sort((_OutlineProviderCandidate a, _OutlineProviderCandidate b) {
       final int byPriority = b.priority.compareTo(a.priority);
       if (byPriority != 0) return byPriority;
+      // De-prioritize built-in providers (`languageFeatureRegistry.ts:217-223`).
+      if (a.isBuiltin && !b.isBuiltin) return 1;
+      if (!a.isBuiltin && b.isBuiltin) return -1;
       return b.registrationOrder.compareTo(a.registrationOrder);
     });
     return <OutlineProviderEntry>[
@@ -623,6 +652,7 @@ class DocumentSymbolService {
           index: i,
           priority: merged[i].priority,
           registrationOrder: merged[i].registrationOrder,
+          isBuiltin: merged[i].isBuiltin,
           displayName: merged[i].displayName,
         ),
     ];

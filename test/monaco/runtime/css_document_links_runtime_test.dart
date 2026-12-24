@@ -104,6 +104,9 @@ void main() {
             .orderedEntriesFor(languageId)
             .single;
         expect(entry.priority, 0);
+        // Upstream `css-language-features` is a builtin extension, so its
+        // document selectors carry `isBuiltin: true`.
+        expect(entry.isBuiltin, isTrue);
         expect(entry.provider, same(provider));
       }
       expect(
@@ -146,6 +149,87 @@ void main() {
               .single
               .priority,
           5,
+        );
+      }
+    });
+
+    test('builtin CSS link providers sort after equal-priority non-builtin '
+        'providers registered before the runtime', () async {
+      // Upstream `LanguageFilter.isBuiltin` (`languageSelector.ts:20-24`) is
+      // stamped from `extension.isBuiltin` (`extHostTypeConverters.ts:190-206`)
+      // and de-prioritises builtin providers at equal priority
+      // (`languageFeatureRegistry.ts:217-223`). The CSS link providers stand
+      // in for the builtin `css-language-features` extension.
+      final MonacoLanguageServiceSet services = MonacoLanguageServiceSet();
+      final _FixedLinkProvider nonBuiltin = _FixedLinkProvider(
+        const <MonacoDocumentLink>[],
+      );
+      services.documentLinks.registry.register(
+        selector: const LanguageSelector.language('css'),
+        provider: nonBuiltin,
+        priority: 0,
+      );
+      final MonacoLanguageRuntime runtime = MonacoLanguageRuntime(
+        services: services,
+      );
+      addTearDown(runtime.dispose);
+
+      final List<LanguageFeatureEntry<DocumentLinkProvider>> entries = runtime
+          .services
+          .documentLinks
+          .registry
+          .orderedEntriesFor('css');
+      expect(entries, hasLength(2));
+      expect(entries.first.provider, same(nonBuiltin));
+      expect(entries.first.isBuiltin, isFalse);
+      expect(entries.first.priority, 0);
+      expect(
+        entries.last.provider,
+        same(runtime.cssDocumentLinks!.providerFor('css')),
+      );
+      expect(entries.last.isBuiltin, isTrue);
+      expect(entries.last.priority, 0);
+      expect(runtime.cssDocumentLinks!.isBuiltin, isTrue);
+    });
+
+    test('cssBuiltin: false opts the CSS link providers out of builtin', () {
+      final MonacoLanguageServiceSet services = MonacoLanguageServiceSet();
+      final _FixedLinkProvider nonBuiltin = _FixedLinkProvider(
+        const <MonacoDocumentLink>[],
+      );
+      services.documentLinks.registry.register(
+        selector: const LanguageSelector.language('css'),
+        provider: nonBuiltin,
+        priority: 0,
+      );
+      final MonacoLanguageRuntime runtime = MonacoLanguageRuntime(
+        options: const MonacoLanguageRuntimeOptions(cssBuiltin: false),
+        services: services,
+      );
+      addTearDown(runtime.dispose);
+
+      expect(runtime.cssDocumentLinks!.isBuiltin, isFalse);
+      final List<LanguageFeatureEntry<DocumentLinkProvider>> entries = runtime
+          .services
+          .documentLinks
+          .registry
+          .orderedEntriesFor('css');
+      expect(entries, hasLength(2));
+      expect(entries.every((entry) => !entry.isBuiltin), isTrue);
+      // Both are non-builtin now, so the runtime's later registration wins the
+      // time tie-break (no builtin de-prioritisation).
+      expect(
+        entries.first.provider,
+        same(runtime.cssDocumentLinks!.providerFor('css')),
+      );
+      expect(entries.last.provider, same(nonBuiltin));
+      for (final String languageId in const <String>['scss', 'less']) {
+        expect(
+          runtime.services.documentLinks.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isFalse,
         );
       }
     });

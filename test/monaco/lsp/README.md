@@ -7,7 +7,7 @@
 > WP8-B（LSP 核心：分帧/JSON-RPC/传输/生命周期/同步/诊断）见 §1–§5；
 > WP8-F（LSP → 现有 language provider 桥）见 §6。
 
-> **当前验证（2026-12-25，wave150 后）**：`flutter test test/monaco/lsp` **305 passed / 0 failed**（287 → +18；LSP workspace symbol resolve 补齐见 §7.6）；`flutter test test/monaco` **21524 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-25-monaco-tests-after-wave150.log`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
+> **当前验证（2026-12-25，wave153 后）**：`flutter test test/monaco/lsp` **312 passed / 0 failed**（wave153 无 LSP 变更，仍 312；305 → +7 为 wave152 builtin host 注册接线，见 §7.7）；`flutter test test/monaco` **21919 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-25-monaco-tests-after-wave153.log`）；`test/monaco/audit_support/support_mapping_test.dart` **29 passed**（`LSP_CLIENT_MAPPING.json` stats `localTestFiles: 26` / `localTestCount: 312`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
 
 ## 1. 范围
 
@@ -335,13 +335,31 @@ flutter test test/monaco                             # 4100 passed, 118 skipped,
 
 2026-12-16 WP8-G 快照记录：`test/monaco` 全量运行中，`test/monaco/lsp` 全部通过；17 条失败位于 `test/monaco/diff/editor/editable_diff_editor_breadcrumbs_test.dart`（13 条）与 `test/monaco/controller/comment_upstream_test.dart`（4 条），不属于 `lsp/` 写范围，未在当次任务中修改。
 
-2026-12-25（wave150 后）复跑（当前基线）：
+2026-12-25（wave153 后）复跑（当前基线）：
+
+```bash
+flutter test test/monaco/lsp                         # 312 passed / 0 failed（wave153 无 LSP 变更，仍 312）
+flutter test test/monaco                             # 21919 passed / 137 skipped / 0 failed
+flutter test test/monaco/audit_support/support_mapping_test.dart
+                                                     # 29 passed（LSP_CLIENT_MAPPING.json stats localTestFiles 26 / localTestCount 312）
+```
+
+2026-12-25（wave152 后）复跑（历史）：
+
+```bash
+flutter test test/monaco/lsp                         # 312 passed / 0 failed（305 → +7，wave152 builtin host 接线见 §7.7）
+flutter test test/monaco                             # 21793 passed / 137 skipped / 0 failed
+flutter test test/monaco/audit_support/support_mapping_test.dart
+                                                     # 29 passed（LSP_CLIENT_MAPPING.json stats localTestFiles 26 / localTestCount 312）
+```
+
+2026-12-25（wave151 后）复跑（历史）：
 
 ```bash
 flutter test test/monaco/lsp                         # 305 passed / 0 failed（287 → +18）
 flutter test test/monaco/language/workspace_symbol_upstream_test.dart test/monaco/language/workspace_symbol_cache_upstream_test.dart
                                                      # 42 passed（17 + 25）
-flutter test test/monaco                             # 21524 passed / 137 skipped / 0 failed
+flutter test test/monaco                             # 21681 passed / 137 skipped / 0 failed
 ```
 
 ### 7.6 wave150：workspace symbol resolve 补齐（F-49 收尾）
@@ -356,3 +374,19 @@ flutter test test/monaco                             # 21524 passed / 137 skippe
 - **缓存**：`WorkspaceSymbolAdapter`（port 自 VS Code `NavigateTypeAdapter`）把非空结果按 `[sessionId, itemIndex]` 的 `cacheId` 缓存原始符号（含 `tags`/`data`/`hasRange`），resolve 先查缓存再把响应合并到缓存符号上并保留 cacheId；取消/空结果不建会话。`WorkspaceSymbolService` 为注册的每个 provider 懒包装 `WorkspaceSymbolCachedProvider`（非 resolve）或 `WorkspaceSymbolResolvingCachedProvider`（resolve-capable，保留 capability），并保留上游 `lastResultId` 的单会话语义（新结果释放上一会话）。
 - **测试**：新增 `test/monaco/lsp/lsp_workspace_symbol_resolve_test.dart` **18 tests**；`test/monaco/language/workspace_symbol_cache_upstream_test.dart` **20 → 25 tests（+5）**；`test/monaco/language/workspace_symbol_upstream_test.dart` 17 tests → workspace-symbol language 合计 **42 passed**；`flutter test test/monaco/lsp` **305 passed / 0 failed**；全量 `flutter test test/monaco` **21524 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-25-monaco-tests-after-wave150.log`）；`test/monaco/audit_support/LSP_CLIENT_MAPPING.json` stats 同步为 `localTestFiles: 26` / `localTestCount: 305`（由 Lead 更新）。
 - **仍缺**：`language/workspace_symbol.dart` 之外的 UI 端 WorkspaceSymbol 选择器/符号快捷访问（`symbolsQuickAccess`）等 F-49 残余不在本 LSP 桥范围内，见审计条目 open issues。
+
+### 7.7 wave152：builtin 宿主注册接线（LSP / JSON / CSS；HTML 仅 registry 测试）
+
+> 写范围：`lib/src/monaco/lsp/features/lsp_language_feature_binding.dart`、`lib/src/monaco/runtime/{language_runtime_options,monaco_language_runtime,css_document_links_runtime}.dart`、`lib/src/monaco/languages/json/json_language_mode.dart`（CSS 的生产接线在 runtime 的 document-links binding；`css_language_mode.dart`/`css.dart` 无 `isBuiltin` 改动）、`test/monaco/lsp/lsp_language_binding_test.dart`、`test/monaco/languages/{json,css,html}/…`、`test/monaco/runtime/*`；`test/monaco/audit_support/LSP_CLIENT_MAPPING.json` stats 由 Lead 同步为 `localTestFiles: 26` / `localTestCount: 312`（`support_mapping_test.dart` 29 passed）。wave151 已在 `LanguageSelector` / `LanguageFeatureRegistry` 建模 `isBuiltin`（priority → non-builtin → registration order）；wave152 把生产注册路径接上：
+
+- **LSP**：`LspLanguageFeatureBinding.isBuiltin` 默认 `false`；`_registerFor` / `_matchAll` 构造 `LanguageSelector.language(key, isBuiltin: isBuiltin)`，`_registerFeature` 也把 `isBuiltin` 传给 registry；`MonacoLspServerConfig.isBuiltin` 默认 `false` → `addLspServer` → `attachLspClient(..., isBuiltin=false)`。显式配置的 LSP server 默认非 builtin（与上游 extension-host 从 `IExtensionDescription.isBuiltin` 取 flag 一致：外部扩展默认 false），需要时由 host 自行 opt-in；`attachLspClient(isBuiltin: true)` 标记为 builtin。
+- **JSON / JSONC**：`JsonLanguageModeConfig.isBuiltin` 默认 `true`（`jsonc` 同）→ selector；`MonacoLanguageRuntimeOptions.jsonBuiltin` / `jsoncBuiltin` 默认 `true`，runtime 注册 mode/provider 时使用；`JsonLanguageModeConfig(isBuiltin: false)` 与 runtime flag 是 host 级显式退出。
+- **CSS**：`MonacoLanguageRuntimeOptions.cssBuiltin` 默认 `true` → runtime 的 `CssDocumentLinksRuntimeBinding` 注册使用该 flag（CSS document links 是 port 唯一 live CSS provider host；其他 CSS provider 的 builtin 标记只有 registry 级测试）；`CssDocumentLinksRuntimeBinding.isBuiltin` 默认 `true`；可经 runtime flag 或 binding 构造函数显式退出。
+- **HTML**：目前只有 provider-binding registry 测试（`html_provider_bindings_test.dart`），无 live runtime/mode host；后续接 host 时同样按上游内置扩展使用 `isBuiltin: true`。
+- **上游对照**：上游没有 per-provider opt-out；port 的 flag 是 host 级显式 opt-out（供测试/嵌入方使用），默认值按内置语言扩展设定（JSON/CSS `true`，外部 LSP server `false`）。
+- **测试**：`lsp_language_binding_test.dart` +7（`builtin registration flag` 组：defaults to non-builtin and keeps the LSP priority；isBuiltin: true marks every tracked-language provider builtin；isBuiltin: true is folded into an explicit selector；a builtin LanguageSelector marks the registration builtin；builtin LSP providers sort after equal-priority non-builtin providers registered before them；a non-builtin LSP provider keeps later-registration-first order at equal priority；builtin de-prioritisation stays within the same priority）；LSP 目录 **312 passed**；JSON 目录 **1877**（+3：默认 builtin / 同 priority non-builtin 优先 / 显式 false 退出）；CSS 目录 **6627**（+1；wave153 后 **6701**，+74）；HTML 目录 **500**（+1）；runtime **85**（+9：JSON/JSONC/CSS builtin 默认与 opt-out、LSP config/attach 默认非 builtin 与显式 builtin）。
+- **仍缺**：HTML 无生产 provider host；selector-array 的 `isBuiltinSelector` 未建模；无 extension manifest → provider 的自动映射（`extension.isBuiltin` 由 host 显式传）；LSP README/mapping stats 见上。
+
+### 7.8 wave153：LSP 无变更（当前基线仍 312）
+
+wave153 的 126 条新增测试来自 F-32 inline semi 接线（11）、F-31 inlay viewport/SyntaxSpan（10）、F-25 symbol navigation（25）、F-54 snippet applyEdits（6）与 F-56 CSS（74），均不在 `test/monaco/lsp` 下；`flutter test test/monaco/lsp` 仍 **312 passed / 0 failed**，`LSP_CLIENT_MAPPING.json` stats 保持 `localTestFiles: 26` / `localTestCount: 312`（`support_mapping_test.dart` 29 passed）。全量 `flutter test test/monaco` = **21919 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-25-monaco-tests-after-wave153.log`）。

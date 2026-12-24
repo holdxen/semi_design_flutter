@@ -8,6 +8,8 @@
    "Captured from the shared CSSHover: SCSS/LESS differ only by parser AST (nesting selectors, placeholders, interpolation, @at-root, @extend, detached rulesets, mixins/functions/control statements, nested properties, LESS guards).",
    "wave142 covered cases: declaration/property hover (incl. SCSS nested properties whose upstream full name concatenates the parent declaration), selector printing (nesting & suffixes, placeholders, interpolation, attribute selectors, LESS :extend), SCSS @at-root selector printing (queries, trailing selectors, bare blocks, nested parent chains), @extend target hovers, @supports condition declaration hovers, at-rule data hovers, and the shared media/nested-parent selector expansion.",
    "wave147 closed the last four parser-shape deviations (multiple selector interpolations `.#{$a}-#{$b}`, `$a[#{$k}=\"x\"]` attribute selectors, `&-#{$x}` suffix interpolation): every captured case now matches upstream, so there are no covered:false hover cases.",
+   "wave151 verified the upstream `NodeType.PseudoSelector` data branch is dead code in 6.2.14: `_tryParsePseudoIdentifier` is only called from `_parsePseudo`, reached through `_parseSimpleSelectorBody` -> `_parseSimpleSelector`; SCSS `@extend` attaches that SimpleSelector directly to ExtendsReference and every other path wraps it in a Selector. `getNodePath` is top-down and CSSHover handles/breaks on Selector/SimpleSelector before the pseudo branch, so pseudo-class/element positions hover as selector printing (MarkedString[] html + specificity, selector range), never as pseudo data markdown with the pseudo node range. All 284 captured cases and a full position sweep of CSS/SCSS/LESS pseudo probes (`a:hover`, `a::before`, `&:hover`, `@extend .b.c:hover`) put a Selector/SimpleSelector before every PseudoSelector in the node path. The port therefore takes the same selector branch; no reachable hover behavior differs and the branch is intentionally not ported.",
+   "wave153 adds 19 probes: `@at-root` interpolation / query+trailing pseudo, combinator and descendant selectors / comma-separated selectors with per-selector hover ranges and null gaps, and selector-level LESS guards with comma / `and` / `not` conditions (selector printing wins at every guard position).",
    "CSS sanity cases mirror the shared hover path (plus nested media/supports parent expansion and @supports condition declarations); the full 34-case CSS hover oracle remains in upstream_css_reference.json."
   ]
  },
@@ -5444,6 +5446,461 @@
      3,
      2,
      10
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__interp_at_root",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element>\n  …\n    <element class=\"a-#{$x}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__interp_class",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    1,
+    10
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element>\n  …\n    <element class=\"a-#{$x}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__interp_var",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    1,
+    15
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element>\n  …\n    <element class=\"a-#{$x}\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     18
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__query_rule",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    2,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<@at-root>\n  …\n    <element class=\"b\" :hover>\n      <element class=\"c\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 3, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     36
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__query_pseudo",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    2,
+    23
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<@at-root>\n  …\n    <element class=\"b\" :hover>\n      <element class=\"c\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 3, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     36
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__child_c",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    2,
+    34
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<@at-root>\n  …\n    <element class=\"b\" :hover>\n      <element class=\"c\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 3, 0)"
+    ],
+    "range": [
+     2,
+     1,
+     2,
+     36
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__desc_e",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    2,
+    41
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"d\">\n  …\n    <element class=\"e\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 2, 0)"
+    ],
+    "range": [
+     2,
+     38,
+     2,
+     43
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__comma_at_root",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    3,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element>\n  …\n    <element class=\"f\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     1,
+     3,
+     12
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__comma_gap",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    3,
+    13
+   ],
+   "hover": null,
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__comma_second",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    3,
+    14
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"g\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     14,
+     3,
+     16
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_at_root_selector_variants__decl",
+   "language": "scss",
+   "text": "@at-root .a-#{$x} { color: red; }\n@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n@at-root .f, .g { color: green; }\n",
+   "position": [
+    2,
+    46
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     2,
+     46,
+     2,
+     57
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_less_guard_selector_conditions__selector_a",
+   "language": "less",
+   "text": ".a when (@x), (@y) and not (@z) { color: red; }\n.outer { .b when (@x) and (@y) { color: blue; } }\n.l when not (@mode = dark) { color: white; }\n",
+   "position": [
+    1,
+    1
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     32
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_less_guard_selector_conditions__guard_x",
+   "language": "less",
+   "text": ".a when (@x), (@y) and not (@z) { color: red; }\n.outer { .b when (@x) and (@y) { color: blue; } }\n.l when not (@mode = dark) { color: white; }\n",
+   "position": [
+    1,
+    10
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     32
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_less_guard_selector_conditions__guard_y",
+   "language": "less",
+   "text": ".a when (@x), (@y) and not (@z) { color: red; }\n.outer { .b when (@x) and (@y) { color: blue; } }\n.l when not (@mode = dark) { color: white; }\n",
+   "position": [
+    1,
+    16
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     32
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_less_guard_selector_conditions__guard_not",
+   "language": "less",
+   "text": ".a when (@x), (@y) and not (@z) { color: red; }\n.outer { .b when (@x) and (@y) { color: blue; } }\n.l when not (@mode = dark) { color: white; }\n",
+   "position": [
+    1,
+    29
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"a\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     1,
+     1,
+     1,
+     32
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_less_guard_selector_conditions__nested_selector",
+   "language": "less",
+   "text": ".a when (@x), (@y) and not (@z) { color: red; }\n.outer { .b when (@x) and (@y) { color: blue; } }\n.l when not (@mode = dark) { color: white; }\n",
+   "position": [
+    2,
+    10
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"outer\">\n  …\n    <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     10,
+     2,
+     31
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_less_guard_selector_conditions__nested_guard",
+   "language": "less",
+   "text": ".a when (@x), (@y) and not (@z) { color: red; }\n.outer { .b when (@x) and (@y) { color: blue; } }\n.l when not (@mode = dark) { color: white; }\n",
+   "position": [
+    2,
+    19
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"outer\">\n  …\n    <element class=\"b\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     2,
+     10,
+     2,
+     31
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_less_guard_selector_conditions__negated_guard",
+   "language": "less",
+   "text": ".a when (@x), (@y) and not (@z) { color: red; }\n.outer { .b when (@x) and (@y) { color: blue; } }\n.l when not (@mode = dark) { color: white; }\n",
+   "position": [
+    3,
+    14
+   ],
+   "hover": {
+    "contents": [
+     {
+      "language": "html",
+      "value": "<element class=\"l\">"
+     },
+     "[Selector Specificity](https://developer.mozilla.org/docs/Web/CSS/Specificity): (0, 1, 0)"
+    ],
+    "range": [
+     3,
+     1,
+     3,
+     27
+    ]
+   },
+   "covered": true
+  },
+  {
+   "name": "wave153_less_guard_selector_conditions__decl",
+   "language": "less",
+   "text": ".a when (@x), (@y) and not (@z) { color: red; }\n.outer { .b when (@x) and (@y) { color: blue; } }\n.l when not (@mode = dark) { color: white; }\n",
+   "position": [
+    1,
+    35
+   ],
+   "hover": {
+    "contents": {
+     "kind": "markdown",
+     "value": "Sets the color of an element's text\n\n(Edge 12, Firefox 1, Safari 1, Chrome 1, IE 3, Opera 3)\n\nSyntax: &lt;color&gt;\n\n[MDN Reference](https://developer.mozilla.org/docs/Web/CSS/color)"
+    },
+    "range": [
+     1,
+     35,
+     1,
+     45
     ]
    },
    "covered": true

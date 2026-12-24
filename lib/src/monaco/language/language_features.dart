@@ -113,12 +113,37 @@ class CancellationTokenSource {
 }
 
 /// Selects the languages a provider applies to.
+///
+/// Upstream `LanguageSelector` is `string | LanguageFilter |
+/// ReadonlyArray<...>` (`languageSelector.ts:27`). The port's selector is the
+/// single-filter subset (`language` or `pattern`) plus the filter's
+/// [isBuiltin] flag (`languageSelector.ts:20-24`: "This provider comes from a
+/// builtin extension"). It defaults to `false`, matching upstream
+/// `isBuiltinSelector` returning false for string selectors and filters that
+/// omit the flag (`languageFeatureRegistry.ts:234-244`).
 class LanguageSelector {
-  const LanguageSelector.language(String this.languageId) : pattern = null;
-  const LanguageSelector.pattern(RegExp this.pattern) : languageId = null;
+  const LanguageSelector.language(
+    String this.languageId, {
+    this.isBuiltin = false,
+  }) : pattern = null;
+  const LanguageSelector.pattern(
+    RegExp this.pattern, {
+    this.isBuiltin = false,
+  }) : languageId = null;
 
   final String? languageId;
   final RegExp? pattern;
+
+  /// Upstream `LanguageFilter.isBuiltin`. Builtin providers are de-prioritised
+  /// against non-builtin providers of the same priority, before registration
+  /// time breaks the tie (`languageFeatureRegistry.ts:206-232`).
+  ///
+  /// A host can also pass the flag at registration time through
+  /// [LanguageFeatureRegistry.register]'s `isBuiltin` parameter, mirroring the
+  /// extension host folding `extension.isBuiltin` into every selector filter
+  /// (`extHostTypeConverters.ts:190-206`). The two flags are OR'ed for the
+  /// registration.
+  final bool isBuiltin;
 
   bool matches(String id) {
     if (languageId != null) return languageId == id;
@@ -131,7 +156,8 @@ class _RegisteredProvider<T> {
     this.selector,
     this.provider,
     this.priority,
-    this.order, [
+    this.order,
+    this.isBuiltin, [
     this.label,
   ]);
 
@@ -140,20 +166,28 @@ class _RegisteredProvider<T> {
   final int priority;
   final int order;
 
+  /// Effective builtin flag: [LanguageSelector.isBuiltin] OR the
+  /// registration-level `register(isBuiltin:)` flag. Upstream derives it from
+  /// the selector alone (`isBuiltinSelector`), because the extension host has
+  /// already merged the extension's `isBuiltin` into every filter.
+  final bool isBuiltin;
+
   /// Registration metadata label (upstream
   /// `DocumentSymbolProviderMetadata.label`); null when the host passed none.
   final String? label;
 }
 
 /// One matching provider together with the registration metadata that orders
-/// it (upstream `Entry<T>`: selector `_score` and registration `_time`).
+/// it (upstream `Entry<T>`: selector `_score`, builtin flag and registration
+/// `_time`).
 ///
 /// [priority] is the port's counterpart of the upstream selector score
 /// (`LanguageFeatureRegistry.register(priority:)`); [registrationOrder] is the
 /// monotonically increasing registration sequence (`Entry._time`). Higher
-/// priority sorts first and, for equal priorities, a later registration sorts
-/// first (`LanguageFeatureRegistry._compareByScoreAndTime`,
-/// `languageFeatureRegistry.ts:206-227`).
+/// priority sorts first; for equal priorities a non-builtin provider sorts
+/// before a builtin one, and then a later registration sorts first
+/// (`LanguageFeatureRegistry._compareByScoreAndTime`,
+/// `languageFeatureRegistry.ts:210-232`).
 ///
 /// Consumers that must merge two registries of different provider types into
 /// one upstream-ordered list (the document-symbol hierarchical and legacy
@@ -164,6 +198,7 @@ class LanguageFeatureEntry<T> {
     required this.provider,
     required this.priority,
     required this.registrationOrder,
+    this.isBuiltin = false,
     this.label,
   });
 
@@ -174,6 +209,13 @@ class LanguageFeatureEntry<T> {
 
   /// Registration sequence (`Entry._time`); higher means registered later.
   final int registrationOrder;
+
+  /// Whether the registration is builtin: [LanguageSelector.isBuiltin] or
+  /// `LanguageFeatureRegistry.register(isBuiltin: true)`. Consumers that merge
+  /// several registries into one upstream-ordered list (for example
+  /// `DocumentSymbolService.orderedOutlineProviders`) must apply the same
+  /// score → non-builtin-before-builtin → time comparator to it.
+  final bool isBuiltin;
 
   /// Registration metadata label.
   ///
@@ -204,8 +246,9 @@ class LanguageFeatureRegistry<T> {
   /// their registration times must be comparable across the two instances.
   /// A shared monotonic counter preserves the per-registry relative order
   /// (`providersFor` only needs later-registration-first within a registry)
-  /// and lets the merged outline list break equal-priority ties by later
-  /// registration first, exactly like upstream `_compareByScoreAndTime`.
+  /// and lets the merged outline list break equal-priority ties the same way
+  /// as upstream `_compareByScoreAndTime` (non-builtin before builtin, then
+  /// later registration first).
   static int _registrationClock = 0;
 
   /// Registers [listener] for provider add/remove notifications.
@@ -235,10 +278,18 @@ class LanguageFeatureRegistry<T> {
   }
 
   /// Registers [provider] for [selector]. Higher [priority] wins/comes first.
-  /// Equal priorities are ordered later-registration-first by every selection
-  /// ([providersFor], [highestPriorityGroupFor], [topPriorityProvidersFor]),
-  /// mirroring upstream `LanguageFeatureRegistry._compareByScoreAndTime`
-  /// (`languageFeatureRegistry.ts:206-227`).
+  /// Equal priorities are ordered non-builtin-before-builtin, then
+  /// later-registration-first, by every selection ([providersFor],
+  /// [highestPriorityGroupFor], [topPriorityProvidersFor]), mirroring upstream
+  /// `LanguageFeatureRegistry._compareByScoreAndTime`
+  /// (`languageFeatureRegistry.ts:210-232`).
+  ///
+  /// [isBuiltin] is the registration-level counterpart of upstream
+  /// `LanguageFilter.isBuiltin` (`languageSelector.ts:20-24`) / the extension
+  /// host's `isBuiltin: extension.isBuiltin` when it serializes selectors
+  /// (`extHostTypeConverters.ts:190-206`). It is OR'ed with
+  /// [LanguageSelector.isBuiltin], so either the selector or the registration
+  /// can mark a provider as builtin. Defaults to `false`.
   ///
   /// [label] is optional registration metadata. Upstream's registry has no
   /// such parameter (the document-symbol label lives on the provider as
@@ -253,12 +304,14 @@ class LanguageFeatureRegistry<T> {
     required T provider,
     int priority = 0,
     String? label,
+    bool isBuiltin = false,
   }) {
     final _RegisteredProvider<T> entry = _RegisteredProvider<T>(
       selector,
       provider,
       priority,
       _registrationClock++,
+      selector.isBuiltin || isBuiltin,
       label,
     );
     _entries.add(entry);
@@ -272,14 +325,17 @@ class LanguageFeatureRegistry<T> {
   }
 
   /// All providers matching [languageId], highest priority first. Equal
-  /// priorities are ordered later-registration-first, like upstream
+  /// priorities are ordered non-builtin-before-builtin, then
+  /// later-registration-first, like upstream
   /// `LanguageFeatureRegistry._compareByScoreAndTime`
-  /// (`languageFeatureRegistry.ts:206-227`): a higher `_score` sorts first,
-  /// then a later `_time` sorts first.
+  /// (`languageFeatureRegistry.ts:210-232`): a higher `_score` sorts first,
+  /// then a non-builtin selector, then a later `_time`.
   ///
   /// 1:1: `LanguageFeatureRegistry.orderedGroups(model)[0]` — the providers
-  /// sharing the highest priority. Upstream's semantic-token driver only asks
-  /// that group (`getSemanticTokens.ts:41-44`).
+  /// sharing the highest priority. Upstream buckets groups by `_score` alone
+  /// (`languageFeatureRegistry.ts:136-152`), so builtin de-prioritisation
+  /// orders members inside the bucket but does not split the group. Upstream's
+  /// semantic-token driver only asks that group (`getSemanticTokens.ts:41-44`).
   List<T> highestPriorityGroupFor(String languageId) {
     final List<_RegisteredProvider<T>> matched = _matchingSorted(languageId);
     if (matched.isEmpty) return <T>[];
@@ -291,9 +347,10 @@ class LanguageFeatureRegistry<T> {
   }
 
   /// Matching providers with their ordering metadata, in upstream order
-  /// (`_compareByScoreAndTime`: higher priority first, equal priorities later
-  /// registration first). This is the port counterpart of the entries behind
-  /// upstream `LanguageFeatureRegistry.ordered(model)`.
+  /// (`_compareByScoreAndTime`: higher priority first, equal priorities
+  /// non-builtin before builtin, then later registration first). This is the
+  /// port counterpart of the entries behind upstream
+  /// `LanguageFeatureRegistry.ordered(model)`.
   List<LanguageFeatureEntry<T>> orderedEntriesFor(String languageId) {
     return <LanguageFeatureEntry<T>>[
       for (final _RegisteredProvider<T> entry in _matchingSorted(languageId))
@@ -301,15 +358,17 @@ class LanguageFeatureRegistry<T> {
           provider: entry.provider,
           priority: entry.priority,
           registrationOrder: entry.order,
+          isBuiltin: entry.isBuiltin,
           label: entry.label,
         ),
     ];
   }
 
   /// All providers matching [languageId] in upstream order:
-  /// `LanguageFeatureRegistry.ordered(model)` sorts higher scores first and,
-  /// for equal scores, later registrations first via `_compareByScoreAndTime`
-  /// (`languageFeatureRegistry.ts:206-227`). The port's selector `score`
+  /// `LanguageFeatureRegistry.ordered(model)` sorts higher scores first; for
+  /// equal scores, non-builtin providers before builtin providers, then later
+  /// registrations first via `_compareByScoreAndTime`
+  /// (`languageFeatureRegistry.ts:210-232`). The port's selector `score`
   /// counterpart is the registration [priority].
   List<T> providersFor(String languageId) {
     return <T>[
@@ -319,8 +378,9 @@ class LanguageFeatureRegistry<T> {
   }
 
   /// Providers matching [languageId] that share the highest registered
-  /// priority, in upstream order (equal priorities: later-registration-first,
-  /// per `languageFeatureRegistry.ts:206-227`).
+  /// priority, in upstream order (equal priorities:
+  /// non-builtin-before-builtin, then later-registration-first, per
+  /// `languageFeatureRegistry.ts:210-232`).
   ///
   /// Mirrors upstream `LanguageFeatureRegistry.orderedGroups(model)[0]`, which
   /// only-top-group features rely on (for example
@@ -330,12 +390,12 @@ class LanguageFeatureRegistry<T> {
       highestPriorityGroupFor(languageId);
 
   /// Matching entries in upstream order: `_compareByScoreAndTime`
-  /// (`languageFeatureRegistry.ts:206-227`) sorts by `_score` descending, then
-  /// `_time` descending (later registration first).
-  ///
-  /// The port's explicit [priority] models upstream's selector `score`; there
-  /// is no `isBuiltin` selector flag in this port, so that middle comparator
-  /// step has no counterpart here.
+  /// (`languageFeatureRegistry.ts:210-232`) sorts by `_score` descending, then
+  /// de-prioritises builtin selectors (non-builtin before builtin), then
+  /// `_time` descending (later registration first). The port's explicit
+  /// [priority] models upstream's selector `score`; the builtin step reads the
+  /// effective builtin flag ([LanguageSelector.isBuiltin] or
+  /// `register(isBuiltin:)`).
   List<_RegisteredProvider<T>> _matchingSorted(String languageId) {
     final List<_RegisteredProvider<T>> matched = <_RegisteredProvider<T>>[
       for (final _RegisteredProvider<T> entry in _entries)
@@ -344,6 +404,9 @@ class LanguageFeatureRegistry<T> {
     matched.sort((_RegisteredProvider<T> a, _RegisteredProvider<T> b) {
       final int priority = b.priority.compareTo(a.priority);
       if (priority != 0) return priority;
+      // De-prioritize built-in providers (`languageFeatureRegistry.ts:217-223`).
+      if (a.isBuiltin && !b.isBuiltin) return 1;
+      if (!a.isBuiltin && b.isBuiltin) return -1;
       return b.order.compareTo(a.order);
     });
     return matched;

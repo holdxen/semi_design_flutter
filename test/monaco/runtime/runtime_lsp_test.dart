@@ -27,10 +27,12 @@ import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
 import 'package:semi_design_flutter/src/monaco/language/folding_range.dart';
 import 'package:semi_design_flutter/src/monaco/language/formatting.dart';
 import 'package:semi_design_flutter/src/monaco/language/hover.dart';
+import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
 import 'package:semi_design_flutter/src/monaco/languages/json/json_bindings.dart';
 import 'package:semi_design_flutter/src/monaco/lsp/lsp.dart';
 import 'package:semi_design_flutter/src/monaco/runtime/runtime.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
@@ -51,6 +53,7 @@ class _LspFixture {
     Set<String>? languageIds = const <String>{'dart'},
     LspRestartPolicy restartPolicy = const LspRestartPolicy.disabled(),
     String? workspaceRoot = runtimeWorkspaceRoot,
+    bool isBuiltin = false,
   }) : harness = FakeLspServerHarness(
          capabilities: runtimeLspCapabilities(),
          customize: (FakeLspServer server) {
@@ -68,6 +71,7 @@ class _LspFixture {
           createTransport: harness.createTransport,
           languageIds: languageIds,
           restartPolicy: restartPolicy,
+          isBuiltin: isBuiltin,
           initializationOptions: <String, Object?>{'runtime': true},
           featureOptions: const LspLanguageFeatureOptions(
             formattingOptions: MonacoFormattingOptions(
@@ -1189,6 +1193,190 @@ void main() {
       },
     );
   });
+
+  // Upstream `LanguageFilter.isBuiltin` (`languageSelector.ts:20-24`) is
+  // stamped per extension by the extension host (`extHostTypeConverters.ts:
+  // 190-206`) and folded into every selector filter
+  // (`extHostLanguageFeatures.ts:2243-2245`); equal-priority non-builtin
+  // providers sort ahead of builtin ones (`languageFeatureRegistry.ts:217-223`).
+  // Explicitly attached LSP servers are not builtin extensions by default and
+  // opt in through `MonacoLspServerConfig.isBuiltin` / `attachLspClient(...,
+  // isBuiltin: true)`.
+  group('builtin flag wiring', () {
+    test('MonacoLspServerConfig is non-builtin by default', () async {
+      final _LspFixture it = _LspFixture();
+      addTearDown(it.dispose);
+      it.create(text: dartSource, documentName: 'one.dart');
+      await it.runtime.startLsp();
+      await pumpLsp();
+      await waitFor(() => it.handle.binding.isRegistered);
+
+      expect(it.handle.binding.isBuiltin, isFalse);
+      final List<LanguageFeatureEntry<HoverProvider>> entries = it
+          .runtime
+          .services
+          .hover
+          .registry
+          .orderedEntriesFor('dart');
+      expect(entries, hasLength(1));
+      expect(entries.single.isBuiltin, isFalse);
+      expect(entries.single.priority, 100);
+    });
+
+    test(
+      'MonacoLspServerConfig.isBuiltin: true de-prioritises the LSP providers '
+      'at equal priority',
+      () async {
+        final _LspFixture it = _LspFixture(isBuiltin: true);
+        addTearDown(it.dispose);
+        it.create(text: dartSource, documentName: 'one.dart');
+        // A non-builtin provider registered before the client starts; the LSP
+        // providers register later but must still sort after it.
+        it.runtime.services.hover.registry.register(
+          selector: const LanguageSelector.language('dart'),
+          provider: const _FixedHover(),
+          priority: 100,
+        );
+        await it.runtime.startLsp();
+        await pumpLsp();
+        await waitFor(() => it.handle.binding.isRegistered);
+
+        expect(it.handle.binding.isBuiltin, isTrue);
+        final List<LanguageFeatureEntry<HoverProvider>> entries = it
+            .runtime
+            .services
+            .hover
+            .registry
+            .orderedEntriesFor('dart');
+        expect(entries, hasLength(2));
+        expect(entries.first.provider, isA<_FixedHover>());
+        expect(entries.first.isBuiltin, isFalse);
+        expect(entries.first.priority, 100);
+        expect(entries.last.provider, isA<LspHoverProvider>());
+        expect(entries.last.isBuiltin, isTrue);
+        expect(entries.last.priority, 100);
+      },
+    );
+
+    test(
+      'attachLspClient(isBuiltin: true) marks adopted providers builtin',
+      () async {
+        final FakeLspServerHarness harness = FakeLspServerHarness(
+          capabilities: runtimeLspCapabilities(),
+          customize: registerRuntimeLspHandlers,
+        );
+        final MonacoLanguageRuntime runtime = MonacoLanguageRuntime(
+          options: const MonacoLanguageRuntimeOptions(
+            workspaceRoot: runtimeWorkspaceRoot,
+          ),
+        );
+        final MonacoEditorController controller = runtime.createController(
+          text: dartSource,
+          languageId: 'dart',
+          documentName: 'one.dart',
+        );
+        final LspClient client = LspClient(
+          id: 'external-builtin',
+          createTransport: harness.createTransport,
+          markerService: runtime.markerService,
+          restartPolicy: const LspRestartPolicy.disabled(),
+          initializeTimeout: const Duration(seconds: 2),
+          shutdownTimeout: const Duration(seconds: 2),
+          defaultRequestTimeout: const Duration(seconds: 2),
+        );
+        addTearDown(() async {
+          await runtime.dispose();
+          controller.dispose();
+          await client.dispose();
+          await harness.closeAll();
+        });
+
+        final MonacoLspClientHandle handle = runtime.attachLspClient(
+          client,
+          languageIds: <String>{'dart'},
+          isBuiltin: true,
+        );
+        expect(handle.binding.isBuiltin, isTrue);
+        expect(handle.binding.isRegistered, isFalse);
+
+        await runtime.startLsp();
+        await pumpLsp();
+        await waitFor(
+          () => handle.binding.isRegistered,
+          description: 'external builtin client registers providers',
+        );
+        final LanguageFeatureEntry<HoverProvider> entry = runtime
+            .services
+            .hover
+            .registry
+            .orderedEntriesFor('dart')
+            .single;
+        expect(entry.provider, isA<LspHoverProvider>());
+        expect(entry.isBuiltin, isTrue);
+        expect(entry.priority, 100);
+      },
+    );
+
+    test('attachLspClient defaults to non-builtin', () async {
+      final FakeLspServerHarness harness = FakeLspServerHarness(
+        capabilities: runtimeLspCapabilities(),
+        customize: registerRuntimeLspHandlers,
+      );
+      final MonacoLanguageRuntime runtime = MonacoLanguageRuntime(
+        options: const MonacoLanguageRuntimeOptions(
+          workspaceRoot: runtimeWorkspaceRoot,
+        ),
+      );
+      final MonacoEditorController controller = runtime.createController(
+        text: dartSource,
+        languageId: 'dart',
+        documentName: 'one.dart',
+      );
+      final LspClient client = LspClient(
+        id: 'external',
+        createTransport: harness.createTransport,
+        markerService: runtime.markerService,
+        restartPolicy: const LspRestartPolicy.disabled(),
+        initializeTimeout: const Duration(seconds: 2),
+        shutdownTimeout: const Duration(seconds: 2),
+        defaultRequestTimeout: const Duration(seconds: 2),
+      );
+      addTearDown(() async {
+        await runtime.dispose();
+        controller.dispose();
+        await client.dispose();
+        await harness.closeAll();
+      });
+
+      final MonacoLspClientHandle handle = runtime.attachLspClient(
+        client,
+        languageIds: <String>{'dart'},
+      );
+      expect(handle.binding.isBuiltin, isFalse);
+      await runtime.startLsp();
+      await pumpLsp();
+      await waitFor(() => handle.binding.isRegistered);
+      expect(
+        runtime.services.hover.registry
+            .orderedEntriesFor('dart')
+            .single
+            .isBuiltin,
+        isFalse,
+      );
+    });
+  });
+}
+
+/// Minimal non-builtin hover provider used to observe equal-priority ordering.
+class _FixedHover implements HoverProvider {
+  const _FixedHover();
+
+  @override
+  Future<MonacoHover?> provideHover(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => const MonacoHover(contents: 'fixed');
 }
 
 /// True when both JSON modes still have their providers registered.

@@ -203,6 +203,38 @@ void main() {
     );
   });
 
+  test(
+    'toResolvedTemplateString keeps a transform on a backfilled placeholder',
+    () {
+      // `fillInIncompletePlaceholder` copies `${1:a}`'s children into the
+      // transform placeholder of the same index (upstream
+      // `snippetParser.ts:676-730`).
+      // Snippet syntax has no `${1:a/transform/}` form — the parser reads the
+      // slash as default text, upstream's parser included — so the applyEdits
+      // transport serialization writes a backfilled transform placeholder
+      // without its copied children; re-parsing the serialized template
+      // backfills them from the place that supplied the default and keeps the
+      // transform. Without this, `SnippetSession.applyEdits` lost the transform
+      // (and its Tab-move multiline re-indentation) for templates like upstream
+      // #103818 `'${1:a}-${1/(.*)/\n\t$1/}$0'`.
+      final Snippet parsed = SnippetParser.parse(
+        r'${1:a}-${1/(.*)/' '\n\t' r'$1/}$0',
+      );
+      expect(parsed.text, 'a-a');
+      expect(parsed.tabStops.length, 3);
+      expect(parsed.tabStops[1].transform, isNotNull);
+      final String serialized = parsed.toResolvedTemplateString();
+      // Format-string group references serialize in their `${1}` form.
+      expect(serialized, r'${1:a}-${1/(.*)/' '\n\t' r'${1}/}$0');
+
+      final Snippet reparsed = SnippetParser.parse(serialized);
+      expect(reparsed.text, 'a-a');
+      expect(reparsed.tabStops.length, 3);
+      expect(reparsed.tabStops[1].transform, isNotNull);
+      expect(reparsed.tabStops[1].transform!.pattern, '(.*)');
+      expect(reparsed.tabStops[1].transform!.resolve('bbb'), '\n\tbbb');
+    },
+  );
 
   test('tab stops carry the placeholder text range and default', () {
     // Derived from upstream "TextmateSnippet#offset" (`te$1xt`) and

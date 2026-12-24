@@ -46,9 +46,13 @@
 //   MONACO_CHECKOUT=/path/to/monaco-editor node .../capture_scss_less_symbols_folding.mjs
 //
 // All coordinates are 1-based (upstream LSP ranges are 0-based and shifted
-// +1). `covered: true` cases are exact-parity expectations for the Dart port;
-// `covered: false` cases document known deviations with a `note` and the Dart
-// test asserts that the port still differs from upstream.
+// +1). `covered: true` cases are exact-parity expectations for the Dart port.
+// `covered: false` is still understood by the test (a documented deviation
+// with a `note`), but since wave151 every captured symbol / folding case is
+// `covered: true`: the three keyframes parser-level deviations recorded in
+// wave140 (`@keyframes #{$name}`, malformed `@keyframes;` and CSS
+// `@keyframes { ... }` resync) were closed by porting upstream
+// `_parseKeyframe` identifier + `[CurlyR]` resync / `_parseBody` recovery.
 
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -780,16 +784,24 @@ b { color: blue; }
   },
 
   // -------------------------------------------------------------------------
-  // Known symbol deviations (parser-level, documented; port still differs).
+  // Wave151: keyframes identifiers and missing-identifier recovery.
+  // The first three cases were wave140's documented deviations; the port now
+  // matches upstream for all of them:
+  //   * SCSS `_parseIdent` keyframe identifier: `#{...}` interpolation is part
+  //     of the identifier span (`@keyframes #{$name}` symbol name + selection);
+  //   * a missing `_parseKeyframeIdent` fails with `css-identifierexpected`
+  //     at the first token after the at-keyword and resyncs `[CurlyR]`
+  //     token-by-token (no brace nesting), consuming the first `}` — so
+  //     `@keyframes;` spans the following ruleset and CSS `@keyframes { ... }`
+  //     ends at the first keyframe selector's `}`, leaving the outer `}` to
+  //     stylesheet recovery;
+  //   * a parsed identifier must be followed by `{`, else
+  //     `css-lcurlyexpected` + `[CurlyR, SemiColon]` resync.
+  // All cases are exact-parity fixtures (`covered: true`).
   // -------------------------------------------------------------------------
   {
     name: 'scss_keyframes_interpolation_name',
     language: 'scss',
-    covered: false,
-    note:
-      'Upstream SCSS accepts an interpolated `@keyframes #{$name}` identifier. ' +
-      'The port SCSS/LESS generic at-rule prelude parser stops at the ' +
-      'interpolation `{` and parses `$name` as a body variable declaration.',
     text: `$name: fade;
 @keyframes #{$name} {
   from { opacity: 0; }
@@ -799,12 +811,6 @@ b { color: blue; }
   {
     name: 'scss_keyframes_without_identifier_recovery',
     language: 'scss',
-    covered: false,
-    note:
-      'Upstream `@keyframes;` with no identifier finishes the Keyframe node and ' +
-      'resyncs to the next `}` (so its range spans the following ruleset). The ' +
-      'port generic at-rule parser finishes at the semicolon and parses the next ' +
-      'ruleset independently.',
     text: `@keyframes;
 .b { color: red; }
 `,
@@ -812,17 +818,82 @@ b { color: blue; }
   {
     name: 'css_keyframes_without_identifier_recovery',
     language: 'css',
-    covered: false,
-    note:
-      'Upstream CSS `@keyframes { ... }` with no identifier finishes the ' +
-      'Keyframe node with IdentifierExpected and resyncs to the `}` of the ' +
-      'first keyframe selector (range ends at line 6 col 23), while the port ' +
-      'CSS parser consumes the whole block (range includes the closing `}`). ' +
-      'The symbol name/selection (`@keyframes `, zero-width at the at-rule) ' +
-      'match; only the range differs.',
     text: `@keyframes {
   from { opacity: 0; }
 }
+`,
+  },
+  {
+    name: 'scss_keyframes_interpolation_prefix',
+    language: 'scss',
+    text: `$name: fade;
+@keyframes spin-#{$name} {
+  from { opacity: 0; }
+}
+`,
+  },
+  {
+    name: 'scss_keyframes_interpolation_multiple',
+    language: 'scss',
+    text: `$a: x; $b: y;
+@keyframes #{$a}-#{$b} {
+  from { opacity: 0; }
+}
+`,
+  },
+  {
+    name: 'scss_keyframes_without_identifier_block',
+    language: 'scss',
+    text: `@keyframes {
+  from { opacity: 0; }
+}
+`,
+  },
+  {
+    name: 'scss_keyframes_without_identifier_nested',
+    language: 'scss',
+    text: `@keyframes;
+.b { .c { color: red; } }
+`,
+  },
+  {
+    name: 'scss_keyframes_without_identifier_two_rules',
+    language: 'scss',
+    text: `@keyframes;
+.b { color: red; }
+.c { color: blue; }
+`,
+  },
+  {
+    name: 'less_keyframes_without_identifier_recovery',
+    language: 'less',
+    text: `@keyframes;
+.b { color: red; }
+`,
+  },
+  {
+    name: 'less_keyframes_without_identifier_block',
+    language: 'less',
+    text: `@keyframes {
+  from { opacity: 0; }
+}
+`,
+  },
+  {
+    name: 'css_keyframes_without_identifier_semi',
+    language: 'css',
+    text: `@keyframes;
+.b { color: red; }
+`,
+  },
+  {
+    name: 'css_keyframes_without_identifier_two_rules',
+    language: 'css',
+    text: `@keyframes {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.c { color: red; }
 `,
   },
   {
@@ -1255,8 +1326,9 @@ const reference = {
       'SCSS/LESS @media symbols use the upstream Medialist text: leading/trailing comments and whitespace are excluded from the name and selection range; an empty prelude still yields "@media " with selection at the "{" (or ";" when there is no block).',
       'LESS lookup variable declarations (@map[a]: value;) expose upstream Variable.getName()/getText() ranges that stop before the final "]": name and selection range are "@map[a" / "@map[a][b".',
       'Folding uses services/cssFolding.js and the SCSS/LESS scanners: braces, SCSS "InterpolationFunction" (#{), block comments, /* #region */ markers, and (SCSS/LESS only) "// #region" / "// #endregion" line-comment markers; CSS does not treat "//" as a comment. Range limiting, sort order and overlap removal match upstream.',
-      'covered:true fixtures are exact-parity expectations for the Dart port; covered:false fixtures record known parser-level deviations with a note (the Dart test asserts the port still differs).',
-      'wave140 implements the SCSS/LESS document-symbols + folding-range surface over the existing css_scss_less_parser AST, including keyframe percentage selectors (50% / 0%, 100%, comma lists) for SCSS/LESS symbols and the // #region / // #endregion folding markers. Reference totals: 43 symbol cases (40 covered, 3 documented parser-level deviations: interpolated @keyframes name, and malformed @keyframes recovery in SCSS/LESS and CSS) and 30 folding cases (all covered). LESS @page :first and a $variable inside a LESS mixin body now match upstream via the variable/mixin symbol collectors; they are covered parity cases.',
+      'covered:true fixtures are exact-parity expectations for the Dart port; covered:false fixtures would record known parser-level deviations with a note (the Dart test asserts the port still differs). Wave151 promoted the last three symbol deviations to covered:true, so every captured symbol and folding case is exact parity now.',
+      'wave140 implements the SCSS/LESS document-symbols + folding-range surface over the existing css_scss_less_parser AST, including keyframe percentage selectors (50% / 0%, 100%, comma lists) for SCSS/LESS symbols and the // #region / // #endregion folding markers. LESS @page :first and a $variable inside a LESS mixin body now match upstream via the variable/mixin symbol collectors; they are covered parity cases.',
+      'wave151 closes the wave140 keyframes parser-level deviations by porting upstream cssParser._parseKeyframe/SCSSParser._parseKeyframeIdent/LESSParser._parseKeyframeIdent: SCSS identifiers include interpolation pieces (`@keyframes #{$name}`, `spin-#{$name}`, `#{$a}-#{$b}`) as one symbol name/selection range; a missing identifier reports css-identifierexpected at the first token after the at-keyword and resyncs [CurlyR] token-by-token consuming the first `}`, so `@keyframes;` spans the following ruleset and `@keyframes { ... }` ends at the first keyframe selector `}` (leaving the outer `}` to stylesheet recovery); a parsed identifier must be followed by `{` or css-lcurlyexpected is reported and [CurlyR, SemiColon] resynced. The capture now covers those shapes plus additional SCSS/LESS/CSS recovery variants; all symbol and folding cases are covered:true.',
     ],
   },
   symbolCases: captureSymbols(),

@@ -56,10 +56,13 @@ class MonacoLanguageRuntimeOptions {
     this.jsonMarkerOwner,
     this.jsoncMarkerOwner,
     this.jsonPriority = 0,
+    this.jsonBuiltin = true,
+    this.jsoncBuiltin = true,
     this.jsonDocumentSymbolLabel,
     this.jsoncDocumentSymbolLabel,
     this.documentSymbolLabelResolver,
     this.cssPriority = 0,
+    this.cssBuiltin = true,
     this.enableCssDocumentLinks = true,
     this.cssImportAliases = const <String, String>{},
     this.cssFileSystemProvider,
@@ -125,6 +128,28 @@ class MonacoLanguageRuntimeOptions {
   /// `0`; LSP providers register at [lspPriority] = `100` and win).
   final int jsonPriority;
 
+  /// Whether the built-in `json` providers carry the builtin selector flag
+  /// (`LanguageFilter.isBuiltin`, `languageSelector.ts:20-24`).
+  ///
+  /// Upstream's `json-language-features` is a builtin extension, so the
+  /// extension host stamps `isBuiltin: extension?.isBuiltin` into every
+  /// document selector it registers (`extHostTypeConverters.ts:190-206`,
+  /// `extHostLanguageFeatures.ts:2243-2245`) and equal-priority non-builtin
+  /// JSON providers sort ahead of it (`languageFeatureRegistry.ts:217-223`).
+  /// The runtime's in-process JSON mode stands in for that builtin extension,
+  /// so the default is `true`.
+  ///
+  /// Upstream has no per-provider opt-out: the flag comes from extension
+  /// metadata. The port exposes this host-level flag so a host reusing the
+  /// mode to model a non-builtin JSON extension can pass `false`.
+  final bool jsonBuiltin;
+
+  /// Whether the built-in `jsonc` providers carry the builtin selector flag.
+  /// `json` and `jsonc` come from the same upstream builtin extension
+  /// (`json-language-features`), so this defaults to `true` like
+  /// [jsonBuiltin].
+  final bool jsoncBuiltin;
+
   /// Host-supplied outline label for the built-in `json` document-symbol
   /// provider, i.e. the port's `(metadata.label) || _extLabel(extension)`
   /// result of the `json-language-features` extension
@@ -173,6 +198,21 @@ class MonacoLanguageRuntimeOptions {
   /// providers (design default `0`; LSP providers register at [lspPriority] =
   /// `100` and win overlapping links).
   final int cssPriority;
+
+  /// Whether the built-in CSS/SCSS/LESS document-link providers carry the
+  /// builtin selector flag (`LanguageFilter.isBuiltin`,
+  /// `languageSelector.ts:20-24`).
+  ///
+  /// Upstream's `css-language-features` is a builtin extension, so the
+  /// extension host stamps `isBuiltin: extension?.isBuiltin` into its document
+  /// selectors (`extHostTypeConverters.ts:190-206`,
+  /// `extHostLanguageFeatures.ts:2243-2245`); equal-priority non-builtin
+  /// document-link providers sort ahead of them
+  /// (`languageFeatureRegistry.ts:217-223`). The default is `true`. Upstream
+  /// has no per-provider opt-out: the flag comes from extension metadata. The
+  /// port exposes this host-level flag so a host reusing these providers to
+  /// model a non-builtin CSS extension can pass `false`.
+  final bool cssBuiltin;
 
   /// Register the built-in `css` / `scss` / `less` document-link providers
   /// (`CssDocumentLinkProvider` through `CssDocumentLinksRuntimeBinding`)
@@ -280,6 +320,7 @@ class MonacoLspServerConfig {
     this.clientName = 'semi_design_flutter',
     this.clientVersion,
     this.documentSymbolLabel,
+    this.isBuiltin = false,
     this.restartPolicy = const LspRestartPolicy(),
     this.initializeTimeout = const Duration(seconds: 15),
     this.shutdownTimeout = const Duration(seconds: 2),
@@ -329,6 +370,20 @@ class MonacoLspServerConfig {
   /// an empty string is kept (and falls through to that resolver/structural
   /// label like `'' || x`).
   final String? documentSymbolLabel;
+
+  /// Whether the language server extension is builtin, i.e. the port's half of
+  /// upstream `LanguageFilter.isBuiltin` (`languageSelector.ts:20-24`) as the
+  /// extension host stamps it from `IExtensionDescription.isBuiltin`
+  /// (`extHostTypeConverters.ts:190-206`, `extHostLanguageFeatures.ts:2243-2245`).
+  ///
+  /// An explicitly attached LSP server is not a builtin extension by default;
+  /// a host embedding a builtin server (such as VS Code's builtin
+  /// `json-language-features` / `css-language-features` /
+  /// `html-language-features` servers) passes `true` so its providers are
+  /// de-prioritised against equal-priority non-builtin providers
+  /// (`languageFeatureRegistry.ts:217-223`). Forwarded to
+  /// [LspLanguageFeatureBinding.isBuiltin].
+  final bool isBuiltin;
 
   /// Reconnect policy for unexpected disconnects (default enabled with
   /// `[0.5s, 1s, 2s, 4s, 8s]`). Use `const LspRestartPolicy.disabled()` to

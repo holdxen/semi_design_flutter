@@ -154,7 +154,10 @@ class Snippet {
   /// `SnippetSession.applyEdits`' template merge (upstream parses the edit
   /// fragments into one marker tree and never loses flags; this port
   /// serializes and re-parses, where upstream `toTextmateString` would drop
-  /// everything except `i`/`g`).
+  /// everything except `i`/`g`). A transform placeholder whose default
+  /// children were copied from another placeholder of the same index is
+  /// written without those children (`${1/…/}`), because `${1:a/…/}` is
+  /// default text for the snippet parser; re-parsing backfills them again.
   final String? transportTextmateString;
 
   /// Serialization used by `SnippetSession.applyEdits`' template merge: like
@@ -165,7 +168,9 @@ class Snippet {
   /// (`snippetSession.ts:636-647`), so an already resolved variable is a
   /// `Text` child (`snippetParser.ts:496-505`) and is never re-resolved when a
   /// later fragment is parsed; materializing it keeps that property across
-  /// this port's serialize-and-reparse merge.
+  /// this port's serialize-and-reparse merge. Backfilled transform
+  /// placeholders use [transportTextmateString]'s parseable
+  /// `${index/…/}` form so the transform survives the re-parse.
   final String? resolvedTemplateString;
 
   /// The marker tree as parsed, before variable resolution and before
@@ -1342,6 +1347,17 @@ class _Placeholder extends _TransformableMarker {
 
   final int index;
 
+  /// Whether this placeholder's children were copied from another placeholder
+  /// of the same index by `fillInIncompletePlaceholder` (upstream
+  /// `snippetParser.ts:676-730`). The snippet syntax has no form for a
+  /// placeholder carrying both default children and a transform (`${1:a/.../}`
+  /// is literal default text for the parser, upstream's included), so the
+  /// transport serializations preserved by [preserveTransformFlags] write a
+  /// backfilled transform placeholder without its copied children; re-parsing
+  /// the merged template backfills them from the placeholder that supplied the
+  /// default and keeps the transform.
+  bool _backfilledChildren = false;
+
   bool get isFinalTabstop => index == 0;
 
   _Choice? get choice {
@@ -1364,6 +1380,14 @@ class _Placeholder extends _TransformableMarker {
       return '\$$index';
     } else if (_children.isEmpty) {
       return '\${$index$transformString}';
+    } else if (preserveTransformFlags &&
+        transform != null &&
+        _backfilledChildren &&
+        choice == null) {
+      // `${1:a/.../}` cannot be re-parsed as a transform (it is default text,
+      // like upstream); the originating placeholder is still in the tree and
+      // supplies the default through the backfill pass on re-parse.
+      return '\${$index$transformString}';
     } else if (choice != null) {
       return '\${$index|${choice!.toTextmateString(preserveTransformFlags: preserveTransformFlags, resolvedVariablesAsText: resolvedVariablesAsText)}|$transformString}';
     } else {
@@ -1375,6 +1399,7 @@ class _Placeholder extends _TransformableMarker {
   _Marker clone() {
     final _Placeholder copy = _Placeholder(index);
     copy.transform = transform;
+    copy._backfilledChildren = _backfilledChildren;
     for (final _Marker child in _children) {
       copy.appendChild(child.clone());
     }
@@ -1816,7 +1841,8 @@ class _SnippetParser {
           placeholderDefaultValues[placeholder.index];
       if (defaultValues == null) return;
       final _Placeholder clone = _Placeholder(placeholder.index)
-        ..transform = placeholder.transform;
+        ..transform = placeholder.transform
+        .._backfilledChildren = true;
       for (final _Marker child in defaultValues) {
         final _Marker newChild = child.clone();
         clone.appendChild(newChild);

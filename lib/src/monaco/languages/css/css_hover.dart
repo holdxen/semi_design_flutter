@@ -38,20 +38,29 @@
 // renders a single markdown string for this package's `MonacoHover.contents`
 // (the existing hover provider interface only carries one string).
 //
-// Wave142 oracle: `reference/upstream_scss_less_hover_reference.json` (284
-// cases: 280 covered parity + 4 documented parser-shape deviations; captured
-// by `tools/capture_scss_less_hover.mjs` and asserted in
-// `css_scss_less_hover_upstream_test.dart`).
+// Wave142 oracle: `reference/upstream_scss_less_hover_reference.json` (303
+// cases, all covered parity: 16 CSS sanity + 192 SCSS + 95 LESS; captured by
+// `tools/capture_scss_less_hover.mjs` and asserted in
+// `css_scss_less_hover_upstream_test.dart`). Wave147 closed the last four
+// parser-shape deviations, so there are no `covered:false` hover cases.
 //
-// Documented deviations:
-//   * upstream parses `:hover`/`::before` through a `SimpleSelector` node; this
-//     parser always exposes the enclosing `CssSelector`, so the selector
-//     printing wins (as in upstream CSS documents, where the `Selector` branch
-//     breaks first); pseudo-class/pseudo-element data hover
-//     (`PseudoSelector` branch) is therefore not reachable and not ported;
-//   * the port's SCSS parser splits some interpolated selectors differently
-//     and keeps `$a`-prefixed attribute selectors / `&-#{$x}` suffixes as
-//     parser-shape gaps; see the reference's `covered:false` cases.
+// Upstream dead code (not a port gap): the `NodeType.PseudoSelector` data
+// branch in CSSHover.doHover is unreachable for CSS/SCSS/LESS in
+// vscode-css-languageservice 6.2.14. `_tryParsePseudoIdentifier()` (the only
+// creator of `PseudoSelector` nodes) is called only from `_parsePseudo()`,
+// which is reached only through `_parseSimpleSelectorBody()` ->
+// `_parseSimpleSelector()`; SCSS `@extend` attaches that `SimpleSelector`
+// directly to `ExtendsReference`, every other parse path wraps it in a
+// `Selector`. `getNodePath` is top-down and CSSHover handles and `break`s on
+// `Selector` / `SimpleSelector` before reaching the pseudo branch, so a
+// cursor on `:hover` / `::before` always hovers as selector printing
+// (HTML skeleton + specificity, selector range), never as pseudo-class data
+// with the pseudo node range. All 303 reference cases (including
+// `scss_ampersand_forms__pseudo`, `scss_extend_targets__compound_pseudo`,
+// `less_nested_selectors__hover`) and a full position sweep of CSS/SCSS/LESS
+// pseudo-selector probes place a Selector or SimpleSelector before every
+// PseudoSelector node in the path. The branch is therefore intentionally not
+// ported; wave151 records this proof in `css_scss_less_hover_upstream_test.dart`.
 //
 // Pure Dart: `CssParseResult`, `Range`, `Position`; no Flutter, no controller,
 // no `Document`.
@@ -186,6 +195,55 @@ class CssHoverComputer {
       if (node is CssAtRule &&
           parsed.language == CssLanguage.scss &&
           node.lowerName == 'at-root') {
+        // Upstream's node path at offsets after the at-root selector (the
+        // body braces, spaces between the selector and `{`, closing braces)
+        // never hits the `Selector` node, so no hover is produced there. The
+        // port's tolerant at-rule branch would otherwise run for every offset
+        // inside the at-rule span.
+        if (offset > cssAtRootRangeEnd(parsed, node)) continue;
+        final List<CssNode> atRootSelectors = _atRootSelectorWrappers(node);
+        if (atRootSelectors.length > 1) {
+          // Comma-separated at-root selectors (`@at-root .a, .b`): upstream
+          // models each trailing selector as its own `Selector` node, so the
+          // hover range/markup is per selector (offset inside the first ->
+          // `@at-root .a`; inside a later selector -> that selector alone;
+          // whitespace between selectors -> no hover).
+          CssNode? target;
+          for (final CssNode wrapper in atRootSelectors) {
+            if (wrapper.start <= offset && offset <= wrapper.end) {
+              target = wrapper;
+              break;
+            }
+          }
+          if (target == null) continue;
+          final bool first = identical(target, atRootSelectors.first);
+          final CssSelectorMarkup? markup = first
+              ? cssAtRootSelectorMarkup(
+                  parsed,
+                  node,
+                  mediaText: mediaText,
+                  selectorEnd: target.end,
+                )
+              : cssSelectorTextToMarkup(
+                  parsed,
+                  parsed.text.substring(target.start, target.end),
+                  target.start,
+                );
+          if (markup == null) {
+            hover = CssHover.markedStrings(
+              markedStrings: const <CssHoverMarkedString>[],
+              range: _rangeForOffsets(document, target.start, target.end),
+            );
+          } else {
+            hover = _markedStringsHover(
+              markup,
+              document,
+              target.start,
+              target.end,
+            );
+          }
+          continue;
+        }
         final CssSelectorMarkup? markup = cssAtRootSelectorMarkup(
           parsed,
           node,
@@ -277,11 +335,31 @@ class CssHoverComputer {
         }
         continue;
       }
-      // Upstream's `PseudoSelector` data branch is unreachable for plain CSS
-      // documents (the `Selector` branch breaks first), and the port's
-      // parser stores pseudo selectors inside the enclosing `CssSelector`.
+      // Upstream's `PseudoSelector` data branch is dead code in 6.2.14:
+      // `PseudoSelector` nodes only exist below a `SimpleSelector` (and
+      // normally a `Selector` too), and CSSHover handles / breaks on those
+      // ancestors first (selector printing wins). The port's parser stores
+      // pseudo selectors inside the enclosing `CssSelector`, which takes the
+      // same branch. No reachable hover behavior differs.
     }
     return hover;
+  }
+
+  /// The synthetic at-root selector wrappers attached by the SCSS/LESS parser
+  /// (a `Nodelist` of `compoundSelector` wrappers when the trailing selector
+  /// parsed cleanly, or direct fallback wrappers for malformed headers).
+  List<CssNode> _atRootSelectorWrappers(CssAtRule atRule) {
+    for (final CssNode child in atRule.children) {
+      if (child.type == CssNodeType.nodelist) {
+        final List<CssNode> wrappers = child.children
+            .where((CssNode c) => c.type == CssNodeType.compoundSelector)
+            .toList();
+        if (wrappers.isNotEmpty) return wrappers;
+      }
+    }
+    return atRule.children
+        .where((CssNode c) => c.type == CssNodeType.compoundSelector)
+        .toList();
   }
 
   CssHover _markedStringsHover(

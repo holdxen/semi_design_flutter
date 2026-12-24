@@ -50,8 +50,12 @@
 //     properties/values/selectors, LESS selector names) and `%placeholder`
 //     rule symbols / `@extend` current-word replace ranges; the
 //     `scssCompletionThrows` section records the two upstream `@content(...)`
-//     calls that throw `func.getIdentifier is not a function` (the port
-//     returns an empty list there as a documented deviation).
+//     calls that throw `func.getIdentifier is not a function`; wave151 makes
+//     `CssCompletion.complete` throw `CssCompletionException` with the same
+//     message at exactly those argument offsets (the port now matches the
+//     upstream crash; non-throwing completion *inside* complete `@content`
+//     arguments — interpolation variables / `var()` custom properties — stays
+//     the documented "arguments are not completed" deviation).
 //   * wave133: LESS `@{...}` in declaration values (`width: foo-@{x|}`,
 //     `width: @{x|}`): the expression ends before the interpolation and the
 //     declaration-block missing-semicolon resync skips it up to the next
@@ -60,7 +64,9 @@
 //     (current word replace range) rather than the property list. Empty
 //     `@content(|)` / `@content()|` / `@content( | )` arguments yield no
 //     items upstream (no throw); only a complete variable/literal argument
-//     throws (still captured in `scssCompletionThrows`).
+//     throws (still captured in `scssCompletionThrows`; wave151 closes the
+//     port's empty-list deviation there by reproducing the upstream
+//     `CssCompletionException`).
 //   * wave134: LESS `${...}` in declaration / variable-declaration values
 //     (`width: foo-${x|}` / `width: ${x|}` mirror `@{...}`; `@y: foo-${x|}`
 //     completes as a Ruleset selector list because `${x}` is parsed as a
@@ -917,13 +923,11 @@ void main() {
         completeMarked(r'@mixin foo($x: 1) { @content($x, |); }').items,
         isEmpty,
       );
-      // Upstream throws on a *complete* variable argument (`@content($x|)`:
-      // `func.getIdentifier is not a function`); the port returns an empty
-      // list instead of reproducing that crash.
-      expect(
-        completeMarked('@mixin foo(\$x: 1) { @content(\$x|); }').items,
-        isEmpty,
-      );
+      // A *complete* argument (variable, literal, expression, named argument,
+      // function call at its first character) throws upstream
+      // `func.getIdentifier is not a function`; wave151 reproduces that with
+      // `CssCompletionException` (see the wave151 crash-parity group below).
+      // The empty argument shapes above remain non-throwing empty lists.
     });
   });
 
@@ -1429,20 +1433,151 @@ void main() {
 
     for (final Map<String, dynamic> entry in referenceScssCompletionThrows()) {
       test(
-        '${entry['name']}: port returns an empty list instead of throwing',
+        '${entry['name']}: port throws the same TypeError message',
         () {
           final String text = entry['text'] as String;
           final List<int> position = (entry['position'] as List<dynamic>)
               .cast<int>();
-          final CssCompletionList list = scssService.completion(
-            text,
-            Position(position[0], position[1]),
+          expect(
+            () => scssService.completion(
+              text,
+              Position(position[0], position[1]),
+            ),
+            throwsA(
+              isA<CssCompletionException>().having(
+                (CssCompletionException e) => e.message,
+                'message',
+                'func.getIdentifier is not a function',
+              ),
+            ),
           );
-          expect(list.items, isEmpty);
-          expect(list.isIncomplete, isFalse);
         },
       );
     }
+  });
+
+  group('wave151 SCSS @content argument crash parity', () {
+    // Upstream `doComplete` reaches `getCompletionsForFunctionArgument(arg,
+    // func)` for an argument node whose nearest non-Nodelist parent is
+    // `MixinContentReference` (no `getIdentifier`): a TypeError. Because
+    // `getNodeAtOffset` treats node ends as inclusive, the crash zone is each
+    // parsed argument's `[start, end]` range. A nested `Function` (offset past
+    // its name) or `Interpolation` (offset past `#`) is handled first and
+    // returns normally (`offset > node.offset` short-circuit), as do offsets
+    // outside every argument (whitespace between arguments, after `)`).
+    CssCompletionList completeMarked(String marked) {
+      final int index = marked.indexOf('|');
+      final String text =
+          marked.substring(0, index) + marked.substring(index + 1);
+      final String before = marked.substring(0, index);
+      final int line = '\n'.allMatches(before).length + 1;
+      final int column = index - before.lastIndexOf('\n');
+      return scssService.completion(text, Position(line, column));
+    }
+
+    test('throws at complete argument positions', () {
+      for (final String marked in <String>[
+        '@mixin foo(\$x: 1) { @content(\$|x); }',
+        '@mixin foo(\$x: 1) { @content(\$x|); }',
+        '@mixin foo { @content(|1); }',
+        '@mixin foo { @content(1|); }',
+        '@mixin foo { @content(red|); }',
+        '@mixin foo { @content(10px|); }',
+        '@mixin foo { @content("str|"); }',
+        '@mixin foo { @content(1 + |2); }',
+        '@mixin foo { @content(\$x: |1); }',
+        '@mixin foo { @content(|1, 2); }',
+        '@mixin foo { @content(1|, 2); }',
+        '@mixin foo { @content(1, |2); }',
+        '@mixin foo { @content(1, 2|); }',
+        '@mixin foo { @content(\$x| , 2); }',
+        '@mixin foo { @content(|rgb(1, 2, 3)); }',
+        '@mixin foo { @content(|var(--x)); }',
+        '\$v: 1;\n@mixin foo { @content(|#{\$v}); }',
+      ]) {
+        expect(
+          () => completeMarked(marked),
+          throwsA(
+            isA<CssCompletionException>().having(
+              (CssCompletionException e) => e.message,
+              'message',
+              'func.getIdentifier is not a function',
+            ),
+          ),
+          reason: marked,
+        );
+      }
+      // The same 1-based LSP position as the captured throw fixtures.
+      expect(
+        () => scssService.completion(
+          '@mixin foo { @content(1); }',
+          Position(1, 23),
+        ),
+        throwsA(isA<CssCompletionException>()),
+      );
+    });
+
+    test('still returns without throwing outside argument nodes', () {
+      for (final String marked in <String>[
+        // Name / opening paren / empty argument lists / empty slots.
+        '@mixin foo { @content(|); }',
+        '@mixin foo { @content()|; }',
+        '@mixin foo { @content( | ); }',
+        '@mixin foo { @content(|, 1); }',
+        '@mixin foo { @content(1, |); }',
+        '@mixin foo { @content( )|; }',
+        '@mixin foo { @content(\$|); }',
+        '@mixin foo { @content(#{\$|}); }',
+        '@mixin foo { @content(| \$x); }',
+        // Whitespace after the comma is not inside either FunctionArgument;
+        // after `)` is outside the call entirely.
+        '@mixin foo { @content(1,| 2); }',
+        '@mixin foo { @content(1, 2)|; }',
+        '@mixin foo { @content(red)|; }',
+        '@mixin foo { @content(\$x ,| 2); }',
+        '@mixin foo { @content(\$x |, 2); }',
+        // A nested function/interpolation handles the cursor first once the
+        // offset is past its first character.
+        '@mixin foo { @content(r|gb(1, 2, 3)); }',
+        '@mixin foo { @content(rgb(|1, 2, 3)); }',
+        '@mixin foo { @content(rgb(1|, 2, 3)); }',
+        '@mixin foo { @content(c|alc(1px + 2px)); }',
+        '@mixin foo { @content(v|ar(--x)); }',
+        '@mixin foo { @content(var(|--x)); }',
+        '\$v: 1;\n@mixin foo { @content(#|{\$v}); }',
+        '\$v: 1;\n@mixin foo { @content(#{\$|v}); }',
+      ]) {
+        final CssCompletionList list = completeMarked(marked);
+        expect(list.isIncomplete, isFalse, reason: marked);
+      }
+      // Non-throwing offsets in the simple cases are empty lists (upstream:
+      // `@content(1, |2)` at the space after the comma has no node, `rgb`
+      // internals reach the Function handler and produce no items for a
+      // non-`var` name, empty args have no FunctionArgument node). Offsets in
+      // the `#{...}` / `var(--x)` argument that upstream answers with
+      // interpolation variables / custom-property proposals still yield an
+      // empty list: completing inside complete `@content` arguments remains
+      // the documented "arguments are not completed" deviation.
+      for (final String marked in <String>[
+        '@mixin foo { @content(|); }',
+        '@mixin foo { @content()|; }',
+        '@mixin foo { @content( | ); }',
+        '@mixin foo { @content(|, 1); }',
+        '@mixin foo { @content(1, |); }',
+        '@mixin foo { @content(1,| 2); }',
+        '@mixin foo { @content(1, 2)|; }',
+        '@mixin foo { @content(red)|; }',
+        '@mixin foo { @content(\$x ,| 2); }',
+        '@mixin foo { @content(r|gb(1, 2, 3)); }',
+        '@mixin foo { @content(rgb(|1, 2, 3)); }',
+        '@mixin foo { @content(c|alc(1px + 2px)); }',
+        '@mixin foo { @content(v|ar(--x)); }',
+        '@mixin foo { @content(var(|--x)); }',
+        '\$v: 1;\n@mixin foo { @content(#|{\$v}); }',
+      ]) {
+        expect(completeMarked(marked).items, isEmpty, reason: marked);
+      }
+    });
   });
 
   group('wave131 LESS @import / selector interpolation semantics', () {

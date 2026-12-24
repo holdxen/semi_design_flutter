@@ -750,4 +750,109 @@ void main() {
       expect(markers.markersFor(model, owner: 'builtin:css'), isEmpty);
     });
   });
+
+  // Upstream `css-language-features` is a builtin extension; the extension
+  // host stamps `isBuiltin: extension?.isBuiltin` into its registered document
+  // selectors (`extHostTypeConverters.ts:190-206`,
+  // `extHostLanguageFeatures.ts:2243-2245`) and equal-priority non-builtin
+  // providers sort ahead of builtin ones
+  // (`languageFeatureRegistry.ts:217-223`). The only live CSS provider host in
+  // this port is the runtime document-link binding (covered in
+  // `test/monaco/runtime/css_document_links_runtime_test.dart`); these tests
+  // exercise the real service registries the CSS bindings register into.
+  group('builtin selector flag', () {
+    test(
+      'builtin CSS providers sort after equal-priority non-builtin providers',
+      () {
+        final FoldingRangeService folding = FoldingRangeService();
+        final CssFoldingRangeProvider nonBuiltin = CssFoldingRangeProvider(
+          service,
+        );
+        final CssFoldingRangeProvider builtin = CssFoldingRangeProvider(
+          service,
+        );
+        // Non-builtin registered first, builtin registered later: without the
+        // flag the later registration would sort first.
+        folding.registry.register(
+          selector: const LanguageSelector.language('css'),
+          provider: nonBuiltin,
+        );
+        folding.registry.register(
+          selector: const LanguageSelector.language('css', isBuiltin: true),
+          provider: builtin,
+        );
+        expect(folding.registry.providersFor('css'), <FoldingRangeProvider>[
+          nonBuiltin,
+          builtin,
+        ]);
+        final List<LanguageFeatureEntry<FoldingRangeProvider>> entries = folding
+            .registry
+            .orderedEntriesFor('css');
+        expect(
+          entries.map(
+            (LanguageFeatureEntry<FoldingRangeProvider> e) => e.isBuiltin,
+          ),
+          <bool>[false, true],
+        );
+        expect(
+          entries.map(
+            (LanguageFeatureEntry<FoldingRangeProvider> e) => e.provider,
+          ),
+          <FoldingRangeProvider>[nonBuiltin, builtin],
+        );
+
+        // Registration-level `isBuiltin: true` is OR'ed with the selector and
+        // produces the same de-prioritisation.
+        final DocumentSymbolService symbols = DocumentSymbolService();
+        final CssDocumentSymbolProvider nonBuiltinSymbols =
+            CssDocumentSymbolProvider(service);
+        final CssDocumentSymbolProvider builtinSymbols =
+            CssDocumentSymbolProvider(service);
+        symbols.registry.register(
+          selector: const LanguageSelector.language('css'),
+          provider: nonBuiltinSymbols,
+        );
+        symbols.registry.register(
+          selector: const LanguageSelector.language('css'),
+          provider: builtinSymbols,
+          isBuiltin: true,
+        );
+        expect(symbols.registry.providersFor('css'), <DocumentSymbolProvider>[
+          nonBuiltinSymbols,
+          builtinSymbols,
+        ]);
+        expect(
+          symbols.registry
+              .orderedEntriesFor('css')
+              .map(
+                (LanguageFeatureEntry<DocumentSymbolProvider> e) => e.isBuiltin,
+              ),
+          <bool>[false, true],
+        );
+
+        // The de-prioritisation is only a tie-break: a higher-priority builtin
+        // provider still sorts ahead.
+        final DocumentColorService colors = DocumentColorService();
+        final CssDocumentColorProvider nonBuiltinColors =
+            CssDocumentColorProvider(service);
+        final CssDocumentColorProvider builtinColors = CssDocumentColorProvider(
+          service,
+        );
+        colors.registry.register(
+          selector: const LanguageSelector.language('css'),
+          provider: nonBuiltinColors,
+          priority: 0,
+        );
+        colors.registry.register(
+          selector: const LanguageSelector.language('css', isBuiltin: true),
+          provider: builtinColors,
+          priority: 1,
+        );
+        expect(colors.registry.providersFor('css'), <DocumentColorProvider>[
+          builtinColors,
+          nonBuiltinColors,
+        ]);
+      },
+    );
+  });
 }

@@ -7,6 +7,14 @@
 //
 // Behavior notes (all asserted against captured upstream output in
 // `test/monaco/languages/css/reference/upstream_css_reference.json`):
+//   * the formatter is shared by CSS / SCSS / LESS. Upstream's
+//     `getCSSLanguageService` / `getSCSSLanguageService` /
+//     `getLESSLanguageService` all expose the same `format` function and never
+//     parse the stylesheet; VS Code's css-language-features client registers it
+//     for the `['css','scss','less']` document selector. `CssLanguageService`
+//     therefore calls `CssFormatter` for every language id, and wave153 pins
+//     the SCSS/LESS document + range formatting fixtures in
+//     `reference/upstream_scss_less_formatting_reference.json`;
 //   * the result is a single edit replacing the formatted range; string and
 //     comment contents are preserved verbatim and only whitespace changes;
 //   * EOL is always `\n` (upstream passes `eol: '\n'` to the beautifier, so

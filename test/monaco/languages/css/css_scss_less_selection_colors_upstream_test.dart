@@ -31,7 +31,7 @@
 // The oracle was captured node by node by
 // `tools/capture_scss_less_selection_colors.mjs` into
 // `reference/upstream_scss_less_selection_colors_reference.json`
-// (wave150: all 217 color cases and all 56 selection cases are `covered:true`
+// (wave153: all 217 color cases and all 62 selection cases are `covered:true`
 // parity). Wave148 closed the contained parser-shape deviations: value
 // operators (declarations, `@return`, `calc(...)`), stylesheet/`@import`
 // ends, `@extend` targets, keyframes keyword and percentage selector,
@@ -47,6 +47,15 @@
 // colon-in-parentheses recovery, and invalid attribute-selector hash
 // (`#GGG`/`#12`) recovery. Dart never runs Node; every expectation here is
 // committed test data.
+//
+// Wave153 adds six selection fixtures for the exotic forms: SCSS
+// `@at-root` interpolation / selector lists, LESS selector-level guard
+// conditions (`when` with comma / `and` / `not`), SCSS module preludes
+// (`as`, `with (...)`, `show`/`hide`) and `@include module.mixin` arguments.
+// The parser now attaches those upstream AST nodes (module configuration
+// expressions, selector-level `LessGuard`, mixin-reference `Module`, at-root
+// selector lists/interpolations) instead of keeping them in
+// `colorOnlyChildren`.
 
 import 'dart:convert';
 import 'dart:io';

@@ -210,8 +210,8 @@ class BracketColorizer {
 /// 把括号颜色叠加到一行的 [spans] 上，返回新的 span 列表。
 ///
 /// 逐字符确定「有效前景色」（括号字符用调色板色，否则沿用所在语法 span 的颜色，未覆盖
-/// 处用 [baseColor]），再把相邻同色片段合并成一个 [SyntaxSpan]。背景色与字体样式沿用
-/// 语法 span。
+/// 处用 [baseColor]），再把相邻同样式片段合并成一个 [SyntaxSpan]。背景色、字体样式
+/// 与 CSS 相关字段（字号/字体/装饰/光标/内边距盒与圆角）都沿用语法 span。
 List<SyntaxSpan> applyBracketColors(
   List<SyntaxSpan> spans,
   int length,
@@ -224,20 +224,17 @@ List<SyntaxSpan> applyBracketColors(
   final List<SyntaxSpan> out = <SyntaxSpan>[];
   int spanIndex = 0;
   int runStart = 0;
-  int runColor = baseColor;
-  int? runBackground;
-  int runFontStyle = 0;
+  SyntaxSpan? runTemplate;
   bool started = false;
 
   void flush(int end) {
     if (end <= runStart) return;
-    out.add(SyntaxSpan(
-      start: runStart,
-      end: end,
-      foreground: runColor,
-      background: runBackground,
-      fontStyle: runFontStyle,
-    ));
+    final SyntaxSpan? template = runTemplate;
+    out.add(
+      template == null
+          ? SyntaxSpan(start: runStart, end: end, foreground: baseColor)
+          : template.withOffsets(runStart, end),
+    );
     runStart = end;
   }
 
@@ -254,21 +251,21 @@ List<SyntaxSpan> applyBracketColors(
     final int color = bracketIndex >= 0
         ? palette[bracketIndex % palette.length]
         : (span?.foreground ?? baseColor);
-    final int? background = span?.background;
-    final int fontStyle = span?.fontStyle ?? 0;
+    // The effective style of this cell: the covering grammar span with the
+    // bracket colour applied, or a plain base-style span. Comparing the whole
+    // style (not only foreground/background/fontStyle) keeps spans whose CSS
+    // fields differ apart and reuses the covering span as the run template, so
+    // all CSS-facing fields survive colourisation.
+    final SyntaxSpan effective = span == null
+        ? SyntaxSpan(start: 0, end: 0, foreground: color)
+        : span.withForeground(color);
 
     if (!started) {
-      runColor = color;
-      runBackground = background;
-      runFontStyle = fontStyle;
+      runTemplate = effective;
       started = true;
-    } else if (color != runColor ||
-        background != runBackground ||
-        fontStyle != runFontStyle) {
+    } else if (!(runTemplate?.sameStyle(effective) ?? false)) {
       flush(i);
-      runColor = color;
-      runBackground = background;
-      runFontStyle = fontStyle;
+      runTemplate = effective;
     }
   }
   flush(length);

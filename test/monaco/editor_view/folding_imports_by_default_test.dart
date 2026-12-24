@@ -284,13 +284,17 @@ void main() {
 
       expect(
         provider.calls,
-        1,
-        reason: 'the cached provider result is re-truncated, not re-queried',
+        2,
+        reason:
+            'the option change re-runs `onModelChanged`, which re-queries the '
+            'provider with the new collector limit',
       );
       expect(
         _rowCount(tester),
         5,
-        reason: 'the reset guard folds the import range again',
+        reason:
+            'the reset guard folds the import range again (and the limit-2 '
+            'recompute keeps the 5..8 untyped range as a second top-level fold)',
       );
     },
   );

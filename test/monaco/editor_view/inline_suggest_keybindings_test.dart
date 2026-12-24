@@ -406,15 +406,20 @@ void main() {
     testWidgets('does not accept when the ghost starts before the cursor', (
       WidgetTester tester,
     ) async {
-      // Provider range [1,2)-[1,5) with the caret at column 5: the port paints
-      // the ghost at `min(caret, range.start)` = column 2, so the cursor is not
-      // at the first ghost position -> `cursorBeforeGhostText == false` and
-      // CtrlCmd+Right stays the word-move command.
+      // A ghost starting before the caret is visible only inside the line's
+      // indentation: `inlineCompletionIsVisible` trims leading indentation, so
+      // replacing " ab" (range [1,2)-[1,5)) with "abc" at caret column 5
+      // passes the filter. The port paints the ghost at
+      // `min(caret, range.start)` = column 2, so the cursor is not at the
+      // first ghost position -> `cursorBeforeGhostText == false` and
+      // CtrlCmd+Right stays the word-move command. (A ghost starting before
+      // the caret outside indentation, e.g. "XY" over "bcd", is a hidden
+      // candidate and never shown.)
       final _GhostProvider ghost = _GhostProvider(
-        'XY',
+        'abc',
         range: Range(1, 2, 1, 5),
       );
-      final _Mounted mounted = await _mount(tester, text: 'abcd', ghost: ghost);
+      final _Mounted mounted = await _mount(tester, text: '  ab', ghost: ghost);
       mounted.controller.setSelections(<Selection>[
         Selection.collapsed(const Position(1, 5)),
       ]);
@@ -427,8 +432,8 @@ void main() {
       } else {
         await _ctrlRight(tester);
       }
-      expect(mounted.controller.value, 'abcd');
-      expect(_ghostText(tester), 'XY');
+      expect(mounted.controller.value, '  ab');
+      expect(_ghostText(tester), 'abc');
     });
 
     testWidgets('does not accept in accessibility mode', (

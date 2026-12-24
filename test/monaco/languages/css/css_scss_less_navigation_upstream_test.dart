@@ -55,10 +55,10 @@
 //
 // The oracle was captured node by node by
 // `tools/capture_scss_less_navigation.mjs` into
-// `reference/upstream_scss_less_navigation_reference.json`: 34 fixtures /
-// 2,961 positions (CSS 3, SCSS 19, LESS 12), one case per character offset
+// `reference/upstream_scss_less_navigation_reference.json`: 37 fixtures /
+// 3,446 positions (CSS 3, SCSS 21, LESS 13), one case per character offset
 // with `definition`, `highlights` (range + kind), `references`,
-// `prepareRename` and `rename` (literal `RENAME_TO`). All 34 fixtures are
+// `prepareRename` and `rename` (literal `RENAME_TO`). All 37 fixtures are
 // covered at exact upstream parity; wave147 closed the last parser-shape gap
 // (LESS block-level `&:extend(.foo);` inside a declarations block).
 // Dart never runs Node; every expectation here is committed test data.
@@ -1464,21 +1464,21 @@ $c: red;
       expect(meta['renameTo'], navigationRenameTo);
       expect((meta['notes'] as List<dynamic>), isNotEmpty);
 
-      expect(fixtures, hasLength(34));
+      expect(fixtures, hasLength(37));
       final List<Map<String, dynamic>> covered = fixtures
           .where((Map<String, dynamic> f) => f['covered'] == true)
           .toList();
       final List<Map<String, dynamic>> deviations = fixtures
           .where((Map<String, dynamic> f) => f['covered'] == false)
           .toList();
-      expect(covered, hasLength(34));
+      expect(covered, hasLength(37));
       expect(deviations, isEmpty);
       for (final Map<String, dynamic> fixture in covered) {
         expect(fixture.containsKey('note'), isFalse);
       }
       expect(
         fixtures.map((Map<String, dynamic> f) => f['name']).toSet(),
-        hasLength(34),
+        hasLength(37),
         reason: 'fixture names must be unique',
       );
       int css = 0;
@@ -1520,10 +1520,10 @@ $c: red;
           expect(column, lessThanOrEqualTo(lines[line - 1].length));
         }
       }
-      expect(totalCases, 2961);
+      expect(totalCases, 3446);
       expect(css, 3);
-      expect(scss, 19);
-      expect(less, 12);
+      expect(scss, 21);
+      expect(less, 13);
     });
   });
 }

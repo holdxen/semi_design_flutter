@@ -10,8 +10,8 @@ modified; the runtime is additive.
 | Symbol | Purpose |
 | --- | --- |
 | `MonacoLanguageRuntime` | Owns `MonacoLanguageServiceSet`, JSON/JSONC modes, LSP clients, URI/doc tracking and diagnostics bindings. |
-| `MonacoLanguageRuntimeOptions` | `workspaceRoot`, `schemas`, `enableJson`, `enableJsonc`, `bindJsonDiagnostics`, `jsonDiagnosticsDebounce`, `jsonDiagnostics`/`jsoncDiagnostics`, `jsonFormatting`/`jsoncFormatting`, marker owners, priorities, optional `uriResolver`, optional `onMarkerControllerOpened`, and CSS document-link options (`enableCssDocumentLinks`, `cssPriority`, `cssImportAliases`, `cssFileSystemProvider`, `cssWorkspaceFolders`). |
-| `MonacoLspServerConfig` | Declarative LSP server: `id`, `createTransport`, optional `languageIds`, `rootUri`, `initializationOptions`, `restartPolicy`, `featureOptions`, callbacks/logger. |
+| `MonacoLanguageRuntimeOptions` | `workspaceRoot`, `schemas`, `enableJson`, `enableJsonc`, `bindJsonDiagnostics`, `jsonDiagnosticsDebounce`, `jsonDiagnostics`/`jsoncDiagnostics`, `jsonFormatting`/`jsoncFormatting`, marker owners, priorities, `jsonBuiltin`/`jsoncBuiltin`/`cssBuiltin` (builtin selector flags, default `true`), optional `uriResolver`, optional `onMarkerControllerOpened`, and CSS document-link options (`enableCssDocumentLinks`, `cssPriority`, `cssImportAliases`, `cssFileSystemProvider`, `cssWorkspaceFolders`). |
+| `MonacoLspServerConfig` | Declarative LSP server: `id`, `createTransport`, optional `languageIds`, `rootUri`, `initializationOptions`, `isBuiltin` (builtin extension flag, default `false`), `restartPolicy`, `featureOptions`, callbacks/logger. |
 | `MonacoLanguageServiceSet` | All existing feature services + shared `MarkerService` + `StructuralDiffService`; `toLspServiceSet()` feeds `LspLanguageFeatureBinding`. |
 | `MonacoLspClientHandle` | One attached server: `client`, `features`, `binding`, `track/untrack/setLanguageId`, `start/restart/shutdown/dispose`, `trackedUris`. |
 | `MonacoLanguageRuntimeBinding` | Per-controller handle: `uri`, `jsonMode`, `jsonDiagnostics`, `initialJsonValidation`, `validateJsonNow()`, `isLspTracked`, `detach()`. |
@@ -83,7 +83,11 @@ when wiring the widget layer.
 * JSON/JSONC providers (`documentSymbols`, `foldingRanges`, `formatting`,
   `rangeFormatting`, `selectionRange`, `documentColors`, `completion`, `hover`)
   register at priority 0 (LSP at 100). They are enabled by default
-  (`enableJson`/`enableJsonc`).
+  (`enableJson`/`enableJsonc`). They stand in for the builtin
+  `json-language-features` extension, so they register with the builtin
+  selector flag (`jsonBuiltin`/`jsoncBuiltin`, default `true`; opt out to
+  model a non-builtin extension). Equal-priority non-builtin providers sort
+  ahead of builtin ones (`languageFeatureRegistry.ts:217-223`).
 * CSS/SCSS/LESS document links (`MON-F-56`): enabled by default
   (`enableCssDocumentLinks`, opt-out) as three `CssDocumentLinkProvider`s in
   `services.documentLinks` at `cssPriority` (`0`; LSP providers at `100` win
@@ -100,7 +104,10 @@ when wiring the widget layer.
   `runtime.configureCssDocumentLinks(...)` rebuilds and re-registers the
   providers for each language (no duplicate registrations; old ones removed).
   `runtime.dispose()` drops the CSS registrations, the model URI registry and
-  the binding.
+  the binding. These providers stand in for the builtin
+  `css-language-features` extension and register with the builtin selector
+  flag (`cssBuiltin`, default `true`; opt out to model a non-builtin
+  extension).
 * Attached documents get JSON diagnostics under `builtin:json` /
   `builtin:jsonc`: immediate validation on attach, debounced validation on
   content changes, old owner cleared on language switch/detach/dispose.
@@ -112,6 +119,11 @@ when wiring the widget layer.
   diagnostics land under `lsp:<id>` for runtime-created clients
   (`addLspServer`); external clients passed to `attachLspClient` must be
   constructed with `markerService: runtime.markerService`.
+* LSP providers register non-builtin by default (an explicitly attached server
+  is not a builtin extension). Set `MonacoLspServerConfig.isBuiltin: true` /
+  `attachLspClient(..., isBuiltin: true)` for a builtin language server
+  extension; its providers are then de-prioritised against equal-priority
+  non-builtin providers (`languageFeatureRegistry.ts:217-223`).
 * `runtime.dispose()` detaches controllers (sending `didClose` and clearing
   markers), unregisters JSON/LSP providers, shuts down runtime-owned LSP
   clients, and disposes the JSON modes. Host controllers are not disposed;

@@ -10,11 +10,11 @@
 //  * the folding builder (`_fromFoldingRegions`): nesting through the parent
 //    index and the `endLine + 1` range end, with containment matching
 //    `FoldingRegions.getParentIndex` (siblings are not chained);
-//  * the indentation model (`computeIndentationScopes`): the upstream
-//    `IndentRangeProvider`/`RangesCollector` range computation, offSide,
-//    region markers, indentation-depth limits and the sibling/forest tree
-//    structure (the exhaustive upstream fixtures live in
-//    `sticky_indentation_range_provider_test.dart`);
+//  * the indentation model (`computeIndentationScopes`): the shared
+//    `IndentRangeProvider` scanner (`computeIndentRangesFromLines`), offSide,
+//    region markers (including JS `startFlags`/`endFlags`), indentation-depth
+//    limits and the sibling/forest tree structure (the exhaustive upstream
+//    fixtures live in `sticky_indentation_range_provider_test.dart`);
 //  * the candidate walk (`getCandidateStickyLinesIntersectingFromStickyModel`):
 //    binary-searched child windows, the intersection test, the depth `top`,
 //    the `end - 1` candidate end, and the `isValidRange` guard;
@@ -24,7 +24,8 @@
 //    per matching symbol provider (`root/provider_<index>` in
 //    `LanguageFeatureRegistry.ordered` order), legacy flat
 //    `SymbolInformation` providers merged into the same single ordered list
-//    (priority descending, equal priorities later registration first),
+//    (priority descending, equal priorities non-builtin before builtin, then
+//    later registration first),
 //    `OutlineGroup.label` from `provider.displayName ?? 'Unknown Outline
 //    Provider'`, empty/failing providers dropped, single group compaction;
 //  * outline group selection (`_stickyModelFromOutlineModel`): keeping the
@@ -698,6 +699,63 @@ void main() {
           (3, 5, 38, 19),
         ],
         reason: 'the class, the #region marker and the method all stick',
+      );
+    });
+
+    test('stateful marker flags reach the sticky indentation scopes', () {
+      // Upstream `Markers with stateful flags`: `start: /^\s*#region\b/gi`
+      // matches the upper-case `#REGION`, `end: /^\s*#endregion\b/g` matches
+      // `#endregion`. The sticky adapter shares the folding scanner, so the
+      // flags (previously dropped by the duplicate collector) reach it.
+      const List<String> lines = <String>[
+        /* 1*/ '#REGION',
+        /* 2*/ '  void foo() {',
+        /* 3*/ '    return;',
+        /* 4*/ '  }',
+        /* 5*/ '#endregion',
+      ];
+      const FoldingRules flagged = FoldingRules(
+        markers: FoldingMarkers(
+          start: r'^\s*#region\b',
+          end: r'^\s*#endregion\b',
+          startFlags: 'gi',
+          endFlags: 'g',
+        ),
+      );
+      final List<StickyRange> scopes = computeIndentationScopes(
+        lines,
+        tabSize: 4,
+        foldingRules: flagged,
+      );
+      expect(
+        scopes.map((StickyRange s) => (s.startLineNumber, s.endLineNumber)),
+        <(int, int)>[(1, 5), (2, 3)],
+        reason: 'start /gi opens a marker region at #REGION; end /g closes it',
+      );
+      final StickyElement root = stickyElementFromIndentationScopes(scopes);
+      expect(root.children, hasLength(1));
+      expect(root.children.single.range!.startLineNumber, 1);
+      expect(root.children.single.range!.endLineNumber, 6);
+      expect(root.children.single.children.single.range!.startLineNumber, 2);
+      expect(root.children.single.children.single.range!.endLineNumber, 4);
+
+      // Without `i`, `#REGION` is an ordinary indent-0 line and the
+      // `#endregion` end marker pushes no marker region (no start marker was
+      // seen), so the block ends before it: (1,4) and (2,3).
+      final List<StickyRange> noI = computeIndentationScopes(
+        lines,
+        tabSize: 4,
+        foldingRules: const FoldingRules(
+          markers: FoldingMarkers(
+            start: r'^\s*#region\b',
+            end: r'^\s*#endregion\b',
+          ),
+        ),
+      );
+      expect(
+        noI.map((StickyRange s) => (s.startLineNumber, s.endLineNumber)),
+        <(int, int)>[(1, 4), (2, 3)],
+        reason: 'case-sensitive start marker misses #REGION',
       );
     });
   });

@@ -291,11 +291,18 @@ void main() {
         foldingMaximumRegions: 4,
       );
       await _settle(tester);
-      expect(provider.calls, 1, reason: 'the cached provider result is reused');
+      expect(
+        provider.calls,
+        3,
+        reason:
+            'each `foldingMaximumRegions` change re-runs the provider model '
+            'like upstream `onModelChanged`; the capped cache cannot restore '
+            'the dropped ranges',
+      );
       expect(
         starts(_state(tester).stickyFoldingSourceForTest),
         <int>[1, 3, 5],
-        reason: 'raising the cap re-truncates the sticky source from the cache',
+        reason: 'raising the cap restores the sticky source via recompute',
       );
     },
   );

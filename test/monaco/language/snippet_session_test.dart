@@ -1436,6 +1436,401 @@ void main() {
     expect(controller.value, 'a2024/2\nb2024/1');
   });
 
+  group('applyEdits insertion-line leading whitespace (wave153)', () {
+    // Upstream `SnippetSession.createEditsAndSnippetsFromSelections` stores the
+    // insertion line's leading whitespace on each `OneSnippet`
+    // (`snippetSession.ts:561-565,583`), and `OneSnippet.move` re-indents the
+    // lines after the first of a multiline transform result with it
+    // (`snippetSession.ts:105-121`). An additions-based snippet suggestion
+    // accept runs the additional edits first and then `snippetController.insert`
+    // (`suggestController.ts:337-377,436-451`), so the snippet edit sees the
+    // post-addition line. The port's semi accept reaches the snippet layer as
+    // one `SnippetSession.applyEdits` batch with the main edits plus escaped
+    // addition edits (`semi_code_editor.dart _acceptSuggestion`); these tests
+    // pin that each fragment's own insertion line leading whitespace (including
+    // text added by earlier edits of the batch) drives transform reindentation.
+
+    test(
+      'additions-based accept re-indents multiline transform output '
+      '(upstream #86984 + #103818)',
+      () {
+        // Upstream `suggestController.test.ts:89-128` (#86984): the line is
+        // `    foo.le`, the synchronous additional edit removes `foo.` and the
+        // snippet replaces `le`. The snippet has a multiline transformer
+        // placeholder; when Tab leaves it, `OneSnippet.move` normalizes the
+        // transformed lines with the insertion line's four-space leading
+        // whitespace (`tabSize: 4, insertSpaces: true`), so `\tbbb` becomes
+        // eight spaces.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: '    foo.le',
+          options: MonacoEditorOptions(
+            detectIndentation: false,
+            tabSize: 4,
+            insertSpaces: true,
+          ),
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 11)),
+        ]);
+        final SnippetSession? session = SnippetSession.applyEdits(
+          controller,
+          <SnippetEdit>[
+            // Main edit in caller order 0: replace `le`.
+            SnippetEdit(
+              range: Range(1, 9, 1, 11),
+              template: r'foo ${1:a}-${1/(.*)/' '\n\t' r'$1/}$0',
+            ),
+            // Synchronous additional edit: remove `foo.`.
+            SnippetEdit(range: Range(1, 5, 1, 9), template: ''),
+          ],
+        );
+        expect(session, isNotNull);
+        // The transform placeholder is backfilled from `${1:a}` (upstream
+        // `fillInIncompletePlaceholder`), so the snippet renders `a-a`.
+        expect(controller.value, '    foo a-a');
+        expect(controller.selections, <Selection>[
+          Selection(1, 9, 1, 10),
+          Selection(1, 11, 1, 12),
+        ]);
+        expect(session!.isActive, isTrue);
+
+        _type(controller, 'bbb');
+        expect(controller.value, '    foo bbb-bbb');
+        expect(session.next(), isTrue);
+        expect(controller.value, '    foo bbb-\n        bbb');
+        expect(
+          controller.selections,
+          <Selection>[Selection.collapsed(const Position(2, 12))],
+        );
+      },
+    );
+
+    test(
+      'applyEdits single edit keeps the upstream empty leading whitespace '
+      '(unchanged) while a fromSource insertion still re-indents',
+      () {
+        // Upstream `createEditsAndSnippetsFromEdits` builds its `OneSnippet`
+        // with `''` (`snippetSession.ts:677-679`), so the direct one-edit
+        // `applyEdits` path keeps the pre-wave behavior: the transform runs but
+        // its later lines normalize from empty leading whitespace (`\t\t` ->
+        // four spaces, `\t` -> two spaces with `tabSize: 2, insertSpaces:
+        // true`). A `fromSource` insertion stores the `  ` insertion-line
+        // whitespace (`snippetSession.ts:561-565,583`, upstream #103818) and is
+        // unchanged. Initial text and placeholder selections are identical, so
+        // the single-edit text/selection behavior is unchanged too.
+        final String template = <String>[
+          'function animate () {',
+          '\tvar \${1:a} = 12;',
+          '\tconsole.log(\${1/(.*)/\n\t\t\$1\n\t/})',
+          '}',
+        ].join('\n');
+        MonacoEditorOptions options() => MonacoEditorOptions(
+          detectIndentation: false,
+          tabSize: 2,
+          insertSpaces: true,
+        );
+        final String applyExpected = <String>[
+          '',
+          '{',
+          '  function animate () {',
+          '    var bbb = 12;',
+          '    console.log(',
+          '    bbb',
+          '  )',
+          '  }',
+          '}',
+        ].join('\n');
+        final String fromSourceExpected = <String>[
+          '',
+          '{',
+          '  function animate () {',
+          '    var bbb = 12;',
+          '    console.log(',
+          '      bbb',
+          '    )',
+          '  }',
+          '}',
+        ].join('\n');
+
+        final MonacoEditorController viaApplyEdits = MonacoEditorController(
+          text: '\n{\n  \n}',
+          options: options(),
+        );
+        addTearDown(viaApplyEdits.dispose);
+        viaApplyEdits.setSelections(<Selection>[
+          Selection.collapsed(const Position(3, 3)),
+        ]);
+        final SnippetSession? applySession = SnippetSession.applyEdits(
+          viaApplyEdits,
+          <SnippetEdit>[
+            SnippetEdit(range: Range(3, 3, 3, 3), template: template),
+          ],
+        );
+        expect(applySession, isNotNull);
+        // Same initial text and placeholder selections as `fromSource`: the
+        // transform placeholder is backfilled with `a` and both occurrences of
+        // group 1 are selected.
+        expect(
+          viaApplyEdits.value,
+          '\n{\n  function animate () {\n    var a = 12;\n'
+          '    console.log(a)\n  }\n}',
+        );
+        expect(viaApplyEdits.selections, <Selection>[
+          Selection(4, 9, 4, 10),
+          Selection(5, 17, 5, 18),
+        ]);
+
+        final MonacoEditorController viaFromSource = MonacoEditorController(
+          text: '\n{\n  \n}',
+          options: options(),
+        );
+        addTearDown(viaFromSource.dispose);
+        viaFromSource.setSelections(<Selection>[
+          Selection.collapsed(const Position(3, 3)),
+        ]);
+        final SnippetSession fromSourceSession = SnippetSession.fromSource(
+          controller: viaFromSource,
+          source: template,
+        )..start();
+        expect(
+          viaFromSource.value,
+          '\n{\n  function animate () {\n    var a = 12;\n'
+          '    console.log(a)\n  }\n}',
+        );
+        expect(viaFromSource.selections, viaApplyEdits.selections);
+        expect(viaFromSource.value, viaApplyEdits.value);
+
+        _type(viaApplyEdits, 'bbb');
+        expect(applySession!.next(), isTrue);
+        _type(viaFromSource, 'bbb');
+        expect(fromSourceSession.next(), isTrue);
+
+        expect(viaApplyEdits.value, applyExpected);
+        expect(viaFromSource.value, fromSourceExpected);
+        expect(viaApplyEdits.value, isNot(viaFromSource.value));
+        // Both land on the appended final `$0` after the snippet's closing
+        // `}` (line 8, before the untouched line 9 `}` of the document).
+        expect(viaApplyEdits.selections, <Selection>[
+          Selection.collapsed(const Position(8, 4)),
+        ]);
+        expect(viaApplyEdits.selections, viaFromSource.selections);
+      },
+    );
+
+    test(
+      'multi-cursor additions accept re-indents each transform with its own '
+      'insertion line whitespace and keeps caller index/count context',
+      () {
+        // Upstream `createEditsAndSnippetsFromSelections`
+        // (`snippetSession.ts:561-565,583`) gives each selection's `OneSnippet`
+        // its own leading whitespace; the primary (caller index 0) is on the
+        // four-space line 2, the secondary (caller index 1) on the two-space
+        // line 1. `applyEdits` sorts edits by range but keeps the caller index
+        // (`snippetSession.ts:620-624,636-647`), so `$X` (the per-edit resolver
+        // context) resolves `1/3` on line 1 and `0/3` on line 2 while the
+        // exit-transform output is re-indented with `  ` and `    `
+        // respectively (`tabSize: 2, insertSpaces: true`). The escaped
+        // additional edit on line 3 stays part of the same batch.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: '  foo\n    foo\nend',
+          options: MonacoEditorOptions(
+            detectIndentation: false,
+            tabSize: 2,
+            insertSpaces: true,
+          ),
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(2, 8)),
+          Selection.collapsed(const Position(1, 6)),
+        ]);
+        final List<int> indices = <int>[];
+        final List<int> counts = <int>[];
+        final List<Range> ranges = <Range>[];
+        const String template =
+            r'a$X${1:x}-${1/(.*)/' '\n\t\t' r'$1/}$0';
+        final SnippetSession? session = SnippetSession.applyEdits(
+          controller,
+          <SnippetEdit>[
+            // Primary (caller index 0) on the later line.
+            SnippetEdit(range: Range(2, 5, 2, 8), template: template),
+            // Secondary (caller index 1) on the earlier line.
+            SnippetEdit(range: Range(1, 3, 1, 6), template: template),
+            // Escaped additional text edit in caller index 2.
+            SnippetEdit(range: Range(3, 1, 3, 1), template: '!'),
+          ],
+          resolverFactory: (SnippetVariableContext context) {
+            indices.add(context.index);
+            counts.add(context.count);
+            ranges.add(context.range);
+            return MapSnippetVariableResolver(<String, String>{
+              'X': '${context.index}/${context.count}',
+            });
+          },
+        );
+        expect(session, isNotNull);
+        // Range-sorted iteration order: line 1 (input index 1), line 2 (input
+        // index 0), line 3 addition (input index 2); count stays the edits count.
+        expect(indices, <int>[1, 0, 2]);
+        expect(counts, <int>[3, 3, 3]);
+        expect(ranges, <Range>[
+          Range(1, 3, 1, 6),
+          Range(2, 5, 2, 8),
+          Range(3, 1, 3, 1),
+        ]);
+        expect(controller.value, '  a1/3x-x\n    a0/3x-x\n!end');
+        expect(controller.selections, <Selection>[
+          Selection(1, 7, 1, 8),
+          Selection(1, 9, 1, 10),
+          Selection(2, 9, 2, 10),
+          Selection(2, 11, 2, 12),
+        ]);
+
+        _type(controller, 'bbb');
+        expect(
+          controller.value,
+          '  a1/3bbb-bbb\n    a0/3bbb-bbb\n!end',
+        );
+        expect(session!.next(), isTrue);
+        expect(
+          controller.value,
+          '  a1/3bbb-\n'
+          '      bbb\n'
+          '    a0/3bbb-\n'
+          '        bbb\n'
+          '!end',
+        );
+        expect(controller.selections, <Selection>[
+          Selection.collapsed(const Position(2, 10)),
+          Selection.collapsed(const Position(4, 12)),
+        ]);
+      },
+    );
+
+    test(
+      'leading whitespace added by an earlier edit of the batch counts as '
+      'the insertion line whitespace',
+      () {
+        // Upstream applies the additional edits before
+        // `snippetController.insert` (`suggestController.ts:337-377,436-451`),
+        // so `SnippetSession.adjustWhitespace` at the selection start sees the
+        // post-addition line: an additional edit inserting `  ` at line start
+        // makes the snippet's exit-transform re-indent `\tbbb` as four spaces
+        // (`tabSize: 2, insertSpaces: true`) instead of two.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'foo',
+          options: MonacoEditorOptions(
+            detectIndentation: false,
+            tabSize: 2,
+            insertSpaces: true,
+          ),
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 4)),
+        ]);
+        final SnippetSession? session = SnippetSession.applyEdits(
+          controller,
+          <SnippetEdit>[
+            // Main edit caller order 0: replace `oo`, leaving the old `f`.
+            SnippetEdit(
+              range: Range(1, 2, 1, 4),
+              template: r'a${1:x}-${1/(.*)/' '\n\t' r'$1/}$0',
+            ),
+            // Additional edit caller order 1: add indentation before `f`.
+            SnippetEdit(range: Range(1, 1, 1, 1), template: '  '),
+          ],
+        );
+        expect(session, isNotNull);
+        expect(controller.value, '  fax-x');
+        expect(controller.selections, <Selection>[
+          Selection(1, 5, 1, 6),
+          Selection(1, 7, 1, 8),
+        ]);
+
+        _type(controller, 'bbb');
+        expect(controller.value, '  fabbb-bbb');
+        expect(session!.next(), isTrue);
+        expect(controller.value, '  fabbb-\n    bbb');
+        expect(
+          controller.selections,
+          <Selection>[Selection.collapsed(const Position(2, 8))],
+        );
+      },
+    );
+
+    test(
+      'fromSource and merge keep their session-level leading whitespace '
+      '(unchanged)',
+      () {
+        // Regression for the unchanged paths: `start()` stores the insertion
+        // line's leading whitespace (`snippetSession.ts:561-565,583`) and
+        // `OneSnippet.move` re-indents transform output with it
+        // (`snippetSession.ts:105-121`). `merge` inserts into that same
+        // `OneSnippet` (`snippetSession.ts:306-386`), so a nested transform
+        // also re-indents with the outer session's two-space insertion line.
+        MonacoEditorOptions options() => MonacoEditorOptions(
+          detectIndentation: false,
+          tabSize: 2,
+          insertSpaces: true,
+        );
+
+        final MonacoEditorController fromSourceController =
+            MonacoEditorController(text: '{\n  \n}', options: options());
+        addTearDown(fromSourceController.dispose);
+        fromSourceController.setSelections(<Selection>[
+          Selection.collapsed(const Position(2, 3)),
+        ]);
+        final SnippetSession fromSource = SnippetSession.fromSource(
+          controller: fromSourceController,
+          source: r'x${1/(.*)/' '\n\t\t' r'$1/}$0',
+        )..start();
+        expect(fromSourceController.value, '{\n  x\n}');
+        expect(fromSourceController.selections, <Selection>[
+          Selection.collapsed(const Position(2, 4)),
+        ]);
+        _type(fromSourceController, 'bbb');
+        expect(fromSource.next(), isTrue);
+        expect(fromSourceController.value, '{\n  x\n      bbb\n}');
+
+        final MonacoEditorController mergeController =
+            MonacoEditorController(text: '  \n', options: options());
+        addTearDown(mergeController.dispose);
+        mergeController.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 3)),
+        ]);
+        final SnippetSession merged = SnippetSession.fromSource(
+          controller: mergeController,
+          source: r'x${1:a}$0',
+        )..start();
+        expect(mergeController.value, '  xa\n');
+        expect(mergeController.selections, <Selection>[Selection(1, 4, 1, 5)]);
+        expect(
+          merged.merge(r'y${1:b}${2/(.*)/' '\n\t\t' r'$1/}$0'),
+          isTrue,
+        );
+        expect(mergeController.value, '  xyb\n');
+        expect(mergeController.selections, <Selection>[Selection(1, 5, 1, 6)]);
+
+        _type(mergeController, 'zz');
+        expect(mergeController.value, '  xyzz\n');
+        expect(merged.next(), isTrue);
+        expect(mergeController.value, '  xyzz\n');
+        expect(mergeController.selections, <Selection>[
+          Selection.collapsed(const Position(1, 7)),
+        ]);
+        _type(mergeController, 'ccc');
+        expect(mergeController.value, '  xyzzccc\n');
+        expect(merged.next(), isTrue);
+        expect(mergeController.value, '  xyzz\n      ccc\n');
+        expect(mergeController.selections, <Selection>[
+          Selection.collapsed(const Position(2, 10)),
+        ]);
+      },
+    );
+  });
+
   test('merge resolves \$CURSOR_INDEX/\$CURSOR_NUMBER per selection', () {
     // Upstream `merge` -> `createEditsAndSnippetsFromSelections` builds one
     // composite resolver per selection (`snippetSession.ts:554-575,728-765`):

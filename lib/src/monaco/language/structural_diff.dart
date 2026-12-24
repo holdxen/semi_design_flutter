@@ -606,15 +606,20 @@ class StructuralDiffService {
   /// Registers a provider (`monaco.languages.registerStructuralDiffProvider`
   /// in upstream's standalone API): [selector] picks the language,
   /// higher [priority] (upstream selector score) wins; equal priorities are
-  /// ordered later-registration-first by [LanguageFeatureRegistry.providersFor].
+  /// ordered non-builtin-before-builtin, then later-registration-first by
+  /// [LanguageFeatureRegistry.providersFor] (`_compareByScoreAndTime`,
+  /// `languageFeatureRegistry.ts:210-232`; [StructuralDiffs.compute] walks
+  /// that order). [isBuiltin] is OR'ed with [LanguageSelector.isBuiltin].
   MonacoDisposable registerProvider({
     required LanguageSelector selector,
     required StructuralDiffProvider provider,
     int priority = 0,
+    bool isBuiltin = false,
   }) => registry.register(
     selector: selector,
     provider: provider,
     priority: priority,
+    isBuiltin: isBuiltin,
   );
 
   /// `StructuralDiffs.compute` against this service's [registry].

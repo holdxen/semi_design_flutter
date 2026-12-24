@@ -49,11 +49,22 @@ List<SyntaxSpan> mergeSemanticTokens(
 
   final int textLength = lineText.length;
   // Flat `(end, foreground, background, fontStyle)` quadruples, exactly like
-  // upstream's `result: number[]`.
+  // upstream's `result: number[]`, plus the grammar span each segment came
+  // from. The template is not part of upstream's numeric metadata: it carries
+  // the port's CSS-facing `SyntaxSpan` styling (font/padding box/radii) that a
+  // token-style merge must not drop, because semantic tokens only override
+  // foreground/background/font-style.
   final List<int> result = <int>[];
+  final List<SyntaxSpan?> templates = <SyntaxSpan?>[];
   int lastEndOffset = 0;
 
-  void emitToken(int endOffset, int foreground, int? background, int fontStyle) {
+  void emitToken(
+    int endOffset,
+    int foreground,
+    int? background,
+    int fontStyle,
+    SyntaxSpan? template,
+  ) {
     if (endOffset <= lastEndOffset) return;
     lastEndOffset = endOffset;
     result
@@ -61,6 +72,7 @@ List<SyntaxSpan> mergeSemanticTokens(
       ..add(foreground)
       ..add(background ?? -1)
       ..add(fontStyle);
+    templates.add(template);
   }
 
   int grammarIndex = 0;
@@ -115,7 +127,13 @@ List<SyntaxSpan> mergeSemanticTokens(
     while (grammarIndex < grammarLength &&
         grammarSpans[grammarIndex].end <= startCharacter) {
       final SyntaxSpan span = grammarSpans[grammarIndex];
-      emitToken(span.end, span.foreground, span.background, span.fontStyle);
+      emitToken(
+        span.end,
+        span.foreground,
+        span.background,
+        span.fontStyle,
+        span,
+      );
       grammarIndex++;
     }
 
@@ -124,7 +142,13 @@ List<SyntaxSpan> mergeSemanticTokens(
     if (grammarIndex < grammarLength &&
         grammarSpans[grammarIndex].start < startCharacter) {
       final SyntaxSpan span = grammarSpans[grammarIndex];
-      emitToken(startCharacter, span.foreground, span.background, span.fontStyle);
+      emitToken(
+        startCharacter,
+        span.foreground,
+        span.background,
+        span.fontStyle,
+        span,
+      );
     }
 
     // The grammar span covering `startCharacter` is what the semantic token
@@ -132,6 +156,7 @@ List<SyntaxSpan> mergeSemanticTokens(
     int? lastGrammarForeground;
     int? lastGrammarBackground;
     int lastGrammarFontStyle = 0;
+    SyntaxSpan? lastGrammarSpan;
 
     // Every grammar span fully inside the semantic token is merged.
     while (grammarIndex < grammarLength &&
@@ -140,11 +165,13 @@ List<SyntaxSpan> mergeSemanticTokens(
       lastGrammarForeground = span.foreground;
       lastGrammarBackground = span.background;
       lastGrammarFontStyle = span.fontStyle;
+      lastGrammarSpan = span;
       emitToken(
         span.end,
         useForeground ? (semanticForeground ?? span.foreground) : span.foreground,
         useBackground ? (semanticBackground ?? span.background) : span.background,
         mergeFontStyle(span.fontStyle),
+        span,
       );
       grammarIndex++;
     }
@@ -156,11 +183,13 @@ List<SyntaxSpan> mergeSemanticTokens(
       lastGrammarForeground = span.foreground;
       lastGrammarBackground = span.background;
       lastGrammarFontStyle = span.fontStyle;
+      lastGrammarSpan = span;
       emitToken(
         endCharacter,
         useForeground ? (semanticForeground ?? span.foreground) : span.foreground,
         useBackground ? (semanticBackground ?? span.background) : span.background,
         mergeFontStyle(span.fontStyle),
+        span,
       );
       if (span.end == endCharacter) grammarIndex++;
     } else {
@@ -172,6 +201,7 @@ List<SyntaxSpan> mergeSemanticTokens(
         useForeground ? (semanticForeground ?? baseForeground) : baseForeground,
         useBackground ? (semanticBackground ?? lastGrammarBackground) : lastGrammarBackground,
         mergeFontStyle(lastGrammarFontStyle),
+        lastGrammarSpan,
       );
     }
   }
@@ -179,7 +209,13 @@ List<SyntaxSpan> mergeSemanticTokens(
   // Remaining grammar spans.
   while (grammarIndex < grammarLength) {
     final SyntaxSpan span = grammarSpans[grammarIndex];
-    emitToken(span.end, span.foreground, span.background, span.fontStyle);
+    emitToken(
+      span.end,
+      span.foreground,
+      span.background,
+      span.fontStyle,
+      span,
+    );
     grammarIndex++;
   }
 
@@ -190,15 +226,26 @@ List<SyntaxSpan> mergeSemanticTokens(
   for (int i = 0; i < result.length; i += 4) {
     final int end = result[i];
     if (end <= start) continue;
+    final SyntaxSpan? template = templates[i ~/ 4];
+    final int foreground = result[i + 1];
     final int background = result[i + 2];
+    final int fontStyle = result[i + 3];
     merged.add(
-      SyntaxSpan(
-        start: start,
-        end: end,
-        foreground: result[i + 1],
-        background: background < 0 ? null : background,
-        fontStyle: result[i + 3],
-      ),
+      template == null
+          ? SyntaxSpan(
+              start: start,
+              end: end,
+              foreground: foreground,
+              background: background < 0 ? null : background,
+              fontStyle: fontStyle,
+            )
+          : template
+                .withTokenStyle(
+                  foreground: foreground,
+                  background: background < 0 ? null : background,
+                  fontStyle: fontStyle,
+                )
+                .withOffsets(start, end),
     );
     start = end;
   }

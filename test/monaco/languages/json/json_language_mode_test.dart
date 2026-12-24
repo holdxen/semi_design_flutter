@@ -10,9 +10,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/language/color.dart';
+import 'package:semi_design_flutter/src/monaco/language/completion.dart';
 import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
 import 'package:semi_design_flutter/src/monaco/language/folding_range.dart';
 import 'package:semi_design_flutter/src/monaco/language/formatting.dart';
+import 'package:semi_design_flutter/src/monaco/language/hover.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_configuration.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
@@ -913,5 +915,215 @@ void main() {
         mode.dispose();
       },
     );
+  });
+
+  // Upstream `json` / `jsonc` are served by the builtin
+  // `json-language-features` extension, whose document selectors are stamped
+  // `isBuiltin: true` by the extension host (`extHostTypeConverters.ts:190-206`,
+  // `extHostLanguageFeatures.ts:2243-2245`; `isBuiltin` is set from
+  // `IExtensionDescription.isBuiltin` in
+  // `extensionsScannerService.ts:725`). Equal-priority non-builtin providers
+  // sort ahead of builtin ones (`languageFeatureRegistry.ts:217-223`).
+  group('builtin registration', () {
+    test('JSON and JSONC register every provider as builtin by default', () {
+      final DocumentSymbolService documentSymbols = DocumentSymbolService();
+      final FoldingRangeService foldingRanges = FoldingRangeService();
+      final DocumentFormattingService formatting = DocumentFormattingService();
+      final DocumentRangeFormattingService rangeFormatting =
+          DocumentRangeFormattingService();
+      final SelectionRangeService selectionRanges = SelectionRangeService();
+      final DocumentColorService documentColors = DocumentColorService();
+      final CompletionService completion = CompletionService();
+      final HoverService hover = HoverService();
+      final MarkerService markers = MarkerService();
+      final JsonLanguageMode jsonMode = JsonLanguageMode(markers: markers);
+      final JsonLanguageMode jsoncMode = JsonLanguageMode(
+        config: const JsonLanguageModeConfig.jsonc(),
+        markers: markers,
+      );
+      addTearDown(jsonMode.dispose);
+      addTearDown(jsoncMode.dispose);
+
+      expect(const JsonLanguageModeConfig().isBuiltin, isTrue);
+      expect(const JsonLanguageModeConfig.jsonc().isBuiltin, isTrue);
+      expect(jsonMode.config.isBuiltin, isTrue);
+      expect(jsoncMode.config.isBuiltin, isTrue);
+
+      for (final JsonLanguageMode mode in <JsonLanguageMode>[
+        jsonMode,
+        jsoncMode,
+      ]) {
+        mode.register(
+          documentSymbols: documentSymbols,
+          foldingRanges: foldingRanges,
+          formatting: formatting,
+          rangeFormatting: rangeFormatting,
+          selectionRanges: selectionRanges,
+          documentColors: documentColors,
+          completion: completion,
+          hover: hover,
+        );
+      }
+
+      for (final String languageId in <String>['json', 'jsonc']) {
+        final JsonLanguageMode mode = languageId == 'json'
+            ? jsonMode
+            : jsoncMode;
+        expect(
+          documentSymbols.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+        );
+        expect(
+          documentSymbols.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .provider,
+          same(mode.documentSymbolProvider),
+        );
+        expect(
+          foldingRanges.registry.orderedEntriesFor(languageId).single.isBuiltin,
+          isTrue,
+        );
+        expect(
+          formatting.registry.orderedEntriesFor(languageId).single.isBuiltin,
+          isTrue,
+        );
+        expect(
+          rangeFormatting.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+        );
+        expect(
+          selectionRanges.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+        );
+        expect(
+          documentColors.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+        );
+        for (final LanguageFeatureEntry<CompletionProvider> entry
+            in completion.registry.orderedEntriesFor(languageId)) {
+          expect(entry.isBuiltin, isTrue);
+          expect(entry.priority, 0);
+        }
+        for (final LanguageFeatureEntry<HoverProvider> entry
+            in hover.registry.orderedEntriesFor(languageId)) {
+          expect(entry.isBuiltin, isTrue);
+          expect(entry.priority, 0);
+        }
+      }
+    });
+
+    test('equal-priority non-builtin providers sort ahead of builtin JSON '
+        'providers regardless of registration time', () {
+      final MarkerService markers = MarkerService();
+      final JsonLanguageMode builtinMode = JsonLanguageMode(markers: markers);
+      final JsonLanguageMode nonBuiltinMode = JsonLanguageMode(
+        config: const JsonLanguageModeConfig(isBuiltin: false),
+        markers: markers,
+      );
+      addTearDown(builtinMode.dispose);
+      addTearDown(nonBuiltinMode.dispose);
+
+      // Non-builtin registered first, builtin registered later: without the
+      // builtin flag the later registration would sort first.
+      final DocumentSymbolService nonBuiltinFirst = DocumentSymbolService();
+      nonBuiltinMode.register(documentSymbols: nonBuiltinFirst);
+      builtinMode.register(documentSymbols: nonBuiltinFirst);
+      expect(
+        nonBuiltinFirst.registry.providersFor('json'),
+        <DocumentSymbolProvider>[
+          nonBuiltinMode.documentSymbolProvider,
+          builtinMode.documentSymbolProvider,
+        ],
+      );
+      final List<LanguageFeatureEntry<DocumentSymbolProvider>> entries =
+          nonBuiltinFirst.registry.orderedEntriesFor('json');
+      expect(
+        entries.map(
+          (LanguageFeatureEntry<DocumentSymbolProvider> e) => e.isBuiltin,
+        ),
+        <bool>[false, true],
+      );
+      expect(
+        entries.map(
+          (LanguageFeatureEntry<DocumentSymbolProvider> e) => e.provider,
+        ),
+        <DocumentSymbolProvider>[
+          nonBuiltinMode.documentSymbolProvider,
+          builtinMode.documentSymbolProvider,
+        ],
+      );
+
+      // Builtin registered first, non-builtin registered later: the
+      // non-builtin provider still sorts first.
+      final DocumentSymbolService builtinFirst = DocumentSymbolService();
+      builtinMode.register(documentSymbols: builtinFirst);
+      nonBuiltinMode.register(documentSymbols: builtinFirst);
+      expect(
+        builtinFirst.registry.providersFor('json'),
+        <DocumentSymbolProvider>[
+          nonBuiltinMode.documentSymbolProvider,
+          builtinMode.documentSymbolProvider,
+        ],
+      );
+      expect(
+        builtinFirst.registry
+            .orderedEntriesFor('json')
+            .map(
+              (LanguageFeatureEntry<DocumentSymbolProvider> e) => e.isBuiltin,
+            ),
+        <bool>[false, true],
+      );
+
+      // De-prioritisation is only a tie-break: a higher-priority builtin
+      // provider still sorts ahead of a lower-priority non-builtin one.
+      final DocumentSymbolService priorities = DocumentSymbolService();
+      nonBuiltinMode.register(documentSymbols: priorities, priority: 0);
+      builtinMode.register(documentSymbols: priorities, priority: 1);
+      expect(priorities.registry.providersFor('json'), <DocumentSymbolProvider>[
+        builtinMode.documentSymbolProvider,
+        nonBuiltinMode.documentSymbolProvider,
+      ]);
+    });
+
+    test('isBuiltin: false is the host-level opt-out for JSON and JSONC', () {
+      final DocumentSymbolService symbols = DocumentSymbolService();
+      final MarkerService markers = MarkerService();
+      final JsonLanguageMode jsonMode = JsonLanguageMode(
+        config: const JsonLanguageModeConfig(isBuiltin: false),
+        markers: markers,
+      );
+      final JsonLanguageMode jsoncMode = JsonLanguageMode(
+        config: const JsonLanguageModeConfig.jsonc(isBuiltin: false),
+        markers: markers,
+      );
+      addTearDown(jsonMode.dispose);
+      addTearDown(jsoncMode.dispose);
+      expect(jsonMode.config.isBuiltin, isFalse);
+      expect(jsoncMode.config.isBuiltin, isFalse);
+
+      jsonMode.register(documentSymbols: symbols);
+      jsoncMode.register(documentSymbols: symbols);
+      expect(
+        symbols.registry.orderedEntriesFor('json').single.isBuiltin,
+        isFalse,
+      );
+      expect(
+        symbols.registry.orderedEntriesFor('jsonc').single.isBuiltin,
+        isFalse,
+      );
+    });
   });
 }

@@ -14,6 +14,15 @@
 //
 // `SyntaxSpan` uses `int` colours rather than `Color` so this file can be tested
 // without a rendering binding, and so the tokenizer layer never learns about Flutter.
+// The additional per-span typography / CSS-box fields below are plain data for
+// the same reason: they are what `EditorViewport` maps from an inlay hint's
+// resolved `InlayHintCssProperties` (font size/family/fallback, underline,
+// cursor, `editor.inlayHints.padding` box + corner radii) and what
+// `editor_line.dart` turns into a `TextStyle`, placeholder advance and painted
+// rounded box. `InlayHintCssProperties.verticalAlign` / `unicodeBidi` are not
+// represented here: Flutter has no per-span baseline-shift or bidi-isolate
+// switch, so they remain metadata on the resolved CSS object (see
+// `editor_viewport.dart` `_injectedSyntaxSpan`).
 //
 // ## Why invalidation keeps the old states
 //
@@ -51,6 +60,20 @@ class SyntaxSpan {
     required this.foreground,
     this.background,
     this.fontStyle = 0,
+    this.fontSize,
+    this.fontFamily,
+    this.fontFamilyFallback,
+    this.fontWeight,
+    this.textDecoration,
+    this.cursor,
+    this.paddingTop = 0,
+    this.paddingRight = 0,
+    this.paddingBottom = 0,
+    this.paddingLeft = 0,
+    this.borderRadiusTopLeft = 0,
+    this.borderRadiusTopRight = 0,
+    this.borderRadiusBottomRight = 0,
+    this.borderRadiusBottomLeft = 0,
   });
 
   final int start;
@@ -70,18 +93,193 @@ class SyntaxSpan {
   bool get isUnderline => fontStyle & 4 != 0;
   bool get isStrikethrough => fontStyle & 8 != 0;
 
+  /// Per-span font size in CSS pixels (inlay hint `fontSize: '${n}px'`).
+  ///
+  /// Null inherits the row's base style. This is the value
+  /// `InlayHintCssProperties.fontSize` carries; the renderer maps it into the
+  /// span's `TextStyle`.
+  final double? fontSize;
+
+  /// Per-span font family (upstream `--code-editorInlayHintsFontFamily`).
+  final String? fontFamily;
+
+  /// CSS fallback list appended after [fontFamily] (`EDITOR_FONT_DEFAULTS`).
+  final List<String>? fontFamilyFallback;
+
+  /// Per-span CSS numeric font weight (100..900), or null to derive it from
+  /// [fontStyle]'s bold bit / inherit the base style.
+  final int? fontWeight;
+
+  /// Per-span CSS `text-decoration` value (e.g. `'underline'`), additive to
+  /// the [fontStyle] bits. Upstream sets `'underline'` on the active inlay hint
+  /// link part.
+  final String? textDecoration;
+
+  /// CSS `cursor` hint (`'pointer'` on an active link with the trigger
+  /// modifier, `'default'` for hints with text edits). The renderer cannot
+  /// change the pointer shape from a text span; the value is carried so a host
+  /// hover/cursor hook can read it.
+  final String? cursor;
+
+  /// `editor.inlayHints.padding` box, in CSS pixels (resolved from the CSS
+  /// shorthand). Non-zero padding is laid out as placeholder advance and
+  /// painted as a background box; see `editor_line.dart`.
+  final double paddingTop;
+  final double paddingRight;
+  final double paddingBottom;
+  final double paddingLeft;
+
+  /// Per-corner `border-radius` in CSS pixels, in CSS order.
+  final double borderRadiusTopLeft;
+  final double borderRadiusTopRight;
+  final double borderRadiusBottomRight;
+  final double borderRadiusBottomLeft;
+
+  /// Whether this span asks for a CSS padding/border-radius box
+  /// (`editor.inlayHints.padding`).
+  bool get hasPaddingBox =>
+      paddingTop != 0 ||
+      paddingRight != 0 ||
+      paddingBottom != 0 ||
+      paddingLeft != 0 ||
+      borderRadiusTopLeft != 0 ||
+      borderRadiusTopRight != 0 ||
+      borderRadiusBottomRight != 0 ||
+      borderRadiusBottomLeft != 0;
+
+  /// Returns a copy with the same styling and new [start]/[end] offsets.
+  ///
+  /// Every styling field is preserved: a viewport transform (tab expansion,
+  /// truncation, injected-text splitting) that only rewrites offsets must not
+  /// silently drop an inlay hint's CSS styling.
+  SyntaxSpan withOffsets(int newStart, int newEnd) => SyntaxSpan(
+    start: newStart,
+    end: newEnd,
+    foreground: foreground,
+    background: background,
+    fontStyle: fontStyle,
+    fontSize: fontSize,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontWeight: fontWeight,
+    textDecoration: textDecoration,
+    cursor: cursor,
+    paddingTop: paddingTop,
+    paddingRight: paddingRight,
+    paddingBottom: paddingBottom,
+    paddingLeft: paddingLeft,
+    borderRadiusTopLeft: borderRadiusTopLeft,
+    borderRadiusTopRight: borderRadiusTopRight,
+    borderRadiusBottomRight: borderRadiusBottomRight,
+    borderRadiusBottomLeft: borderRadiusBottomLeft,
+  );
+
+  /// Returns a copy with a different [foreground] and the same styling.
+  SyntaxSpan withForeground(int newForeground) => SyntaxSpan(
+    start: start,
+    end: end,
+    foreground: newForeground,
+    background: background,
+    fontStyle: fontStyle,
+    fontSize: fontSize,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontWeight: fontWeight,
+    textDecoration: textDecoration,
+    cursor: cursor,
+    paddingTop: paddingTop,
+    paddingRight: paddingRight,
+    paddingBottom: paddingBottom,
+    paddingLeft: paddingLeft,
+    borderRadiusTopLeft: borderRadiusTopLeft,
+    borderRadiusTopRight: borderRadiusTopRight,
+    borderRadiusBottomRight: borderRadiusBottomRight,
+    borderRadiusBottomLeft: borderRadiusBottomLeft,
+  );
+
+  /// Returns a copy with the token colour fields replaced and every CSS-facing
+  /// styling field preserved.
+  ///
+  /// A semantic-token merge (or any other colour transform) only changes
+  /// foreground/background/font-style — upstream's token metadata merge never
+  /// touches the decoration's CSS font/padding box — so the span fields the
+  /// renderer consumes for an inlay hint must survive it.
+  SyntaxSpan withTokenStyle({
+    required int foreground,
+    required int? background,
+    required int fontStyle,
+  }) => SyntaxSpan(
+    start: start,
+    end: end,
+    foreground: foreground,
+    background: background,
+    fontStyle: fontStyle,
+    fontSize: fontSize,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontWeight: fontWeight,
+    textDecoration: textDecoration,
+    cursor: cursor,
+    paddingTop: paddingTop,
+    paddingRight: paddingRight,
+    paddingBottom: paddingBottom,
+    paddingLeft: paddingLeft,
+    borderRadiusTopLeft: borderRadiusTopLeft,
+    borderRadiusTopRight: borderRadiusTopRight,
+    borderRadiusBottomRight: borderRadiusBottomRight,
+    borderRadiusBottomLeft: borderRadiusBottomLeft,
+  );
+
+  /// Whether [other] has the same styling (everything but the offsets), i.e.
+  /// two adjacent cells can be merged into one span.
+  bool sameStyle(SyntaxSpan other) =>
+      foreground == other.foreground &&
+      background == other.background &&
+      fontStyle == other.fontStyle &&
+      fontSize == other.fontSize &&
+      fontFamily == other.fontFamily &&
+      listEquals(fontFamilyFallback, other.fontFamilyFallback) &&
+      fontWeight == other.fontWeight &&
+      textDecoration == other.textDecoration &&
+      cursor == other.cursor &&
+      paddingTop == other.paddingTop &&
+      paddingRight == other.paddingRight &&
+      paddingBottom == other.paddingBottom &&
+      paddingLeft == other.paddingLeft &&
+      borderRadiusTopLeft == other.borderRadiusTopLeft &&
+      borderRadiusTopRight == other.borderRadiusTopRight &&
+      borderRadiusBottomRight == other.borderRadiusBottomRight &&
+      borderRadiusBottomLeft == other.borderRadiusBottomLeft;
+
   @override
   bool operator ==(Object other) =>
       other is SyntaxSpan &&
       other.start == start &&
       other.end == end &&
-      other.foreground == foreground &&
-      other.background == background &&
-      other.fontStyle == fontStyle;
+      sameStyle(other);
 
   @override
-  int get hashCode =>
-      Object.hash(start, end, foreground, background, fontStyle);
+  int get hashCode => Object.hashAll(<Object?>[
+    start,
+    end,
+    foreground,
+    background,
+    fontStyle,
+    fontSize,
+    fontFamily,
+    fontFamilyFallback == null ? null : Object.hashAll(fontFamilyFallback!),
+    fontWeight,
+    textDecoration,
+    cursor,
+    paddingTop,
+    paddingRight,
+    paddingBottom,
+    paddingLeft,
+    borderRadiusTopLeft,
+    borderRadiusTopRight,
+    borderRadiusBottomRight,
+    borderRadiusBottomLeft,
+  ]);
 
   @override
   String toString() =>

@@ -4797,7 +4797,7 @@ void inputTests() {
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
-      text: 'ab',
+      text: 'aX',
     );
     final InlineCompletionService service = InlineCompletionService();
     service.registry.register(
@@ -4822,8 +4822,13 @@ void inputTests() {
     await tester.pump();
     focus.requestFocus();
     await tester.pump();
-    // Type a character at the caret; the provider's range covers the suffix.
-    _input(tester, 'aab', caret: 2);
+    // Type a character at the caret; the provider's range [1,3)-[1,4) covers
+    // the suffix "X". The suffix is a subsequence of "XY", so the candidate
+    // stays visible under `inlineCompletionVisibleItems`
+    // (`inlineCompletionIsVisible.ts`: the text after the cursor must be
+    // matched as a subsequence by the replacement); accepting replaces the
+    // "X" with "XY" (no common suffix, so the cursor lands after the edit).
+    _input(tester, 'aaX', caret: 2);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();

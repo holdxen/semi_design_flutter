@@ -22,10 +22,12 @@
 //   * LESS lookup identifiers (`@map[red]`) are `Identifier` under a plain
 //     `Node`, not a `Term`, so they are not colors;
 //   * SCSS/LESS parameter defaults (`$a: red`), named mixin/function argument
-//     values (`@include foo($a: green)`), LESS guard conditions
-//     (`when (@a = red)`), SCSS module `with ($x: red)` config values and
-//     `@content(red)` arguments are walked from color-only subtrees
-//     (`CssNode.colorOnlyChildren`) that mirror upstream's value nodes;
+//     values (`@include foo($a: green)`) and `@content(red)` arguments are
+//     walked from color-only subtrees (`CssNode.colorOnlyChildren`) that
+//     mirror upstream's value nodes; LESS guard conditions
+//     (`when (@a = red)`) and SCSS module `with ($x: red)` config values are
+//     ordinary AST children since wave153 (`LessGuard` under selectors,
+//     `ModuleConfiguration` under `@use`/`@forward`);
 //   * `@media` / `@container` feature values: direct feature value
 //     identifiers are `MediaFeature` children upstream (not colors), while
 //     hex values, color functions, parenthesized values (`(color: (red))`)
@@ -147,8 +149,9 @@ class CssDocumentColors {
   ///
   /// Walks the shared AST (`stylesheet.children`) plus the SCSS/LESS
   /// color-only subtrees (`CssNode.colorOnlyChildren`: parameter defaults,
-  /// named arguments, LESS guards, module config values, `@content(...)`
-  /// arguments and `@media`/`@container`/`@supports` prelude values).
+  /// named arguments, `@content(...)` arguments and
+  /// `@media`/`@container`/`@supports` prelude values; selector guards and
+  /// module config values are regular children since wave153).
   /// Candidates are collected with their absolute offsets and ordered by
   /// start offset, which reproduces upstream `stylesheet.accept` pre-order
   /// for every modeled node (upstream wrappers such as `Expression`,

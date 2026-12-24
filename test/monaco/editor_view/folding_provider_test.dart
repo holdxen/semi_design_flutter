@@ -341,7 +341,7 @@ void main() {
     );
   });
 
-  testWidgets('changing foldingMaximumRegions re-truncates the cached ranges', (
+  testWidgets('changing foldingMaximumRegions recomputes with the new limit', (
     WidgetTester tester,
   ) async {
     final _Harness harness = _Harness(tester, text: 'a\nb\nc\nd\ne\nf\ng');
@@ -363,17 +363,28 @@ void main() {
     harness.controller.options = harness.controller.options.copyWith(
       foldingMaximumRegions: 1,
     );
-    await tester.pump();
+    await _settle(tester);
 
     expect(
       provider.calls,
-      1,
+      2,
       reason:
-          'upstream `onModelChanged` re-runs the model, but the port re-uses '
-          'the cached provider result instead of re-querying',
+          'upstream `onModelChanged` re-runs the model, so the provider is '
+          'queried again with the new collector limit',
     );
     expect(_foldToggle(3), findsNothing);
     expect(_foldToggle(5), findsNothing);
+
+    // Raising the cap re-queries too: the previously capped result cannot
+    // restore the dropped ranges by itself.
+    harness.controller.options = harness.controller.options.copyWith(
+      foldingMaximumRegions: 4,
+    );
+    await _settle(tester);
+    expect(provider.calls, 3);
+    expect(_foldToggle(1), findsOneWidget);
+    expect(_foldToggle(3), findsOneWidget);
+    expect(_foldToggle(5), findsOneWidget);
   });
 
   testWidgets('a collapsed range stays collapsed across an unchanged refresh', (

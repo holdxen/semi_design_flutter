@@ -24,6 +24,7 @@ import 'package:semi_design_flutter/src/monaco/language/completion.dart';
 import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
 import 'package:semi_design_flutter/src/monaco/language/folding_range.dart';
 import 'package:semi_design_flutter/src/monaco/language/hover.dart';
+import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/marker_service.dart';
 import 'package:semi_design_flutter/src/monaco/languages/json/json.dart';
 import 'package:semi_design_flutter/src/monaco/languages/json/json_bindings.dart';
@@ -1219,4 +1220,198 @@ void main() {
       },
     );
   });
+
+  // Upstream `json` / `jsonc` come from the builtin `json-language-features`
+  // extension; the extension host stamps `isBuiltin: extension?.isBuiltin`
+  // into every document selector it registers
+  // (`extHostTypeConverters.ts:190-206`, `extHostLanguageFeatures.ts:2243-2245`).
+  // Equal-priority non-builtin providers sort ahead of builtin ones
+  // (`languageFeatureRegistry.ts:217-223`).
+  group('builtin selector flag', () {
+    test('runtime JSON/JSONC providers register builtin by default', () async {
+      final MonacoLanguageRuntime runtime = _runtime();
+      addTearDown(runtime.dispose);
+
+      for (final String languageId in <String>['json', 'jsonc']) {
+        expect(
+          runtime.services.hover.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+          reason: '$languageId hover is builtin',
+        );
+        expect(
+          runtime.services.completion.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+        );
+        expect(
+          runtime.services.documentSymbols.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+        );
+        expect(
+          runtime.services.foldingRanges.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+        );
+        expect(
+          runtime.services.formatting.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+        );
+        expect(
+          runtime.services.rangeFormatting.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+        );
+        expect(
+          runtime.services.selectionRange.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isTrue,
+        );
+        // The service set also owns the default document color provider from
+        // `colorPickerContribution` (built through a plain `'*'` selector, not
+        // an extension), so look the JSON provider up by type.
+        expect(
+          runtime.services.documentColors.registry
+              .orderedEntriesFor(languageId)
+              .singleWhere(
+                (LanguageFeatureEntry<DocumentColorProvider> entry) =>
+                    entry.provider is JsonDocumentColorProvider,
+              )
+              .isBuiltin,
+          isTrue,
+        );
+      }
+    });
+
+    test('equal-priority non-builtin providers sort ahead of builtin JSON '
+        'providers', () {
+      // Register a non-builtin provider *before* the runtime exists, then
+      // let the runtime register its builtin JSON/JSONC providers later.
+      // Without the builtin flag the later registration would sort first.
+      final MonacoLanguageServiceSet services = MonacoLanguageServiceSet();
+      services.hover.registry.register(
+        selector: const LanguageSelector.language('json'),
+        provider: const _FixedHover(),
+        priority: 0,
+      );
+      services.hover.registry.register(
+        selector: const LanguageSelector.language('jsonc'),
+        provider: const _FixedHover(),
+        priority: 0,
+      );
+      final MonacoLanguageRuntime runtime = MonacoLanguageRuntime(
+        options: const MonacoLanguageRuntimeOptions(
+          workspaceRoot: runtimeWorkspaceRoot,
+        ),
+        services: services,
+      );
+      addTearDown(runtime.dispose);
+
+      for (final String languageId in <String>['json', 'jsonc']) {
+        final List<LanguageFeatureEntry<HoverProvider>> entries = runtime
+            .services
+            .hover
+            .registry
+            .orderedEntriesFor(languageId);
+        expect(entries, hasLength(2));
+        expect(entries.first.provider, isA<_FixedHover>());
+        expect(entries.first.isBuiltin, isFalse);
+        expect(entries.first.priority, 0);
+        expect(entries.last.provider, isA<JsonHoverProvider>());
+        expect(entries.last.isBuiltin, isTrue);
+        expect(entries.last.priority, 0);
+        expect(
+          runtime.services.hover.registry.providersFor(languageId).first,
+          isA<_FixedHover>(),
+        );
+      }
+    });
+
+    test('jsonBuiltin / jsoncBuiltin opt out of the builtin flag', () {
+      final MonacoLanguageRuntime runtime = MonacoLanguageRuntime(
+        options: const MonacoLanguageRuntimeOptions(
+          workspaceRoot: runtimeWorkspaceRoot,
+          jsonBuiltin: false,
+          jsoncBuiltin: false,
+        ),
+      );
+      addTearDown(runtime.dispose);
+      expect(runtime.jsonMode!.config.isBuiltin, isFalse);
+      expect(runtime.jsoncMode!.config.isBuiltin, isFalse);
+      for (final String languageId in <String>['json', 'jsonc']) {
+        expect(
+          runtime.services.hover.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isFalse,
+        );
+        expect(
+          runtime.services.completion.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isFalse,
+        );
+        expect(
+          runtime.services.documentSymbols.registry
+              .orderedEntriesFor(languageId)
+              .single
+              .isBuiltin,
+          isFalse,
+        );
+      }
+
+      // The flags are independent: opting JSON out leaves JSONC builtin.
+      final MonacoLanguageRuntime mixed = MonacoLanguageRuntime(
+        options: const MonacoLanguageRuntimeOptions(
+          workspaceRoot: runtimeWorkspaceRoot,
+          jsonBuiltin: false,
+        ),
+      );
+      addTearDown(mixed.dispose);
+      expect(
+        mixed.services.hover.registry
+            .orderedEntriesFor('json')
+            .single
+            .isBuiltin,
+        isFalse,
+      );
+      expect(
+        mixed.services.hover.registry
+            .orderedEntriesFor('jsonc')
+            .single
+            .isBuiltin,
+        isTrue,
+      );
+    });
+  });
+}
+
+/// Minimal non-builtin hover provider used to observe equal-priority ordering.
+class _FixedHover implements HoverProvider {
+  const _FixedHover();
+
+  @override
+  Future<MonacoHover?> provideHover(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => const MonacoHover(contents: 'fixed');
 }

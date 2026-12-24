@@ -3395,4 +3395,93 @@ void main() {
       ]);
     });
   });
+
+  group('wave151 keyframes identifier recovery markers', () {
+    List<String> codesOf(String language, String text) => _portDiagnostics(
+      language,
+      text,
+    ).map((Map<String, dynamic> d) => d['code'] as String).toList();
+    List<Object> rangesOf(String language, String text) => _portDiagnostics(
+      language,
+      text,
+    ).map((Map<String, dynamic> d) => d['range'] as Object).toList();
+
+    test('missing identifier reports at the first token after @keyframes', () {
+      // `@keyframes;` scans the `;` and the following ruleset, consuming
+      // `.b`'s `}` (upstream `finish(IdentifierExpected, [CurlyR])`).
+      for (final String lang in <String>['scss', 'less']) {
+        const String semi = '@keyframes;\n.b { color: red; }\n';
+        expect(
+          codesOf(lang, semi),
+          <String>[CssErrorCode.identifierExpected],
+          reason: lang,
+        );
+        expectJsonEquals(
+          rangesOf(lang, semi),
+          <Object>[
+            <int>[1, 11, 1, 12],
+          ],
+          reason: lang,
+        );
+      }
+      // `@keyframes { ... }`: the resync ends at the first keyframe selector's
+      // `}`; the outer `}` is a Stylesheet-level recovery error, listed first
+      // (upstream pre-order).
+      const String brace = '@keyframes {\n  from { opacity: 0; }\n}\n';
+      for (final String lang in <String>['scss', 'less']) {
+        expect(
+          codesOf(lang, brace),
+          <String>[
+            CssErrorCode.ruleOrSelectorExpected,
+            CssErrorCode.identifierExpected,
+          ],
+          reason: lang,
+        );
+        expectJsonEquals(
+          rangesOf(lang, brace),
+          <Object>[
+            <int>[3, 1, 3, 2],
+            <int>[1, 12, 1, 13],
+          ],
+          reason: lang,
+        );
+      }
+      // SCSS `$name` is not a keyframes identifier (LESS accepts `@name` as a
+      // variable): the marker spans the whole `$name` token like upstream.
+      const String scssVar =
+          '\$name: fade;\n@keyframes \$name {\n  from { opacity: 0; }\n}\n';
+      expect(
+        codesOf('scss', scssVar),
+        <String>[
+          CssErrorCode.ruleOrSelectorExpected,
+          CssErrorCode.identifierExpected,
+        ],
+      );
+      expectJsonEquals(
+        rangesOf('scss', scssVar),
+        <Object>[
+          <int>[4, 1, 4, 2],
+          <int>[2, 12, 2, 17],
+        ],
+      );
+      // A parsed identifier must be followed by `{`: `x` reports
+      // `css-lcurlyexpected` and resync `[CurlyR, SemiColon]` consumes `;`,
+      // leaving `.a` to parse normally.
+      for (final String lang in <String>['scss', 'less']) {
+        const String extra = '@keyframes fade x; .a { color: red; }\n';
+        expect(
+          codesOf(lang, extra),
+          <String>[CssErrorCode.leftCurlyExpected],
+          reason: lang,
+        );
+        expectJsonEquals(
+          rangesOf(lang, extra),
+          <Object>[
+            <int>[1, 17, 1, 18],
+          ],
+          reason: lang,
+        );
+      }
+    });
+  });
 }

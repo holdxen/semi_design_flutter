@@ -16,7 +16,9 @@
 //                      provider, markdown docs, range = declaration;
 //   * `UnknownAtRule` -> at-keyword lookup (`@counter-style`,
 //                      `@font-feature-values`), range = at-keyword;
-//   * `PseudoSelector` -> pseudo class/element data docs.
+//   * `PseudoSelector` -> pseudo class/element data docs; dead code in
+//                       6.2.14 (always pre-empted by `Selector` /
+//                       `SimpleSelector`), see the wave151 proof test below.
 //
 // SCSS and LESS differ only through the parser AST built by `SCSSParser` /
 // `LESSParser`: nesting selectors (`&`, `&__elem`, `&--modifier`), `%`
@@ -45,7 +47,7 @@
 //
 // The oracle was captured node by node by
 // `tools/capture_scss_less_hover.mjs` into
-// `reference/upstream_scss_less_hover_reference.json` (284 cases, all covered
+// `reference/upstream_scss_less_hover_reference.json` (303 cases, all covered
 // parity: 16 CSS sanity + 181 SCSS + 87 LESS). Wave147 closed the last four
 // parser-shape deviations (multiple selector interpolations `.#{$a}-#{$b}`,
 // `$a[#{$k}="x"]` attribute selectors, `&-#{$x}` suffix interpolation).
@@ -687,6 +689,92 @@ void main() {
         );
       }
     });
+
+    test('PseudoSelector data branch is unreachable upstream (selector wins)',
+        () {
+      // Upstream 6.2.14 creates `PseudoSelector` nodes only through
+      // `_parsePseudo()` <- `_parseSimpleSelectorBody()` <-
+      // `_parseSimpleSelector()`. SCSS `@extend` puts that SimpleSelector
+      // directly under ExtendsReference; all other paths wrap it in a
+      // Selector. `getNodePath` is top-down and CSSHover handles `Selector` /
+      // `SimpleSelector` with a `break` before the `PseudoSelector` data
+      // branch ever runs. Wave151 verified this by sweeping every position of
+      // the pseudo probes: a PseudoSelector is always preceded by one of
+      // those branches, so the hover is selector printing (marked strings +
+      // selector range), never pseudo-class/pseudo-element markdown docs with
+      // the pseudo node range.
+      for (final ({String language, String text, Position position,
+          String html, String specificity, List<int> range}) probe
+          in <({String language, String text, Position position, String html,
+              String specificity, List<int> range})>[
+        (
+          language: 'css',
+          text: 'a:hover { color: red; }',
+          position: Position(1, 2),
+          html: '<a :hover>',
+          specificity: '(0, 1, 1)',
+          range: <int>[1, 1, 1, 8],
+        ),
+        (
+          language: 'css',
+          text: 'a::before { content: "x"; }',
+          position: Position(1, 2),
+          html: '<a ::before>',
+          specificity: '(0, 0, 2)',
+          range: <int>[1, 1, 1, 10],
+        ),
+        (
+          language: 'scss',
+          text: '.block {\n  &:hover { color: red; }\n}\n',
+          position: Position(2, 3),
+          html: '<element class="block" :hover>',
+          specificity: '(0, 1, 0)',
+          range: <int>[2, 3, 2, 10],
+        ),
+        (
+          language: 'scss',
+          text: '.a { @extend .b.c:hover; }\n',
+          position: Position(1, 18),
+          html: '<element class="b c" :hover>',
+          specificity: '(0, 3, 0)',
+          range: <int>[1, 14, 1, 24],
+        ),
+        (
+          language: 'less',
+          text: '.a {\n  &:hover { color: blue; }\n}\n',
+          position: Position(2, 3),
+          html: '<element class="a" :hover>',
+          specificity: '(0, 1, 0)',
+          range: <int>[2, 3, 2, 10],
+        ),
+      ]) {
+        final CssHover? hover =
+            _service(probe.language).hover(probe.text, probe.position);
+        expect(hover, isNotNull, reason: probe.language);
+        // Selector printing returns MarkedString[] (html + specificity); the
+        // unreachable PseudoSelector branch would instead return one markdown
+        // data entry for the pseudo class/element.
+        expect(
+          hover!.kind,
+          CssHoverContentsKind.markedStrings,
+          reason: probe.language,
+        );
+        expect(hover.markedStrings.first.value, probe.html,
+            reason: probe.language);
+        expect(_specificityOf(hover), contains(probe.specificity),
+            reason: probe.language);
+        expect(
+          <int>[
+            hover.range!.startLineNumber,
+            hover.range!.startColumn,
+            hover.range!.endLineNumber,
+            hover.range!.endColumn,
+          ],
+          probe.range,
+          reason: probe.language,
+        );
+      }
+    });
   });
 
   group('reference bookkeeping', () {
@@ -769,7 +857,7 @@ void main() {
       final List<Map<String, dynamic>> residual = cases
           .where((Map<String, dynamic> c) => c['covered'] == false)
           .toList();
-      expect(covered.length, 284);
+      expect(covered.length, 303);
       expect(residual, isEmpty);
       for (final String language in <String>['css', 'scss', 'less']) {
         expect(

@@ -226,15 +226,9 @@ class ViewModelRowSource implements EditorRowSource {
       final int end = span.end > windowEnd ? windowEnd : span.end;
       if (end <= start) continue;
 
-      clipped.add(
-        SyntaxSpan(
-          start: start - windowStart,
-          end: end - windowStart,
-          foreground: span.foreground,
-          background: span.background,
-          fontStyle: span.fontStyle,
-        ),
-      );
+      // A clip rewrites offsets only: the span keeps its full style (colour,
+      // font, decoration, cursor, CSS padding box / radii).
+      clipped.add(span.withOffsets(start - windowStart, end - windowStart));
     }
     return clipped;
   }

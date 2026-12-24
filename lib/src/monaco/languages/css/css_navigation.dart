@@ -53,9 +53,10 @@
 // parent before resolving, a `FunctionParameter` child resolves in the body
 // `Declarations` scope and a `FunctionArgument` child of a function call
 // resolves in the called `@function`'s body scope. The oracle is
-// `reference/upstream_scss_less_navigation_reference.json` (34 fixtures /
-// 2,961 positions; 33 covered fixtures at exact parity + 1 documented
-// parser-shape deviation).
+// `reference/upstream_scss_less_navigation_reference.json` (37 fixtures /
+// 3,446 positions; all 37 fixtures at exact parity after wave147 closed the
+// last parser-shape deviation — no `covered:false` navigation fixtures
+// remain).
 //
 // Documented deviations from upstream (see also `css_navigation_ast.dart`):
 //   * custom property *sets* (`--x: { ... }`) are parsed as nested rules by
@@ -63,13 +64,8 @@
 //     `CustomPropertyDeclaration` + `CustomPropertySet`);
 //   * `[grid-line-names]` and `U+xxxx` unicode ranges inside values are not
 //     modeled as upstream `GridLine`/`UnicodeRange` nodes;
-//   * SCSS/LESS residual: LESS block-level `&:extend(.foo);` inside a
-//     declarations block is dropped by the completion parser, so the upstream
-//     `ExtendsReference` target is missing there (`covered:false` fixture
-//     `less_extend_block`); selector-level `.bar:extend(.foo)` and SCSS
-//     `@extend` targets are covered;
-//   * SCSS/LESS formatting remains CSS-only; `@page` margin boxes and some
-//     CSS prelude shapes stay approximated as listed in
+//   * `@page` margin boxes and some CSS prelude shapes stay approximated as
+//     listed in
 //     `css_navigation_ast.dart`;
 //   * the core is single-document, so `CssLocation.uri` is `null` (the
 //     provider adapters keep the location document-local).

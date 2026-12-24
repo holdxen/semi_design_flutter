@@ -166,14 +166,17 @@
 // `BadEscapedJavaScript`) and `@content(...)` argument markers. The
 // `~e("1px")` / `e("1px")` / `~"1px"` escape forms are covered too.
 // Remaining parser gaps not in the validation oracle: the `@content(...)`
-// complete-argument upstream TypeError is a completion quirk (the port returns
-// an empty list instead of throwing). Wave140 covers SCSS/LESS
+// complete-argument upstream TypeError is a completion quirk; wave151
+// reproduces it by throwing `CssCompletionException` with upstream's message
+// (validation markers for `@content(...)` arguments are already ported).
+// Wave140 covers SCSS/LESS
 // symbols/folding; wave141 covers document colors and a contained selection
 // slice (see `upstream_scss_less_selection_colors_reference.json`); wave142
 // ports SCSS/LESS hover (`upstream_scss_less_hover_reference.json`); wave143
 // ports SCSS/LESS navigation (`upstream_scss_less_navigation_reference.json`:
-// 33 covered fixtures + 1 documented parser-shape deviation); formatting
-// remains CSS-only; completion-only residuals are listed in
+// 37 fixtures / 3,446 positions, all covered after wave147); formatting runs
+// the shared parser-independent CSS formatter for all three languages;
+// completion-only residuals are listed in
 // `css_completion.dart`.
 //
 // Not implemented (documented deviations; options exist so callers can see

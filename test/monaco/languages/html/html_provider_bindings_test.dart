@@ -440,4 +440,115 @@ void main() {
       expect(HtmlData.defaults.isPathAttribute('div', 'longdesc'), isFalse);
     });
   });
+
+  // Upstream `html-language-features` is a builtin extension; the extension
+  // host stamps `isBuiltin: extension?.isBuiltin` into its registered document
+  // selectors (`extHostTypeConverters.ts:190-206`,
+  // `extHostLanguageFeatures.ts:2243-2245`) and equal-priority non-builtin
+  // providers sort ahead of builtin ones
+  // (`languageFeatureRegistry.ts:217-223`). The port has no live HTML provider
+  // host (no HTML runtime/mode registration path), so these tests register the
+  // bindings the way that host would: builtin selectors into the real service
+  // registries.
+  group('builtin selector flag', () {
+    test(
+      'builtin HTML providers sort after equal-priority non-builtin providers',
+      () {
+        final FoldingRangeService folding = FoldingRangeService();
+        final HtmlFoldingRangeProvider nonBuiltin = HtmlFoldingRangeProvider(
+          service,
+        );
+        final HtmlFoldingRangeProvider builtin = HtmlFoldingRangeProvider(
+          service,
+        );
+        // Non-builtin registered first, builtin registered later: without the
+        // flag the later registration would sort first.
+        folding.registry.register(
+          selector: const LanguageSelector.language('html'),
+          provider: nonBuiltin,
+        );
+        folding.registry.register(
+          selector: const LanguageSelector.language('html', isBuiltin: true),
+          provider: builtin,
+        );
+        expect(folding.registry.providersFor('html'), <FoldingRangeProvider>[
+          nonBuiltin,
+          builtin,
+        ]);
+        final List<LanguageFeatureEntry<FoldingRangeProvider>> entries = folding
+            .registry
+            .orderedEntriesFor('html');
+        expect(
+          entries.map(
+            (LanguageFeatureEntry<FoldingRangeProvider> e) => e.isBuiltin,
+          ),
+          <bool>[false, true],
+        );
+        expect(
+          entries.map(
+            (LanguageFeatureEntry<FoldingRangeProvider> e) => e.provider,
+          ),
+          <FoldingRangeProvider>[nonBuiltin, builtin],
+        );
+
+        // Registration-level `isBuiltin: true` is OR'ed with the selector and
+        // produces the same de-prioritisation in the document-link registry.
+        final DocumentLinkService links = DocumentLinkService();
+        final HtmlDocumentLinkProvider nonBuiltinLink =
+            HtmlDocumentLinkProvider(
+              service,
+              documentUri: 'file:///project/index.html',
+              uriOf: (Document model) => 'file:///project/index.html',
+            );
+        final HtmlDocumentLinkProvider builtinLink = HtmlDocumentLinkProvider(
+          service,
+          documentUri: 'file:///project/index.html',
+          uriOf: (Document model) => 'file:///project/index.html',
+        );
+        links.registry.register(
+          selector: const LanguageSelector.language('html'),
+          provider: nonBuiltinLink,
+        );
+        links.registry.register(
+          selector: const LanguageSelector.language('html'),
+          provider: builtinLink,
+          isBuiltin: true,
+        );
+        expect(links.registry.providersFor('html'), <DocumentLinkProvider>[
+          nonBuiltinLink,
+          builtinLink,
+        ]);
+        expect(
+          links.registry
+              .orderedEntriesFor('html')
+              .map(
+                (LanguageFeatureEntry<DocumentLinkProvider> e) => e.isBuiltin,
+              ),
+          <bool>[false, true],
+        );
+
+        // The de-prioritisation is only a tie-break: a higher-priority builtin
+        // provider still sorts ahead.
+        final DocumentSymbolService symbols = DocumentSymbolService();
+        final HtmlDocumentSymbolProvider nonBuiltinSymbols =
+            HtmlDocumentSymbolProvider(service);
+        final HtmlDocumentSymbolProvider builtinSymbols =
+            HtmlDocumentSymbolProvider(service);
+        symbols.registry.register(
+          selector: const LanguageSelector.language('html'),
+          provider: nonBuiltinSymbols,
+          priority: 0,
+        );
+        symbols.registry.register(
+          selector: const LanguageSelector.language('html', isBuiltin: true),
+          provider: builtinSymbols,
+          priority: 1,
+        );
+        expect(symbols.registry.providersFor('html'), <DocumentSymbolProvider>[
+          builtinSymbols,
+          nonBuiltinSymbols,
+        ]);
+      },
+    );
+  });
 }

@@ -71,7 +71,8 @@ import 'editor_layer_stack.dart';
 import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'editor_inlay_hint.dart';
-import 'inlay_hints_layer.dart' show injectedTextCellsForRun;
+import 'inlay_hints_layer.dart'
+    show InlayHintCssProperties, injectedTextCellsForRun;
 import 'editor_scroll_state.dart';
 import 'editor_scrollbar.dart';
 import 'bracket_pair_colorizer.dart';
@@ -165,6 +166,7 @@ class MonacoEditorView extends StatefulWidget {
     this.transformSpans,
     this.inlayHints = const <EditorInlayHint>[],
     this.injectedTextColors,
+    this.injectedTextCssProperties,
     this.multiCursorModifier = MonacoMultiCursorModifier.altKey,
     this.extraKeybindings = const <KeybindingRule>[],
     this.onMiddleScrollDirectionChanged,
@@ -469,6 +471,17 @@ class MonacoEditorView extends StatefulWidget {
   final ({Color? foreground, Color? background}) Function(LineInjectedText run)?
   injectedTextColors;
 
+  /// Optional resolved CSS properties of one model-injected inlay-hint run.
+  ///
+  /// The host answers `(LineInjectedText run) =>
+  /// inlayLayer.cssPropertiesForRun(run)` — upstream's inline
+  /// `CssProperties` (`fontSize`, `fontFamily` + fallback, active-link
+  /// `textDecoration` / `cursor`, `editor.inlayHints.padding` box + radius).
+  /// Forwarded to [EditorViewport] so the row renderer styles the injected
+  /// label parts; null keeps the base row style.
+  final InlayHintCssProperties? Function(LineInjectedText run)?
+  injectedTextCssProperties;
+
   /// Modifier used for Alt/Ctrl+click multi-cursor actions.
   final MonacoMultiCursorModifier multiCursorModifier;
 
@@ -581,11 +594,34 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   /// The character-grid width of one injected run, with this view's font
   /// metrics (`injectedTextCellsForRun`).
+  ///
+  /// Uses the host's real `' '` measurement (`TextPainter`, upstream's canvas
+  /// `measureText`) so the caret / hit-testing columns agree with the rows the
+  /// viewport shapes; the fixed char width is only the fallback.
   int _injectedCellsForRun(LineInjectedText run) => injectedTextCellsForRun(
     run,
     fontSize: widget.textStyle.fontSize ?? 0,
     charWidth: widget.metrics.charWidth,
+    measureText: _measureSpaceWidth,
   );
+
+  TextStyle? _spaceWidthStyle;
+  double? _spaceWidth;
+
+  /// Measures `' '` in the row's base text style through a one-line
+  /// `TextPainter`, cached per style.
+  double _measureSpaceWidth(String text) {
+    final TextStyle style = widget.textStyle;
+    if (text == ' ' && _spaceWidthStyle == style && _spaceWidth != null) {
+      return _spaceWidth!;
+    }
+    final double width = measureTextWithStyle(style, text);
+    if (text == ' ') {
+      _spaceWidthStyle = style;
+      _spaceWidth = width.isFinite ? width : null;
+    }
+    return width;
+  }
 
   /// 1:1: `ModelLineProjectionData.translateToOutputPosition` — the rendered
   /// columns the injected text (and the legacy overlay) add through [column].
@@ -2390,6 +2426,66 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         pressed.contains(LogicalKeyboardKey.metaRight);
   }
 
+  /// Last local pointer position while a mouse hover is over the content.
+  ///
+  /// Used to recompute the inlay-hint CSS cursor when the host updates the
+  /// layer (trigger modifier pressed, active part changed) without the pointer
+  /// moving: the next build re-evaluates the hovered run's `cursor`.
+  Offset? _inlayHoverLocalPosition;
+
+  /// The inlay-hint CSS cursor currently in effect for the hovered run
+  /// (`'pointer'` on a trigger-active link, `'default'` for text edits).
+  MouseCursor? _inlayHoverCursor;
+
+  /// The mouse cursor a hovered inlay-hint run asks for through its resolved
+  /// `CssProperties.cursor` (`inlayHintsController.ts`: `cursor: 'pointer'`
+  /// when an active link has the trigger modifier, `cursor: 'default'` for a
+  /// hint with `textEdits`). Null lets the editor's own mouse style apply.
+  MouseCursor? _inlayCursorForLocation(
+    ({int lineNumber, int outputOffset})? hit,
+  ) {
+    if (hit == null || widget.injectedTextCssProperties == null) return null;
+    final List<LineInjectedText> runs = _injectedRunsForLine(hit.lineNumber);
+    if (runs.isEmpty) return null;
+    final InjectedTextProjection projection = InjectedTextProjection(runs);
+    final InjectedTextAtOffset? at = projection.getInjectedTextAtOffset(
+      hit.outputOffset,
+    );
+    if (at == null) return null;
+    final LineInjectedText run = projection.injectedTexts[at.injectedTextIndex];
+    final InlayHintCssProperties? css = widget.injectedTextCssProperties!.call(
+      run,
+    );
+    return switch (css?.cursor) {
+      'pointer' => SystemMouseCursors.click,
+      'default' => SystemMouseCursors.basic,
+      _ => null,
+    };
+  }
+
+  /// Recomputes the hover CSS cursor from the hovered location; only calls
+  /// `setState` when the cursor actually changes.
+  void _updateInlayHover(
+    Offset? localPosition,
+    ({int lineNumber, int outputOffset})? hit,
+  ) {
+    _inlayHoverLocalPosition = localPosition;
+    final MouseCursor? next = _inlayCursorForLocation(hit);
+    if (next != _inlayHoverCursor) {
+      setState(() => _inlayHoverCursor = next);
+    }
+  }
+
+  /// Re-resolves the effective hover cursor on every build so a host that
+  /// re-decorates the layer (e.g. the trigger modifier being pressed while the
+  /// pointer rests on a label) updates `cursor: pointer` without a mouse move.
+  MouseCursor? get _effectiveInlayHoverCursor {
+    if (widget.injectedTextCssProperties == null) return null;
+    final Offset? local = _inlayHoverLocalPosition;
+    if (local == null) return null;
+    return _inlayCursorForLocation(_inlayHintLocationAt(local));
+  }
+
   /// 1:1: `ClickLinkGesture`'s `hasTriggerModifier` (`clickLinkGesture.ts`
   /// `createOptions`): with `editor.multiCursorModifier === 'altKey'` the
   /// trigger is Ctrl/Cmd, otherwise it is Alt.
@@ -3618,6 +3714,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       inlayHints: widget.inlayHints,
                       injectedDisplayText: _injectedDisplayText,
                       injectedTextColors: widget.injectedTextColors,
+                      injectedTextCssProperties:
+                          widget.injectedTextCssProperties,
                       lineHeights: widget.lineHeights,
                       viewZoneController: widget.viewZoneController,
                       stopRenderingLineAfter: _stopRenderingLineAfter,
@@ -3687,12 +3785,17 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
         // 1:1: the editor root carries `cursor: text` by default (Monaco adds a
         // `mouse-default` / `mouse-copy` class for the other two styles).
+        // A hovered inlay-hint run can request a CSS cursor (`pointer` on a
+        // trigger-active link, `default` for text edits); it overrides the
+        // editor's text cursor, like the inline `style="cursor: ..."` upstream.
+        final MouseCursor? inlayHoverCursor = _effectiveInlayHoverCursor;
         final Widget pointed = MouseRegion(
           cursor: _middleScrollSession != null
               ? SystemMouseCursors.allScroll
-              // `dnd.ts` swaps `mouseStyle` for `copy`/`default` during the
-              // drag itself, so the drag override wins while it is set.
-              : _cursorFor(_dragMouseStyle ?? widget.mouseStyle),
+              : inlayHoverCursor ??
+                    // `dnd.ts` swaps `mouseStyle` for `copy`/`default` during
+                    // the drag itself, so the drag override wins while set.
+                    _cursorFor(_dragMouseStyle ?? widget.mouseStyle),
           // Mouse tracker callbacks run before the drag gesture recogniser for
           // the same move event, so they give the drop path the *current*
           // pointer position (the global pointer route only runs after the
@@ -3712,13 +3815,15 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               _dropPointerId = event.pointer;
               _dropPointerFresh = true;
             }
-            widget.onHoverInlayHint?.call(
-              _inlayHintLocationAt(event.localPosition),
-            );
+            final ({int lineNumber, int outputOffset})? inlayHit =
+                _inlayHintLocationAt(event.localPosition);
+            widget.onHoverInlayHint?.call(inlayHit);
+            _updateInlayHover(event.localPosition, inlayHit);
             widget.onHoverPosition?.call(_modelPositionAt(event.localPosition));
           },
           onExit: (_) {
             widget.onHoverInlayHint?.call(null);
+            _updateInlayHover(null, null);
             widget.onHoverPosition?.call(null);
           },
           child: content,

@@ -31,6 +31,17 @@
 // rebuilds the per-language services and providers and re-registers them in
 // the runtime registry (the runtime-level counterpart of upstream
 // `LanguageService.configure`). [dispose] removes every registration.
+//
+// Builtin flag: upstream `css-language-features` is a builtin extension, so the
+// extension host stamps `isBuiltin: extension?.isBuiltin` into the document
+// selectors of its registered providers (`extHostTypeConverters.ts:190-206`,
+// `extHostLanguageFeatures.ts:2243-2245`). The providers below stand in for
+// that builtin server and register with `LanguageSelector.isBuiltin` true
+// (`LanguageFilter.isBuiltin`, `languageSelector.ts:20-24`), so equal-priority
+// non-builtin document-link providers sort ahead of them
+// (`languageFeatureRegistry.ts:217-223`). `isBuiltin: false` on the binding
+// models a non-builtin extension; upstream derives the flag from extension
+// metadata, so there is no per-provider opt-out.
 
 import '../language/document_link.dart';
 import '../language/language_features.dart'
@@ -58,6 +69,7 @@ class CssDocumentLinksRuntimeBinding {
     Map<String, String> importAliases = const <String, String>{},
     CssFileSystemProvider? fileSystemProvider,
     this.priority = 0,
+    this.isBuiltin = true,
     List<String> languageIds = const <String>['css', 'scss', 'less'],
   }) : _workspaceFolders = List<String>.unmodifiable(workspaceFolders),
        _importAliases = Map<String, String>.unmodifiable(importAliases),
@@ -77,6 +89,16 @@ class CssDocumentLinksRuntimeBinding {
 
   /// Registration priority in [documentLinks]'s registry.
   final int priority;
+
+  /// Whether these providers carry the builtin selector flag, i.e. the port's
+  /// half of upstream `LanguageFilter.isBuiltin`
+  /// (`languageSelector.ts:20-24`). Upstream's `css-language-features` is a
+  /// builtin extension, so this defaults to `true`
+  /// (`extHostTypeConverters.ts:190-206`). Builtin providers sort after
+  /// non-builtin providers of the same priority, regardless of registration
+  /// time (`languageFeatureRegistry.ts:217-223`). Pass `false` to model a
+  /// non-builtin extension; upstream has no per-provider opt-out.
+  final bool isBuiltin;
 
   /// Language ids served, each with its own service/provider pair.
   final List<String> languageIds;
@@ -205,7 +227,7 @@ class CssDocumentLinksRuntimeBinding {
       _services[languageId] = service;
       _providers[languageId] = provider;
       _registrations[languageId] = documentLinks.registry.register(
-        selector: LanguageSelector.language(languageId),
+        selector: LanguageSelector.language(languageId, isBuiltin: isBuiltin),
         provider: provider,
         priority: priority,
       );

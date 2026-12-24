@@ -1,0 +1,854 @@
+{
+ "meta": {
+  "cssLanguageServiceVersion": "6.2.14",
+  "monacoVersion": "0.57.0",
+  "api": "getCSSLanguageService / getSCSSLanguageService / getLESSLanguageService format()",
+  "captureScript": "tools/capture_scss_less_formatting.mjs",
+  "notes": [
+   "SCSS and LESS formatting use the same upstream `format` function as CSS: `services/cssFormatter.js` + bundled `beautify-css.js`; the language service does not parse the stylesheet. SCSS/LESS-specific text (variables, interpolation, nested rules, mixins, guards, `//` comments, detached rulesets, module statements) is formatted by the CSS beautifier rules.",
+   "Defaults mirror Monaco cssDefaults.options.format plus `tabSize: 2`, `insertSpaces: true` (the `format` request options); fixtures override specific options where noted.",
+   "Coordinates are 1-based; each fixture carries a single whole-range edit in the format result."
+  ]
+ },
+ "formatting": [
+  {
+   "name": "scss_basic",
+   "language": "scss",
+   "text": "$primary:red;$gap: 8px;\n.a{color:$primary;margin:$gap;.b{padding:0}}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      2,
+      45
+     ],
+     "newText": "$primary: red;\n$gap: 8px;\n\n.a {\n  color: $primary;\n  margin: $gap;\n\n  .b {\n    padding: 0\n  }\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_nested_mixin",
+   "language": "scss",
+   "text": "@mixin card($pad: 4px){padding:$pad;.title{font-weight:bold}}\n.card{@include card(8px);&:hover{color:red}}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      2,
+      45
+     ],
+     "newText": "@mixin card($pad: 4px) {\n  padding: $pad;\n\n  .title {\n    font-weight: bold\n  }\n}\n\n.card {\n  @include card(8px);\n\n  &:hover {\n    color: red\n  }\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_interpolation",
+   "language": "scss",
+   "text": "$name: item;\n.#{$name}{#{$prop}: 1px;content:\"hi #{$name}\";}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      2,
+      48
+     ],
+     "newText": "$name: item;\n\n.#{$name} {\n  #{$prop}: 1px;\n  content:\"hi #{$name}\";\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_at_root_query",
+   "language": "scss",
+   "text": ".a{@at-root (without: media){.b{color:red}}@at-root .c{display:block}}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      1,
+      71
+     ],
+     "newText": ".a {\n  @at-root (without: media) {\n    .b {\n      color: red\n    }\n  }\n\n  @at-root .c {\n    display: block\n  }\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_control_flow",
+   "language": "scss",
+   "text": "@if $cond{.a{color:red}}@else{.b{color:blue}}\n@each $k,$v in $map{.#{$k}{color:$v}}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      2,
+      38
+     ],
+     "newText": "@if $cond {\n  .a {\n    color: red\n  }\n}\n\n@else {\n  .b {\n    color: blue\n  }\n}\n\n@each $k, $v in $map {\n  .#{$k} {\n    color: $v\n  }\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_use_forward",
+   "language": "scss",
+   "text": "@use \"sass:math\" as m with ($a: 1);\n@forward \"theme\" as t-*\n.a{width:m.$pi}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      3,
+      16
+     ],
+     "newText": "@use \"sass:math\" as m with ($a: 1);\n\n@forward \"theme\" as t-* .a {\n  width: m.$pi\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_line_comment",
+   "language": "scss",
+   "text": "// header\na {\n  // inside\n  color: red; // trailing\n}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      5,
+      2
+     ],
+     "newText": "// header\na {\n  // inside\n  color: red; // trailing\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_map_strings",
+   "language": "scss",
+   "text": "$map: (a: 1, b: \"x  y; }\");\n.a{font-family:\"x  y\";content:\"a  b; c}\"}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      2,
+      42
+     ],
+     "newText": "$map: (\n  a: 1,\n  b: \"x  y; }\"\n);\n\n.a {\n  font-family: \"x  y\";\n  content: \"a  b; c}\"\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_blank_lines_preserve",
+   "language": "scss",
+   "text": ".a{color:red;\n\n\n  background:blue}\n\n\n.b{color:red}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      7,
+      14
+     ],
+     "newText": ".a {\n  color: red;\n\n\n  background: blue\n}\n\n\n.b {\n  color: red\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_preserve_false",
+   "language": "scss",
+   "text": ".a{\n\n  color:red;\n}\n\n.b{color:red}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": false
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      6,
+      14
+     ],
+     "newText": ".a {\n  color: red;\n}\n\n.b {\n  color: red\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_newline_selectors_false",
+   "language": "scss",
+   "text": ".a,.b{color:red}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": false,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      1,
+      17
+     ],
+     "newText": ".a, .b {\n  color: red\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_brace_expand",
+   "language": "scss",
+   "text": ".a{color:red;.b{margin:0}}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "expand",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      1,
+      27
+     ],
+     "newText": ".a\n{\n  color: red;\n\n  .b\n  {\n    margin: 0\n  }\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_tabs",
+   "language": "scss",
+   "text": ".a{color:red}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": false,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      1,
+      14
+     ],
+     "newText": ".a {\n\tcolor: red\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_insert_final_newline",
+   "language": "scss",
+   "text": ".a{color:red}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true,
+    "insertFinalNewline": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      1,
+      14
+     ],
+     "newText": ".a {\n  color: red\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "scss_crlf",
+   "language": "scss",
+   "text": ".a {\r\n  color: red;\r\n}\r\n",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      4,
+      1
+     ],
+     "newText": ".a {\n  color: red;\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_whitespace_doc",
+   "language": "scss",
+   "text": "   \n\n",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      3,
+      1
+     ],
+     "newText": ""
+    }
+   ]
+  },
+  {
+   "name": "less_basic",
+   "language": "less",
+   "text": "@primary:red;@gap: 8px;\n.a{color:@primary;margin:@gap;.b{padding:0}}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      2,
+      45
+     ],
+     "newText": "@primary: red;\n@gap: 8px;\n\n.a {\n  color: @primary;\n  margin: @gap;\n\n  .b {\n    padding: 0\n  }\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_mixin_guard",
+   "language": "less",
+   "text": ".mixin(@a) when (@a > 1) and (@a < 10){color:@a}\n.a{.mixin(5);&:hover{color:red}}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      2,
+      33
+     ],
+     "newText": ".mixin(@a) when (@a > 1) and (@a < 10) {\n  color: @a\n}\n\n.a {\n  .mixin(5);\n\n  &:hover {\n    color: red\n  }\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_interpolation",
+   "language": "less",
+   "text": "@name: item;\n.@{name}{@{prop}: 1px;content:\"hi @{name}\";}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      2,
+      45
+     ],
+     "newText": "@name: item;\n\n.@{name} {\n  @{prop}: 1px;\n  content:\"hi @{name}\";\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_detached_nesting",
+   "language": "less",
+   "text": "@d:{color:red;};\n.a{@d();.b &{display:block}#ns > .mixin();}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      2,
+      44
+     ],
+     "newText": "@d: {\n  color: red;\n}\n\n;\n\n.a {\n  @d();\n\n  .b & {\n    display: block\n  }\n\n  #ns>.mixin();\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_line_comment",
+   "language": "less",
+   "text": "// header\na {\n  // inside\n  color: red; // trailing\n}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      5,
+      2
+     ],
+     "newText": "// header\na {\n  // inside\n  color: red; // trailing\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_media_escape",
+   "language": "less",
+   "text": "@min768: ~\"(min-width: 768px)\";\n@media @min768{.a{color:red}}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      2,
+      30
+     ],
+     "newText": "@min768: ~\"(min-width: 768px)\";\n@media @min768 {\n  .a {\n    color: red\n  }\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_blank_lines_preserve",
+   "language": "less",
+   "text": ".a{color:red;\n\n\n  background:blue}\n\n\n.b{color:red}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      7,
+      14
+     ],
+     "newText": ".a {\n  color: red;\n\n\n  background: blue\n}\n\n\n.b {\n  color: red\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_brace_expand",
+   "language": "less",
+   "text": ".a{color:red;.b{margin:0}}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "expand",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      1,
+      27
+     ],
+     "newText": ".a\n{\n  color: red;\n\n  .b\n  {\n    margin: 0\n  }\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_newline_rules_false",
+   "language": "less",
+   "text": ".a{color:red}.b{color:blue}",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": false,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      1,
+      28
+     ],
+     "newText": ".a {\n  color: red\n}\n.b {\n  color: blue\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_whitespace_doc",
+   "language": "less",
+   "text": "   \n\n",
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      3,
+      1
+     ],
+     "newText": ""
+    }
+   ]
+  }
+ ],
+ "rangeFormatting": [
+  {
+   "name": "scss_within_rule",
+   "language": "scss",
+   "text": ".a {\n  color: $primary;\n  background: blue;\n}\n",
+   "range": [
+    2,
+    3,
+    2,
+    20
+   ],
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      2,
+      1,
+      3,
+      1
+     ],
+     "newText": "  color: $primary;"
+    }
+   ]
+  },
+  {
+   "name": "scss_whole_rule",
+   "language": "scss",
+   "text": ".a {\n  $x: 1;\n  color: $x;\n}\n",
+   "range": [
+    1,
+    1,
+    4,
+    2
+   ],
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      4,
+      2
+     ],
+     "newText": ".a {\n  $x: 1;\n  color: $x;\n}"
+    }
+   ]
+  },
+  {
+   "name": "scss_top_level_rule",
+   "language": "scss",
+   "text": ".a {\n  color: red;\n}\n.b {\n  color: blue;\n}\n",
+   "range": [
+    4,
+    1,
+    7,
+    2
+   ],
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      4,
+      1,
+      7,
+      1
+     ],
+     "newText": ".b {\n  color: blue;\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_within_rule",
+   "language": "less",
+   "text": ".a {\n  color: @primary;\n  background: blue;\n}\n",
+   "range": [
+    2,
+    3,
+    2,
+    20
+   ],
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      2,
+      1,
+      3,
+      1
+     ],
+     "newText": "  color: @primary;"
+    }
+   ]
+  },
+  {
+   "name": "less_whole_rule",
+   "language": "less",
+   "text": ".a {\n  @x: 1;\n  color: @x;\n}\n",
+   "range": [
+    1,
+    1,
+    4,
+    2
+   ],
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      1,
+      1,
+      4,
+      2
+     ],
+     "newText": ".a {\n  @x: 1;\n  color: @x;\n}"
+    }
+   ]
+  },
+  {
+   "name": "less_top_level_rule",
+   "language": "less",
+   "text": ".mixin(@a) when (@a > 1) {\n  color: @a;\n}\n.a {\n  .mixin(2);\n}\n",
+   "range": [
+    4,
+    1,
+    7,
+    2
+   ],
+   "options": {
+    "tabSize": 2,
+    "insertSpaces": true,
+    "newlineBetweenSelectors": true,
+    "newlineBetweenRules": true,
+    "spaceAroundSelectorSeparator": false,
+    "braceStyle": "collapse",
+    "preserveNewLines": true
+   },
+   "edits": [
+    {
+     "range": [
+      4,
+      1,
+      7,
+      1
+     ],
+     "newText": ".a {\n  .mixin(2);\n}"
+    }
+   ]
+  }
+ ]
+}

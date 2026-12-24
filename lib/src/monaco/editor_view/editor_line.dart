@@ -14,11 +14,37 @@
 //   * Glyphs are centred vertically inside the row, the way Monaco aligns them
 //     inside its fixed line height.
 
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'editor_line_metrics.dart';
 import 'syntax_highlighter.dart';
+
+/// A background box painted behind one padded `SyntaxSpan` — the Flutter
+/// equivalent of the CSS `padding` / `borderRadius` / `backgroundColor` box
+/// upstream puts on an inlay-hint label part (`editor.inlayHints.padding`).
+///
+/// The box is painted before the glyphs; its [rect] is in the painter's local
+/// coordinate space (relative to the shaped row, so the row's vertical
+/// centring applies to it too). [RenderEditorLine.debugBoxDecorations] exposes
+/// it so tests can assert the CSS box geometry without a golden image.
+@immutable
+class EditorLineSpanBox {
+  const EditorLineSpanBox({
+    required this.rect,
+    required this.color,
+    required this.borderRadius,
+  });
+
+  final Rect rect;
+  final Color color;
+  final BorderRadius borderRadius;
+
+  @override
+  String toString() => 'EditorLineSpanBox($rect, $color, $borderRadius)';
+}
 
 /// Immutable description of one row.
 @immutable
@@ -56,6 +82,38 @@ class EditorLine {
   static bool _spansEqual(List<SyntaxSpan> a, List<SyntaxSpan> b) {
     if (identical(a, b)) return true;
     if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// Whether a span-list change can alter the shaped width: font metrics
+  /// (`fontSize` / `fontFamily` / fallback / weight) or the horizontal CSS
+  /// padding placeholder advance. Colour / decoration / background changes
+  /// only repaint.
+  static bool _spansAffectLayout(List<SyntaxSpan> a, List<SyntaxSpan> b) {
+    if (a.length != b.length) return true;
+    for (int i = 0; i < a.length; i++) {
+      final SyntaxSpan x = a[i];
+      final SyntaxSpan y = b[i];
+      if (x.start != y.start ||
+          x.end != y.end ||
+          x.fontSize != y.fontSize ||
+          x.fontFamily != y.fontFamily ||
+          x.isBold != y.isBold ||
+          x.paddingLeft != y.paddingLeft ||
+          x.paddingRight != y.paddingRight ||
+          !_sameList(x.fontFamilyFallback, y.fontFamilyFallback)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static bool _sameList(List<String>? a, List<String>? b) {
+    if (identical(a, b)) return true;
+    if (a == null || b == null || a.length != b.length) return false;
     for (int i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;
     }
@@ -167,10 +225,14 @@ class RenderEditorLine extends RenderBox {
     // Spans decide the span tree, so a colour change must reshape too. `==` on
     // `EditorLine` compares them by value, so reaching here means something changed.
     final bool spansChanged = !EditorLine._spansEqual(value.spans, _line.spans);
+    // Per-span typography and CSS padding also shape the row: a fontSize /
+    // fontFamily / padding change moves the width even when the text is the
+    // same, while a colour/underline-only change just repaints.
+    final bool spansLayoutChanged =
+        spansChanged && EditorLine._spansAffectLayout(value.spans, _line.spans);
     _line = value;
-    if (textChanged || spansChanged) _painter = null;
-    // Only a text change can alter the row's width; a colour change repaints.
-    if (textChanged) {
+    if (textChanged || spansChanged) _invalidateTextLayout();
+    if (textChanged || spansLayoutChanged) {
       markNeedsLayout();
     } else if (spansChanged) {
       markNeedsPaint();
@@ -182,7 +244,7 @@ class RenderEditorLine extends RenderBox {
   set style(TextStyle value) {
     if (value == _style) return;
     _style = value;
-    _painter = null;
+    _invalidateTextLayout();
     markNeedsLayout();
   }
 
@@ -199,7 +261,7 @@ class RenderEditorLine extends RenderBox {
   set textAlign(TextAlign value) {
     if (value == _textAlign) return;
     _textAlign = value;
-    _painter = null;
+    _invalidateTextLayout();
     markNeedsLayout();
   }
 
@@ -208,7 +270,7 @@ class RenderEditorLine extends RenderBox {
   set textDirection(TextDirection value) {
     if (value == _textDirection) return;
     _textDirection = value;
-    _painter = null;
+    _invalidateTextLayout();
     markNeedsLayout();
   }
 
@@ -227,6 +289,34 @@ class RenderEditorLine extends RenderBox {
   }
 
   TextPainter? _painter;
+
+  /// Paragraph indices of the padding placeholders in the current shaped
+  /// paragraph (one per horizontal CSS padding edge).
+  List<int> _paddingPlaceholderParagraphIndices = const <int>[];
+
+  /// Text offsets at which those placeholders were inserted (a leading edge
+  /// records the span start, a trailing edge the span end).
+  List<int> _paddingPlaceholderTextOffsets = const <int>[];
+
+  /// Painted CSS boxes (padding + radius + background), in painter-local
+  /// coordinates.
+  List<EditorLineSpanBox> _boxDecorations = const <EditorLineSpanBox>[];
+
+  void _invalidateTextLayout() {
+    _painter = null;
+    _paddingPlaceholderParagraphIndices = const <int>[];
+    _paddingPlaceholderTextOffsets = const <int>[];
+    _boxDecorations = const <EditorLineSpanBox>[];
+  }
+
+  /// The painted CSS padding/radius boxes of the current row.
+  ///
+  /// Forces shaping so the geometry is available even if this is the first
+  /// read (`EditorLineWidget` shapes during layout). Used by tests.
+  List<EditorLineSpanBox> get debugBoxDecorations {
+    _maybePainter;
+    return _boxDecorations;
+  }
 
   /// The height the row was actually laid out with.
   ///
@@ -251,14 +341,65 @@ class RenderEditorLine extends RenderBox {
   /// must agree that spans are contiguous and cover the line; a gap would drop text
   /// (a `TextSpan` only paints its own children), so uncovered stretches are filled
   /// with the base style rather than skipped.
-  TextSpan _buildTextSpan() {
+  ///
+  /// A run that carries a CSS padding box (an inlay hint label part with
+  /// `editor.inlayHints.padding`) contributes `WidgetSpan` placeholders for its
+  /// horizontal padding so the shaped paragraph reserves exactly that advance
+  /// — see [_buildTextLayout].
+  TextSpan _buildTextSpan() => _buildTextLayout().span;
+
+  /// Builds the span tree plus the layout metadata the painter needs: the
+  /// placeholder dimensions for horizontal CSS padding, the placeholder
+  /// position maps that keep text offsets and shaped-paragraph offsets in
+  /// sync, and the box specs painted after shaping.
+  _EditorLineTextLayout _buildTextLayout() {
     final List<SyntaxSpan> spans = _line.spans;
     if (spans.isEmpty) {
-      return TextSpan(text: _line.text, style: _style);
+      return _EditorLineTextLayout(
+        span: TextSpan(text: _line.text, style: _style),
+      );
     }
 
     final List<InlineSpan> children = <InlineSpan>[];
+    final List<PlaceholderDimensions> placeholderDimensions =
+        <PlaceholderDimensions>[];
+    final List<int> placeholderParagraphIndices = <int>[];
+    final List<int> placeholderTextOffsets = <int>[];
+    final List<_EditorLineBoxSpec> boxes = <_EditorLineBoxSpec>[];
     int cursor = 0;
+    int paragraphIndex = 0;
+
+    void addGap(int from, int to) {
+      if (to <= from) return;
+      children.add(
+        TextSpan(text: _line.text.substring(from, to), style: _style),
+      );
+      paragraphIndex += to - from;
+    }
+
+    void addPadding(double width, int textOffset) {
+      // A `WidgetSpan` placeholder is how a `TextPainter` gets an exact
+      // horizontal advance: the explicit `PlaceholderDimensions` below are the
+      // size the paragraph lays it out with (`TextPainter` never builds the
+      // child widget). This is the Flutter equivalent of CSS `padding-left` /
+      // `padding-right` contributing to the label part's inline width.
+      children.add(
+        WidgetSpan(
+          child: SizedBox(width: width, height: 0),
+          alignment: PlaceholderAlignment.middle,
+        ),
+      );
+      placeholderDimensions.add(
+        PlaceholderDimensions(
+          size: Size(width, 0),
+          alignment: PlaceholderAlignment.middle,
+        ),
+      );
+      placeholderParagraphIndices.add(paragraphIndex);
+      placeholderTextOffsets.add(textOffset);
+      paragraphIndex += 1;
+    }
+
     for (final SyntaxSpan span in spans) {
       final int start = span.start < cursor ? cursor : span.start;
       final int end = span.end > _line.text.length
@@ -267,49 +408,120 @@ class RenderEditorLine extends RenderBox {
       if (end <= start) continue;
 
       // Fill any gap the tokenizer left with the base style.
-      if (start > cursor) {
-        children.add(TextSpan(
-          text: _line.text.substring(cursor, start),
-          style: _style,
-        ));
-      }
+      addGap(cursor, start);
 
-      children.add(TextSpan(
-        text: _line.text.substring(start, end),
-        style: _style.copyWith(
-          color: Color(span.foreground),
-          backgroundColor:
-              span.background == null ? null : Color(span.background!),
-          fontStyle: span.isItalic ? FontStyle.italic : FontStyle.normal,
-          fontWeight: span.isBold ? FontWeight.bold : FontWeight.normal,
-          decoration: _decorationFor(span),
+      final bool boxed = span.hasPaddingBox;
+      final Color? boxColor = boxed && span.background != null
+          ? Color(span.background!)
+          : null;
+      final bool leading = span.paddingLeft > 0;
+      final bool trailing = span.paddingRight > 0;
+      if (leading) addPadding(span.paddingLeft, start);
+      final int textParagraphStart = paragraphIndex;
+      children.add(
+        TextSpan(
+          text: _line.text.substring(start, end),
+          style: _textStyleFor(span, paintBackground: boxColor == null),
         ),
-      ));
+      );
+      paragraphIndex += end - start;
+      if (trailing) addPadding(span.paddingRight, end);
+      if (boxColor != null) {
+        boxes.add(
+          _EditorLineBoxSpec(
+            paragraphStart: textParagraphStart,
+            paragraphEnd: textParagraphStart + (end - start),
+            color: boxColor,
+            paddingTop: span.paddingTop,
+            paddingRight: span.paddingRight,
+            paddingBottom: span.paddingBottom,
+            paddingLeft: span.paddingLeft,
+            topLeftRadius: span.borderRadiusTopLeft,
+            topRightRadius: span.borderRadiusTopRight,
+            bottomRightRadius: span.borderRadiusBottomRight,
+            bottomLeftRadius: span.borderRadiusBottomLeft,
+          ),
+        );
+      }
       cursor = end;
     }
 
-    if (cursor < _line.text.length) {
-      children.add(TextSpan(
-        text: _line.text.substring(cursor),
-        style: _style,
-      ));
-    }
+    addGap(cursor, _line.text.length);
 
-    return TextSpan(children: children);
+    return _EditorLineTextLayout(
+      span: TextSpan(children: children),
+      placeholderDimensions: placeholderDimensions,
+      placeholderParagraphIndices: placeholderParagraphIndices,
+      placeholderTextOffsets: placeholderTextOffsets,
+      boxes: boxes,
+    );
   }
 
-  /// Combines the underline and strikethrough bits into one decoration.
+  /// The `TextStyle` of one syntax span: the base row style with the token
+  /// colours plus the per-span typography / decoration / background overrides
+  /// (`SyntaxSpan.fontSize` / `fontFamily` / `fontWeight` / `textDecoration` /
+  /// `background`).
   ///
-  /// `TextStyle.decoration` is an `OrMask` of `TextDecoration`, so both can apply at
-  /// once — which the tokenizer's font-style bitmask allows.
-  static TextDecoration _decorationFor(SyntaxSpan span) {
-    if (span.isUnderline && span.isStrikethrough) {
-      return TextDecoration.combine(
-          <TextDecoration>[TextDecoration.underline, TextDecoration.lineThrough]);
+  /// When the span also carries a painted padding box the background is left
+  /// to the rounded box (a `TextStyle.backgroundColor` would paint a square
+  /// rectangle over the rounded corners).
+  TextStyle _textStyleFor(SyntaxSpan span, {required bool paintBackground}) {
+    return _style.copyWith(
+      color: Color(span.foreground),
+      backgroundColor: paintBackground && span.background != null
+          ? Color(span.background!)
+          : null,
+      fontStyle: span.isItalic ? FontStyle.italic : FontStyle.normal,
+      fontWeight: _fontWeightFor(span),
+      decoration: _decorationFor(span),
+      fontSize: span.fontSize,
+      fontFamily: span.fontFamily,
+      fontFamilyFallback: span.fontFamilyFallback,
+    );
+  }
+
+  static FontWeight _fontWeightFor(SyntaxSpan span) {
+    final int? cssWeight = span.fontWeight;
+    if (cssWeight != null) {
+      final int index = ((cssWeight / 100).round() - 1).clamp(0, 8);
+      return FontWeight.values[index];
     }
-    if (span.isUnderline) return TextDecoration.underline;
-    if (span.isStrikethrough) return TextDecoration.lineThrough;
-    return TextDecoration.none;
+    return span.isBold ? FontWeight.bold : FontWeight.normal;
+  }
+
+  /// Combines the underline and strikethrough bits (and the CSS
+  /// `text-decoration` string, which inlay-hint links set to `underline`)
+  /// into one decoration.
+  ///
+  /// `TextStyle.decoration` is an `OrMask` of `TextDecoration`, so they can
+  /// apply at once — which the tokenizer's font-style bitmask allows.
+  static TextDecoration _decorationFor(SyntaxSpan span) {
+    bool underline = span.isUnderline;
+    bool lineThrough = span.isStrikethrough;
+    bool overline = false;
+    final String? css = span.textDecoration;
+    if (css != null) {
+      final List<String> parts = css
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where((String part) => part.isNotEmpty)
+          .toList(growable: false);
+      underline = underline || parts.contains('underline');
+      lineThrough =
+          lineThrough ||
+          parts.contains('line-through') ||
+          parts.contains('lineThrough');
+      overline = overline || parts.contains('overline');
+    }
+    final List<TextDecoration> decorations = <TextDecoration>[
+      if (underline) TextDecoration.underline,
+      if (lineThrough) TextDecoration.lineThrough,
+      if (overline) TextDecoration.overline,
+    ];
+    if (decorations.isEmpty) return TextDecoration.none;
+    return decorations.length == 1
+        ? decorations.first
+        : TextDecoration.combine(decorations);
   }
 
   /// The laid-out painter, creating it on first use.
@@ -321,14 +533,96 @@ class RenderEditorLine extends RenderBox {
     final TextPainter? existing = _painter;
     if (existing != null) return existing;
 
+    final _EditorLineTextLayout layout = _buildTextLayout();
     final TextPainter created = TextPainter(
-      text: _buildTextSpan(),
+      text: layout.span,
       textDirection: _textDirection,
       textAlign: _textAlign,
       maxLines: 1,
-    )..layout();
+    );
+    // A span with CSS padding carries `WidgetSpan` placeholders for its
+    // horizontal advance; `TextPainter` lays them out with these explicit
+    // dimensions (it does not build the placeholder child widget).
+    if (layout.placeholderDimensions.isNotEmpty) {
+      created.setPlaceholderDimensions(layout.placeholderDimensions);
+    }
+    created.layout();
     _painter = created;
+    _paddingPlaceholderParagraphIndices = layout.placeholderParagraphIndices;
+    _paddingPlaceholderTextOffsets = layout.placeholderTextOffsets;
+    _boxDecorations = _computeBoxDecorations(created, layout.boxes);
     return created;
+  }
+
+  /// Resolves the padded boxes' painter-local rectangles from the shaped
+  /// paragraph. A span's text box plus its CSS padding on every side is the
+  /// chip; the corner radii come straight from the hint's `border-radius`.
+  List<EditorLineSpanBox> _computeBoxDecorations(
+    TextPainter painter,
+    List<_EditorLineBoxSpec> specs,
+  ) {
+    if (specs.isEmpty) return const <EditorLineSpanBox>[];
+    final List<EditorLineSpanBox> result = <EditorLineSpanBox>[];
+    for (final _EditorLineBoxSpec spec in specs) {
+      if (spec.paragraphEnd <= spec.paragraphStart) continue;
+      final List<TextBox> boxes = painter.getBoxesForSelection(
+        TextSelection(
+          baseOffset: spec.paragraphStart,
+          extentOffset: spec.paragraphEnd,
+        ),
+      );
+      if (boxes.isEmpty) continue;
+      double left = double.infinity;
+      double top = double.infinity;
+      double right = double.negativeInfinity;
+      double bottom = double.negativeInfinity;
+      for (final TextBox box in boxes) {
+        left = math.min(left, box.left);
+        top = math.min(top, box.top);
+        right = math.max(right, box.right);
+        bottom = math.max(bottom, box.bottom);
+      }
+      result.add(
+        EditorLineSpanBox(
+          rect: Rect.fromLTRB(
+            left - spec.paddingLeft,
+            top - spec.paddingTop,
+            right + spec.paddingRight,
+            bottom + spec.paddingBottom,
+          ),
+          color: spec.color,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(spec.topLeftRadius),
+            topRight: Radius.circular(spec.topRightRadius),
+            bottomRight: Radius.circular(spec.bottomRightRadius),
+            bottomLeft: Radius.circular(spec.bottomLeftRadius),
+          ),
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// The paragraph offset (the offset the shaped `TextPainter` uses, where
+  /// each padding placeholder is one `U+FFFC` code unit) for a text offset.
+  int _paragraphOffsetForTextOffset(int textOffset) {
+    if (_paddingPlaceholderTextOffsets.isEmpty) return textOffset;
+    int placeholders = 0;
+    for (final int insertion in _paddingPlaceholderTextOffsets) {
+      if (insertion <= textOffset) placeholders++;
+    }
+    return textOffset + placeholders;
+  }
+
+  /// The text offset for a paragraph offset returned by the shaped
+  /// `TextPainter`.
+  int _textOffsetForParagraphOffset(int paragraphOffset) {
+    if (_paddingPlaceholderParagraphIndices.isEmpty) return paragraphOffset;
+    int placeholders = 0;
+    for (final int index in _paddingPlaceholderParagraphIndices) {
+      if (index < paragraphOffset) placeholders++;
+    }
+    return paragraphOffset - placeholders;
   }
 
   @override
@@ -378,6 +672,15 @@ class RenderEditorLine extends RenderBox {
     // Centre the glyphs inside the row's actual height (which may come from a
     // custom line height / view-zone row slot rather than the default).
     final double dy = offset.dy + (_effectiveRowHeight - painter.height) / 2;
+    // CSS padding/background box of an inlay-hint label part: the rounded chip
+    // goes behind the glyphs, shift by the same row centring as the text.
+    for (final EditorLineSpanBox box in _boxDecorations) {
+      final Rect rect = box.rect.shift(Offset(offset.dx, dy));
+      canvas.drawRRect(
+        box.borderRadius.toRRect(rect),
+        Paint()..color = box.color,
+      );
+    }
     painter.paint(canvas, Offset(offset.dx, dy));
   }
 
@@ -403,7 +706,11 @@ class RenderEditorLine extends RenderBox {
     final TextPainter? painter = _maybePainter;
     if (painter == null) return 1;
     final TextPosition position = painter.getPositionForOffset(Offset(dx, 0));
-    return position.offset + 1;
+    // Padding placeholders are one paragraph code unit each but zero characters
+    // of the row text; translate back before returning the text column.
+    final int textOffset = _textOffsetForParagraphOffset(position.offset)
+        .clamp(0, _line.text.length);
+    return textOffset + 1;
   }
 
   /// The horizontal offset of a 1-based column's left edge.
@@ -411,8 +718,11 @@ class RenderEditorLine extends RenderBox {
     final TextPainter? painter = _maybePainter;
     if (painter == null) return 0;
     final int index = (column - 1).clamp(0, _line.text.length);
+    // Caret offsets are shaped-paragraph offsets: account for the padding
+    // placeholders inserted before this text offset so columns after a padded
+    // label land after its horizontal padding, not underneath it.
     final Offset caret = painter.getOffsetForCaret(
-      TextPosition(offset: index),
+      TextPosition(offset: _paragraphOffsetForTextOffset(index)),
       Rect.zero,
     );
     return caret.dx;
@@ -440,3 +750,81 @@ class RenderEditorLine extends RenderBox {
         defaultValue: 0));
   }
 }
+
+/// The result of building a row's span tree: the [TextSpan] plus the metadata
+/// the shaped `TextPainter` needs for CSS padding.
+class _EditorLineTextLayout {
+  const _EditorLineTextLayout({
+    required this.span,
+    this.placeholderDimensions = const <PlaceholderDimensions>[],
+    this.placeholderParagraphIndices = const <int>[],
+    this.placeholderTextOffsets = const <int>[],
+    this.boxes = const <_EditorLineBoxSpec>[],
+  });
+
+  final TextSpan span;
+  final List<PlaceholderDimensions> placeholderDimensions;
+
+  /// Shaped-paragraph index of each padding placeholder (one code unit each).
+  final List<int> placeholderParagraphIndices;
+
+  /// Row-text offset at which each padding placeholder was inserted.
+  final List<int> placeholderTextOffsets;
+
+  /// CSS padding/radius/background boxes to paint once shaped.
+  final List<_EditorLineBoxSpec> boxes;
+}
+
+/// One padded span's CSS box, before its rectangle is resolved from the shaped
+/// paragraph.
+class _EditorLineBoxSpec {
+  const _EditorLineBoxSpec({
+    required this.paragraphStart,
+    required this.paragraphEnd,
+    required this.color,
+    required this.paddingTop,
+    required this.paddingRight,
+    required this.paddingBottom,
+    required this.paddingLeft,
+    required this.topLeftRadius,
+    required this.topRightRadius,
+    required this.bottomRightRadius,
+    required this.bottomLeftRadius,
+  });
+
+  /// Text-only paragraph range of the span (`TextSelection` for the glyph box).
+  final int paragraphStart;
+  final int paragraphEnd;
+  final Color color;
+  final double paddingTop;
+  final double paddingRight;
+  final double paddingBottom;
+  final double paddingLeft;
+  final double topLeftRadius;
+  final double topRightRadius;
+  final double bottomRightRadius;
+  final double bottomLeftRadius;
+}
+
+/// Measures [text] in [style] with a one-line [TextPainter] — the Flutter
+/// counterpart of the canvas `measureText` call `injectedTextCellsForRun`
+/// accepts.
+///
+/// Row text is shaped with this same [TextStyle] (no text scaling), so the
+/// measured advance of `' '` is the host measurement the injected-width grid
+/// should use: the row renderer and the caret/hit-test column mapping both
+/// derive their padding cell count from it (`measureSpaceWidthForStyle`).
+double measureTextWithStyle(TextStyle style, String text) {
+  final TextPainter painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout();
+  final double width = painter.width;
+  painter.dispose();
+  return width;
+}
+
+/// Measures `' '` in [style] (see [measureTextWithStyle]).
+double measureSpaceWidthForStyle(TextStyle style) =>
+    measureTextWithStyle(style, ' ');

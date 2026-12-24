@@ -53,6 +53,7 @@ import 'dart:convert' show jsonDecode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/language/folding_range.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_configuration.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/linked_editing.dart';
@@ -416,7 +417,12 @@ void main() {
           ],
           folding: FoldingRules(
             offSide: true,
-            markers: FoldingMarkers(start: r'^#region', end: r'^#endregion'),
+            markers: FoldingMarkers(
+              start: r'^#region',
+              end: r'^#endregion',
+              startFlags: 'gi',
+              endFlags: 'g',
+            ),
           ),
           autoCloseBefore: r';:.,=}])> ',
         ),
@@ -474,6 +480,8 @@ void main() {
       expect(stored.foldingRules!.offSide, isTrue);
       expect(stored.foldingRules!.markers!.start, r'^#region');
       expect(stored.foldingRules!.markers!.end, r'^#endregion');
+      expect(stored.foldingRules!.markers!.startFlags, 'gi');
+      expect(stored.foldingRules!.markers!.endFlags, 'g');
       expect(stored.autoCloseBefore, r';:.,=}])> ');
     });
 
@@ -746,8 +754,9 @@ void main() {
       expect(_opens(parsed.surroundingPairs!), <String>['{', '<']);
       expect(_closes(parsed.surroundingPairs!), <String>['}', '>']);
 
-      // `{pattern, flags}` objects are unwrapped to the source string; the
-      // port does not model regex flags (tracked gap).
+      // `{pattern, flags}` objects are unwrapped to the source string for the
+      // regex fields whose port model has no flag slot; folding markers keep
+      // their flags (covered by the dedicated test below).
       expect(parsed.wordPattern, '[a-zA-Z_][a-zA-Z0-9_]*');
       expect(parsed.indentationRules!.increaseIndentPattern, r'^.*\{$');
       expect(parsed.indentationRules!.decreaseIndentPattern, r'^\s*\}');
@@ -774,8 +783,12 @@ void main() {
       expect(parsed.onEnterRules![1].action.removeText, isNull);
 
       expect(parsed.folding!.offSide, isTrue);
+      // Plain-string markers have no `flags`; the default JS flag string is
+      // empty (non-stateful, case-sensitive).
       expect(parsed.folding!.markers!.start, '^#region');
       expect(parsed.folding!.markers!.end, '^#endregion');
+      expect(parsed.folding!.markers!.startFlags, '');
+      expect(parsed.folding!.markers!.endFlags, '');
       expect(parsed.autoCloseBefore, r';:.,=}])> ');
 
       // Unknown/unsupported keys (`colorizedBracketPairs`,
@@ -785,6 +798,86 @@ void main() {
       expect(port.onEnterRules[0].afterPattern, r'^\s*/\*\*$');
       expect(port.onEnterRules[0].beforePattern, r'^(?!\s*$)');
       expect(port.autoCloseBefore, r';:.,=}])> ');
+    });
+
+    test('fromJson preserves folding marker regex flags for the scanner', () {
+      final MonacoLanguageConfiguration parsed =
+          MonacoLanguageConfiguration.fromJson(<String, Object?>{
+            'folding': <String, Object?>{
+              'markers': <String, Object?>{
+                'start': <String, Object?>{
+                  'pattern': r'^\s*#region\b',
+                  'flags': 'gi',
+                },
+                'end': <String, Object?>{
+                  'pattern': r'^\s*#endregion\b',
+                  'flags': 'g',
+                },
+              },
+            },
+          });
+      final FoldingMarkers markers = parsed.folding!.markers!;
+      expect(markers.start, r'^\s*#region\b');
+      expect(markers.end, r'^\s*#endregion\b');
+      expect(markers.startFlags, 'gi');
+      expect(markers.endFlags, 'g');
+      expect(markers.hasSameFlags, isFalse);
+
+      final LanguageConfiguration port = parsed.toLanguageConfiguration();
+      expect(port.foldingRules!.markers!.startFlags, 'gi');
+      expect(port.foldingRules!.markers!.endFlags, 'g');
+      // The scanner reads the flags (upstream `Markers with stateful flags`
+      // fixture): `#REGION` opens a region because `start` has `i`.
+      expect(
+        computeIndentRangesFromLines(
+          const <String>['#REGION', 'content', '#endregion'],
+          tabSize: 4,
+          foldingRules: port.foldingRules,
+        ).map((MonacoFoldingRange r) => (r.startLine, r.endLine)),
+        <(int, int)>[(1, 3)],
+      );
+
+      // The negative upstream fixture: an `i` flag on the end marker only
+      // does not make the lower-case `#endregion` opener match.
+      final MonacoLanguageConfiguration endOnly =
+          MonacoLanguageConfiguration.fromJson(<String, Object?>{
+            'folding': <String, Object?>{
+              'markers': <String, Object?>{
+                'start': <String, Object?>{'pattern': r'#region', 'flags': 'g'},
+                'end': <String, Object?>{
+                  'pattern': r'#endregion',
+                  'flags': 'gi',
+                },
+              },
+            },
+          });
+      expect(
+        computeIndentRangesFromLines(
+          const <String>['#REGION', 'content', '#ENDREGION'],
+          tabSize: 4,
+          foldingRules: endOnly.folding,
+        ),
+        isEmpty,
+      );
+
+      // A JSON `flags` value must be a string, like upstream's schema.
+      expect(
+        () => MonacoLanguageConfiguration.fromJson(<String, Object?>{
+          'folding': <String, Object?>{
+            'markers': <String, Object?>{
+              'start': <String, Object?>{'pattern': '^a', 'flags': 7},
+              'end': '^b',
+            },
+          },
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException error) => error.message,
+            'message',
+            contains('folding.markers.start.flags'),
+          ),
+        ),
+      );
     });
 
     test('a raw JSON map can be passed straight to the API', () async {

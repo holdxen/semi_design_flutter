@@ -461,8 +461,11 @@ void main() {
       expect(_withBorder(tester), isFalse);
       expect(_countLabel(tester), '1/2');
       // Hover rendering calls `model.triggerExplicitly()` unconditionally
-      // (`hoverParticipant.ts:128-140`).
-      expect(env.provider.calls, greaterThanOrEqualTo(2));
+      // (`hoverParticipant.ts:128-140`). The already cached explicit request
+      // satisfies the incoming one at the same position / version / provider
+      // set (`InlineCompletionsSource.fetch`: `target?.request?.satisfies
+      // (request)`), so no provider call is made and the selection stays.
+      expect(env.provider.calls, 1);
 
       await _hoverAwayFromGhost(tester);
       expect(find.byKey(InlineSuggestionHintsKeys.panel), findsNothing);

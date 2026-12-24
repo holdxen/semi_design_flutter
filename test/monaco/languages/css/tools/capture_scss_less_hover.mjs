@@ -23,7 +23,12 @@
 //                          leaves the node unfinalised), looked up in the
 //                          at-directive data; range = at-keyword;
 //       * `NodeType.PseudoSelector` -> pseudo class/element data doc; range =
-//                          pseudo node.
+//                          pseudo node. DEAD CODE in 6.2.14: PseudoSelector
+//                          nodes only exist below a SimpleSelector (and
+//                          normally a Selector); CSSHover handles and breaks
+//                          on those first, so selector printing always wins
+//                          (wave151 proven by a full-position sweep of the
+//                          pseudo probes and all 303 captured cases after wave153 added 19 @at-root / selector-level guard probes).
 //     SCSS/LESS differ only through the parser AST built by `SCSSParser` /
 //     `LESSParser`: nesting selectors (`&`), placeholders (`%ph`),
 //     interpolation (`#{...}`, `@{...}`), `@at-root` rules, `@extend`
@@ -591,6 +596,42 @@ fixture('scss_ampersand_suffix_interpolation', 'scss', '.block {\n  &-#{$x} { co
   ['suffix_interp', '  &-#{$x}', '&-#{$x}'],
 ]);
 
+// Wave153: @at-root selector variants (interpolation, query + trailing
+// pseudo/combinator/descendant selectors, comma-separated selectors with
+// per-selector hover ranges and gaps) and selector-level LESS guards with
+// comma / and / not conditions.
+fixture('wave153_at_root_selector_variants', 'scss',
+  '@at-root .a-#{$x} { color: red; }\n' +
+  '@at-root (with: rule) .b:hover > .c, .d .e { color: blue; }\n' +
+  '@at-root .f, .g { color: green; }\n',
+  [
+    ['interp_at_root', '@at-root .a-#{$x}', '@at-root'],
+    ['interp_class', '@at-root .a-#{$x}', '.a-#{$x}'],
+    ['interp_var', '#{$x}', '$x'],
+    ['query_rule', '@at-root (with: rule)', '@at-root'],
+    ['query_pseudo', '@at-root (with: rule) .b:hover', '.b:hover'],
+    ['child_c', '> .c', '.c'],
+    ['desc_e', '.d .e', '.e'],
+    ['comma_at_root', '@at-root .f, .g', '@at-root'],
+    ['comma_gap', ', .g', '', 1, 1],
+    ['comma_second', ', .g', '.g'],
+    ['decl', 'color: blue;', 'color'],
+  ]);
+fixture('wave153_less_guard_selector_conditions', 'less',
+  '.a when (@x), (@y) and not (@z) { color: red; }\n' +
+  '.outer { .b when (@x) and (@y) { color: blue; } }\n' +
+  '.l when not (@mode = dark) { color: white; }\n',
+  [
+    ['selector_a', '.a when', '.a'],
+    ['guard_x', 'when (@x)', '@x'],
+    ['guard_y', '(@y) and', '@y'],
+    ['guard_not', 'not (@z)', '@z'],
+    ['nested_selector', '.b when', '.b'],
+    ['nested_guard', '(@x) and', '@x'],
+    ['negated_guard', 'not (@mode = dark)', '@mode'],
+    ['decl', 'color: red;', 'color'],
+  ]);
+
 // ---------------------------------------------------------------------------
 // Capture.
 // ---------------------------------------------------------------------------
@@ -643,6 +684,8 @@ const reference = {
       'Captured from the shared CSSHover: SCSS/LESS differ only by parser AST (nesting selectors, placeholders, interpolation, @at-root, @extend, detached rulesets, mixins/functions/control statements, nested properties, LESS guards).',
       'wave142 covered cases: declaration/property hover (incl. SCSS nested properties whose upstream full name concatenates the parent declaration), selector printing (nesting & suffixes, placeholders, interpolation, attribute selectors, LESS :extend), SCSS @at-root selector printing (queries, trailing selectors, bare blocks, nested parent chains), @extend target hovers, @supports condition declaration hovers, at-rule data hovers, and the shared media/nested-parent selector expansion.',
       'wave147 closed the last four parser-shape deviations (multiple selector interpolations `.#{$a}-#{$b}`, `$a[#{$k}="x"]` attribute selectors, `&-#{$x}` suffix interpolation): every captured case now matches upstream, so there are no covered:false hover cases.',
+      'wave151 verified the upstream `NodeType.PseudoSelector` data branch is dead code in 6.2.14: `_tryParsePseudoIdentifier` is only called from `_parsePseudo`, reached through `_parseSimpleSelectorBody` -> `_parseSimpleSelector`; SCSS `@extend` attaches that SimpleSelector directly to ExtendsReference and every other path wraps it in a Selector. `getNodePath` is top-down and CSSHover handles/breaks on Selector/SimpleSelector before the pseudo branch, so pseudo-class/element positions hover as selector printing (MarkedString[] html + specificity, selector range), never as pseudo data markdown with the pseudo node range. All 284 captured cases and a full position sweep of CSS/SCSS/LESS pseudo probes (`a:hover`, `a::before`, `&:hover`, `@extend .b.c:hover`) put a Selector/SimpleSelector before every PseudoSelector in the node path. The port therefore takes the same selector branch; no reachable hover behavior differs and the branch is intentionally not ported.',
+      'wave153 adds 19 probes: `@at-root` interpolation / query+trailing pseudo, combinator and descendant selectors / comma-separated selectors with per-selector hover ranges and null gaps, and selector-level LESS guards with comma / `and` / `not` conditions (selector printing wins at every guard position).',
       'CSS sanity cases mirror the shared hover path (plus nested media/supports parent expansion and @supports condition declarations); the full 34-case CSS hover oracle remains in upstream_css_reference.json.',
     ],
   },

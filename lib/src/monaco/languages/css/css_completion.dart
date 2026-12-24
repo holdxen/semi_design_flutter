@@ -161,10 +161,18 @@
 //     block completes as declarations. `@content(...)` call arguments are not
 //     completed: a zero-argument list (`@content(|)`, `@content()|`,
 //     `@content( | )`), an empty positional slot and an empty `$` / `#{...}`
-//     argument all yield no items (no upstream throw); upstream throws only
-//     on a complete variable/literal argument (`@content($x|)`,
-//     `@content(1|)`), where the port returns an empty list instead of
-//     reproducing that crash.
+//     argument all yield no items (no upstream throw). A complete argument
+//     (variable / literal / expression / named argument / function call at
+//     its first character) crashes upstream (`func.getIdentifier is not a
+//     function`, because `MixinContentReference` has no `getIdentifier`);
+//     wave151 reproduces that in the port: [CssCompletion.complete] throws
+//     [CssCompletionException] with the same message at the argument's
+//     inclusive `[start, end]` offsets. Offsets outside arguments and inside
+//     nested `Function` / `Interpolation` nodes (after their first character)
+//     return normally like upstream. Completing *inside* a complete argument
+//     still yields no items — interpolation variables / `var()` custom
+//     properties upstream proposes there remain the documented "arguments are
+//     not completed" deviation.
 //   * CSS/SCSS/LESS `@import "path"` string literals and `@import url(...)`
 //     URI literals (`getCompletionForImportPath` /
 //     `getCompletionForUriLiteralValue`): both handlers only forward to
@@ -212,10 +220,14 @@
 //     `css_diagnostics.dart`), and formatting for `languageId` scss/less
 //     still runs the CSS surface (or is not claimed). Symbols/folding
 //     (wave140), colors/selection (wave141), hover (wave142,
-//     `css_hover.dart` / `upstream_scss_less_hover_reference.json`) and
+//     `css_hover.dart` / `upstream_scss_less_hover_reference.json`: all 303
+//     cases covered after wave147; wave151 verified the upstream
+//     `PseudoSelector` hover data branch is unreachable dead code) and
 //     navigation (wave143, `css_navigation.dart` /
-//     `upstream_scss_less_navigation_reference.json`: 33 covered fixtures +
-//     1 documented parser-shape deviation) are ported;
+//     `upstream_scss_less_navigation_reference.json`: 37 fixtures / 3,446
+//     positions, all covered after wave147) are ported; symbols/folding
+//     (wave151: 52 covered symbol cases + 30 folding cases, no deviations)
+//     are ported;
 //   * the SCSS/LESS parser is completion-oriented, not a full port. Wave137
 //     ported the value-term grammar, `!important` / `!default` / `!global`,
 //     SCSS module members, maps and named lines, and the
@@ -237,19 +249,23 @@
 //     inside yields the preceding declaration's value list; a bare `${...}`
 //     variable declaration value fails with `css-varvalueexpected` and
 //     consumes to EOF, yielding no items);
-//     `@content(...)` arguments are parsed for validation markers but kept as
-//     the tolerant `CssAtRule` shape (no `FunctionArgument` children) for
-//     completion: empty argument lists / empty `$` / `#{}` arguments are
-//     captured in `scssCompletion` as empty lists; the upstream TypeError for
-//     a complete variable/literal argument is captured in
-//     `scssCompletionThrows`, and the port returns an empty list instead of
-//     throwing. CSS/SCSS/LESS `@import` path completion is participant-only
+//     `@content(...)` arguments are parsed for validation markers (and
+//     argument subtrees for document colors) but kept as the tolerant
+//     `CssAtRule` shape (no `FunctionArgument` children) for selection /
+//     navigation. Completion models the upstream TypeError from the same
+//     arguments: empty argument lists / empty `$` / `#{}` arguments are
+//     captured in `scssCompletion` as empty lists, and wave151 makes a
+//     complete argument throw `CssCompletionException('func.getIdentifier is
+//     not a function')` at the argument's inclusive range (the two captured
+//     crashed calls stay in `scssCompletionThrows`; a wave151 parity group in
+//     the SCSS/LESS completion tests covers more argument shapes/offsets).
+//     CSS/SCSS/LESS `@import` path completion is participant-only
 //     upstream (empty list); no file system/import addon completion exists in
 //     the port either. Malformed control-flow prelude recovery and control
 //     blocks nested directly in `@function` bodies now follow the upstream
 //     parser (`_parseBody` resyncs and `_parseFunctionBodyDeclaration`; see
-//     `css_diagnostics.dart`); the captured completion parity (4238 SCSS/LESS
-//     + 408 = 4646; five completion files 4693) is unchanged. SCSS/LESS `//`
+//     `css_diagnostics.dart`); the captured completion parity (4240 SCSS/LESS
+//     + 408 = 4648; five completion files 4695) is unchanged. SCSS/LESS `//`
 //     line comments are lexed and skipped by the parser
 //     (`CssScanner(lineComments: true)`) for validation; completion around
 //     them is captured in the reference (`wave134`): a cursor on the line
@@ -365,6 +381,33 @@ import 'css_parser.dart';
 import 'css_scss_less_completion_data.dart';
 import 'css_scss_less_parser.dart';
 import 'css_text_document.dart';
+
+/// Upstream `CSSCompletion` crashes when completion reaches a
+/// `FunctionArgument` of a SCSS `@content(...)` call:
+/// `doComplete` / `getCompletionsForExpression` call
+/// `getCompletionsForFunctionArgument(arg, func)` where `func` is the
+/// `MixinContentReference` node's parent (after `Node.getParent()` skips the
+/// `Nodelist` argument wrapper), and `MixinContentReference` has no
+/// `getIdentifier()` method (`MixinReference` does). JavaScript throws
+/// `TypeError: func.getIdentifier is not a function`; this exception carries
+/// the same message so Dart callers of [CssCompletion.complete] observe the
+/// same failure the Monaco CSS worker hits (wave151 ported the crash instead
+/// of silently returning an empty list).
+///
+/// Empty argument lists / empty positional slots / an empty `$` or `#{...}`
+/// argument do not create a `FunctionArgument`, so they still return an empty
+/// list without throwing. Inside a `@content(...)` argument, upstream returns
+/// early when a nested `Function` (offset past its name) or `Interpolation`
+/// (offset past its `#`) handles the cursor first; this port mirrors those
+/// conditions too (see `_throwIfScssContentArgumentCrashes`).
+class CssCompletionException implements Exception {
+  const CssCompletionException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'CssCompletionException: $message';
+}
 
 /// LSP `CompletionItemKind` values emitted by the CSS service.
 enum CssCompletionItemKind {
@@ -941,6 +984,7 @@ class _CssCompletionRun {
   }
 
   CssCompletionList run() {
+    _throwIfScssContentArgumentCrashes();
     final List<CssNode> nodePath = _supportsConditionPath(
       _nodePath(parsed.stylesheet, offset),
     );
@@ -1018,6 +1062,21 @@ class _CssCompletionRun {
         case CssNodeType.atRule:
           if (node is CssAtRule && node.kind == CssAtRuleKind.supports) {
             _getCompletionsForSupports(node);
+          } else if (node is CssAtRule &&
+              _isScss &&
+              node.lowerName == 'at-root' &&
+              offset <= _atRootPreludeEnd(node)) {
+            // Upstream parses `@at-root ...` as a RuleSet whose selector is a
+            // `SelectorPlaceholder` + trailing selectors. The node path at
+            // header offsets reaches a `SimpleSelector`, whose completion
+            // handler calls `getCompletionsForSelector(parentRuleSet,
+            // parentRuleSet.isNested())`. The port keeps a tolerant
+            // `CssAtRule` (non-selector synthetic nodes for hover), so
+            // dispatch the selector list here for offsets inside the header.
+            _getCompletionsForSelector(
+              null,
+              isNestedOverride: node.parent is CssDeclarations,
+            );
           } else {
             handled = false;
           }
@@ -1043,6 +1102,79 @@ class _CssCompletionRun {
       _getVariableProposals(null);
     }
     return _finalize();
+  }
+
+  /// Wave151: upstream's `@content(...)` TypeError.
+  ///
+  /// [CssScssLessParser] keeps `@content(...)` arguments in
+  /// `CssAtRule.colorOnlyChildren` (no `FunctionArgument` children) so
+  /// selection / navigation / colors keep the captured shape. Completion
+  /// still has to reproduce upstream `doComplete`'s node walk for them:
+  ///
+  /// * the upstream node path at an offset inside a `FunctionArgument`
+  ///   includes `Expression` / `FunctionArgument` children of
+  ///   `MixinContentReference`; `getCompletionsForFunctionArgument(arg,
+  ///   func)` reads `func.getIdentifier()`, and `MixinContentReference` has
+  ///   no such method -> `TypeError: func.getIdentifier is not a function`;
+  /// * upstream `getNodeAtOffset` includes nodes whose `end` equals the
+  ///   offset, so the inclusive range `[start, end]` of each parsed argument
+  ///   is the crash zone (e.g. `@content(1|)` / `@content($x|)` at the closing
+  ///   `)`).
+  /// * before reaching the argument node, upstream handles some inner nodes
+  ///   first and returns when `offset > node.offset` even with zero items:
+  ///   a `Function` (`rgb(...)`, `var(...)`, `calc(...)`) at an offset after
+  ///   its name, and an `Interpolation` (`#{...}`) at an offset after its `#`.
+  ///   Those offsets return normally (empty list or interpolation variables)
+  ///   instead of crashing; at the function name's / interpolation's first
+  ///   character the walk continues and crashes.
+  ///
+  /// Empty argument lists / empty slots / bare `$` or `#{` create no
+  /// `CssFunctionArgument`, and offsets outside all arguments (`(`, `,`, `;`,
+  /// after `)`) are unaffected.
+  void _throwIfScssContentArgumentCrashes() {
+    if (!_isScss) return;
+    for (final CssAtRule atRule in _contentAtRules(parsed.stylesheet)) {
+      for (final CssNode child in atRule.colorOnlyChildren) {
+        if (child is! CssFunctionArgument) continue;
+        if (offset < child.start || offset > child.end) continue;
+        if (_hasContentEarlyReturn(child, offset)) continue;
+        throw const CssCompletionException(
+          'func.getIdentifier is not a function',
+        );
+      }
+    }
+  }
+
+  Iterable<CssAtRule> _contentAtRules(CssNode root) sync* {
+    if (root is CssAtRule && root.lowerName == 'content') yield root;
+    for (final CssNode child in root.children) {
+      yield* _contentAtRules(child);
+    }
+  }
+
+  /// Whether an inner upstream-handled node inside a `@content(...)`
+  /// argument short-circuits the node walk before the crashing
+  /// `Expression` / `FunctionArgument` ancestor. `Function` / `Interpolation`
+  /// nodes are scanned recursively (named-argument value subtrees live in
+  /// `colorOnlyChildren`).
+  bool _hasContentEarlyReturn(CssNode argument, int offset) {
+    if (argument is CssFunction &&
+        argument.start < offset &&
+        offset <= argument.end) {
+      return true;
+    }
+    if (argument is CssInterpolation &&
+        argument.start < offset &&
+        offset <= argument.end) {
+      return true;
+    }
+    for (final CssNode child in argument.children) {
+      if (_hasContentEarlyReturn(child, offset)) return true;
+    }
+    for (final CssNode child in argument.colorOnlyChildren) {
+      if (_hasContentEarlyReturn(child, offset)) return true;
+    }
+    return false;
   }
 
   CssCompletionList _finalize() {
@@ -2478,6 +2610,23 @@ class _CssCompletionRun {
     return null;
   }
 
+  /// End offset of the SCSS `@at-root` header (the at-rule prelude with
+  /// trailing whitespace before the body `{` excluded).
+  int _atRootPreludeEnd(CssAtRule atRule) {
+    final String text = parsed.text;
+    int end = atRule.block?.start ?? atRule.end;
+    if (end > text.length) end = text.length;
+    while (end > atRule.start) {
+      final int c = text.codeUnitAt(end - 1);
+      if (c == 0x20 || c == 0x09 || c == 0x0a || c == 0x0d || c == 0x0c) {
+        end--;
+      } else {
+        break;
+      }
+    }
+    return end;
+  }
+
   bool _isInternalNameNode(CssNode node) {
     final CssNodeType? parentType = node.parent?.type;
     return parentType == CssNodeType.classSelector ||
@@ -2583,6 +2732,42 @@ class _CssCompletionRun {
           }
         }
         return;
+      }
+      if (node is CssAtRule &&
+          _isScss &&
+          node.lowerName == 'at-root') {
+        // Upstream's at-root header is a RuleSet selector: its trailing
+        // `SimpleSelector` children contribute `.class...` labels to the
+        // selector completion list (e.g. `@at-root .a-#{$x}` proposes
+        // `.a-#{$x}`; `@at-root .a, .b` proposes `.a` and `.b`).
+        List<CssNode> wrappers = <CssNode>[];
+        for (final CssNode child in node.children) {
+          if (child.type == CssNodeType.nodelist) {
+            wrappers.addAll(
+              child.children.where(
+                (CssNode c) => c.type == CssNodeType.compoundSelector,
+              ),
+            );
+            if (wrappers.isNotEmpty) break;
+          }
+        }
+        if (wrappers.isEmpty) {
+          wrappers.addAll(
+            node.children.where(
+              (CssNode c) => c.type == CssNodeType.compoundSelector,
+            ),
+          );
+        }
+        for (final CssNode wrapper in wrappers) {
+          for (final CssNode part in wrapper.children) {
+            if (part.type == CssNodeType.preludeTerm ||
+                part.type == CssNodeType.combinator) {
+              continue;
+            }
+            final String text = parsed.text.substring(part.start, part.end);
+            if (text.startsWith('.')) selectors.add(text);
+          }
+        }
       }
       for (final CssNode child in node.children) {
         visit(child);

@@ -116,17 +116,61 @@ enum OnEnterAction {
   none,
 }
 
-/// `FoldingMarkers` (`languageConfiguration.ts`): the start/end regexes that
-/// open/close a foldable region (`#region` / `#endregion`). Both must start
-/// with `^` for efficient line-by-line matching.
+/// `FoldingMarkers` (`languageConfiguration.ts:117-120` in the pinned VS Code
+/// tree): `{ start: RegExp; end: RegExp }`. Both must start with `^` for
+/// efficient line-by-line matching.
+///
+/// Dart has no regex literal, so the port carries the regex **source** plus
+/// the JavaScript flag string separately (`startFlags` / `endFlags`). The
+/// flags follow the JS `RegExp.prototype.flags` vocabulary — `d`, `g`, `i`,
+/// `m`, `s`, `u`, `v`, `y` — and are mapped onto Dart's `RegExp` options by
+/// the folding scanner ([computeIndentRanges] in `folding_range.dart`):
+/// `i`/`m`/`s`/`u` directly, `v` as Unicode, `y` emulated by requiring the
+/// match at index 0, and `g`/`d` (which only affect `lastIndex` bookkeeping /
+/// match indices) are validated but do not change a single per-line match.
+/// Upstream compares `start.flags === end.flags`; the port normalises both
+/// flag strings to the canonical JS order before that comparison, exactly
+/// like the JS `.flags` getter. An unknown or duplicated flag is rejected
+/// with a [FormatException] (JS throws a SyntaxError while compiling).
 class FoldingMarkers {
-  const FoldingMarkers({required this.start, required this.end});
+  const FoldingMarkers({
+    required this.start,
+    required this.end,
+    this.startFlags = '',
+    this.endFlags = '',
+  });
 
-  /// Regex matched against the line to open a region.
+  /// Regex source matched against the line to open a region.
   final String start;
 
-  /// Regex matched against the line to close a region.
+  /// Regex source matched against the line to close a region.
   final String end;
+
+  /// JS flags for [start] (default `''`, a non-stateful global-less regex).
+  final String startFlags;
+
+  /// JS flags for [end].
+  final String endFlags;
+
+  /// Upstream `markers.start.flags === markers.end.flags`: the JS `.flags`
+  /// getter returns the flags in canonical (`dgimsuvy`) order, so `/x/ig` and
+  /// `/x/gi` compare equal and share the combined alternation pattern. The
+  /// scanner normalises the same way before choosing its regex branch.
+  bool get hasSameFlags =>
+      _canonicalMarkerFlags(startFlags) == _canonicalMarkerFlags(endFlags);
+
+  /// A copy with the flag strings replaced.
+  FoldingMarkers copyWith({
+    String? start,
+    String? end,
+    String? startFlags,
+    String? endFlags,
+  }) => FoldingMarkers(
+    start: start ?? this.start,
+    end: end ?? this.end,
+    startFlags: startFlags ?? this.startFlags,
+    endFlags: endFlags ?? this.endFlags,
+  );
 }
 
 /// `FoldingRules` (`languageConfiguration.ts`): language-specific folding
@@ -979,3 +1023,15 @@ LanguageConfigurationRegistry createDefaultLanguageConfigurations() {
 
 final LanguageConfigurationRegistry defaultLanguageConfigurations =
     createDefaultLanguageConfigurations();
+
+/// JS `RegExp.prototype.flags` canonical order (`dgimsuvy`).
+const String _jsMarkerFlagOrder = 'dgimsuvy';
+
+String _canonicalMarkerFlags(String flags) {
+  final StringBuffer canonical = StringBuffer();
+  for (int i = 0; i < _jsMarkerFlagOrder.length; i++) {
+    final String flag = _jsMarkerFlagOrder[i];
+    if (flags.contains(flag)) canonical.write(flag);
+  }
+  return canonical.toString();
+}

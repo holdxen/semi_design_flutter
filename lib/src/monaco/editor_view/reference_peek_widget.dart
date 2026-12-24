@@ -48,6 +48,38 @@
 //    ArrowLeft/Right collapse/expand, Space toggles a file node or selects a
 //    reference, Enter opens a focused reference (never a file node; upstream's
 //    `revealReference` `when` clause excludes collapsible nodes).
+//  * `SymbolNavigationService` (`contrib/gotoSymbol/browser/symbolNavigation.ts`)
+//    publishes the `hasSymbols` context key while a "goto" result with several
+//    locations waits for `editor.gotoNextSymbolFromResult`. The key is part of
+//    [referencePeekContextKeys] (default false); the service itself lives in
+//    `language/symbol_navigation.dart`. There is no `symbolNavigation`
+//    context key upstream;
+//  * `ReferencesController.toggleWidget` shows the widget with
+//    `_widget.setTitle("Loading...")` before `modelPromise` resolves. That
+//    pending state is [ReferencePeekController.loading] (see
+//    [referencePeekLoadingTitle]); [ReferencePeekController.complete] applies
+//    the resolved model, mirroring `modelPromise.then` → `setModel` /
+//    `setMetaTitle` / `setSelection`;
+//  * `editor.stablePeek` (`editorConfigurationSchema.ts:89-93`: "Keep peek
+//    editors open even when double-clicking their content or when hitting
+//    `Escape`"): `ReferencesController.toggleWidget`'s `'open'` branch only
+//    closes the widget when `event.source !== 'editor' || !stablePeek`, and the
+//    `closeReferenceSearch` bindings carry `!config.editor.stablePeek`.
+//    [referencePeekOpenClosesPeek] is the `'open'` rule and
+//    [ReferencePeekWidget.stablePeek] makes the widget-local Escape follow the
+//    option;
+//  * `LayoutData` persistence: `ReferencesController.toggleWidget` reads
+//    `storageService.get('peekViewLayout', PROFILE, '{}')` through
+//    `LayoutData.fromJSON` and stores `JSON.stringify(widget.layoutData)` on
+//    close. [referencePeekLayoutStorageKey] /
+//    [referencePeekLayoutDataFromStorage] / [referencePeekLayoutDataToStorage]
+//    are that storage contract for a host that supplies the key-value storage;
+//  * `ReferencesController._gotoReference`'s foreign-editor branch
+//    (`:268-286`): when `openCodeEditor` returns a different editor, the
+//    current controller is closed and the other editor's controller gets
+//    `toggleWidget(range, resolved(model.clone()), peekMode)`.
+//    [ReferencePeekController.migrationTarget] / [ReferencePeekMigration] are
+//    that hand-off (cloned model, target anchor, same peek mode).
 //
 // Deviations (documented, not silent):
 //  * upstream shows the peek as a *zone widget* that pushes the following
@@ -135,6 +167,7 @@ import '../commands/keybinding.dart' show MonacoOperatingSystem;
 import '../input/flutter_keymap.dart' show currentMonacoOperatingSystem;
 import '../language/navigation.dart' show referenceSearchVisibleContextKey;
 import '../language/references_model.dart';
+import '../language/symbol_navigation.dart' show hasSymbolsContextKey;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
@@ -160,6 +193,21 @@ const double referencePeekTreeMinWidth = 100;
 /// accepts new heights strictly inside `(minLines, maxLines)` = `(5, 35)`.
 const int referencePeekMinHeightInLines = 5;
 const int referencePeekMaxHeightInLines = 35;
+
+/// `ReferencesController.toggleWidget`'s initial widget title while the model
+/// promise is pending: `nls.localize('labelLoading', "Loading...")`
+/// (`peek/referencesController.ts:102`).
+const String referencePeekLoadingTitle = 'Loading...';
+
+/// `editor.stablePeek`'s default (`editorConfigurationSchema.ts:89-93`):
+/// "Keep peek editors open even when double-clicking their content or when
+/// hitting `Escape`."
+const bool referencePeekDefaultStablePeek = false;
+
+/// The `IStorageService` key `ReferencesController` stores `LayoutData` under
+/// (`peek/referencesController.ts:98,111`: `const storageKey =
+/// 'peekViewLayout';`).
+const String referencePeekLayoutStorageKey = 'peekViewLayout';
 
 /// Upstream `LayoutData` (`referencesWidget.ts`): the persisted peek layout.
 ///
@@ -227,6 +275,21 @@ class ReferencePeekLayoutData {
   String toString() =>
       'ReferencePeekLayoutData(ratio: $ratio, heightInLines: $heightInLines)';
 }
+
+/// `LayoutData.fromJSON(this._storageService.get(storageKey, PROFILE, '{}'))`
+/// (`peek/referencesController.ts:99-100`).
+///
+/// [stored] is the raw string the host read under
+/// [referencePeekLayoutStorageKey]; a missing value is upstream's `'{}'`
+/// default and falls back to the [ReferencePeekLayoutData] defaults.
+ReferencePeekLayoutData referencePeekLayoutDataFromStorage(String? stored) =>
+    ReferencePeekLayoutData.fromJson(stored ?? '{}');
+
+/// `this._storageService.store(storageKey, JSON.stringify(this._widget
+/// .layoutData), PROFILE, MACHINE)` (`peek/referencesController.ts:110-111`),
+/// run in the widget's `onDidClose` handler.
+String referencePeekLayoutDataToStorage(ReferencePeekLayoutData layoutData) =>
+    layoutData.toJson();
 
 /// `_onNewModel`'s empty message (`referencesWidget.ts`).
 const String referencePeekNoResultsMessage = 'No results';
@@ -397,6 +460,15 @@ const String referencePeekTreeElementCanExpandContextKey =
 /// focus); [inputFocused] and [stickyScrollFocused] are the other two terms of
 /// that composite. [canCollapse] / [canExpand] are the focused tree node's
 /// `treeElementCanCollapse` / `treeElementCanExpand` values.
+///
+/// [hasSymbols] is `SymbolNavigationService`'s `ctxHasSymbols` context key
+/// (`symbolNavigation.ts:32`), default false. It is not published by
+/// `ReferencesController` upstream; it is folded into this map because the
+/// port's `SemiCodeEditor` publishes every view-owned gotoSymbol key from one
+/// `onContextKeysChanged` map. The symbol-navigation service itself is in
+/// `language/symbol_navigation.dart` — a host that owns both should merge the
+/// service's keys after this map (or pass its live value as [hasSymbols]) so
+/// an active symbol walk is not reported as false while a peek is open.
 Map<String, Object?> referencePeekContextKeys({
   required bool visible,
   bool listFocus = false,
@@ -404,12 +476,14 @@ Map<String, Object?> referencePeekContextKeys({
   bool stickyScrollFocused = false,
   bool canCollapse = false,
   bool canExpand = false,
+  bool hasSymbols = false,
 }) => <String, Object?>{
   referenceSearchVisibleContextKey: visible,
   referencePeekListFocusContextKey:
       listFocus && !inputFocused && !stickyScrollFocused,
   referencePeekTreeElementCanCollapseContextKey: canCollapse,
   referencePeekTreeElementCanExpandContextKey: canExpand,
+  hasSymbolsContextKey: hasSymbols,
 };
 
 /// Context keys `SymbolNavigationService` publishes (`symbolNavigation.ts`):
@@ -418,7 +492,7 @@ Map<String, Object?> referencePeekContextKeys({
 /// `.cancel` companion.
 Map<String, Object?> referenceSymbolNavigationContextKeys({
   required bool hasSymbols,
-}) => <String, Object?>{'hasSymbols': hasSymbols};
+}) => <String, Object?>{hasSymbolsContextKey: hasSymbols};
 
 /// The upstream `scheme` of a uri string (`URI.scheme`), or null.
 String? _schemeOf(String uri) {
@@ -511,6 +585,27 @@ enum ReferencePeekSelectionKind {
 /// Upstream `SelectionEvent.source`.
 enum ReferencePeekSelectionSource { editor, tree, title }
 
+/// `ReferencesController.toggleWidget`'s `onDidSelectReference` `'open'`
+/// branch (`peek/referencesController.ts:123-131`):
+///
+/// ```ts
+/// case 'open':
+///   if (event.source !== 'editor' ||
+///       !this._configurationService.getValue('editor.stablePeek')) {
+///     this.openReference(element, false, false);
+///   }
+///   break;
+/// ```
+///
+/// With `editor.stablePeek` on, an `'open'` selection whose source is the
+/// editor (a double-click inside the embedded preview editor) keeps the peek
+/// open; `'open'` selections from the tree or the title still close it
+/// (`openReference(element, false, false)`).
+bool referencePeekOpenClosesPeek({
+  required ReferencePeekSelectionSource source,
+  required bool stablePeek,
+}) => source != ReferencePeekSelectionSource.editor || !stablePeek;
+
 /// What `ReferencesController` does for a `kind: 'goto'` event:
 ///  * peek mode (`_peekMode === true`) → `_gotoReference(element, pinned:
 ///    true)`: jump to the reference in the editor and keep the peek,
@@ -532,15 +627,17 @@ enum ReferencePeekGotoAction { gotoAndKeepPeek, openAndClosePeek }
 /// standalone Monaco).
 class ReferencePeekController extends ChangeNotifier {
   ReferencePeekController({
-    required this.model,
+    required ReferencesModel model,
     Range? anchor,
     OneReference? selected,
     Set<String>? collapsedGroups,
     bool isOpen = true,
     bool peekMode = false,
     ReferencePeekLayoutData? layoutData,
-  }) : _collapsedGroups = <String>{...?collapsedGroups},
+  }) : _isLoading = false,
+       _collapsedGroups = <String>{...?collapsedGroups},
        _layoutData = layoutData ?? ReferencePeekLayoutData() {
+    _model = model;
     _anchor = anchor;
     _selected = selected;
     _isOpen = isOpen;
@@ -550,7 +647,40 @@ class ReferencePeekController extends ChangeNotifier {
     if (selected != null) _collapsedGroups.remove(selected.parent.uri);
   }
 
-  final ReferencesModel model;
+  /// `ReferencesController.toggleWidget`'s pending-model state.
+  ///
+  /// Upstream shows the widget *before* the model resolves:
+  /// `_widget.setTitle(nls.localize('labelLoading', "Loading..."));
+  /// _widget.show(range);` (`peek/referencesController.ts:102-103`) and only
+  /// `modelPromise.then(...)` calls `setModel(model)` / `setMetaTitle` /
+  /// `setSelection`. This constructor is that initial state: the peek is open
+  /// (`referenceSearchVisible` is set synchronously in `toggleWidget`),
+  /// [isLoading] is true and the head shows [referencePeekLoadingTitle] with
+  /// the tree and preview hidden (`_onNewModel` has not run). The resolved
+  /// model is applied with [complete]; a controller closed while loading
+  /// ignores it (upstream `requestId !== _requestIdPool || !_widget`).
+  ReferencePeekController.loading({
+    Range? anchor,
+    bool peekMode = false,
+    ReferencePeekLayoutData? layoutData,
+  }) : _isLoading = true,
+       _collapsedGroups = <String>{},
+       _layoutData = layoutData ?? ReferencePeekLayoutData() {
+    _model = ReferencesModel(const <ReferenceLocation>[], 'References');
+    _anchor = anchor;
+    _selected = null;
+    _isOpen = true;
+    _peekMode = peekMode;
+    _focusedRowId = null;
+  }
+
+  /// The result model (`modelPromise` result). A placeholder empty model until
+  /// [complete] while [isLoading].
+  late ReferencesModel _model;
+
+  /// Whether the model promise is still pending
+  /// ([ReferencePeekController.loading]).
+  bool _isLoading;
 
   Range? _anchor;
   OneReference? _selected;
@@ -565,6 +695,13 @@ class ReferencePeekController extends ChangeNotifier {
 
   /// The persisted `LayoutData`.
   final ReferencePeekLayoutData _layoutData;
+
+  /// The result model; see [ReferencePeekController.loading] / [complete].
+  ReferencesModel get model => _model;
+
+  /// Whether `modelPromise` is still pending: the head shows
+  /// [referencePeekLoadingTitle] and no tree / message is rendered.
+  bool get isLoading => _isLoading;
 
   /// The range the peek was opened at (`ReferenceWidget.position`).
   Range? get anchor => _anchor;
@@ -594,7 +731,8 @@ class ReferencePeekController extends ChangeNotifier {
   String get metaTitle => referencePeekMetaTitle(model);
 
   /// `ReferencesModel.ariaMessage`.
-  String get ariaMessage => model.ariaMessage;
+  String get ariaMessage =>
+      _isLoading ? referencePeekLoadingTitle : model.ariaMessage;
 
   /// The flattened tree rows for the current collapse state.
   List<ReferencePeekRow> get rows =>
@@ -663,12 +801,16 @@ class ReferencePeekController extends ChangeNotifier {
   /// Context keys for the current peek/tree state; [listFocus] is the raw
   /// `listFocus` key (the results tree owns keyboard focus). See
   /// [referencePeekContextKeys].
-  Map<String, Object?> contextKeys({required bool listFocus}) =>
+  Map<String, Object?> contextKeys({
+    required bool listFocus,
+    bool hasSymbols = false,
+  }) =>
       referencePeekContextKeys(
         visible: _isOpen,
         listFocus: listFocus,
         canCollapse: treeElementCanCollapse,
         canExpand: treeElementCanExpand,
+        hasSymbols: hasSymbols,
       );
 
   /// Whether [group] is collapsed in the results tree.
@@ -886,6 +1028,56 @@ class ReferencePeekController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// `modelPromise.then(model => { ... this._model = model; return
+  /// this._widget.setModel(model).then(() => { setMetaTitle; setSelection;
+  /// }) })` (`peek/referencesController.ts:155-196`).
+  ///
+  /// Applies the resolved [model] to a [ReferencePeekController.loading]
+  /// controller and reveals/selects [selected] (upstream
+  /// `model.nearestReference(uri, position)`; its collapsed file group is
+  /// expanded like `setSelection`). Returns false and leaves the state
+  /// untouched when the peek was closed while loading or when this controller
+  /// was not created by [ReferencePeekController.loading] — the host cancels
+  /// its pending request on close, which is upstream's `requestId !==
+  /// this._requestIdPool || !this._widget` check.
+  bool complete(ReferencesModel model, {OneReference? selected}) {
+    if (!_isOpen || !_isLoading) return false;
+    _model = model;
+    _isLoading = false;
+    _selected = selected;
+    _focusedRowId = selected?.id;
+    if (selected != null) _collapsedGroups.remove(selected.parent.uri);
+    notifyListeners();
+    return true;
+  }
+
+  /// `ReferencesController._gotoReference`'s foreign-editor branch
+  /// (`peek/referencesController.ts:268-286`):
+  ///
+  /// ```ts
+  /// const other = ReferencesController.get(openedEditor);
+  /// const model = this._model!.clone();
+  /// this.closeWidget();
+  /// openedEditor.focus();
+  /// other?.toggleWidget(range, createCancelablePromise(_ =>
+  ///   Promise.resolve(model)), this._peekMode ?? false);
+  /// ```
+  ///
+  /// [range] is the target reference's collapsed start
+  /// (`Range.collapseToStart(reference.range)`). Returns null while the model
+  /// is still loading (there is nothing to clone yet). The host closes this
+  /// controller, opens the other editor and hands the returned
+  /// [ReferencePeekMigration] to that editor's new controller
+  /// (`ReferencePeekMigration.toController`).
+  ReferencePeekMigration? migrationTarget(Range range) {
+    if (_isLoading) return null;
+    return ReferencePeekMigration(
+      model: _model.clone(),
+      anchor: range,
+      peekMode: _peekMode,
+    );
+  }
+
   /// Re-opens a closed controller (the host opens a fresh peek per request;
   /// kept for symmetry with `toggleWidget`).
   void reopen({Range? anchor, OneReference? selected, bool? peekMode}) {
@@ -899,6 +1091,51 @@ class ReferencePeekController extends ChangeNotifier {
     if (peekMode != null) _peekMode = peekMode;
     notifyListeners();
   }
+}
+
+/// `ReferencesController._gotoReference`'s foreign-editor hand-off
+/// (`referencesController.ts:277-285`).
+///
+/// When `openCodeEditor` returns a different editor, upstream clones the
+/// model, closes the source controller, focuses the target editor and calls
+/// `other?.toggleWidget(range, createCancelablePromise(_ =>
+/// Promise.resolve(model)), this._peekMode ?? false)` on the target editor's
+/// controller. The port has no controller attached to an editor, so the host
+/// closes the current controller, opens the target editor and builds its peek
+/// from this value.
+class ReferencePeekMigration {
+  const ReferencePeekMigration({
+    required this.model,
+    required this.anchor,
+    required this.peekMode,
+  });
+
+  /// The cloned `ReferencesModel` handed to the other controller
+  /// (`model.clone()`, `referencesController.ts:279`).
+  final ReferencesModel model;
+
+  /// The target anchor (`_widget.show(range)` with
+  /// `Range.lift(ref.range).collapseToStart()`).
+  final Range anchor;
+
+  /// The same `_peekMode` as the source controller.
+  final bool peekMode;
+
+  /// The target editor's `toggleWidget` equivalent: a fresh open controller
+  /// over the cloned model. [layoutData] lets the host pass the persisted
+  /// `LayoutData` it loaded for the target editor; [selected] is the target
+  /// editor's `model.nearestReference(uri, position)` (upstream
+  /// `toggleWidget`'s best selection).
+  ReferencePeekController toController({
+    ReferencePeekLayoutData? layoutData,
+    OneReference? selected,
+  }) => ReferencePeekController(
+    model: model,
+    anchor: anchor,
+    selected: selected,
+    peekMode: peekMode,
+    layoutData: layoutData,
+  );
 }
 
 /// The peek colors, resolved from the upstream `peekView*` theme ids.
@@ -1229,6 +1466,8 @@ class ReferencePeekWidget extends StatefulWidget {
     this.geometry,
     this.heightInLines,
     this.autofocus = false,
+    this.hasSymbols = false,
+    this.stablePeek = false,
     this.onClose,
     this.onOpenReference,
     this.onRevealReference,
@@ -1294,6 +1533,28 @@ class ReferencePeekWidget extends StatefulWidget {
   /// `focusOnReferenceTree()`).
   final bool autofocus;
 
+  /// The `SymbolNavigationService` `hasSymbols` value this widget publishes in
+  /// its context-key map (default false). `SymbolNavigationService` is a
+  /// separate model (`language/symbol_navigation.dart`); the host passes its
+  /// live value here (and rebuilds when it changes) so
+  /// [onContextKeysChanged] reports `hasSymbols` together with the peek's own
+  /// keys. Upstream's peek widget does not publish `hasSymbols`; this
+  /// parameter only makes the port's single view-owned map complete.
+  final bool hasSymbols;
+
+  /// `editor.stablePeek` (`editorConfigurationSchema.ts:89-93`): "Keep peek
+  /// editors open even when double-clicking their content or when hitting
+  /// `Escape`."
+  ///
+  /// Upstream gates the `closeReferenceSearch` keybinding on
+  /// `!config.editor.stablePeek` and `ReferencesController`'s `'open'` branch
+  /// on `event.source !== 'editor' || !stablePeek`
+  /// ([referencePeekOpenClosesPeek]). This widget owns the tree's Escape
+  /// handler, so with [stablePeek] on it leaves Escape unhandled instead of
+  /// calling [onClose] — the host's close binding decides (and should not
+  /// fire while stable peek is enabled).
+  final bool stablePeek;
+
   /// `closeReferenceSearch`.
   final VoidCallback? onClose;
 
@@ -1329,13 +1590,18 @@ class ReferencePeekWidget extends StatefulWidget {
   final void Function(OneReference reference)? onPreviewReference;
 
   /// Publishes the results-tree context keys whenever they change:
-  /// `referenceSearchVisible`, `listFocus`, `treeElementCanCollapse` and
-  /// `treeElementCanExpand` (see [referencePeekContextKeys]).
+  /// `referenceSearchVisible`, `listFocus`, `treeElementCanCollapse`,
+  /// `treeElementCanExpand` and `hasSymbols` (see [referencePeekContextKeys]).
   ///
   /// `listFocus` follows this widget's focus node (the tree has keyboard
-  /// focus); the collapse/expand keys follow the focused row. The host can
-  /// merge the map into its context key service so the upstream `when` clauses
-  /// (`revealReference`/`openReferenceToSide`) can be expressed.
+  /// focus); the collapse/expand keys follow the focused row; `hasSymbols`
+  /// echoes [hasSymbols] (the host's `SymbolNavigationService.hasSymbols`).
+  /// The host can merge the map into its context key service so the upstream
+  /// `when` clauses (`revealReference`/`openReferenceToSide`,
+  /// `editor.gotoNextSymbolFromResult`) can be expressed. When the host also
+  /// owns a `SymbolNavigationService`, merge its live `{hasSymbols}` map
+  /// after this one (or pass the live value as [hasSymbols]) so a symbol walk
+  /// that is active while the peek is open is not overwritten with false.
   final ValueChanged<Map<String, Object?>>? onContextKeysChanged;
 
   final FocusNode? focusNode;
@@ -1412,6 +1678,7 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       _attachPreviewThemeListener();
     }
     if (oldWidget.controller != widget.controller ||
+        oldWidget.hasSymbols != widget.hasSymbols ||
         oldWidget.onContextKeysChanged != widget.onContextKeysChanged) {
       _lastPublishedContextKeys = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1512,8 +1779,10 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
   /// The context keys for the current peek/tree state (`referenceSearchVisible`,
   /// `listFocus`, `treeElementCanCollapse`, `treeElementCanExpand`). The
   /// widget's focus node stands for the results list's DOM focus.
-  Map<String, Object?> _currentContextKeys() =>
-      widget.controller.contextKeys(listFocus: _focusNode.hasFocus);
+  Map<String, Object?> _currentContextKeys() => widget.controller.contextKeys(
+    listFocus: _focusNode.hasFocus,
+    hasSymbols: widget.hasSymbols,
+  );
 
   /// Publishes [ReferencePeekWidget.onContextKeysChanged] when the computed
   /// map differs from the last one published.
@@ -1691,6 +1960,11 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     final LogicalKeyboardKey key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       // `closeReferenceSearch` (Escape / Shift+Escape).
+      // Upstream's binding carries `!config.editor.stablePeek`, so while
+      // stable peek is on Escape must not close the peek. Leave the key
+      // unhandled so the host's keybinding layer decides, like upstream not
+      // having a matching rule.
+      if (widget.stablePeek) return KeyEventResult.ignored;
       widget.onClose?.call();
       return KeyEventResult.handled;
     }
@@ -1820,7 +2094,15 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
         children: <Widget>[
           _buildHead(controller, colors),
           Expanded(
-            child: controller.isEmpty
+            // `toggleWidget` shows the widget before `modelPromise` resolves
+            // (`setTitle("Loading...")` + `show`); the tree/preview containers
+            // stay hidden until `setModel` (`ReferencesWidget._onNewModel`),
+            // so the pending body is empty, not the `No results` message.
+            child: controller.isLoading
+                ? const SizedBox(
+                    key: ValueKey<String>('monaco-reference-peek-loading'),
+                  )
+                : controller.isEmpty
                 ? _buildNoResults(colors)
                 : _buildBody(controller, colors),
           ),
@@ -1835,11 +2117,16 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     ReferencePeekController controller,
     ReferencePeekColors colors,
   ) {
+    // `ReferencesController.toggleWidget`: `_widget.setTitle(nls.localize(
+    // 'labelLoading', "Loading..."));` before the model promise resolves.
+    final bool loading = controller.isLoading;
     final OneReference? selected = controller.selected;
-    final String primary = selected == null
+    final String primary = loading
+        ? referencePeekLoadingTitle
+        : selected == null
         ? referencePeekInMemoryTitle
         : referencePeekPrimaryHeading(selected);
-    final String secondary = selected == null
+    final String secondary = loading || selected == null
         ? ''
         : referencePeekSecondaryHeading(selected);
     final double headHeight = (widget.geometry?.anchorLineHeight ?? 18) * 1.2;
@@ -2362,6 +2649,8 @@ class ReferencePeekOverlay extends StatelessWidget {
     this.previewLanguageResolver,
     this.heightInLines,
     this.autofocus = false,
+    this.hasSymbols = false,
+    this.stablePeek = false,
     this.onClose,
     this.onOpenReference,
     this.onRevealReference,
@@ -2387,6 +2676,8 @@ class ReferencePeekOverlay extends StatelessWidget {
   final ReferencePeekPreviewLanguageResolver? previewLanguageResolver;
   final int? heightInLines;
   final bool autofocus;
+  final bool hasSymbols;
+  final bool stablePeek;
   final VoidCallback? onClose;
   final void Function(OneReference reference)? onOpenReference;
   final void Function(OneReference reference)? onRevealReference;
@@ -2406,6 +2697,8 @@ class ReferencePeekOverlay extends StatelessWidget {
       previewLanguageResolver: previewLanguageResolver,
       heightInLines: heightInLines,
       autofocus: autofocus,
+      hasSymbols: hasSymbols,
+      stablePeek: stablePeek,
       onClose: onClose,
       onOpenReference: onOpenReference,
       onRevealReference: onRevealReference,
