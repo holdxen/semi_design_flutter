@@ -568,7 +568,7 @@ class SemanticTokenStyling {
   /// metadata because its colour ids live inside it; the port's colours are
   /// ARGB ints, so the style object is kept alongside for the merge step.
   final Map<String, SemanticTokenStyle> _styleCache =
-     <String, SemanticTokenStyle>{};
+      <String, SemanticTokenStyle>{};
 
   /// The same theme rules bound to [legend] — upstream
   /// `SemanticTokensStylingService.getStyling(provider)` builds one styling

@@ -31,6 +31,21 @@
 // `hasCompleteSemanticTokens` probe (the host wires the document-wide
 // `SemanticTokenRendering`), so this file stays free of controller imports and is
 // unit-testable without a widget.
+//
+// Per-provider styling: upstream (5) resolves the styling from the provider of
+// *each* result (`getStyling(provider)` -> `provider.getLegend()`). The port's
+// `DocumentRangeSemanticTokensService` stamps the winning provider's legend on
+// its tokens, and `_setPartialTokens` restyles with that legend
+// (`SemanticTokenStyling.withLegend`), so several providers with different
+// legends can win different visible ranges.
+//
+// Visible ranges: `_tokenizeViewportNow` requests
+// `getVisibleRangesPlusViewportAboveBelow()` — the completely-visible band
+// plus `max(20, round(height / lineHeight))` view lines above and below,
+// clamped and split around hidden areas. The helper of that name below
+// implements it; the driver uses the callback supplied as
+// `visibleRangesPlusViewportAboveBelow` when present, falling back to the older
+// `visibleRanges` callback (the widget's one-row-overscan ranges).
 import 'dart:async';
 import 'dart:math' as math;
 

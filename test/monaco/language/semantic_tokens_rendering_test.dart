@@ -872,4 +872,164 @@ void main() {
       expect(service.lastResultId, isNull);
     });
   });
+
+  group('per-provider legend and per-model responses', () {
+    test('the answering provider legend resolves the styling, not the '
+        'driver construction legend', () async {
+      // Upstream `_setDocumentSemanticTokens`: `const styling =
+      // this._semanticTokensStylingService.getStyling(provider);` — the legend
+      // of the provider that answered (`getStyling(provider)` ->
+      // `provider.getLegend()`), not of `providers[0]`. The service stamps
+      // that legend on the winning tokens (`SemanticTokens.legend`).
+      const SemanticTokensLegend providerLegend = SemanticTokensLegend(
+        tokenTypes: <String>['function'],
+      );
+      service = SemanticTokensService();
+      final SemanticTokenRendering driver = SemanticTokenRendering(
+        service: service,
+        model: model,
+        languageId: 'dart',
+        styling: SemanticTokenStyling(
+          legend: _legend,
+          rules: <SemanticTokenStyleRule>[
+            SemanticTokenStyleRule.fromColorEntry('class', 0xFF00FF00),
+            SemanticTokenStyleRule.fromColorEntry('function', 0xFFFF0000),
+          ],
+        ),
+      );
+      rendering = driver;
+      // Driver legend index 0 = `class` (green); the provider legend index 0
+      // = `function` (red). The result must be painted red.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _LegendProvider(
+          providerLegend,
+          const SemanticTokens(
+            data: <SemanticToken>[
+              SemanticToken(
+                line: 0,
+                character: 0,
+                length: 5,
+                tokenType: 'function',
+              ),
+            ],
+            rawData: <int>[0, 0, 5, 0, 0],
+          ),
+        ),
+      );
+      await driver.requestTokens();
+      expect(driver.currentResponse?.legend, same(providerLegend));
+      expect(driver.lineTokensFor(1).single.style.foreground, 0xFFFF0000);
+      final List<SyntaxSpan> merged = driver.mergeIntoLine(
+        1,
+        'class A {}',
+        _grammar('class A {}'),
+      );
+      expect(merged.first.foreground, 0xFFFF0000);
+    });
+
+    test('disposing one model driver releases only its own response', () async {
+      // Each model owns its `ModelSemanticColoring` and its
+      // `_currentDocumentResponse` (`documentSemanticTokens.ts:216-222`);
+      // two models sharing one `SemanticTokensService` must not release or
+      // forget each other's resultId handshake.
+      final TextModel other = TextModel.createFromString(
+        'fn main() {}',
+        languageId: 'rust',
+      );
+      addTearDown(other.dispose);
+      service = SemanticTokensService();
+      final _DeltaProvider rustProvider = _DeltaProvider(
+        first: _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(
+              line: 0,
+              character: 0,
+              length: 2,
+              tokenType: 'class',
+            ),
+          ],
+          rawData: <int>[0, 0, 2, 0, 0],
+          resultId: 'rust-r1',
+        ),
+        second: _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(
+              line: 0,
+              character: 0,
+              length: 2,
+              tokenType: 'class',
+            ),
+          ],
+          rawData: <int>[0, 0, 2, 0, 0],
+          resultId: 'rust-r2',
+        ),
+      );
+      final _DeltaProvider dartProvider = _DeltaProvider(
+        first: _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(
+              line: 0,
+              character: 0,
+              length: 5,
+              tokenType: 'class',
+            ),
+          ],
+          rawData: <int>[0, 0, 5, 0, 0],
+          resultId: 'dart-r1',
+        ),
+        second: _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(
+              line: 0,
+              character: 0,
+              length: 5,
+              tokenType: 'class',
+            ),
+          ],
+          rawData: <int>[0, 0, 5, 0, 0],
+          resultId: 'dart-r2',
+        ),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: dartProvider,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('rust'),
+        provider: rustProvider,
+      );
+      final SemanticTokenRendering dartDriver = SemanticTokenRendering(
+        service: service,
+        model: model,
+        languageId: 'dart',
+        styling: _styling(),
+      );
+      final SemanticTokenRendering rustDriver = SemanticTokenRendering(
+        service: service,
+        model: other,
+        languageId: 'rust',
+        styling: _styling(),
+      );
+      addTearDown(rustDriver.dispose);
+      await dartDriver.requestTokens();
+      await rustDriver.requestTokens();
+      expect(dartProvider.lastResultIds, <String?>[null]);
+      expect(rustProvider.lastResultIds, <String?>[null]);
+      expect(service.resultIdFor(model.document), 'dart-r1');
+      expect(service.resultIdFor(other.document), 'rust-r1');
+
+      // Disposing dart's driver releases dart's response only.
+      dartDriver.dispose();
+      expect(dartProvider.released, <String?>['dart-r1']);
+      expect(rustProvider.released, isEmpty);
+      expect(service.hasResponseFor(other.document), isTrue);
+      expect(service.resultIdFor(other.document), 'rust-r1');
+
+      // Rust's next (delta) request still carries its previous resultId.
+      await rustDriver.requestTokens();
+      expect(rustProvider.lastResultIds, <String?>[null, 'rust-r1']);
+      expect(service.resultIdFor(other.document), 'rust-r2');
+    });
+  });
 }

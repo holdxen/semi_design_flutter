@@ -610,6 +610,86 @@ void main() {
     },
   );
 
+  testWidgets(
+    'same-provider goto line / go to offset re-show keeps the typed value (early return)',
+    (WidgetTester tester) async {
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        DocumentSymbolService? symbols,
+      })
+      env = await _pumpEditor(tester, text: 'abc\ndef\nghi\n');
+      await _command(tester, env.controller, 'editor.action.gotoLine');
+      await tester.enterText(find.byKey(_gotoLineOverlay), '42');
+      await tester.pump();
+      // `show(':')` while the `:` picker is visible: upstream `doShowOrPick`
+      // takes the same-descriptor early return (`value === descriptor.prefix`)
+      // and keeps `picker.value`; it does not reset to the port's current-line
+      // seed.
+      await _command(tester, env.controller, 'editor.action.gotoLine');
+      expect(find.byKey(_gotoLineOverlay), findsOneWidget);
+      expect(_gotoLineText(tester), '42');
+
+      // Offset: the same `::` descriptor visible with `::8`; `show('::')`
+      // keeps the typed offset (not the bare `::` seed). Typing `::8` moves
+      // the picker to the `::` descriptor (`onDidChangeValue` re-creates the
+      // picker with `preserveValue: true` upstream).
+      await tester.enterText(find.byKey(_gotoLineOverlay), '::8');
+      await tester.pump();
+      await _command(tester, env.controller, 'editor.action.gotoOffset');
+      expect(find.byKey(_gotoLineOverlay), findsOneWidget);
+      expect(_gotoLineText(tester), '::8');
+      expect(
+        find.byKey(const ValueKey<String>('monaco-goto-line-zero-based-toggle')),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'accepted-input memory is shared across editors like one workbench QuickAccessController',
+    (WidgetTester tester) async {
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        DocumentSymbolService? symbols,
+      })
+      env = await _pumpEditor(
+        tester,
+        text: 'abc',
+        extraOptions: <String, Object?>{
+          'workbench.commandPalette.preserveInput': true,
+        },
+      );
+      await _seedUndoRedo(tester, env.controller);
+      await _command(tester, env.controller, 'editor.action.quickCommand');
+      await _acceptCommand(tester, '撤销');
+      expect(find.byKey(_commandOverlay), findsNothing);
+
+      // Upstream `lastAcceptedPickerValues` is a map on the workbench-wide
+      // `IQuickAccessController` service: a second editor's command picker
+      // restores the value the first accepted.
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        DocumentSymbolService? symbols,
+      })
+      env2 = await _pumpEditor(
+        tester,
+        text: 'xyz',
+        extraOptions: <String, Object?>{
+          'workbench.commandPalette.preserveInput': true,
+        },
+      );
+      await _command(tester, env2.controller, 'editor.action.quickCommand');
+      expect(_commandInputText(tester), '撤销');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
+
   // -------------------------------------------------------------------------
   // `workbench.quickOpen.preserveInput` (separate from the command palette's)
   // -------------------------------------------------------------------------

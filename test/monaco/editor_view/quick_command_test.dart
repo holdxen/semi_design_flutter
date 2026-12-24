@@ -1088,6 +1088,39 @@ void main() {
   });
 
   _testLinux(
+    'suggested ids without an explicit suggestCommands gate add no group (upstream default false)',
+    (WidgetTester tester) async {
+      await _pumpEditor(
+        tester,
+        text: 'abc',
+        suggestedCommandIds: <String>{'undo'},
+      );
+      await _openQuickCommand(tester);
+      // Filter to the two `撤销` rows so both are laid out in the lazy list.
+      await tester.enterText(find.byKey(_commandInput), '撤销');
+      await tester.pump();
+      // Upstream `updateOptions`: `config.experimental.suggestCommands &&
+      // productService.commandPaletteSuggestedCommandIds?.length`; the setting
+      // defaults to false (`workbench.contribution.ts:549-554`), so supplying
+      // the product list alone adds no "commonly used" group. With no history
+      // and no suggested group upstream adds no separators at all
+      // (`addOtherSeparator` starts false), so the list is the plain
+      // label-sorted commands.
+      expect(find.text('常用命令'), findsNothing);
+      expect(find.text('最近使用'), findsNothing);
+      expect(find.text('其他命令'), findsNothing);
+      expect(_item('undo'), findsOneWidget);
+      expect(_item('cursorUndo'), findsOneWidget);
+      expect(
+        tester.getTopLeft(_item('undo')).dy,
+        lessThan(tester.getTopLeft(_item('cursorUndo')).dy),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
+
+  _testLinux(
     'experimental.suggestCommands=false hides the commonly used group',
     (WidgetTester tester) async {
       await _pumpEditor(
@@ -2146,9 +2179,17 @@ void main() {
     expect(_commandInputText(tester), '显示并运行命令');
     expect(_item('editor.action.quickCommand'), findsOneWidget);
     // `toCommandPick.accept` pushes every accepted pick, the
-    // `editor.action.quickCommand` row included (the picker itself stays open
-    // on the same filter, so its current rows do not re-sort).
+    // `editor.action.quickCommand` row included.
     expect(history.recentIds, <String>['editor.action.quickCommand']);
+    // The picker is re-created (hide-before-accept) and restores the accepted
+    // filter through `defaultFilterValue = LAST` because preserveInput is on;
+    // the row is already in history, so the fresh list shows it as recently
+    // used immediately.
+    expect(find.text('最近使用'), findsOneWidget);
+    expect(
+      find.byKey(quickCommandRemoveButtonKey('editor.action.quickCommand')),
+      findsOneWidget,
+    );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
 
@@ -2161,6 +2202,41 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
   });
+
+  _testLinux(
+    'accepting the Show and Run Commands row re-creates the picker: typed filter is not kept without preserveInput',
+    (WidgetTester tester) async {
+      final CommandsHistory history = CommandsHistory();
+      await _pumpEditor(tester, text: 'abc', commandHistory: history);
+      await _openQuickCommand(tester);
+      await tester.enterText(find.byKey(_commandInput), '显示并运行命令');
+      await tester.pump();
+      expect(_item('editor.action.quickCommand'), findsOneWidget);
+
+      // Upstream `PickerQuickAccessProvider` calls `picker.hide()` before
+      // `item.accept()` (`pickerQuickAccess.ts:339-362`) and
+      // `QuickInputController.hide` fires `onDidHide` synchronously, clearing
+      // `visibleQuickAccess`. The row's `executeCommand(
+      // 'editor.action.quickCommand')` -> `quickAccess.show('>')` therefore
+      // does NOT take the same-provider early return: with `preserveInput`
+      // off (`defaultFilterValue` undefined) the fresh picker holds the bare
+      // `>` prefix, i.e. an empty port filter. The typed filter is lost and
+      // the freshly pushed row appears under "recently used".
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(find.byKey(_commandOverlay), findsOneWidget);
+      expect(_commandInputText(tester), isEmpty);
+      expect(find.text('最近使用'), findsOneWidget);
+      expect(_item('editor.action.quickCommand'), findsOneWidget);
+      expect(
+        find.byKey(quickCommandRemoveButtonKey('editor.action.quickCommand')),
+        findsOneWidget,
+      );
+      expect(history.recentIds, <String>['editor.action.quickCommand']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    },
+  );
 
   _testLinux(
     'help reopen and help prefix switches ignore preserveInput (preserveValue)',
@@ -2231,6 +2307,8 @@ void main() {
     WidgetTester tester,
   ) async {
     final CommandsHistory history = CommandsHistory();
+    final String temporaryRowId =
+        '${MonacoUnicodeHighlightCommands.showExcludeOptions}.apply.0';
     final ({MonacoEditorController controller, FocusNode focus}) editor =
         await _pumpEditor(
           tester,
@@ -2269,11 +2347,16 @@ void main() {
     );
 
     // Accepting an exclude row closes the pick. It is not a quick-access
-    // accept, so `lastAcceptedPickerValues` keeps the earlier `撤销`.
+    // accept, so `lastAcceptedPickerValues` keeps the earlier `撤销`; the
+    // temporary override row id is an `IQuickInputService.pick` item and never
+    // reaches `toCommandPick.accept`, so it must not enter the MRU history
+    // either.
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     await tester.pump();
     expect(find.byKey(_commandOverlay), findsNothing);
+    expect(history.peek(temporaryRowId), isNull);
+    expect(history.recentIds, <String>['undo']);
     await _openQuickCommand(tester);
     expect(_commandInputText(tester), '撤销');
     expect(_item('undo'), findsOneWidget);

@@ -599,6 +599,13 @@ class SnippetSession {
     // model, range.getStartPosition(), ...)`, `snippetSession.ts:639`), then
     // serialize the adjusted tree back to snippet syntax so all fragments can
     // be parsed as one merged template below.
+    // With neither a host resolver nor a factory, derive the controller's
+    // editor-state built-ins once for the batch, like upstream's per-batch
+    // composite (`snippetSession.ts:589-650`: one time/random resolver,
+    // per-edit selection/clipboard resolvers). Explicit variables still win.
+    final SnippetVariableResolverFactory? effectiveFactory =
+        resolverFactory ??
+        (resolver == null ? snippetVariableResolverFactory() : null);
     final List<String> templates = <String>[];
     for (int i = 0; i < ordered.length; i++) {
       final SnippetEdit edit = ordered[i].edit;
@@ -635,7 +642,11 @@ class SnippetSession {
       final Snippet parsed = SnippetParser.parse(
         edit.template,
         variables: variables,
-        resolver: _variableResolverFor(resolver, resolverFactory, editContext),
+        resolver: _variableResolverFor(
+          resolver,
+          effectiveFactory,
+          editContext,
+        ),
         whitespaceAdjustment: SnippetWhitespaceAdjustment(
           lineLeadingWhitespace: lineLeadingWhitespace,
           tabSize: controller.tabSize,
@@ -777,6 +788,7 @@ class SnippetSession {
   String? _deferredSource;
   Map<String, String>? _deferredVariables;
   SnippetVariableResolver? _deferredResolver;
+
   /// Optional per-selection resolver factory for a fresh insertion, mirroring
   /// the per-selection `CompositeSnippetVariableResolver` upstream
   /// `createEditsAndSnippetsFromSelections` builds for every selection
@@ -1034,8 +1046,7 @@ class SnippetSession {
     // Sort selections by start position but keep their caller index: it is
     // upstream `indexedSelections`' `idx`, used for `$CURSOR_INDEX`/the
     // variable context and for the resulting selection order.
-    final List<({Selection selection, int start, int end, int order})>
-    ordered =
+    final List<({Selection selection, int start, int end, int order})> ordered =
         <({Selection selection, int start, int end, int order})>[
           for (int i = 0; i < inputSelections.length; i++)
             (
@@ -1063,9 +1074,20 @@ class SnippetSession {
     // Parse, adjust and resolve each selection's fragment. The adjustment
     // runs before variable resolution (`snippetSession.ts:561-575`), so a
     // multiline `$SELECTION` occurrence sees its own template indentation.
-    final List<({String template, int stopCount, int order, int start, int end})>
+    final List<
+      ({String template, int stopCount, int order, int start, int end})
+    >
     fragments =
         <({String template, int stopCount, int order, int start, int end})>[];
+    // With neither a host resolver nor a factory, derive the controller's
+    // editor-state built-ins through one batch factory: upstream builds one
+    // `TimeBasedVariableResolver` / `RandomBasedVariableResolver` for the
+    // whole insertion and a selection/clipboard resolver per selection
+    // (`snippetSession.ts:554-575`).
+    final SnippetVariableResolverFactory? derivedFactory =
+        sourceDeferred && resolverFactory == null && sharedResolver == null
+        ? snippetVariableResolverFactory()
+        : null;
     for (int i = 0; i < ordered.length; i++) {
       final ({Selection selection, int start, int end, int order}) entry =
           ordered[i];
@@ -1103,7 +1125,7 @@ class SnippetSession {
       } else if (sharedResolver != null) {
         resolver = sharedResolver;
       } else {
-        resolver = snippetVariableResolverForContext(context);
+        resolver = derivedFactory!(context);
       }
       final Snippet parsed = SnippetParser.parse(
         source,
@@ -1334,20 +1356,22 @@ class SnippetSession {
     // (`snippetSession.ts:427-478,700-705`).
     final String? deferredSource = _deferredSource;
     if (deferredSource != null) {
+      final SnippetVariableContext startContext = SnippetVariableContext(
+        controller: controller,
+        index: 0,
+        count: 1,
+        template: deferredSource,
+        selection: primary,
+      );
       final SnippetVariableResolver? resolverForStart =
           _deferredResolverFactory != null
           ? _variableResolverFor(
               _deferredResolver,
               _deferredResolverFactory,
-              SnippetVariableContext(
-                controller: controller,
-                index: 0,
-                count: 1,
-                template: deferredSource,
-                selection: primary,
-              ),
+              startContext,
             )
-          : _deferredResolver;
+          : (_deferredResolver ??
+                snippetVariableResolverForContext(startContext));
       snippet = SnippetParser.parse(
         deferredSource,
         variables: _deferredVariables ?? const <String, String>{},
@@ -1538,9 +1562,26 @@ class SnippetSession {
         });
     if (selections.isEmpty) return false;
 
+    // With neither a host resolver nor a factory, derive the controller's
+    // editor-state built-ins through one batch factory (upstream composes the
+    // same built-ins for every `merge` selection, `snippetSession.ts:735-741`
+    // -> `:554-575`). Explicit variables still win over every resolver.
+    final SnippetVariableResolverFactory? effectiveFactory =
+        resolverFactory ??
+        (resolver == null ? snippetVariableResolverFactory() : null);
+
     // Upstream parses each selection's fragment with `insertFinalTabstop` and
     // `enforceFinalTabstop` true, adjusts whitespace at the selection start and
     // resolves variables before the edits are executed.
+    // `createEditsAndSnippetsFromSelections` also applies its secondary-cursor
+    // indentation rule here: `adjustWhitespace` false still adjusts a
+    // non-primary selection whose line's first non-whitespace column differs
+    // from the primary's (`snippetSession.ts:516-518,561-563`, called from
+    // `merge` at `:735-741`).
+    final int firstLineFirstNonWhitespace = controller.model
+        .getLineFirstNonWhitespaceColumn(
+          controller.primarySelection.positionLineNumber,
+        );
     final List<
       ({int start, int end, int order, int base, Snippet snippet})
     > nested =
@@ -1576,7 +1617,7 @@ class SnippetSession {
         variables: variables,
         resolver: _variableResolverFor(
           resolver,
-          resolverFactory,
+          effectiveFactory,
           selectionContext,
         ),
         insertFinalTabstop: true,
@@ -1589,7 +1630,13 @@ class SnippetSession {
           // `adjustWhitespace: false` still normalizes line endings; upstream
           // calls `SnippetSession.adjustWhitespace` with
           // `adjustIndentation: false` (`snippetSession.ts:427-478,561-565`).
-          adjustIndentation: adjustWhitespace,
+          adjustIndentation:
+              adjustWhitespace ||
+              (entry.order > 0 &&
+                  firstLineFirstNonWhitespace !=
+                      controller.model.getLineFirstNonWhitespaceColumn(
+                        entry.selection.positionLineNumber,
+                      )),
         ),
       );
       final int base = entry.start + cumulativeDelta;

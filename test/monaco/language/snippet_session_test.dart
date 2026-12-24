@@ -2204,6 +2204,39 @@ void main() {
     );
 
     test(
+      'fromSource resolverFactory also drives a single-selection insertion',
+      () {
+        // The same per-selection seam applies to the one-cursor case: the
+        // context is caller order 0 of a batch of 1
+        // (`createEditsAndSnippetsFromSelections`, `snippetSession.ts:554-575`).
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'a',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 2)),
+        ]);
+        final List<int> indices = <int>[];
+        final List<int> counts = <int>[];
+        final SnippetSession session = SnippetSession.fromSource(
+          controller: controller,
+          source: r'$X',
+          resolverFactory: (SnippetVariableContext context) {
+            indices.add(context.index);
+            counts.add(context.count);
+            return MapSnippetVariableResolver(<String, String>{
+              'X': 'i${context.index}',
+            });
+          },
+        )..start();
+        expect(controller.value, 'ai0');
+        expect(indices, <int>[0]);
+        expect(counts, <int>[1]);
+        expect(session.isActive, isFalse);
+      },
+    );
+
+    test(
       'fromSource calls resolverFactory once per selection with its caller '
       'index, batch count and selection',
       () {
@@ -2272,6 +2305,124 @@ void main() {
         expect(session.isAtLastPlaceholder, isTrue);
       },
     );
+
+    test(
+      'merge also applies the secondary-selection indentation rule with '
+      'adjustWhitespace false',
+      () {
+        // `SnippetSession.merge` calls `createEditsAndSnippetsFromSelections`
+        // (`snippetSession.ts:728-765` -> `:561-563`), so the same secondary
+        // override applies to a nested template: primary caret on line 1
+        // (`  a`, first non-whitespace column 3) keeps `x\n\ty` verbatim,
+        // secondary on line 2 (`    b`, column 5) gets `x\n        y`.
+        final MonacoEditorController controller = MonacoEditorController(
+          text: '  a\n    b',
+          options: MonacoEditorOptions(
+            detectIndentation: false,
+            tabSize: 4,
+            insertSpaces: true,
+          ),
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 4)),
+          Selection.collapsed(const Position(2, 6)),
+        ]);
+        final SnippetSession session = SnippetSession.fromSource(
+          controller: controller,
+          source: r'$1',
+        )..start();
+        expect(controller.value, '  a\n    b');
+        expect(controller.selections, <Selection>[
+          Selection.collapsed(const Position(1, 4)),
+          Selection.collapsed(const Position(2, 6)),
+        ]);
+        expect(session.activePlaceholderCount, 2);
+
+        expect(
+          session.merge('x\n\ty\$0', adjustWhitespace: false),
+          isTrue,
+        );
+        expect(controller.value, '  ax\n\ty\n    bx\n        y');
+        // The nested `$0` is trivial: the selections end at the inserted text
+        // (primary line 2 after `\ty`, secondary line 4 after `        y`).
+        expect(controller.selections, <Selection>[
+          Selection.collapsed(const Position(2, 3)),
+          Selection.collapsed(const Position(4, 10)),
+        ]);
+      },
+    );
+  });
+
+  group('session APIs derive the controller built-ins without a host resolver', () {
+    test('fromSource derives built-ins for a single selection', () {
+      // Upstream's per-selection composite always mixes the built-in
+      // `ModelBased`/`SelectionBased` resolvers (`snippetSession.ts:554-575`);
+      // the language-layer `fromSource` therefore falls back to the
+      // controller's built-ins when the host passes neither resolver nor
+      // factory. Explicit `variables` still win over them.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'a',
+        documentUri: 'file:///work/lib/main.dart',
+        workspaceFolder: '/work',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 2)),
+      ]);
+      final SnippetSession session = SnippetSession.fromSource(
+        controller: controller,
+        source: r' [$TM_FILENAME|$WORKSPACE_NAME|$CURSOR_NUMBER]',
+      )..start();
+      expect(controller.value, 'a [main.dart|work|1]');
+      expect(session.isActive, isFalse);
+    });
+
+    test('applyEdits derives per-edit built-ins in caller order', () {
+      // Upstream `createEditsAndSnippetsFromEdits` builds one composite per
+      // edit (`snippetSession.ts:636-647`); with no host resolver/factory the
+      // controller built-ins are derived per edit, including
+      // `$CURSOR_INDEX/$CURSOR_NUMBER` by caller order and `$TM_SELECTED_TEXT`
+      // from the edit's own range (`Selection.fromRange(range, LTR)`).
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'aa\nbb',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 1)),
+      ]);
+      final SnippetSession? session = SnippetSession.applyEdits(
+        controller,
+        <SnippetEdit>[
+          SnippetEdit(
+            range: Range(2, 1, 2, 3),
+            template: r'$CURSOR_INDEX/$CURSOR_NUMBER/$TM_SELECTED_TEXT',
+          ),
+          SnippetEdit(
+            range: Range(1, 1, 1, 3),
+            template: r'$CURSOR_INDEX/$CURSOR_NUMBER/$TM_SELECTED_TEXT',
+          ),
+        ],
+      );
+      expect(session, isNotNull);
+      expect(controller.value, '1/2/aa\n0/1/bb');
+    });
+
+    test('merge derives per-selection built-ins', () {
+      // Upstream `merge` calls `createEditsAndSnippetsFromSelections`
+      // (`snippetSession.ts:728-765`); with no host resolver/factory the
+      // nested template gets the controller built-ins per selection.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '',
+      );
+      addTearDown(controller.dispose);
+      final SnippetSession session = SnippetSession(
+        controller: controller,
+        snippet: SnippetParser.parse(r'a${1:x}b$0'),
+      )..start();
+      expect(session.merge(r'$CURSOR_NUMBER:$TM_LINE_NUMBER'), isTrue);
+      expect(controller.value, 'a1:1b');
+    });
   });
 }
 

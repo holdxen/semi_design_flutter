@@ -983,7 +983,8 @@ void main() {
       // Releasing dart's response leaves python's handshake untouched.
       service.releaseLastResultFor(dart.model);
       expect(dartProvider.released, <String?>['d1', 'd2']);
-      expect(pythonProvider.released, isEmpty);
+      // Python's `p1` was already disposed when its delta `p2` was installed.
+      expect(pythonProvider.released, <String?>['p1']);
       expect(service.hasResponseFor(dart.model), isFalse);
       expect(service.resultIdFor(python.model), 'p2');
 

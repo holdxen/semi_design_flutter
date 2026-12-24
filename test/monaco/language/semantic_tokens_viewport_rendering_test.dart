@@ -19,12 +19,14 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/syntax_highlighter.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/text_model.dart';
+import 'package:semi_design_flutter/src/monaco/language/document_range_semantic_tokens.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/semantic_token_styling.dart';
 import 'package:semi_design_flutter/src/monaco/language/semantic_tokens.dart';
 import 'package:semi_design_flutter/src/monaco/language/semantic_tokens_rendering.dart'
     show SemanticTokensScheduler, kSemanticTokensViewportDelay;
 import 'package:semi_design_flutter/src/monaco/language/semantic_tokens_viewport_rendering.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/model_types.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
@@ -55,6 +57,23 @@ class _FakeScheduler implements SemanticTokensScheduler {
     _callback();
     return true;
   }
+}
+
+/// A `DocumentRangeSemanticTokensProvider` answering only some ranges with its
+/// own legend, so two top-group providers can win different visible ranges.
+class _RangeProvider implements DocumentRangeSemanticTokensProvider {
+  _RangeProvider({required this.legend, required this.respond});
+
+  @override
+  final SemanticTokensLegend legend;
+  final SemanticTokens? Function(Range range) respond;
+
+  @override
+  Future<SemanticTokens?> provideDocumentRangeSemanticTokens(
+    Document model,
+    Range range,
+    CancellationToken token,
+  ) async => respond(range);
 }
 
 SemanticTokens _classToken({int line = 0, int length = 5}) => SemanticTokens(
@@ -391,6 +410,87 @@ void main() {
       await rendering!.refresh();
       expect(requested, <Range>[Range(1, 1, 2, 11)]);
       expect(rendering!.hasSomeSemanticTokens, isTrue);
+    });
+
+    test('two providers winning different visible ranges are each styled '
+        'with their own legend (getStyling(provider) per result)', () async {
+      // `viewportSemanticTokens.ts:179-181` resolves the styling from the
+      // provider of *each* result (`getStyling(provider)` ->
+      // `provider.getLegend()`). The port's range service stamps the winning
+      // provider's legend on the returned tokens, so the driver restyles each
+      // range result with its own provider's legend.
+      final DocumentRangeSemanticTokensService service =
+          DocumentRangeSemanticTokensService();
+      const SemanticTokensLegend classLegend = SemanticTokensLegend(
+        tokenTypes: <String>['class'],
+      );
+      const SemanticTokensLegend functionLegend = SemanticTokensLegend(
+        tokenTypes: <String>['function'],
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _RangeProvider(
+          legend: classLegend,
+          respond: (Range range) {
+            if (range.startLineNumber != 1) return null;
+            return SemanticTokens(
+              data: <SemanticToken>[
+                const SemanticToken(
+                  line: 0,
+                  character: 0,
+                  length: 5,
+                  tokenType: 'class',
+                ),
+              ],
+              rawData: <int>[0, 0, 5, 0, 0],
+            );
+          },
+        ),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _RangeProvider(
+          legend: functionLegend,
+          respond: (Range range) {
+            if (range.startLineNumber != 3) return null;
+            return SemanticTokens(
+              data: <SemanticToken>[
+                const SemanticToken(
+                  line: 2,
+                  character: 0,
+                  length: 5,
+                  tokenType: 'function',
+                ),
+              ],
+              rawData: <int>[2, 0, 5, 0, 0],
+            );
+          },
+        ),
+      );
+      rendering = SemanticTokensViewportRendering(
+        model: model,
+        languageId: 'dart',
+        // The construction styling knows `class` (green); the second range's
+        // provider says index 0 is `function` (red).
+        styling: SemanticTokenStyling(
+          legend: classLegend,
+          rules: <SemanticTokenStyleRule>[
+            SemanticTokenStyleRule.fromColorEntry('class', 0xFF00FF00),
+            SemanticTokenStyleRule.fromColorEntry('function', 0xFFFF0000),
+          ],
+        ),
+        requestRangeTokens: (Range range, CancellationToken token) =>
+            service.provideTokensForModel(
+              model: model.document,
+              languageId: 'dart',
+              range: range,
+              token: token,
+            ),
+        visibleRanges: () => <Range>[Range(1, 1, 1, 11), Range(3, 1, 3, 11)],
+      );
+      await rendering!.refresh();
+      expect(rendering!.lineTokensFor(1).single.style.foreground, 0xFF00FF00);
+      expect(rendering!.lineTokensFor(3).single.style.foreground, 0xFFFF0000);
     });
   });
 

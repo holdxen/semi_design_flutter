@@ -3085,13 +3085,18 @@ class MinimapPainter extends CustomPainter {
     final Paint paint = Paint()
       ..color = color.withValues(alpha: color.a * 0.5);
     final int lineCount = mapping.lineCount;
-    for (int line = 1; line <= lineCount; line++) {
-      if (!vm.getLine(line).isCollapsedFoldStart) continue;
-      int lastRow = line;
+    for (final FoldingRegion region in vm.collapsedRegions) {
+      final int head = vm.modelToViewLine(region.startLine);
+      if (head < 1 || head > lineCount) continue;
+      // A collapsed range hidden inside another collapsed range maps to the
+      // outer head row with `modelToViewLine`; it has no decoration of its own
+      // upstream (the hidden-range options carry no `minimap` option).
+      if (vm.getLine(head).modelLineNumber != region.startLine) continue;
+      int lastRow = head;
       while (lastRow < lineCount && vm.getLine(lastRow).continuesWrappedLine) {
         lastRow++;
       }
-      for (int row = line; row <= lastRow; row++) {
+      for (int row = head; row <= lastRow; row++) {
         final double top = mapping.yForViewLine(row);
         final double height = mapping.rowHeightForViewLine(row);
         if (top + height <= 0 || top >= size.height) continue;

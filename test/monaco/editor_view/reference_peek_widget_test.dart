@@ -296,9 +296,15 @@ void main() {
       expect(referenceSearchVisibleContextKey, 'referenceSearchVisible');
       expect(referencePeekContextKeys(visible: true), <String, Object?>{
         'referenceSearchVisible': true,
+        'listFocus': false,
+        'treeElementCanCollapse': false,
+        'treeElementCanExpand': false,
       });
       expect(referencePeekContextKeys(visible: false), <String, Object?>{
         'referenceSearchVisible': false,
+        'listFocus': false,
+        'treeElementCanCollapse': false,
+        'treeElementCanExpand': false,
       });
       expect(referenceSymbolNavigationContextKeys(hasSymbols: true), <String, Object?>{
         'hasSymbols': true,

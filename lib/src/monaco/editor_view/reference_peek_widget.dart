@@ -180,9 +180,9 @@ class ReferencePeekLayoutData {
   /// from the height sash, `ZoneWidget`).
   int heightInLines;
 
-  /// Upstream `LayoutData.fromJSON(raw)`: a parse failure, a missing field or a
-  /// zero value (`ratio || 0.7`, `heightInLines || 18`) falls back to the
-  /// default; negative values are truthy in JS and are kept.
+  /// Upstream `LayoutData.fromJSON(raw)`: a parse failure, a missing / zero /
+  /// non-numeric field (`ratio || 0.7`, `heightInLines || 18`) falls back to
+  /// the default; negative numbers are truthy in JS and are kept.
   static ReferencePeekLayoutData fromJson(String raw) {
     double ratio = referencePeekDefaultRatio;
     int heightInLines = referencePeekDefaultHeightInLines;
@@ -199,10 +199,7 @@ class ReferencePeekLayoutData {
     } catch (_) {
       // `LayoutData.fromJSON` swallows a malformed payload and uses defaults.
     }
-    return ReferencePeekLayoutData(
-      ratio: ratio,
-      heightInLines: heightInLines,
-    );
+    return ReferencePeekLayoutData(ratio: ratio, heightInLines: heightInLines);
   }
 
   /// Upstream `JSON.stringify(this._widget.layoutData)`.
@@ -631,6 +628,18 @@ class ReferencePeekController extends ChangeNotifier {
     return _selected;
   }
 
+  /// `ReferenceWidget._getFocusedReference()` (the title-click target): the
+  /// focused reference, or the first child of a focused `FileReferences` node.
+  /// Falls back to [selected] when no row has focus yet.
+  OneReference? get titleClickReference {
+    final ReferencePeekRow? row = focusedRow;
+    if (row == null) return _selected;
+    final OneReference? reference = row.reference;
+    if (reference != null) return reference;
+    final FileReferences group = row.group!;
+    return group.children.isEmpty ? null : group.children.first;
+  }
+
   /// `WorkbenchTreeElementCanCollapse`: the focused node is a collapsible
   /// `FileReferences` node that is expanded.
   bool get treeElementCanCollapse {
@@ -663,7 +672,8 @@ class ReferencePeekController extends ChangeNotifier {
       );
 
   /// Whether [group] is collapsed in the results tree.
-  bool isCollapsed(FileReferences group) => _collapsedGroups.contains(group.uri);
+  bool isCollapsed(FileReferences group) =>
+      _collapsedGroups.contains(group.uri);
 
   /// Whether [row] is the tree's selected/focused row. When no row has focus
   /// yet the revealed [selected] reference is highlighted.
@@ -783,7 +793,9 @@ class ReferencePeekController extends ChangeNotifier {
       return focusedRow ?? row;
     }
     final List<ReferencePeekRow> current = rows;
-    final int index = current.indexWhere((ReferencePeekRow r) => r.id == row.id);
+    final int index = current.indexWhere(
+      (ReferencePeekRow r) => r.id == row.id,
+    );
     if (index >= 0 && index + 1 < current.length) {
       final ReferencePeekRow child = current[index + 1];
       if (!child.isFile) return _focusRow(child);
@@ -876,11 +888,7 @@ class ReferencePeekController extends ChangeNotifier {
 
   /// Re-opens a closed controller (the host opens a fresh peek per request;
   /// kept for symmetry with `toggleWidget`).
-  void reopen({
-    Range? anchor,
-    OneReference? selected,
-    bool? peekMode,
-  }) {
+  void reopen({Range? anchor, OneReference? selected, bool? peekMode}) {
     _isOpen = true;
     if (anchor != null) _anchor = anchor;
     if (selected != null) {
@@ -1528,15 +1536,45 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     _publishContextKeys();
   }
 
-  bool _isSideModifierPressed() {
+  bool _isPressed(LogicalKeyboardKey left, LogicalKeyboardKey right) {
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
-    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
-        pressed.contains(LogicalKeyboardKey.controlRight) ||
-        pressed.contains(LogicalKeyboardKey.metaLeft) ||
-        pressed.contains(LogicalKeyboardKey.metaRight) ||
-        pressed.contains(LogicalKeyboardKey.altLeft) ||
-        pressed.contains(LogicalKeyboardKey.altRight);
+    return pressed.contains(left) || pressed.contains(right);
+  }
+
+  bool _isSideModifierPressed() =>
+      _isPressed(
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.controlRight,
+      ) ||
+      _isPressed(LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.metaRight) ||
+      _isPressed(LogicalKeyboardKey.altLeft, LogicalKeyboardKey.altRight);
+
+  /// `_onTitleClick` (`supportOnTitleClick: true`): clicking the title opens
+  /// the focused reference (`_getFocusedReference`), or the focused file
+  /// node's first child; Ctrl/Cmd/Alt makes it `kind: 'side'`
+  /// (`openReference(element, true, false)`, the peek stays open).
+  void _onTitleTap() {
+    final OneReference? reference = widget.controller.titleClickReference;
+    if (reference == null) return;
+    final String kind = referencePeekTitleClickKind(
+      ctrl: _isPressed(
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.controlRight,
+      ),
+      meta: _isPressed(
+        LogicalKeyboardKey.metaLeft,
+        LogicalKeyboardKey.metaRight,
+      ),
+      alt: _isPressed(LogicalKeyboardKey.altLeft, LogicalKeyboardKey.altRight),
+    );
+    final void Function(OneReference reference)? toSide =
+        widget.onOpenReferenceToSide;
+    if (kind == 'side' && toSide != null) {
+      toSide(reference);
+      return;
+    }
+    widget.onOpenReference?.call(reference);
   }
 
   /// `onDidOpen` with `pinned: true` → `kind: 'goto'`:
@@ -1564,9 +1602,14 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
   }
 
   /// A double-click on a reference row: `onDidOpen` with `pinned: true` →
-  /// `kind: 'goto'` (Enter and double-click share the same reaction).
+  /// `kind: 'goto'` (Enter and double-click share the same reaction), unless a
+  /// side modifier is held (`sideBySide: true` → `kind: 'side'`).
   void _onReferenceDoubleTap(OneReference reference) {
     widget.controller.select(reference);
+    if (_isSideModifierPressed() && widget.onOpenReferenceToSide != null) {
+      widget.onOpenReferenceToSide!.call(reference);
+      return;
+    }
     _gotoReference(reference);
   }
 
@@ -1599,8 +1642,7 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
   /// `list.toggleExpand` (`Space`): on a reference (not collapsible) upstream
   /// falls back to `selectElement`, which selects and reveals it.
   void _toggleFocusedRow() {
-    final ReferencePeekRow? row =
-        widget.controller.toggleExpandFocusedRow();
+    final ReferencePeekRow? row = widget.controller.toggleExpandFocusedRow();
     final OneReference? reference = row?.reference;
     if (reference != null) widget.onPreviewReference?.call(reference);
   }
@@ -1617,7 +1659,9 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     final ReferencePeekController controller = widget.controller;
     final OneReference? reference = controller.focusedReference;
     if (reference == null) return;
-    if (!identical(controller.selected, reference)) controller.select(reference);
+    if (!identical(controller.selected, reference)) {
+      controller.select(reference);
+    }
     if (controller.peekMode && widget.onGotoReference != null) {
       widget.onPreviewReference?.call(reference);
       widget.onGotoReference!.call(reference);
@@ -1661,8 +1705,7 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     // runs while the list has focus, so the remaining gate is the focused
     // node's collapse/expand state.
     final bool referenceFocused =
-        !controller.treeElementCanCollapse &&
-        !controller.treeElementCanExpand;
+        !controller.treeElementCanCollapse && !controller.treeElementCanExpand;
     if (key == LogicalKeyboardKey.enter) {
       // `openReferenceToSide` (Ctrl+Enter; upstream `CtrlCmd+Enter` with the
       // mac override `WinCtrl+Enter`, where `WinCtrl` is Control).
@@ -1808,41 +1851,45 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       child: Row(
         children: <Widget>[
           Expanded(
-            child: Row(
-              children: <Widget>[
-                Flexible(
-                  child: Text(
-                    primary,
-                    key: const ValueKey<String>(
-                      'monaco-reference-peek-title',
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: colors.primaryHeading,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                if (secondary.isNotEmpty) ...<Widget>[
-                  const SizedBox(width: 6),
+            child: SemiGestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _onTitleTap,
+              child: Row(
+                children: <Widget>[
                   Flexible(
                     child: Text(
-                      secondary,
+                      primary,
                       key: const ValueKey<String>(
-                        'monaco-reference-peek-subtitle',
+                        'monaco-reference-peek-title',
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: colors.secondaryHeading,
-                        fontSize: 11,
+                        color: colors.primaryHeading,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
+                  if (secondary.isNotEmpty) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        secondary,
+                        key: const ValueKey<String>(
+                          'monaco-reference-peek-subtitle',
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.secondaryHeading,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           if (controller.metaTitle.isNotEmpty)

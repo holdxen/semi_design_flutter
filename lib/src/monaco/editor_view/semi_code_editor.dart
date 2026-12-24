@@ -765,6 +765,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.preserveInput,
     this.quickOpenPreserveInput,
     this.onShowErrorDialog,
+    this.quickAccessMemory,
+    this.dialogService,
     this.codeLensService,
     this.foldingRangeService,
     this.onCodeLensCommand,
@@ -1259,6 +1261,20 @@ class SemiCodeEditor extends StatefulWidget {
   /// when the future completes.
   final QuickCommandErrorDialogHandler? onShowErrorDialog;
 
+  /// Accepted-input memory shared like upstream `QuickAccessController.
+  /// lastAcceptedPickerValues` (one workbench-wide map, keyed by provider).
+  ///
+  /// `null` (default) uses [QuickAccessMemory.shared], so every editor in the
+  /// isolate observes the accepted filter per provider like upstream's single
+  /// workbench service; pass a [QuickAccessMemory] to isolate editors.
+  final QuickAccessMemory? quickAccessMemory;
+
+  /// Optional host `IDialogService`-shaped service for the command palette
+  /// error report (`QuickCommandDialogService.error` = upstream
+  /// `IDialogService.error`). Takes precedence over [onShowErrorDialog]; with
+  /// neither supplied the widget draws [QuickCommandErrorDialog] itself.
+  final QuickCommandDialogService? dialogService;
+
   /// Optional code-lens service; lenses are drawn at line starts (M10).
   final CodeLensService? codeLensService;
 
@@ -1514,6 +1530,19 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// the model-level wiring on `TextModel.tokenization` (the registry and
   /// language-configuration subscriptions, `onDidChangeTokens`).
   TextModel get textModelForTest;
+
+  /// The current normal folding model ranges (#1 `FoldingController.foldingModel`
+  /// regions): host lists after `editor.foldingMaximumRegions` truncation, or
+  /// the provider / indentation fallback result. Ordered by start line (outer
+  /// before inner) like upstream's `FoldingRegions`.
+  List<FoldingRegion> get foldingRegionsForTest;
+
+  /// The sticky folding candidate's resolved source: an explicit host list or
+  /// a provider array is PRESENT; the indentation fallback (no service, no
+  /// matching provider, all-null provider result, or the `indentation`
+  /// strategy) leaves it ABSENT, so the sticky chain uses its own indentation
+  /// candidate.
+  StickyFoldingSource get stickyFoldingSourceForTest;
 
   /// The editor's controller (`widget.controller` or the internally owned
   /// one), for tests that observe controller-level language-configuration
@@ -1887,6 +1916,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   @visibleForTesting
   @override
   TextModel get textModelForTest => _viewModel.model;
+
+  @visibleForTesting
+  @override
+  List<FoldingRegion> get foldingRegionsForTest =>
+      List<FoldingRegion>.unmodifiable(_foldingRegions);
+
+  @visibleForTesting
+  @override
+  StickyFoldingSource get stickyFoldingSourceForTest => _stickyFoldingSource;
 
   /// Lowers/restores the `isTooLargeForSyncing()` limit for the section-header
   /// detector (see the state facade's
@@ -2409,14 +2447,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// (a `>` the user typed into the command palette stays as typed, like
   /// upstream's stripped `filterValue`); help stores the text after `?`.
   ///
-  /// The map is the shared per-provider memory upstream keeps on the
-  /// `QuickAccessController` service; the port scopes it to this widget state,
-  /// which owns the overlay and its pickers. Command, help, goto line/offset
-  /// and symbol accepts all record here, but it is read only by providers
-  /// whose `defaultFilterValue` is `DefaultQuickAccessFilterValue.LAST`:
-  /// commands (`workbench.commandPalette.preserveInput`) and the default
-  /// prefix/help picker (`workbench.quickOpen.preserveInput`).
-  final Map<String, String> _lastAcceptedPickerValues = <String, String>{};
+  /// Upstream keeps this map on the workbench-wide `IQuickAccessController`
+  /// service, so every editor shares it; the port defaults to
+  /// [QuickAccessMemory.shared] and accepts an injected
+  /// [SemiCodeEditor.quickAccessMemory] to isolate editors. Command, help,
+  /// goto line/offset and symbol accepts all record here, but it is read only
+  /// by providers whose `defaultFilterValue` is
+  /// `QuickAccessDefaultFilterValue.last`: commands
+  /// (`workbench.commandPalette.preserveInput`) and the default prefix/help
+  /// picker (`workbench.quickOpen.preserveInput`).
+  QuickAccessMemory get _quickAccessMemory =>
+      widget.quickAccessMemory ?? QuickAccessMemory.shared;
 
   /// The accepted item's handler runs after the picker has been hidden
   /// upstream (`PickerQuickAccessProvider` calls `picker.hide()` before
@@ -2675,6 +2716,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// valid for another language/provider set.
   StickyFoldingSource _stickyFoldingProviderSource =
       const StickyFoldingSource.absent();
+
+  /// Truncated explicit host lists for the sticky folding candidate, cached
+  /// per widget-list identity and `editor.foldingMaximumRegions`. Upstream's
+  /// sticky `SyntaxRangeProvider` receives `sanitizeRanges`' truncated
+  /// `FoldingRegions`; the host-list stand-in gets the same cap, and the
+  /// cached list keeps `_stickyFoldingRegionsForSource`'s identity cache
+  /// stable across repeated source reads.
+  List<FoldingRegion>? _stickyLimitedFoldingInput;
+  List<FoldingRegion>? _stickyLimitedFoldingResult;
+  int _stickyLimitedFoldingLimit = -1;
+  List<FoldingRegion>? _stickyLimitedCollapsedInput;
+  List<FoldingRegion>? _stickyLimitedCollapsedResult;
+  int _stickyLimitedCollapsedLimit = -1;
 
   /// Synchronous folding / indentation models and the inputs they were built
   /// from. They back the sticky widget while the async chain is pending and
@@ -4026,10 +4080,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// The input is ordered like `sanitizeRanges` / `_sortedFoldRegions`
   /// (start ascending, outer before inner) before the nesting levels are
   /// assigned; the kept regions keep their original [FoldingRegion] objects
-  /// (their `kind` / `isCollapsed` / `isManual` flags survive truncation).
+  /// (their `kind` / `isCollapsed` flags survive truncation). Manual
+  /// (`isManual`) regions are not provider ranges: like upstream
+  /// `FoldingModel.update` -> `sanitizeAndMerge`, a user-defined range is
+  /// merged after the provider ranges are capped and does not consume the
+  /// `editor.foldingMaximumRegions` budget.
   List<FoldingRegion> _limitHostFoldingRegions(List<FoldingRegion> regions) {
     if (regions.isEmpty) return regions;
-    final List<FoldingRegion> sorted = List<FoldingRegion>.of(regions);
+    final List<FoldingRegion> manual = <FoldingRegion>[];
+    final List<FoldingRegion> sorted = <FoldingRegion>[];
+    for (final FoldingRegion region in regions) {
+      if (region.isManual) {
+        manual.add(region);
+      } else {
+        sorted.add(region);
+      }
+    }
     sorted.sort((FoldingRegion a, FoldingRegion b) {
       final int byStart = a.startLine.compareTo(b.startLine);
       if (byStart != 0) return byStart;
@@ -4046,18 +4112,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ranges,
       _options.foldingMaximumRegions,
     );
-    if (limited.length == ranges.length) return sorted;
-    final List<FoldingRegion> kept = <FoldingRegion>[];
-    int cursor = 0;
-    for (final MonacoFoldingRange range in limited) {
-      while (cursor < sorted.length && !identical(ranges[cursor], range)) {
+    List<FoldingRegion> kept = sorted;
+    if (limited.length != ranges.length) {
+      kept = <FoldingRegion>[];
+      int cursor = 0;
+      for (final MonacoFoldingRange range in limited) {
+        while (cursor < sorted.length && !identical(ranges[cursor], range)) {
+          cursor++;
+        }
+        if (cursor >= sorted.length) break;
+        kept.add(sorted[cursor]);
         cursor++;
       }
-      if (cursor >= sorted.length) break;
-      kept.add(sorted[cursor]);
-      cursor++;
     }
-    return kept;
+    if (manual.isEmpty) return kept;
+    final List<FoldingRegion> merged = <FoldingRegion>[...kept, ...manual];
+    merged.sort((FoldingRegion a, FoldingRegion b) {
+      final int byStart = a.startLine.compareTo(b.startLine);
+      if (byStart != 0) return byStart;
+      return b.endLine.compareTo(a.endLine);
+    });
+    return merged;
   }
 
   /// Installs the full host list (so a later `foldingMaximumRegions` change
@@ -4229,18 +4304,35 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // is a PRESENT (valid) sticky folding source (`sanitizeRanges([])` still
     // produces a `FoldingRegions`; `isModelValid` only rejects `null`).
     _setStickyFoldingProviderSource(
-      StickyFoldingSource.present(<FoldingRegion>[
-        for (final MonacoFoldingRange range in ranges)
-          FoldingRegion(
-            startLine: range.startLine,
-            endLine: range.endLine,
-            kind: foldingRegionKindOf(range.kind),
-          ),
-      ]),
+      _stickyFoldingSourceFromProviderRanges(ranges),
     );
     _lastComputedFoldingRanges = ranges;
     _applyComputedFoldingRanges(ranges);
   }
+
+  /// The sticky folding candidate's syntax source from a provider's range
+  /// array, capped by `editor.foldingMaximumRegions`.
+  ///
+  /// Upstream `StickyModelFromCandidateSyntaxFoldingProvider`
+  /// (`stickyScrollModelProvider.ts:313-320,402-407`) constructs its
+  /// `SyntaxRangeProvider` with the editor's `RangesLimitReporter`, so
+  /// `sanitizeRanges` truncates the sticky model's `FoldingRegions` exactly
+  /// like the normal folding model (`SyntaxRangeProvider.compute` ->
+  /// `sanitizeRanges(ranges, limit)`). An array result stays PRESENT even when
+  /// the cap drops every range (a valid empty model).
+  StickyFoldingSource _stickyFoldingSourceFromProviderRanges(
+    List<MonacoFoldingRange> ranges,
+  ) => StickyFoldingSource.present(<FoldingRegion>[
+    for (final MonacoFoldingRange range in limitFoldingRanges(
+      ranges,
+      _options.foldingMaximumRegions,
+    ))
+      FoldingRegion(
+        startLine: range.startLine,
+        endLine: range.endLine,
+        kind: foldingRegionKindOf(range.kind),
+      ),
+  ]);
 
   /// Upstream `IndentRangeProvider.compute`: derives the fold set from the
   /// document's indentation (`computeIndentRanges`) and applies it through the
@@ -6963,13 +7055,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       layout.lastVisibleLine,
       _viewModel.viewLineCount,
     );
+    final Set<int> collapsedHeads = <int>{
+      for (final FoldingRegion region in _viewModel.collapsedRegions)
+        region.startLine,
+    };
+    final Set<int> drawnHeads = <int>{};
     for (
       int viewLine = math.max(1, layout.firstVisibleLine);
       viewLine <= lastViewLine;
       viewLine++
     ) {
       final ViewLine row = _viewModel.getLine(viewLine);
-      if (!row.isCollapsedFoldStart) continue;
+      final int startLine = row.modelLineNumber;
+      // A wrapped head can be visible through its continuation rows even when
+      // its first row scrolled out; key on the model line, not the flag.
+      if (!collapsedHeads.contains(startLine) ||
+          !drawnHeads.add(startLine)) {
+        continue;
+      }
       int lastRow = viewLine;
       while (lastRow < _viewModel.viewLineCount &&
           _viewModel.getLine(lastRow).continuesWrappedLine) {
@@ -6994,7 +7097,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           left >= _scroll.viewportWidth) {
         continue;
       }
-      final int startLine = row.modelLineNumber;
       placeholders.add(
         Positioned(
           left: left,
@@ -7048,12 +7150,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (showControls == MonacoShowFoldingControls.never) {
       return const SizedBox.shrink();
     }
-    final int limit = _options.foldingMaximumRegions <= 0
-        ? 0
-        : _options.foldingMaximumRegions;
+    // The range set is already capped by `editor.foldingMaximumRegions`
+    // (`_limitHostFoldingRegions` / `_applyComputedFoldingRanges`); user
+    // (`isManual`) regions are merged after the cap upstream, so do not
+    // re-slice by the limit here.
     final List<FoldingRegion> folds = _foldingRegions
         .where((FoldingRegion region) => region.isFoldable)
-        .take(limit)
         .toList();
     if (folds.isEmpty) return const SizedBox.shrink();
     return Positioned.fill(
@@ -7643,6 +7745,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           // applied.
           _currentModelHasFoldedImports = false;
           _applyComputedFoldingRanges(_lastComputedFoldingRanges);
+          if (_stickyFoldingProviderSource.isPresent) {
+            // The sticky candidate's `SyntaxRangeProvider` reads the same
+            // `foldingMaximumRegions` limit upstream, so its cached source is
+            // re-truncated too (the raw array stays in
+            // `_lastComputedFoldingRanges` so raising the cap restores it).
+            _setStickyFoldingProviderSource(
+              _stickyFoldingSourceFromProviderRanges(
+                _lastComputedFoldingRanges,
+              ),
+            );
+          }
         }
       }
       if (!_foldingFromComputed && foldingLimitChanged) {
@@ -11272,14 +11385,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // Upstream `QuickAccessController.doShowOrPick` returns early when the
     // visible picker already belongs to the same provider: `show('>')` while
     // the command picker is open does not rewrite `picker.value` because the
-    // value equals the provider prefix (e.g. accepting the
-    // `editor.action.quickCommand` row keeps the typed filter). A running
-    // `pick` (override rows) is not the command provider, so it never takes
-    // this path: a `>` show replaces and cancels it.
+    // value equals the provider prefix. A running `pick` (override rows) is
+    // not the command provider, so it never takes this path: a `>` show
+    // replaces and cancels it.
+    //
+    // An accepted row's handler runs *after* the picker hid upstream:
+    // `PickerQuickAccessProvider` calls `picker.hide()` before `item.accept()`
+    // (`pickerQuickAccess.ts:339-362`) and `QuickInputController.hide` fires
+    // `onDidHide` synchronously (`quickInputController.ts:911-951`), clearing
+    // `visibleQuickAccess`. So accepting the `editor.action.quickCommand` row
+    // does NOT take this early return: `quickAccess.show('>')` creates a fresh
+    // picker — empty filter without `preserveInput`, or the just-accepted
+    // filter restored through `defaultFilterValue = LAST` when
+    // `workbench.commandPalette.preserveInput` is on.
     if (!reset &&
         _quickAccessVisible &&
         _quickAccessMode == _QuickAccessMode.command &&
-        _quickAccessEntriesOverride == null) {
+        _quickAccessEntriesOverride == null &&
+        !_quickAccessAcceptInProgress) {
       if (_quickAccessErrorDialog == null && !_quickAccessHostDialogOpen) {
         _requestQuickAccessFocus();
       }
@@ -11313,7 +11436,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (carried != null) {
       input = carried;
     } else if (!reset && !preserveValue && _preserveCommandPaletteInput) {
-      input = _lastAcceptedPickerValues[_quickAccessCommandProvider] ?? '';
+      input = _quickAccessMemory[_quickAccessCommandProvider] ?? '';
     }
     setState(() {
       _quickAccessMode = _QuickAccessMode.command;
@@ -11381,7 +11504,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     } else if (carried != null) {
       input = carried;
     } else if (!preserveValue && _preserveQuickOpenInput) {
-      input = _lastAcceptedPickerValues[_quickAccessHelpProvider] ?? '';
+      input = _quickAccessMemory[_quickAccessHelpProvider] ?? '';
     } else {
       input = '';
     }
@@ -11453,11 +11576,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// mirrors that inside the editor overlay, unless the host supplied
   /// [SemiCodeEditor.onShowErrorDialog] to show its own dialog service.
   void _showQuickAccessErrorDialog(String message, String? detail) {
-    final QuickCommandErrorDialogHandler? hostDialog =
-        widget.onShowErrorDialog;
+    final QuickCommandErrorDialogHandler? handler = widget.onShowErrorDialog;
+    final QuickCommandDialogService? hostDialog =
+        widget.dialogService ??
+        (handler == null ? null : QuickCommandDialogCallbackService(handler));
     if (hostDialog != null) {
       final int request = ++_quickAccessHostDialogRequest;
-      final FutureOr<void> shown = hostDialog(message, detail);
+      final FutureOr<void> shown = hostDialog.error(message, detail);
       if (shown is Future) {
         // The host dialog owns the screen until it closes: keep the palette
         // alive behind it (upstream's dialog is modal) and hand focus back to
@@ -11781,15 +11906,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// is only used for sorting/grouping). The port keeps the ids host-supplied
   /// via [SemiCodeEditor.suggestedCommandIds], gates them with
   /// [SemiCodeEditor.suggestCommands] (then the extraOptions switch), and
-  /// treats an absent switch as on when the host supplied ids (the previous
-  /// opt-in-by-supplying-ids API). An empty set behaves like absent.
-  Set<String>? get _quickAccessSuggestedCommandIds {
-    final Set<String>? ids = widget.suggestedCommandIds;
-    if (ids == null || ids.isEmpty) return null;
-    final bool enabled =
-        widget.suggestCommands ?? _suggestCommandsOptionValue ?? true;
-    return enabled ? ids : null;
-  }
+  /// matches upstream's `false` default: supplying ids without enabling the
+  /// switch adds no "commonly used" group. An empty set behaves like absent.
+  Set<String>? get _quickAccessSuggestedCommandIds => resolveSuggestedCommandIds(
+    productIds: widget.suggestedCommandIds,
+    widgetGate: widget.suggestCommands,
+    configuredGate: _suggestCommandsOptionValue,
+  );
 
   /// Rows of the command provider (including upstream's group separators).
   List<MonacoCommandQuickPick> _quickAccessCommandPicks() {
@@ -11931,8 +12054,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `workbench.quickOpen.preserveInput` (the default-prefix provider's LAST
   /// restore).
   void _acceptQuickAccessHelpPick(QuickAccessHelpPick pick) {
-    _lastAcceptedPickerValues[_quickAccessHelpProvider] =
-        _quickAccessController.text;
+    _quickAccessMemory.recordAccepted(
+      _quickAccessHelpProvider,
+      _quickAccessController.text,
+    );
     _openQuickAccessProvider(pick);
   }
 
@@ -11994,17 +12119,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // (a failing command still accepted the pick). `IQuickInputService.pick`
     // rows (the unicode exclude override) are not a quick-access provider
     // picker and do not update it.
-    if (_quickAccessEntriesOverride == null) {
-      _lastAcceptedPickerValues[_quickAccessCommandProvider] =
-          _quickAccessController.text;
+    final bool fromCommandProvider = _quickAccessEntriesOverride == null;
+    if (fromCommandProvider) {
+      _quickAccessMemory.recordAccepted(
+        _quickAccessCommandProvider,
+        _quickAccessController.text,
+      );
     }
     // Upstream `AbstractCommandsQuickAccessProvider.toCommandPick.accept`
     // pushes the MRU entry before running the command, whichever path runs it
     // — including the `editor.action.quickCommand` row itself (it is a regular
     // editor action upstream, and accepting it re-shows the same provider).
+    // `IQuickInputService.pick` rows (the port's unicode exclude override rows
+    // with temporary ids) are plain quick-pick items: upstream
+    // `QuickInputController.pick()` resolves the row without ever reaching
+    // `toCommandPick.accept`, so their temporary ids must not enter the MRU.
     // The port's `CommandsHistory.push` writes through the injected storage
     // immediately (upstream defers to shutdown), so the run is persisted now.
-    _commandHistory.push(id);
+    if (quickAccessAcceptPushesCommandHistory(
+      commandProviderRow: fromCommandProvider,
+    )) {
+      _commandHistory.push(id);
+    }
     if (id == MonacoQuickAccessCommands.quickCommand) {
       _openQuickCommand();
       return;
@@ -12919,6 +13055,42 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // overlay is replaced (cancelling a running `pick` session with it), and
     // the symbol picker is dismissed. The goto-line overlay itself stays in
     // place when it is the one already visible.
+    //
+    // Upstream `QuickAccessController.doShowOrPick` early return: `show(':')`
+    // while the `:` picker is visible (or `show('::')` while the `::` picker
+    // is visible) passes the provider prefix itself (`value === descriptor.
+    // prefix`), so `picker.value` is not rewritten and the picker is not
+    // re-created. The port opens Go to Line with a current-line seed instead
+    // of upstream's bare `:` (`goto_line_upstream_test` records that
+    // deviation), but a same-provider re-show must keep the value the user
+    // already typed rather than re-seeding or resetting `::` to `::`.
+    // `:` and `::` are separate descriptors upstream
+    // (`standaloneGotoLineQuickAccess.ts` registers the provider twice), so
+    // only the same mode takes this path; a show for the other mode (which
+    // `_openGotoLineFromHost` rewrites with the carried remainder) still
+    // re-creates the picker.
+    if (_gotoLineVisible) {
+      final String current = _gotoLineController.text;
+      final bool visibleOffset = current.startsWith(gotoLineOffsetPrefix);
+      final bool requestedOffset =
+          initialText != null && initialText.startsWith(gotoLineOffsetPrefix);
+      final bool bareRequest =
+          initialText == null || initialText == gotoLineOffsetPrefix;
+      if (visibleOffset == requestedOffset && bareRequest) {
+        // Upstream `adjustValueSelection`: without `preserveValue` the prefix
+        // stays unselected, so the whole port filter text is selected. The
+        // value and preview stay as typed; view state is not re-saved.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_gotoLineVisible) return;
+          _gotoLineFocus.requestFocus();
+          _gotoLineController.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: _gotoLineController.text.length,
+          );
+        });
+        return;
+      }
+    }
     if (_quickAccessVisible) _closeQuickAccess(restoreFocus: false);
     if (_symbolPickerVisible) _hideSymbolPicker();
     final int line = _controller.primarySelection.getPosition().lineNumber;
@@ -13017,10 +13189,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     } else {
       remainder = text;
     }
-    _lastAcceptedPickerValues[offset
-            ? _quickAccessGotoOffsetProvider
-            : _quickAccessGotoLineProvider] =
-        remainder;
+    _quickAccessMemory.recordAccepted(
+      offset ? _quickAccessGotoOffsetProvider : _quickAccessGotoLineProvider,
+      remainder,
+    );
     final GotoLineResult result = _parseGotoLineText(text);
     final Position? target = result.position;
     // Upstream's accept handler returns early for an invalid item: Enter does
@@ -15309,8 +15481,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // value before the provider's handler (a background accept included; the
     // side-by-side item button is a trigger, not an accept). The `@` provider
     // has no `defaultFilterValue`, so the memory is not read back.
-    _lastAcceptedPickerValues[_quickAccessSymbolProvider] =
-        _symbolFilterController.text;
+    _quickAccessMemory.recordAccepted(
+      _quickAccessSymbolProvider,
+      _symbolFilterController.text,
+    );
     final Range range = symbol.selectionRange;
     // Upstream `gotoLocation`: `Range.collapseToStart(item.range.selection)`.
     _controller.setSelections(<Selection>[
@@ -25646,11 +25820,42 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// [_stickyFoldingProviderSource].
   StickyFoldingSource get _stickyFoldingSource => resolveStickyFoldingSource(
     languageId: _controller.languageId,
-    foldingRegions: widget.foldingRegions,
-    collapsedRegions: widget.collapsedRegions,
+    foldingRegions: _stickyLimitedFoldingRegions,
+    collapsedRegions: _stickyLimitedCollapsedRegions,
     foldingRangeService: widget.foldingRangeService,
     providerSource: _stickyFoldingProviderSource,
   );
+
+  /// The explicit host `foldingRegions` after `editor.foldingMaximumRegions`
+  /// truncation (see [_limitHostFoldingRegions]); null stays null ("not
+  /// supplied").
+  List<FoldingRegion>? get _stickyLimitedFoldingRegions {
+    final List<FoldingRegion>? raw = widget.foldingRegions;
+    if (raw == null) return null;
+    final int limit = _options.foldingMaximumRegions;
+    if (!identical(raw, _stickyLimitedFoldingInput) ||
+        _stickyLimitedFoldingLimit != limit) {
+      _stickyLimitedFoldingInput = raw;
+      _stickyLimitedFoldingLimit = limit;
+      _stickyLimitedFoldingResult = _limitHostFoldingRegions(raw);
+    }
+    return _stickyLimitedFoldingResult;
+  }
+
+  /// The explicit host `collapsedRegions` after the same truncation; null
+  /// stays null.
+  List<FoldingRegion>? get _stickyLimitedCollapsedRegions {
+    final List<FoldingRegion>? raw = widget.collapsedRegions;
+    if (raw == null) return null;
+    final int limit = _options.foldingMaximumRegions;
+    if (!identical(raw, _stickyLimitedCollapsedInput) ||
+        _stickyLimitedCollapsedLimit != limit) {
+      _stickyLimitedCollapsedInput = raw;
+      _stickyLimitedCollapsedLimit = limit;
+      _stickyLimitedCollapsedResult = _limitHostFoldingRegions(raw);
+    }
+    return _stickyLimitedCollapsedResult;
+  }
 
   /// Sorted, foldable regions of [source] for the sticky folding model.
   ///
