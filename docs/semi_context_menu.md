@@ -46,7 +46,7 @@ SemiContextMenu(
 | `longPressEnabled` | 触摸/手写笔长按 500ms 打开（Flutter `kLongPressTimeout`，`SemiGestureDetector` 默认） | `true` |
 | `visible` | `bool?` **非 null 即完全受控**：交互只回调、内部不改态（同 SemiDropdown） | null |
 | `onVisibleChange` | `ValueChanged<bool>`，显隐回调 | - |
-| `onShowAt` | 每次显示/重锚定时调用；返回全局 `Offset` 则优先作为锚点，返回 null 则回退正常锚点（手势位置、上次锚点或触发区中心） | null |
+| `onShowAt` | 每次显示/重锚定时调用；返回 Flutter 全局 `Offset`（当前 view/Overlay 左上角为原点、逻辑像素，同 `PointerEvent.position`）则优先作为锚点，返回 null 则回退正常锚点（手势位置、上次锚点或触发区中心） | null |
 | `onClickOutSide` | 菜单树之外按下关闭前回调 | - |
 | `onEscKeyDown` | Escape 被消费时回调 | - |
 
@@ -66,7 +66,7 @@ SemiContextMenu(
 
 ## 打开与定位（Radix 行为映射）
 
-- **右键**由 `SemiGestureDetector.onSecondaryTapUp` 在**完整右键单击（抬起）时**打开，锚点为抬起位置（与浏览器 `contextmenu` 事件坐标一致；按住不放不打开）；菜单打开时再次右键：barrier 在按下时关闭旧菜单并触发 `onClickOutSide`/`onVisibleChange(false)`，抬起识别成功后重新锚定并重新打开、收起子菜单（上游 issue #2611 行为；统一采用 Windows/Chrome 抬起时机，不按平台分支）。`onShowAt` 返回非空时覆盖上述锚点（也是每次显示/重锚定都调用）。
+- **右键**由 `SemiGestureDetector.onSecondaryTap` 在**完整右键单击（抬起）时**打开；锚点为 `onSecondaryTapUp` 紧邻记录下来的抬起位置（与浏览器 `contextmenu` 事件坐标一致；按住不放不打开）。菜单打开时再次右键：barrier 在按下时关闭旧菜单并触发 `onClickOutSide`/`onVisibleChange(false)`，抬起识别成功后重新锚定并重新打开、收起子菜单（上游 issue #2611 行为；统一采用 Windows/Chrome 抬起时机，不按平台分支）。`onShowAt` 返回非空时覆盖上述锚点（也是每次显示/重锚定都调用）。
 - **触摸/手写笔长按 500ms** 由 `SemiGestureDetector.onLongPressStart` 打开，锚点为按下位置（上游 `LONG_PRESS` 为 700ms，本移植采用 Flutter 默认）；500ms 前移动超过滑动容差或抬起取消，鼠标左键长按不打开。
 - 根菜单定位：左上角 ≈ 指针 +2px（上游 `side: right, sideOffset: 2`），越界先翻转到指针对侧、再钳制到视口内 8px 边距（`semiPositionAtPoint`，`lib/src/overlay/semi_anchor_popup.dart`）。
 - 子菜单锚定父行矩形：LTR 贴行右缘、RTL 贴左缘、顶对齐（上游 `SubContent align: start`），越界翻边/钳制（`semiPositionAtRect`）。
@@ -126,4 +126,4 @@ SemiContextMenu(
 - **长按重开**：触摸长按期间菜单已打开时不重新锚定（外部按下先关闭，再次长按重开）；上游「新触摸先关闭」语义保留。
 - **长按时长**：上游 Radix `LONG_PRESS` 为 700ms；本移植使用 `SemiGestureDetector` 的 Flutter 默认 500ms；鼠标左键长按不触发（仅 touch/stylus）。
 - **右键时机**：上游 Web 的 `contextmenu` 事件随平台（Windows 抬起、macOS/Linux 按下）；本移植统一在完整右键单击抬起时打开并锚定在抬起点，不按平台分支。
-- **`onShowAt` 扩展**：上游 Radix 无此 API；每次显示/重锚定调用一次，返回全局锚点优先覆盖手势/回退锚点，供手动控制 `visible` 或外部光标定位使用（Flutter 无全局光标查询，需应用层自行提供坐标）。
+- **`onShowAt` 扩展**：上游 Radix 无此 API；每次显示/重锚定调用一次，返回 Flutter 全局锚点优先覆盖手势/回退锚点，供手动控制 `visible` 或外部光标定位使用。它要的是 Flutter view 坐标而非 OS 屏幕坐标：`DisplayManager.getCursorPosition()` 是系统屏幕坐标，需换算窗口内容区原点/缩放（多屏、DPR）后才能传入，或改用 Flutter 指针事件的位置。

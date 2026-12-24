@@ -102,8 +102,11 @@ class SemiContextMenu extends StatefulWidget {
   final ValueChanged<bool>? onVisibleChange;
 
   /// Called every time the menu is shown or re-anchored, including controlled
-  /// `visible: true` transitions. Return a global anchor point to override the
-  /// gesture anchor/fallback, or null to keep using it.
+  /// `visible: true` transitions. Return a Flutter global anchor point
+  /// (logical pixels relative to the current view/Overlay, like
+  /// [PointerEvent.position]) to override the gesture anchor/fallback, or null
+  /// to keep using it. This is not an OS screen coordinate such as
+  /// `DisplayManager.getCursorPosition()`.
   final Offset? Function()? onShowAt;
 
   /// Called before closing because of a press outside the menu tree.
@@ -405,11 +408,22 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   // -- trigger gestures -----------------------------------------------------
 
+  /// Release position recorded by `onSecondaryTapUp` and consumed by the
+  /// immediately following `onSecondaryTap` callback.
+  Offset? _secondaryTapRelease;
+
   void _handleSecondaryTapUp(TapUpDetails details) {
-    // The secondary tap is only reported after winning the arena on pointer-up.
-    // Anchor at the release point, matching the browser's `contextmenu` event
-    // coordinates on platforms that open the menu on mouse-up.
-    _requestShow(details.globalPosition);
+    _secondaryTapRelease = details.globalPosition;
+  }
+
+  void _handleSecondaryTap() {
+    final anchor = _secondaryTapRelease;
+    _secondaryTapRelease = null;
+    if (anchor != null) _requestShow(anchor);
+  }
+
+  void _handleSecondaryTapCancel() {
+    _secondaryTapRelease = null;
   }
 
   void _handleLongPressStart(LongPressStartDetails details) {
@@ -1067,6 +1081,8 @@ class _SemiContextMenuState extends State<SemiContextMenu>
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         onSecondaryTapUp: enabled ? _handleSecondaryTapUp : null,
+        onSecondaryTap: enabled ? _handleSecondaryTap : null,
+        onSecondaryTapCancel: enabled ? _handleSecondaryTapCancel : null,
         child: KeyedSubtree(key: _triggerKey, child: widget.child),
       ),
     );
