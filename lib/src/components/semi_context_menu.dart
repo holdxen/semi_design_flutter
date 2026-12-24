@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -185,28 +184,11 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     _entry?.markNeedsBuild();
   }
 
-  /// Temporary positioning diagnostics. Assert-guarded so release builds stay
-  /// silent; remove once the re-anchor issue is verified.
-  void _debugLog(String message) {
-    assert(() {
-      debugPrint(
-        '[SemiContextMenu#${identityHashCode(this).toRadixString(16)}] '
-        '$message',
-      );
-      return true;
-    }());
-  }
-
   /// Applies [SemiContextMenu.onShowAt] when a show has no gesture anchor to
   /// override. Null leaves the existing anchor (or the trigger-centre fallback)
   /// in place.
   void _applyOnShowAt() {
     final showAt = widget.onShowAt?.call();
-    _debugLog(
-      'onShowAt(programmatic) -> $showAt; '
-      'widgetVisible=${widget.visible} entry=${_entry != null} '
-      'showScheduled=$_showScheduled',
-    );
     if (showAt == null) return;
     _anchor = showAt;
     _anchorSet = true;
@@ -216,11 +198,6 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   Offset _resolveShowAnchor(Offset fallback) {
     final showAt = widget.onShowAt?.call();
     final point = showAt ?? fallback;
-    _debugLog(
-      'onShowAt(show) -> $showAt; fallback=$fallback; chosen=$point; '
-      'effectiveVisible=$_effectiveVisible widgetVisible=${widget.visible} '
-      'entry=${_entry != null} showScheduled=$_showScheduled',
-    );
     _anchor = point;
     _anchorSet = true;
     return point;
@@ -243,35 +220,30 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.nodes, widget.nodes) && _levels.isNotEmpty) {
       // A controlled menu (or externally refreshed data) can change its nodes
-      // while open: the root level snapshots the list at open time, so
-      // rebuild it instead of rendering stale rows. The overlay's own widgets
-      // are a separate subtree, so explicitly mark the entry once it is safe
-      // (after this build) rather than leaving the disposed levels mounted.
-      final hadFocus = _levels.first.focus.hasFocus;
-      final previousTopLeft = _levels.first.topLeft;
-      final previousMeasured = _levels.first.measured;
-      _disposeLevels();
-      _levels.add(
-        _MenuLevel(widget.nodes)
-          ..topLeft = previousTopLeft
-          ..measured = previousMeasured,
-      );
+      // while open. Update the root in place so its surfaceKey/focus/row keys
+      // and the scroll offset survive parent rebuilds (callers often recreate
+      // an equal node list on every build). Submenus are dropped because their
+      // children no longer match the old root.
+      final root = _levels.first;
+      final hadFocus =
+          root.focus.hasFocus ||
+          _levels.skip(1).any((level) => level.focus.hasFocus);
+      root.updateNodes(widget.nodes);
+      for (var i = 1; i < _levels.length; i++) {
+        _levels[i].focus.dispose();
+      }
+      if (_levels.length > 1) _levels.removeRange(1, _levels.length);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _entry == null) return;
+        if (!mounted) return;
+        if (_entry == null) return;
         _entry!.markNeedsBuild();
         _scheduleMeasure();
         if (hadFocus && _levels.isNotEmpty) {
-          _levels.first.focus.requestFocus();
+          root.focus.requestFocus();
         }
       });
     }
     if (oldWidget.visible != widget.visible) {
-      _debugLog(
-        'didUpdate visible ${oldWidget.visible} -> ${widget.visible}; '
-        'effective=$_effectiveVisible entry=${_entry != null} '
-        'showScheduled=$_showScheduled showAtPendingHide='
-        '$_hideNotifiedToControlledParent',
-      );
       _hideNotifiedToControlledParent = false;
       final wasVisible = oldWidget.visible ?? _visible;
       if (_effectiveVisible) {
@@ -279,9 +251,12 @@ class _SemiContextMenuState extends State<SemiContextMenu>
         if (_entry == null && !_showScheduled) {
           _show();
         } else {
-          // May still be animating out; play back in.
-          _controller.forward();
-          _scheduleMeasure();
+          // May still be animating out. Replace that entry after this build so
+          // it cannot show the old layout for a frame at the new anchor.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_effectiveVisible) return;
+            _show();
+          });
         }
       } else if (_entry != null || _showScheduled) {
         _scheduleHide();
@@ -293,10 +268,6 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       // before a frame is built. This widget still sees `visible: true` on
       // both sides of didUpdateWidget, but the barrier's false notification
       // tells us this is a new show that still needs onShowAt applied.
-      _debugLog(
-        'didUpdate visible true (reasserted during pending controlled hide); '
-        'reapply onShowAt',
-      );
       _hideNotifiedToControlledParent = false;
       _applyOnShowAt();
       _scheduleMeasure();
@@ -349,21 +320,12 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   // -- visibility -----------------------------------------------------------
 
   void _show() {
-    _debugLog(
-      'show: entry=${_entry != null} showScheduled=$_showScheduled '
-      'effective=$_effectiveVisible anchor=$_anchor '
-      'topLeft=${_levels.isEmpty ? null : _levels.first.topLeft} '
-      'controller=${_controller.value.toStringAsFixed(3)}',
-    );
     if (_entry != null) {
-      // Re-shown during the hide animation: keep the entry, but a new show may
-      // have a new anchor (onShowAt or a second gesture) and should not restore
-      // submenus from the previous opening. The entry's layout is otherwise
-      // only measured after a rebuild.
-      _closeLevelsFrom(1);
-      _scheduleMeasure();
-      _controller.forward();
-      return;
+      // Re-shown during the hide animation: drop the stale entry instead of
+      // fading its old layout back in. A fresh entry stays hidden until its
+      // first measurement, so the first visible frame already uses the new
+      // anchor and the current menu height.
+      _removeOverlay();
     }
     if (_showScheduled) return;
     _showScheduled = true;
@@ -378,11 +340,6 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _insertOverlay() {
-    _debugLog(
-      'insertOverlay(before): anchor=$_anchor anchorSet=$_anchorSet '
-      'entryOrigin=$_entryOrigin viewport=$_viewport '
-      'effective=$_effectiveVisible',
-    );
     _captured = InheritedTheme.capture(
       from: context,
       to: Overlay.of(context).context,
@@ -392,10 +349,8 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       final box = _triggerKey.currentContext?.findRenderObject() as RenderBox?;
       if (box != null && box.hasSize) {
         _anchor = (box.localToGlobal(Offset.zero) & box.size).center;
-        _debugLog('insertOverlay fallback anchor -> trigger center $_anchor');
       }
     }
-    _debugLog('insertOverlay(anchor): $_anchor, anchorSet=$_anchorSet');
     _disposeLevels();
     _levels.add(_MenuLevel(widget.nodes));
     _keyboardUsed = false;
@@ -420,11 +375,6 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _hide() {
-    _debugLog(
-      'hide: entry=${_entry != null} motion=${widget.motion} '
-      'effective=$_effectiveVisible controller='
-      '${_controller.value.toStringAsFixed(3)}',
-    );
     _cancelTimers();
     if (_entry == null) return;
     if (!widget.motion) {
@@ -439,10 +389,6 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _removeOverlay() {
-    _debugLog(
-      'removeOverlay: anchor=$_anchor anchorSet=$_anchorSet '
-      'effective=$_effectiveVisible levels=${_levels.length}',
-    );
     final focusedInside = _levels.any((level) => level.focus.hasFocus);
     final restoreFocus = _restoreFocus;
     _entry?.remove();
@@ -458,20 +404,12 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _requestShow(Offset point) {
-    _debugLog(
-      'requestShow on=$point effective=$_effectiveVisible '
-      'widgetVisible=${widget.visible} entry=${_entry != null} '
-      'showScheduled=$_showScheduled topLeft='
-      '${_levels.isEmpty ? null : _levels.first.topLeft} '
-      'anchorBefore=$_anchor',
-    );
     if (_effectiveVisible) {
       // Re-anchor while open (Radix issue #2611 behavior). This is also a new
       // show target, so onShowAt still wins over the gesture point.
       _resolveShowAnchor(point);
       if (_isControlled && _hideNotifiedToControlledParent) {
         _hideNotifiedToControlledParent = false;
-        _debugLog('notify visible=true after controlled pending hide');
         widget.onVisibleChange?.call(true);
       }
       _refresh();
@@ -484,30 +422,21 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       _anchor = point;
       _anchorSet = true;
       _hideNotifiedToControlledParent = false;
-      _debugLog('notify visible=true (controlled show request)');
       widget.onVisibleChange?.call(true);
       return;
     }
     _resolveShowAnchor(point);
     _visible = true;
-    _debugLog('notify visible=true (uncontrolled)');
     widget.onVisibleChange?.call(true);
     _show();
   }
 
   void _requestHide({bool outside = false}) {
-    _debugLog(
-      'requestHide outside=$outside controlled=$_isControlled '
-      'widgetVisible=${widget.visible} internalVisible=$_visible '
-      'entry=${_entry != null} motion=${widget.motion} '
-      'controller=${_controller.value.toStringAsFixed(3)}',
-    );
     _cancelTimers();
     if (outside) widget.onClickOutSide?.call();
     if (_isControlled) {
       if (widget.visible != false) {
         _hideNotifiedToControlledParent = true;
-        _debugLog('notify visible=false (controlled outside request)');
         widget.onVisibleChange?.call(false);
       }
       return;
@@ -526,13 +455,11 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   void _handleSecondaryTapUp(TapUpDetails details) {
     _secondaryTapRelease = details.globalPosition;
-    _debugLog('secondaryTapUp release=$_secondaryTapRelease');
   }
 
   void _handleSecondaryTap() {
     final anchor = _secondaryTapRelease;
     _secondaryTapRelease = null;
-    _debugLog('secondaryTap complete release=$anchor');
     if (anchor != null) _requestShow(anchor);
   }
 
@@ -541,7 +468,6 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   }
 
   void _handleLongPressStart(LongPressStartDetails details) {
-    _debugLog('longPressStart position=${details.globalPosition}');
     _requestShow(details.globalPosition);
   }
 
@@ -965,12 +891,6 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   void _measure() {
     if (!mounted) return;
-    _debugLog(
-      'measure: anchor=$_anchor entryOrigin=$_entryOrigin '
-      'viewport=$_viewport stack=${_stackKey.currentContext != null} '
-      'levels=${_levels.length} '
-      'topLeft=${_levels.map((level) => level.topLeft).toList()}',
-    );
     var changed = false;
     final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
     if (stackBox != null && stackBox.hasSize) {
@@ -1011,23 +931,12 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       }
     }
     if (changed) {
-      _debugLog(
-        'measure changed: anchor=$_anchor entryOrigin=$_entryOrigin '
-        'viewport=$_viewport sizes='
-        '${_levels.map((level) => level.measured).toList()} topLeft='
-        '${_levels.map((level) => level.topLeft).toList()} '
-        'globalRoot=${_levels.isEmpty ? null : _levels.first.topLeft + _entryOrigin}',
-      );
       _refresh();
     }
   }
 
   /// Coalesces scroll-driven measurement to one post-frame pass per frame.
   void _scheduleMeasure() {
-    _debugLog(
-      'scheduleMeasure: alreadyScheduled=$_measureScheduled '
-      'frameworkPhase=${SchedulerBinding.instance.schedulerPhase}',
-    );
     if (_measureScheduled) return;
     _measureScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1248,10 +1157,11 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 /// One open menu level (root or submenu).
 class _MenuLevel {
   _MenuLevel(this.nodes, {this.parent, this.parentRow})
-    : rows = _flattenRows(nodes);
+    : rows = _flattenRows(nodes),
+      hasCheckable = _anyCheckable(nodes);
 
-  final List<SemiDropdownNode> nodes;
-  final List<_MenuRowRef> rows;
+  List<SemiDropdownNode> nodes;
+  List<_MenuRowRef> rows;
   final _MenuLevel? parent;
   final int? parentRow;
 
@@ -1267,7 +1177,18 @@ class _MenuLevel {
   int? highlight;
 
   /// Whether any checkbox/radio row lives on this level (tick column rule).
-  late final bool hasCheckable = nodes.any(
+  bool hasCheckable;
+
+  /// Replaces the snapshot while keeping the existing surface/row widget keys,
+  /// so an open root keeps its scroll position across parent rebuilds.
+  void updateNodes(List<SemiDropdownNode> next) {
+    nodes = next;
+    rows = _flattenRows(next);
+    hasCheckable = _anyCheckable(next);
+    if (highlight != null && highlight! >= rows.length) highlight = null;
+  }
+
+  static bool _anyCheckable(List<SemiDropdownNode> nodes) => nodes.any(
     (node) =>
         node is SemiDropdownCheckboxItemData ||
         node is SemiDropdownRadioGroupData,

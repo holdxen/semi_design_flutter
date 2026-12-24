@@ -208,6 +208,37 @@ void main() {
       );
     });
 
+    testWidgets('re-show does not paint the old anchor before remeasuring', (
+      tester,
+    ) async {
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(_menu(nodes: _basicNodes(hits), motion: true, child: _trigger())),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+      await tester.pumpAndSettle();
+      // Same anchor first, then re-show at a different anchor mid-hide.
+      final gesture = await tester.startGesture(
+        const Offset(300, 200),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await gesture.up();
+      final seenTopLeft = <Offset>[];
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+        final surfaces = find.byType(SemiMenuSurface);
+        if (surfaces.evaluate().isNotEmpty) {
+          seenTopLeft.add(tester.getRect(surfaces).topLeft);
+        }
+      }
+      // A fresh entry may have a hidden pre-measure frame at Offset.zero, but
+      // must never be painted at the previous anchor on the way to the new one.
+      expect(seenTopLeft, isNotEmpty);
+      expect(seenTopLeft, isNot(contains(const Offset(152, 122))));
+      expect(seenTopLeft.last, const Offset(302, 202));
+    });
+
     testWidgets('re-show during the hide animation collapses old submenus', (
       tester,
     ) async {
@@ -1483,6 +1514,41 @@ void main() {
         ),
       );
       expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    });
+
+    testWidgets('parent rebuild with a fresh node list keeps scroll offset', (
+      tester,
+    ) async {
+      final rebuild = ValueNotifier<int>(0);
+      addTearDown(rebuild.dispose);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<int>(
+            valueListenable: rebuild,
+            builder: (context, _, _) =>
+                _menu(nodes: manyNodes(), child: _trigger()),
+          ),
+        ),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+      ScrollableState scrollable() => tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable().position.maxScrollExtent, greaterThan(0));
+      scrollable().position.jumpTo(scrollable().position.maxScrollExtent);
+      await tester.pump();
+      final before = scrollable().position.pixels;
+      expect(before, greaterThan(0));
+
+      // Recreating equal nodes (as a parent build commonly does) must not
+      // replace the mounted surface/scrollable.
+      rebuild.value += 1;
+      await tester.pumpAndSettle();
+      expect(scrollable().position.pixels, before);
+      expect(find.byType(SemiMenuSurface), findsOneWidget);
     });
 
     testWidgets('a short menu is not capped and does not scroll', (
