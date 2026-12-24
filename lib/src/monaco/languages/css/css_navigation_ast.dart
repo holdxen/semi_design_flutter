@@ -2139,6 +2139,8 @@ class CssNavigationAst {
   CssNavNode _scssLessAtRule(CssAtRule atRule) {
     switch (atRule.lowerName) {
       case 'import':
+      case 'import-once':
+        // Upstream LESS parses `@import-once` as an Import node too.
         return _scssLessImport(atRule);
       case 'use':
         return _moduleStatement(atRule, CssNavType.use, CssNavReferenceType.module);
@@ -2977,10 +2979,14 @@ class CssNavigationAst {
         ),
       );
       final CssValueExpression? value = declaration.value;
-      if (value != null) _addPreludeValueLeaves(node, value.children);
+      if (value != null) {
+        _addPreludeValueLeaves(node, value.children);
+        _appendUrlLiterals(node, value.start, value.end);
+      }
       return node;
     }
     _addPreludeValueLeaves(node, feature.children);
+    _appendUrlLiterals(node, feature.start + 1, feature.end - 1);
     return node;
   }
 
@@ -3036,7 +3042,15 @@ class CssNavigationAst {
           continue;
         }
         final CssDeclaration? declaration = _firstDeclaration(child);
-        if (declaration != null) group.add(_declaration(declaration));
+        if (declaration != null) {
+          final CssNavNode declarationNode = _declaration(declaration);
+          final CssValueExpression? value = declaration.value;
+          final CssNavNode? valueNode = declarationNode.valueChild;
+          if (value != null && valueNode != null) {
+            _appendUrlLiterals(valueNode, value.start, value.end);
+          }
+          group.add(declarationNode);
+        }
       }
     }
     final CssDeclarations? block = atRule.block;
@@ -3226,6 +3240,11 @@ class CssNavigationAst {
             );
           }
         }
+        _appendUrlLiterals(
+          feature,
+          valueTokens.first.start,
+          valueTokens.last.end,
+        );
         return feature;
       }
     }
@@ -3240,6 +3259,7 @@ class CssNavigationAst {
         );
       }
     }
+    _appendUrlLiterals(feature, start, end);
     return feature;
   }
 
@@ -3390,6 +3410,62 @@ class CssNavigationAst {
       node.add(CssNavNode(CssNavType.undefined, innerStart, innerEnd));
     }
     return _UrlLiteral(node, close + 1);
+  }
+
+  /// Adds `URILiteral` nodes for `url(...)` / `url-prefix(...)` functions in
+  /// a raw at-rule prelude range.
+  ///
+  /// Upstream `_parseMediaFeatureValue` / supports `_tryToParseDeclaration`
+  /// parse real function nodes (so `findDocumentLinks` sees the `URILiteral`
+  /// child), while this port's prelude token trees keep only term leaves
+  /// (`_addPreludeValueLeaves` / `_mediaFeatureFromTokens`). Re-adding the URI
+  /// nodes here restores document-link parity for
+  /// `@supports (background: url(x.png))`, `@media (foo: url(x.png))` and
+  /// `@container (foo: url(x.png))` (including nested functions like
+  /// `linear-gradient(red, url(x.png))`) without changing the existing leaf
+  /// shape the navigation/hover oracles pin.
+  void _appendUrlLiterals(CssNavNode parent, int start, int end) {
+    final List<CssToken> tokens = _tokensIn(start, end);
+    int index = 0;
+    while (index < tokens.length) {
+      final CssToken token = tokens[index];
+      final String lower = token.type == CssTokenType.ident
+          ? token.text.toLowerCase()
+          : '';
+      if ((lower == 'url' || lower == 'url-prefix') &&
+          index + 1 < tokens.length &&
+          tokens[index + 1].type == CssTokenType.parenL &&
+          tokens[index + 1].start == token.end) {
+        int depth = 0;
+        int close = -1;
+        for (int i = index + 1; i < tokens.length; i++) {
+          if (tokens[i].type == CssTokenType.parenL) depth++;
+          if (tokens[i].type == CssTokenType.parenR) {
+            depth--;
+            if (depth == 0) {
+              close = i;
+              break;
+            }
+          }
+        }
+        final int urlEnd = close >= 0 ? tokens[close].end : tokens.last.end;
+        final CssNavNode node = CssNavNode(
+          CssNavType.uriLiteral,
+          token.start,
+          urlEnd,
+        );
+        final int parenEnd = close >= 0 ? tokens[close].start : urlEnd;
+        final int innerStart = _trimStart(tokens[index + 1].end, parenEnd);
+        final int innerEnd = _trimEnd(tokens[index + 1].end, parenEnd);
+        if (innerStart < innerEnd) {
+          node.add(CssNavNode(CssNavType.undefined, innerStart, innerEnd));
+        }
+        parent.add(node);
+        index = close >= 0 ? close + 1 : tokens.length;
+        continue;
+      }
+      index++;
+    }
   }
 
   List<CssNode> _termsIn(int start, int end) {

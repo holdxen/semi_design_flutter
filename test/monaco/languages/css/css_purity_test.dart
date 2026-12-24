@@ -34,6 +34,7 @@ const List<String> _expectedFiles = <String>[
   'css_completion_data.dart',
   'css_data.dart',
   'css_diagnostics.dart',
+  'css_document_links.dart',
   'css_document_symbols.dart',
   'css_entry_description.dart',
   'css_folding.dart',
@@ -49,6 +50,7 @@ const List<String> _expectedFiles = <String>[
   'css_selection_ranges.dart',
   'css_selector_printing.dart',
   'css_text_document.dart',
+  'css_uri.dart',
   'css_validator.dart',
 ];
 

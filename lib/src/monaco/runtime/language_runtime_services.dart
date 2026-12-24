@@ -79,6 +79,7 @@ class MonacoLanguageServiceSet {
     ReferenceService? references,
     RenameService? rename,
     DocumentSymbolService? documentSymbols,
+    String? Function(Object provider)? documentSymbolLabelResolver,
     FoldingRangeService? foldingRanges,
     DocumentFormattingService? formatting,
     DocumentRangeFormattingService? rangeFormatting,
@@ -105,7 +106,9 @@ class MonacoLanguageServiceSet {
        typeDefinition = typeDefinition ?? TypeDefinitionService(),
        references = references ?? ReferenceService(),
        rename = rename ?? RenameService(),
-       documentSymbols = documentSymbols ?? DocumentSymbolService(),
+       documentSymbols =
+           documentSymbols ??
+           DocumentSymbolService(null, null, documentSymbolLabelResolver),
        foldingRanges = foldingRanges ?? FoldingRangeService(),
        formatting = formatting ?? DocumentFormattingService(),
        rangeFormatting = rangeFormatting ?? DocumentRangeFormattingService(),
@@ -124,6 +127,14 @@ class MonacoLanguageServiceSet {
        linkedEditing = linkedEditing ?? LinkedEditingRangeService(),
        workspaceSymbols = workspaceSymbols ?? WorkspaceSymbolService(),
        structuralDiff = structuralDiff ?? StructuralDiffService() {
+    // Host-supplied `_extLabel(extension)` counterpart for document-symbol
+    // providers registered without a `DocumentSymbolProviderMetadata.label`.
+    // An adopted service keeps its own hook when it already has one; a fresh
+    // service was constructed with [documentSymbolLabelResolver] above.
+    if (documentSymbolLabelResolver != null &&
+        this.documentSymbols.labelResolver == null) {
+      this.documentSymbols.labelResolver = documentSymbolLabelResolver;
+    }
     _defaultDocumentColorRegistration = this.documentColors
         .registerDefaultDocumentColorProvider();
   }
@@ -133,6 +144,14 @@ class MonacoLanguageServiceSet {
 
   /// Whether [dispose] has run.
   bool get isDisposed => _disposed;
+
+  /// The document-symbol extension-label hook installed on [documentSymbols],
+  /// i.e. the host's `_extLabel(extension)` counterpart
+  /// (`extHostLanguageFeatures.ts:2316`). `null` when no host label source is
+  /// configured, so label-less providers fall back to
+  /// `'Unknown Outline Provider'`.
+  String? Function(Object provider)? get documentSymbolLabelResolver =>
+      documentSymbols.labelResolver;
 
   /// Releases the registrations this set installed itself.
   ///

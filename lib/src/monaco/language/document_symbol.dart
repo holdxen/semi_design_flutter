@@ -532,7 +532,12 @@ class DocumentSymbolService {
   /// (for example the extension's `displayName || name`). It is only consulted
   /// for providers registered without a registration label; a null return
   /// falls through to the provider's structural `displayName`.
-  final String? Function(Object provider)? labelResolver;
+  ///
+  /// Mutable so a runtime that adopts a pre-built service can install its own
+  /// host hook when the service has none (`MonacoLanguageServiceSet` /
+  /// `MonacoLanguageRuntimeOptions.documentSymbolLabelResolver`); a resolver
+  /// already set on the adopted service is kept.
+  String? Function(Object provider)? labelResolver;
 
   /// Registers a hierarchical [DocumentSymbolProvider] with an optional
   /// upstream `DocumentSymbolProviderMetadata.label`

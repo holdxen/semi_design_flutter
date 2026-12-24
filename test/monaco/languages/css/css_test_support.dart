@@ -28,6 +28,32 @@ List<Map<String, dynamic>> referenceSection(String name) {
       .cast<Map<String, dynamic>>();
 }
 
+/// Loads the wave145 document-link oracle captured from
+/// `vscode-css-languageservice@6.2.14` (`findDocumentLinks`,
+/// `findDocumentLinks2`, `toPathVariations`) by
+/// `tools/capture_css_document_links.mjs`.
+Map<String, dynamic> loadUpstreamCssDocumentLinksReference() {
+  final File file = File(
+    'test/monaco/languages/css/reference/upstream_css_document_links_reference.json',
+  );
+  return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+}
+
+/// The named list of cases in the document-link oracle (`syncCases`,
+/// `asyncCases`, `pathVariationCases`).
+List<Map<String, dynamic>> documentLinkReferenceCases(String name) {
+  return (loadUpstreamCssDocumentLinksReference()[name] as List<dynamic>)
+      .cast<Map<String, dynamic>>();
+}
+
+/// `{range, target}` JSON shape used by the document-link oracle.
+Map<String, dynamic> documentLinkToJson(CssDocumentLink link) {
+  return <String, dynamic>{
+    'range': rangeList(link.range),
+    'target': link.target,
+  };
+}
+
 /// Looks up one named reference case, failing with a clear message.
 Map<String, dynamic> referenceCase(String section, String name) {
   for (final Map<String, dynamic> entry in referenceSection(section)) {

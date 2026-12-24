@@ -9,11 +9,12 @@
 // `DocumentFormattingProvider`, `DocumentRangeFormattingProvider`,
 // `SelectionRangeProvider`, `DocumentColorProvider`, `DefinitionProvider`,
 // `ReferenceProvider`, `DocumentHighlightProvider`, `RenameProvider` /
-// `RenamePrepareProvider` and `MarkerService`.
+// `RenamePrepareProvider`, `DocumentLinkProvider` and `MarkerService`.
 //
 // Provider methods are async because the existing interfaces are async; the
-// CSS work runs synchronously in the caller's isolate (a future worker can
-// replace the service calls with an executor without changing the contract).
+// CSS work runs in the caller's isolate (document links may await an injected
+// `CssFileSystemProvider.stat`; a future worker can replace the service calls
+// with an executor without changing the contract).
 //
 // Provider outcomes:
 //   * cancellation (`token.isCancelled`) -> `null` (pre-call and post-call);
@@ -58,6 +59,13 @@
 //   * the CSS core is single-document, so [CssDefinitionProvider] and
 //     [CssReferenceProvider] return document-local `MonacoLocation`s (null
 //     `uri`);
+//   * the existing [DocumentLinkProvider] interface receives only the
+//     `Document` (no URI), while upstream `findDocumentLinks2` needs
+//     `document.uri`; [CssDocumentLinkProvider] takes a `documentUri` (or a
+//     per-model `uriOf` resolver) plus optional `workspaceFolders` /
+//     `documentContext`, and calls [CssLanguageService.findDocumentLinks2]
+//     through the service's configured `fileSystemProvider` and
+//     `importAliases`;
 //   * upstream `findReferences` is derived from document highlights and
 //     therefore always includes the declaring occurrence;
 //     [CssReferenceProvider] accepts `includeDeclaration` for the existing
@@ -69,6 +77,7 @@ import '../../language/color.dart';
 import '../../language/completion.dart';
 import '../../language/code_lens.dart' show MonacoCommand;
 import '../../language/document_highlight.dart';
+import '../../language/document_link.dart';
 import '../../language/document_symbol.dart';
 import '../../language/folding_range.dart';
 import '../../language/formatting.dart';
@@ -84,6 +93,7 @@ import '../../textbuffer/range.dart';
 import 'css_colors.dart';
 import 'css_completion.dart';
 import 'css_diagnostics.dart';
+import 'css_document_links.dart';
 import 'css_document_symbols.dart';
 import 'css_folding.dart';
 import 'css_formatter.dart';
@@ -307,6 +317,15 @@ MonacoColorInformation cssToMonacoColorInformation(
   return MonacoColorInformation(
     range: information.range,
     color: cssToMonacoColor(information.color),
+  );
+}
+
+/// Adapts a [CssDocumentLink] to the existing [MonacoDocumentLink].
+MonacoDocumentLink cssToMonacoDocumentLink(CssDocumentLink link) {
+  return MonacoDocumentLink(
+    range: link.range,
+    target: link.target,
+    tooltip: link.tooltip,
   );
 }
 
@@ -834,6 +853,98 @@ class CssRenameProvider implements RenameProvider, RenamePrepareProvider {
       for (final CssTextEdit edit in edits) cssToMonacoTextEdit(edit),
     ];
   }
+}
+
+/// [DocumentLinkProvider] backed by [CssLanguageService].
+///
+/// Upstream's VS Code CSS server resolves links asynchronously with
+/// `findDocumentLinks2(document, stylesheet, documentContext)`; this provider
+/// mirrors that path (SCSS path variations / `sass:` drop / `node_modules` /
+/// `importAliases`, using the service's configured `fileSystemProvider`).
+///
+/// The existing provider interface only receives the [Document], which has no
+/// URI, while link resolution needs `document.uri`. Supply a fixed
+/// [documentUri] or a per-model [uriOf] resolver; the fallback
+/// `file:///untitled.<languageId>` matches the HTML link provider's
+/// convention. [context] overrides the VS Code `getDocumentContext` port built
+/// from the resolved document URI + [workspaceFolders].
+///
+/// Like the other CSS providers the request is version-guarded and returns
+/// `null` when the token was cancelled before/after the work.
+class CssDocumentLinkProvider implements DocumentLinkProvider {
+  CssDocumentLinkProvider(
+    this.service, {
+    this.documentUri,
+    this.uriOf,
+    this.workspaceFolders = const <String>[],
+    this.context,
+  });
+
+  final CssLanguageService service;
+
+  /// URI used when [uriOf] is not set / returns `null`; defaults to
+  /// `file:///untitled.<languageId>`.
+  final String? documentUri;
+
+  /// Optional resolver from a [Document] to its URI (e.g. the runtime's
+  /// `uriForModel`).
+  final String? Function(Document model)? uriOf;
+
+  /// Workspace folder URIs used for `/`-rooted references when [context] is
+  /// not supplied.
+  final List<String> workspaceFolders;
+
+  /// Optional upstream `documentContext`; when set, [workspaceFolders] is
+  /// ignored (the context owns the document URI in upstream too).
+  final CssDocumentContext? context;
+
+  @override
+  Future<List<MonacoDocumentLink>?> provideDocumentLinks(
+    Document model,
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return null;
+    final int version = model.getVersionId();
+    final String uri =
+        (uriOf != null ? uriOf!(model) : null) ??
+        documentUri ??
+        'file:///untitled.${service.languageId}';
+    final List<CssDocumentLink> links = await service.findDocumentLinks2(
+      model.getValue(),
+      documentUri: uri,
+      workspaceFolders: workspaceFolders,
+      documentContext: context,
+    );
+    if (token.isCancelled) return null;
+    if (model.getVersionId() != version) {
+      throw CssRequestStaleException(
+        requestedVersion: version,
+        currentVersion: model.getVersionId(),
+      );
+    }
+    return <MonacoDocumentLink>[
+      for (final CssDocumentLink link in links)
+        cssToMonacoDocumentLink(link),
+    ];
+  }
+}
+
+/// Convenience factory: a link provider bound to a concrete VS Code-style
+/// workspace context (folder-based `/` resolution) for [documentUri].
+CssDocumentLinkProvider cssWorkspaceDocumentLinkProvider(
+  CssLanguageService service, {
+  required String documentUri,
+  List<String> workspaceFolders = const <String>[],
+}) {
+  return CssDocumentLinkProvider(
+    service,
+    documentUri: documentUri,
+    workspaceFolders: workspaceFolders,
+    context: CssWorkspaceDocumentContext(
+      documentUri: documentUri,
+      workspaceFolders: workspaceFolders,
+    ),
+  );
 }
 
 /// Color presentations helper bound to the core service.

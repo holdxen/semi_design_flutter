@@ -114,6 +114,17 @@ class MonacoLanguageRuntime {
     List<MonacoLspServerConfig> lspServers = const <MonacoLspServerConfig>[],
   }) : services = services ?? MonacoLanguageServiceSet(),
        _workspaceRootUri = normalizeWorkspaceRootUri(options.workspaceRoot) {
+    // Upstream `_extLabel(extension)` counterpart for document-symbol
+    // providers registered without a `DocumentSymbolProviderMetadata.label`.
+    // The runtime owns no extension manifest, so the host supplies the hook
+    // through [MonacoLanguageRuntimeOptions.documentSymbolLabelResolver]; an
+    // adopted service that already has its own resolver keeps it.
+    final String? Function(Object provider)? labelResolver =
+        options.documentSymbolLabelResolver;
+    if (labelResolver != null &&
+        this.services.documentSymbols.labelResolver == null) {
+      this.services.documentSymbols.labelResolver = labelResolver;
+    }
     if (options.enableJson) {
       final JsonLanguageMode mode = JsonLanguageMode(
         config: JsonLanguageModeConfig(
@@ -128,6 +139,16 @@ class MonacoLanguageRuntime {
         markers: this.services.markerService,
       );
       _jsonMode = mode;
+      // Upstream stores the resolved `(metadata.label) || _extLabel(extension)`
+      // on the registered provider (`mainThreadLanguageFeatures.ts:179-185`);
+      // the host-supplied label is that extension label (JSON/JSONC both come
+      // from `json-language-features`). Setting `displayName` also keeps an
+      // explicitly empty label verbatim instead of treating it as a missing
+      // metadata label.
+      if (options.jsonDocumentSymbolLabel != null) {
+        mode.documentSymbolProvider.displayName =
+            options.jsonDocumentSymbolLabel;
+      }
       _jsonRegistration = mode.register(
         documentSymbols: this.services.documentSymbols,
         foldingRanges: this.services.foldingRanges,
@@ -153,6 +174,10 @@ class MonacoLanguageRuntime {
         markers: this.services.markerService,
       );
       _jsoncMode = mode;
+      if (options.jsoncDocumentSymbolLabel != null) {
+        mode.documentSymbolProvider.displayName =
+            options.jsoncDocumentSymbolLabel;
+      }
       _jsoncRegistration = mode.register(
         documentSymbols: this.services.documentSymbols,
         foldingRanges: this.services.foldingRanges,
@@ -732,6 +757,13 @@ class MonacoLanguageRuntime {
   /// providers register into [services] at `options.lspPriority` while the
   /// client is running. Already-attached documents passing `languageIds` are
   /// tracked immediately. Start it with [startLsp] / [MonacoLspClientHandle.start].
+  ///
+  /// [MonacoLspServerConfig.documentSymbolLabel] becomes the document-symbol
+  /// provider's `displayName` and registration label (upstream
+  /// `(metadata.label) || _extLabel(extension)`,
+  /// `mainThreadLanguageFeatures.ts:179-185`); a null label falls back to
+  /// [MonacoLanguageRuntimeOptions.documentSymbolLabelResolver] when set, then
+  /// to `'Unknown Outline Provider'`.
   MonacoLspClientHandle addLspServer(MonacoLspServerConfig config) {
     _checkNotDisposed();
     if (lspClient(config.id) != null) {
@@ -765,6 +797,7 @@ class MonacoLanguageRuntime {
       languageIds: config.languageIds,
       ownsClient: true,
       featureOptions: config.featureOptions,
+      documentSymbolLabel: config.documentSymbolLabel,
     );
   }
 
@@ -777,12 +810,20 @@ class MonacoLanguageRuntime {
   /// [markerService], construct the client with `markerService: runtime.markerService`
   /// (or let [addLspServer] do it). Provider registration, document tracking
   /// and lifecycle follow the same path either way.
+  ///
+  /// [documentSymbolLabel] is this client's host-supplied outline label (the
+  /// same value [MonacoLspServerConfig.documentSymbolLabel] carries): it
+  /// becomes `LspLanguageFeatures.documentSymbolDisplayName` and the
+  /// registration label. `null` leaves the provider label-less unless
+  /// [MonacoLanguageRuntimeOptions.documentSymbolLabelResolver] resolves an
+  /// extension label at outline time.
   MonacoLspClientHandle attachLspClient(
     LspClient client, {
     Set<String>? languageIds,
     bool ownsClient = false,
     LspLanguageFeatureOptions featureOptions =
         const LspLanguageFeatureOptions(),
+    String? documentSymbolLabel,
   }) {
     _checkNotDisposed();
     if (_lspHandles.any(
@@ -802,6 +843,7 @@ class MonacoLanguageRuntime {
       languageIds: languageIds,
       ownsClient: ownsClient,
       featureOptions: featureOptions,
+      documentSymbolLabel: documentSymbolLabel,
     );
   }
 
@@ -1038,10 +1080,12 @@ class MonacoLanguageRuntime {
     required Set<String>? languageIds,
     required bool ownsClient,
     required LspLanguageFeatureOptions featureOptions,
+    String? documentSymbolLabel,
   }) {
     final LspLanguageFeatures features = LspLanguageFeatures(
       client: client,
       options: featureOptions,
+      documentSymbolDisplayName: documentSymbolLabel,
     );
     final LspLanguageFeatureBinding binding = LspLanguageFeatureBinding(
       features: features,

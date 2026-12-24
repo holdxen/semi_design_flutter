@@ -154,6 +154,12 @@ import 'bracket_pair_colorizer.dart';
 import 'bracket_matcher.dart';
 import 'color_picker.dart';
 import 'color_picker_session.dart';
+import 'content_widgets.dart'
+    show
+        ContentWidgetPositionPreference,
+        ContentWidgetRegistry,
+        EditorContentWidget,
+        EditorContentWidgetPosition;
 import 'display_text.dart';
 import 'editor_decoration.dart';
 import 'editor_cursor_style.dart';
@@ -161,6 +167,13 @@ import 'editor_glyph_margin.dart';
 import 'editor_gutter.dart';
 import 'editor_layer.dart';
 import 'goto_error_widget.dart';
+import 'inline_completions_hints_widget.dart'
+    show InlineCompletionsHintsColors, InlineCompletionsHintsWidget;
+import 'inline_suggest_hints.dart'
+    show
+        InlineCompletionsHintsModel,
+        InlineGhostTextHintAnchor,
+        InlineHintPosition;
 import 'inlay_hints_layer.dart';
 import 'editor_inlay_hint.dart';
 import 'editor_scrollbar.dart' show EditorRulerMarker;
@@ -1380,6 +1393,18 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// `_buildKeyContext`.
   Map<String, Object?> inlineSuggestionContextKeysForTest();
 
+  /// The inline suggestion hints toolbar model
+  /// (`InlineCompletionsHintsModel`, upstream `InlineCompletionsHintsWidget`
+  /// + `InlineSuggestionHintsContentWidget`), for tests that observe the
+  /// toolbar wiring: position, `showToolbar`, `lastTriggerKind`, counts and
+  /// `dropDownVisible`.
+  InlineCompletionsHintsModel get inlineHintsModelForTest;
+
+  /// `InlineSuggestionHintsContentWidget.dropDownVisible`: whether the
+  /// hints toolbar's more-actions dropdown is open (it keeps the suggestion
+  /// alive on blur, `inlineCompletionsController.ts:281-283`).
+  bool get inlineHintsDropDownVisibleForTest;
+
   /// The suggest contribution's item/state context keys, for tests: the values
   /// `_buildKeyContext` publishes for `contrib/suggest/browser/suggest.ts`
   /// `Context` — `suggestWidgetDetailsVisible`, `suggestWidgetDetailsFocused`,
@@ -2016,6 +2041,51 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// Cancels the in-flight inline completion request.
   CancellationTokenSource? _inlineToken;
+
+  // --- Inline suggestion hints toolbar (`MON-F-32` residual) ---------------
+  //
+  // Upstream `inlineCompletionsController.ts` owns an
+  // `InlineCompletionsHintsWidget` that adds an
+  // `InlineSuggestionHintsContentWidget` to the editor whenever
+  // `editor.inlineSuggest.showToolbar === 'always'` (`hintsWidget/
+  // inlineCompletionsHintsWidget.ts:73-114`), and the hover participant
+  // renders the same content widget (`withBorder = false`) for `'onHover'`
+  // (`hintsWidget/hoverParticipant.ts:95-143`). The model half lives in
+  // `inline_suggest_hints.dart`; this state owns it and keeps it in step with
+  // the ghost-text state.
+
+  /// One `InlineCompletionsHintsModel` per editor state, created in
+  /// [initState] and disposed in [dispose].
+  InlineCompletionsHintsModel? _inlineHintsModel;
+
+  /// The content-widget registry handed to the inner `MonacoEditorView`
+  /// (`content_widgets.dart`): the hints toolbar is registered here while
+  /// `alwaysToolbarActive` / `hoverToolbarVisible`, with preferences
+  /// `[ABOVE, BELOW]` and `allowEditorOverflow` (upstream
+  /// `InlineSuggestionHintsContentWidget.allowEditorOverflow = true`);
+  /// `layoutContentWidget` is the upstream `layoutContentWidget(this)` ping.
+  ContentWidgetRegistry? _inlineHintsRegistry;
+
+  /// The content widget object currently registered in [_inlineHintsRegistry].
+  /// Upstream creates one `InlineSuggestionHintsContentWidget` per
+  /// `always` toolbar session; the hover form is a fresh object per hover.
+  _InlineHintsContentWidget? _inlineHintsWidget;
+
+  /// Whether the pointer is over the rendered hints panel. Moving from the
+  /// ghost text onto the hover toolbar (`onHover` mode) must keep the toolbar
+  /// alive while the pointer rests on it, like the upstream hover container
+  /// that hosts the content widget.
+  bool _inlineHintsPointerOver = false;
+
+  /// Coalesces `onTriggerExplicitly` callbacks raised while
+  /// [_syncInlineHintsModel] applies one state write: the model's
+  /// `position`/`lastTriggerKind` autorun (`inlineCompletionsHintsWidget.ts:
+  /// 95-104`) and its hover-render trigger (`hoverParticipant.ts:128-140`)
+  /// both fire for a single state transition, and the host should issue one
+  /// explicit request (`model.triggerExplicitly()`).
+  bool _syncingInlineHints = false;
+  bool _pendingInlineHintsExplicitTrigger = false;
+
   Timer? _linkTimer;
   List<MonacoDocumentLink> _documentLinks = const <MonacoDocumentLink>[];
   int _linkRequest = 0;
@@ -4672,6 +4742,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _controller.messageController.addListener(_onMessageChanged);
     _monaco.attachEditor(_controller);
     _wireControllerTokenization();
+    // `inlineCompletionsController.ts` + `hintsWidget/
+    // inlineCompletionsHintsWidget.ts`: own one hints model per editor state
+    // (the toolbar's `showToolbar` configuration, trigger kind, counts,
+    // dropdown and command callbacks). The content widget is registered into
+    // [_inlineHintsRegistry] while the always / hover toolbar is shown.
+    _inlineHintsRegistry = ContentWidgetRegistry();
+    _inlineHintsModel = InlineCompletionsHintsModel(
+      showToolbar: _options.inlineSuggest.showToolbar,
+      onExecuteCommand: _executeInlineHintsCommand,
+      onTriggerExplicitly: _onInlineHintsTriggerExplicitly,
+      keybindingLabelFor: _inlineHintsKeybindingLabel,
+      onRelayout: _relayoutInlineHints,
+    );
+    _inlineHintsModel!.addListener(_onInlineHintsChanged);
     // The caller-owned highlighter follows the editor's resolved line limit
     // and (when it has its own TextMate colour table) supplies the registry's
     // colour map. Attach before the model binds so the first tokenization sees
@@ -5746,6 +5830,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _symbolFilterController.dispose();
     _symbolFilterFocus.dispose();
     _inlineTimer?.cancel();
+    // Inline suggestion hints toolbar host objects (owned by this state):
+    // dispose the model (cancels its 100 ms count/disable timers) and the
+    // registry (disposes any still-registered content widget).
+    _inlineHintsModel?.removeListener(_onInlineHintsChanged);
+    _inlineHintsModel?.dispose();
+    _inlineHintsModel = null;
+    _inlineHintsRegistry?.dispose();
+    _inlineHintsRegistry = null;
+    _inlineHintsWidget = null;
+    _inlineHintsPointerOver = false;
+    _pendingInlineHintsExplicitTrigger = false;
     _linkTimer?.cancel();
     _linkToken?.cancel();
     _linkToken = null;
@@ -6638,8 +6733,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _hideSuggest();
       }
       _hideSignatureHelp();
-      // `editor.inlineSuggest.keepOnBlur: true` keeps the ghost text.
-      if (!_options.inlineSuggest.keepOnBlur) _hideInlineCompletion();
+      // `editor.inlineSuggest.keepOnBlur: true` keeps the ghost text;
+      // `InlineCompletionsController.onDidBlurEditorWidget`
+      // (`controller/inlineCompletionsController.ts:281-283`) also returns
+      // early while `InlineSuggestionHintsContentWidget.dropDownVisible` is
+      // true, so an open more-actions dropdown keeps the suggestion alive.
+      if (!_options.inlineSuggest.keepOnBlur &&
+          !(_inlineHintsModel?.dropDownVisible ?? false)) {
+        _hideInlineCompletion();
+      }
       // Rename owns its own text field and intentionally takes focus away
       // from the editor. Wait until the focus manager has resolved that move;
       // only close the widget if focus really left both the editor and rename
@@ -6940,6 +7042,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // the visible ghost text; a fully disabled `editor.quickSuggestions`
       // cancels the pending quick suggest (`SuggestModel._doTriggerQuickSuggest`).
       if (!_options.inlineSuggest.enabled) _hideInlineCompletion();
+      // `InlineCompletionsHintsWidget`'s `alwaysShowToolbar` is an
+      // `observableFromEvent(onDidChangeConfiguration)`
+      // (`inlineCompletionsHintsWidget.ts:48`): follow the live `showToolbar`
+      // option.
+      _inlineHintsModel?.updateShowToolbar(_options.inlineSuggest.showToolbar);
       if (_options.quickSuggestions.isAllOff) _hideSuggest();
       // Upstream `ParameterHintsModel.onEditorConfigurationChange`: disabling
       // `editor.parameterHints.enabled` cancels the active/pending hints.
@@ -7073,6 +7180,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       if (!_consumeInlineGhostOnTyping()) {
         _hideInlineCompletion();
         _scheduleInlineCompletion();
+      } else {
+        // Typing consumed part of the ghost text: the anchor and remaining
+        // candidate state changed, so the hints model follows.
+        _syncInlineHintsModel();
       }
     } else if (change.selection && !change.content) {
       _hideInlineCompletion();
@@ -17816,6 +17927,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _inlineCompletion = items.first;
       _inlineBaseValue = _controller.value;
     });
+    _syncInlineHintsModel();
   }
 
   /// `InlineCompletionsModel._deltaSelectedInlineCompletionIndex` / `next` /
@@ -17861,6 +17973,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _inlineCompletion = _inlineCompletionItems[newIndex];
       _inlineBaseValue = _controller.value;
     });
+    _syncInlineHintsModel();
   }
 
   Future<void> _startInlineCycleRequest() async {
@@ -17887,9 +18000,245 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _inlineCompletionIndex = 0;
     _inlineCompletionListExplicit = false;
     _inlineCompletionListCurrent = false;
-    if (_inlineCompletion == null) return;
-    if (!mounted) return;
-    setState(() => _inlineCompletion = null);
+    if (_inlineCompletion != null) {
+      if (!mounted) return;
+      setState(() => _inlineCompletion = null);
+    }
+    if (mounted) _syncInlineHintsModel();
+  }
+
+  // --- Inline suggestion hints toolbar host wiring (`MON-F-32`) -------------
+  //
+  // Upstream references (VS Code `bfbf12b35b9`, 1.148.0):
+  //   * `hintsWidget/inlineCompletionsHintsWidget.ts:40-116`: the outer
+  //     `always` widget adds an `InlineSuggestionHintsContentWidget` to the
+  //     editor while `showToolbar === 'always'`, anchored at `model.position`
+  //     (preferences `[ABOVE, BELOW]`, `allowEditorOverflow = true`) and calls
+  //     `model.triggerExplicitly()` when the position is non-null and
+  //     `lastTriggerKind !== Explicit`.
+  //   * `hintsWidget/hoverParticipant.ts:79-145`: `showToolbar === 'onHover'`
+  //     renders the same content widget (`withBorder = false`) when
+  //     `controller.shouldShowHoverAt(range)` (the hover range contains a
+  //     primary ghost-text part position) and calls `triggerExplicitly()`
+  //     for every rendered hover.
+  //   * `controller/inlineCompletionsController.ts:281-283`: blur keeps the
+  //     suggestion while `InlineSuggestionHintsContentWidget.dropDownVisible`.
+  //   * `model/inlineCompletionsModel.ts:581-587`: `inlineCompletionsCount` is
+  //     `lastTriggerKind === Explicit ? items.length : undefined`.
+
+  /// "Sync the model after every state write": `InlineCompletionsHintsModel`
+  /// is fed from the ghost-text fields — anchor from
+  /// [`_inlineGhostDisplayOffset`], trigger kind from
+  /// `_inlineCompletionListExplicit` / `_inlineCompletion` (explicit /
+  /// automatic / null), `itemCount = _inlineCompletionItems.length` and
+  /// `selectedIndex = _inlineCompletionIndex` — plus the live hover state and
+  /// `showToolbar`. Every write of those fields is followed by a call to
+  /// [_syncInlineHintsModel] (a hide goes through [_hideInlineCompletion],
+  /// which does it too).
+  void _syncInlineHintsModel() {
+    final InlineCompletionsHintsModel? model = _inlineHintsModel;
+    if (model == null) return;
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    InlineGhostTextHintAnchor? anchor;
+    if (item != null && item.insertText.isNotEmpty) {
+      // `primaryGhostText.lineNumber` / `parts[0].column`: the position the
+      // port paints the first ghost character at.
+      final Position p = _controller.model.getPositionAt(
+        _inlineGhostDisplayOffset(item).clamp(0, _controller.value.length),
+      );
+      anchor = InlineGhostTextHintAnchor(
+        lineNumber: p.lineNumber,
+        firstColumn: p.column,
+      );
+    }
+    final InlineCompletionTriggerKind? lastTriggerKind =
+        _inlineCompletionListExplicit
+        ? InlineCompletionTriggerKind.explicit
+        : (item != null ? InlineCompletionTriggerKind.automatic : null);
+    _syncingInlineHints = true;
+    try {
+      // Order the two writes so the always-toolbar autorun never sees a
+      // transient state (upstream position and lastTriggerKind derive from the
+      // same state, so they change together):
+      //   * a new/kept anchor: publish the trigger kind first, then the anchor
+      //     (one position change with the current kind);
+      //   * no anchor (ghost hidden / consumed to nothing): clear the anchor
+      //     first, so the autorun's `position == null` early return wins over
+      //     the trigger kind becoming null — otherwise a pending explicit
+      //     request would immediately resurrect the suggestion.
+      if (anchor == null) {
+        model.updateGhostText(null);
+        model.updateCompletions(
+          lastTriggerKind: lastTriggerKind,
+          itemCount: _inlineCompletionItems.length,
+          selectedIndex: _inlineCompletionIndex,
+        );
+      } else {
+        model.updateCompletions(
+          lastTriggerKind: lastTriggerKind,
+          itemCount: _inlineCompletionItems.length,
+          selectedIndex: _inlineCompletionIndex,
+        );
+        model.updateGhostText(anchor);
+      }
+      _updateInlineHintsHover();
+      model.updateShowToolbar(_options.inlineSuggest.showToolbar);
+    } finally {
+      _syncingInlineHints = false;
+    }
+    if (_pendingInlineHintsExplicitTrigger) {
+      _pendingInlineHintsExplicitTrigger = false;
+      // The trigger only exists while a position (ghost text) exists
+      // (`inlineCompletionsHintsWidget.ts:95-104`).
+      if (anchor != null) _scheduleInlineCompletion(explicit: true);
+    }
+  }
+
+  /// `InlineCompletionsController.shouldShowHoverAt(range)`
+  /// (`controller/inlineCompletionsController.ts:447-453`): the hover range
+  /// contains one of the primary ghost-text parts' positions. The port's ghost
+  /// text is one part, starting at the anchor.
+  bool _shouldShowInlineHintsHoverAt(Range range) {
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    if (item == null || item.insertText.isEmpty) return false;
+    final Position ghostPosition = _controller.model.getPositionAt(
+      _inlineGhostDisplayOffset(item).clamp(0, _controller.value.length),
+    );
+    if (range.containsPositionIn(ghostPosition)) return true;
+    // The port paints the ghost as a painted overlay
+    // (`_buildInlineCompletionOverlay`) rather than as injected text, so
+    // `_modelPositionAt` under a ghost glyph past the first character can
+    // resolve to a later existing column on the same line. Upstream's mouse
+    // target normalizes injected text back to the ghost's position
+    // (`mouseTarget.ts:874-894`), so a pointer anywhere within the ghost
+    // text's first-line span counts as hovering the ghost part.
+    final Position? pointer = _hoverPosition;
+    if (pointer == null || pointer.lineNumber != ghostPosition.lineNumber) {
+      return false;
+    }
+    final int firstLineLength = item.insertText.split('\n').first.length;
+    return pointer.column >= ghostPosition.column &&
+        pointer.column <= ghostPosition.column + firstLineLength;
+  }
+
+  /// Reports the current pointer / hover state to the model's
+  /// `updateHover` (the host stand-in for the hover participant's
+  /// `computeSync` → `shouldShowHoverAt(anchor.range)`).
+  void _updateInlineHintsHover() {
+    final InlineCompletionsHintsModel? model = _inlineHintsModel;
+    if (model == null) return;
+    final Range? range = _hoverAnchorRange;
+    final bool overGhost =
+        _hoverPosition != null &&
+        _hoverShouldShow() &&
+        range != null &&
+        _shouldShowInlineHintsHoverAt(range);
+    model.updateHover(overGhost || _inlineHintsPointerOver);
+  }
+
+  void _onInlineHintsPointerEnter() {
+    if (_inlineHintsPointerOver) return;
+    _inlineHintsPointerOver = true;
+    _updateInlineHintsHover();
+  }
+
+  void _onInlineHintsPointerExit() {
+    if (!_inlineHintsPointerOver) return;
+    _inlineHintsPointerOver = false;
+    _updateInlineHintsHover();
+  }
+
+  /// The model notified: keep the registered content widget in step (mount /
+  /// re-layout / remove).
+  void _onInlineHintsChanged() {
+    final InlineCompletionsHintsModel? model = _inlineHintsModel;
+    if (model == null) return;
+    if (!model.toolbarVisible) _inlineHintsPointerOver = false;
+    _syncInlineHintsContentWidget();
+  }
+
+  /// `InlineSuggestionHintsContentWidget._relayout` host side: re-read the
+  /// model position for the registered content widget.
+  void _relayoutInlineHints() {
+    final _InlineHintsContentWidget? contentWidget = _inlineHintsWidget;
+    final ContentWidgetRegistry? registry = _inlineHintsRegistry;
+    if (contentWidget == null ||
+        registry == null ||
+        registry.isDisposed ||
+        !registry.contains(contentWidget.id)) {
+      return;
+    }
+    registry.layoutContentWidget(contentWidget);
+  }
+
+  /// `model.triggerExplicitly()` host stand-in. Coalesced while
+  /// [_syncInlineHintsModel] applies one state write (the always-toolbar
+  /// autorun and the hover-render trigger both call it).
+  void _onInlineHintsTriggerExplicitly() {
+    if (_syncingInlineHints) {
+      _pendingInlineHintsExplicitTrigger = true;
+      return;
+    }
+    _scheduleInlineCompletion(explicit: true);
+  }
+
+  /// `ICommandService.executeCommand(id, ...arguments)`
+  /// (`inlineCompletionsHintsWidget.ts:139-149,283-308`): built-in toolbar
+  /// commands (accept / acceptNextWord / acceptNextLine / hide / showNext /
+  /// showPrevious / toggleAlwaysShowToolbar / trigger) run through
+  /// [_runViewCommand]; provider `activeCommands` and legacy
+  /// `InlineCompletionsActions` entries fall back to the controller's
+  /// command registry.
+  void _executeInlineHintsCommand(String commandId, List<Object?> arguments) {
+    final Object? argument = arguments.isEmpty
+        ? null
+        : (arguments.length == 1 ? arguments.single : arguments);
+    if (_runViewCommand(commandId, argument)) return;
+    _controller.executeCommand(commandId, argument);
+  }
+
+  /// `IKeybindingService.appendKeybinding(label, commandId, context)`: the
+  /// display label from the default keymap plus the host's extra bindings.
+  String? _inlineHintsKeybindingLabel(String commandId) =>
+      monacoCommandKeybindingLabel(
+        commandId,
+        os: currentMonacoOperatingSystem(),
+        extraKeybindings: widget.extraKeybindings,
+      );
+
+  /// Mounts / repositions / removes the hints content widget.
+  ///
+  /// `always`: the content widget exists while `alwaysToolbarActive`
+  /// (`model && alwaysShowToolbar && hadPosition`, upstream
+  /// `inlineCompletionsHintsWidget.ts:107-113`), even when the position is
+  /// temporarily null (upstream keeps the widget off-screen). `onHover`: the
+  /// content widget exists while the borderless hover form is visible
+  /// (`renderHoverParts`).
+  void _syncInlineHintsContentWidget() {
+    final InlineCompletionsHintsModel? model = _inlineHintsModel;
+    final ContentWidgetRegistry? registry = _inlineHintsRegistry;
+    if (model == null || registry == null || registry.isDisposed) return;
+    final bool shouldMount =
+        model.alwaysToolbarActive || model.hoverToolbarVisible;
+    final _InlineHintsContentWidget? current = _inlineHintsWidget;
+    if (!shouldMount) {
+      if (current != null) {
+        registry.removeContentWidget(current);
+        _inlineHintsWidget = null;
+      }
+      return;
+    }
+    final _InlineHintsContentWidget contentWidget =
+        current ??
+        (_inlineHintsWidget = _InlineHintsContentWidget(
+          state: this,
+          model: model,
+        ));
+    if (!registry.contains(contentWidget.id)) {
+      registry.addContentWidget(contentWidget);
+    } else {
+      registry.layoutContentWidget(contentWidget);
+    }
   }
 
   /// `editor.inlineSuggest.edits.showCollapsed` (`InlineEditorSuggest.edits`).
@@ -17927,8 +18276,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// editor option (which raises the same `options` change notification and
   /// rebuild as any option). The option only affects inline-edit (NES)
   /// states — `InlineCompletionsModel.showCollapsed` is false for ghost text
-  /// — and the port has no inline edits, so the toggle changes configuration
-  /// state only.
+  /// — and the port has no inline edits, so the hints toolbar wiring never
+  /// collapses a ghost suggestion (`InlineCompletionsShowCollapsed`); the
+  /// toggle changes configuration state only.
   void _toggleInlineShowCollapsed() {
     final bool showCollapsed = _inlineEditsShowCollapsed;
     _controller.options = _controller.options.copyWith(
@@ -17949,10 +18299,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// ```
   ///
   /// The typed option is updated (so `optionValue('inlineSuggest')
-  /// ['showToolbar']` follows). The port does not render upstream's
-  /// `InlineCompletionsHintsWidget` toolbar yet, so only the configuration
-  /// state and the `config.editor.inlineSuggest.showToolbar` context key
-  /// change.
+  /// ['showToolbar']` follows) and the options-change listener calls
+  /// `InlineCompletionsHintsModel.updateShowToolbar`, which mounts / removes
+  /// the content widget (`always` ↔ `onHover`); the
+  /// `config.editor.inlineSuggest.showToolbar` context key follows the same
+  /// option.
   void _toggleInlineAlwaysShowToolbar() {
     final MonacoInlineSuggestShowToolbar current =
         _options.inlineSuggest.showToolbar;
@@ -18396,6 +18747,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // longer holds for the candidate list.
       _inlineCompletionListCurrent = false;
     });
+    _syncInlineHintsModel();
   }
 
   Widget _buildInlineCompletionOverlay() {
@@ -18724,6 +19076,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _inlineCompletion = MonacoInlineCompletion(insertText: tail);
         _inlineBaseValue = _controller.value;
       });
+      _syncInlineHintsModel();
       return;
     }
   }
@@ -21534,6 +21887,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (position == null) {
       _hoverPosition = null;
       _hoverAnchorRange = null;
+      // No hover range: `shouldShowHoverAt` is false for the inline hints
+      // hover participant (`inlineCompletionsController.ts:447-453`).
+      _updateInlineHintsHover();
       if (_hoveredLinkIndex != -1 || _linkHoverActive) {
         setState(() {
           _hoveredLinkIndex = -1;
@@ -21568,6 +21924,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     _hoverPointerOver = false;
     _hoverPosition = position;
+    // Upstream's hover participant computes `shouldShowHoverAt(anchor.range)`
+    // on the hover range; report it to the inline hints model (`onHover`
+    // toolbar visibility).
+    _updateInlineHintsHover();
     // Upstream `ContentHoverController._reactToEditorMouseMove`: when
     // `shouldShowHover` is false the content hover is hidden and no computation
     // starts. `editor.hover.enabled: 'onKeyboardModifier'` re-shows the hover
@@ -21744,6 +22104,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         !_isModifierKey(event.logicalKey)) {
       _hideHover();
     }
+    // A modifier key down/up re-evaluates `shouldShowHover` for the hover
+    // anchor (`editor.hover.enabled: 'onKeyboardModifier'`), and therefore
+    // the `onHover` hints toolbar.
+    _updateInlineHintsHover();
     return false;
   }
 
@@ -21800,6 +22164,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _hoverLoading = false;
       });
     }
+    // The content hover is gone, so the `onHover` hints hover part cannot
+    // stay (`hoverParticipant.ts` renders the toolbar inside the hover).
+    _updateInlineHintsHover();
   }
 
   /// 1:1: `ContentHoverController.isHoverVisible` — the state behind the
@@ -22004,6 +22371,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   @override
   Map<String, Object?> inlineSuggestionContextKeysForTest() =>
       _inlineSuggestionContextKeys();
+
+  @override
+  InlineCompletionsHintsModel get inlineHintsModelForTest =>
+      _inlineHintsModel!;
+
+  @override
+  bool get inlineHintsDropDownVisibleForTest =>
+      _inlineHintsModel?.dropDownVisible ?? false;
 
   @override
   Map<String, Object?> suggestContextKeysForTest() => _suggestContextKeys();
@@ -26831,6 +27206,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                         child: MonacoEditorView(
                                           document: document,
                                           controller: _controller,
+                                          // Inline suggestion hints toolbar
+                                          // (`MON-F-32`): upstream
+                                          // `InlineSuggestionHintsContentWidget`
+                                          // is an editor content widget with
+                                          // `allowEditorOverflow = true`;
+                                          // registering it here gives it the
+                                          // upstream ABOVE/BELOW preference
+                                          // placement and relayout.
+                                          contentWidgetRegistry:
+                                              _inlineHintsRegistry,
                                           // Share the drop/paste provider registry
                                           // with the inner drag target so a string
                                           // drop resolves through the providers and
@@ -27524,6 +27909,92 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             child: _buildUnusualLineTerminatorsDialog(_unusualPrompt!),
           ),
       ],
+    );
+  }
+}
+
+/// `InlineSuggestionHintsContentWidget` as an [EditorContentWidget] in the
+/// inner view's content-widget registry (`content_widgets.dart`).
+///
+/// Upstream (`hintsWidget/inlineCompletionsHintsWidget.ts:121-161,307-314`):
+/// `allowEditorOverflow = true`, `suppressMouseDown = false`, id
+/// `InlineSuggestionHintsContentWidget<n>`, position
+/// `{ position: model.position, preference: [ABOVE, BELOW] }` (with
+/// `positionAffinity: PositionAffinity.LeftOfInjectedText`).
+///
+/// The `always` toolbar is that content widget anchored at
+/// [InlineCompletionsHintsModel.position]. For `onHover` the upstream hover
+/// participant renders the same content widget (`withBorder = false`) inside
+/// the editor hover; the port has no hover-part slot for it, so the borderless
+/// form is anchored below the ghost-text anchor through the same registry slot
+/// (`[BELOW, ABOVE]`) while `hoverToolbarVisible`.
+class _InlineHintsContentWidget extends EditorContentWidget {
+  _InlineHintsContentWidget({required this.state, required this.model});
+
+  final _SemiCodeEditorState state;
+  final InlineCompletionsHintsModel model;
+
+  @override
+  String get id => 'monaco-inline-suggestion-hints-content-widget';
+
+  @override
+  bool get allowEditorOverflow => true;
+
+  @override
+  bool get suppressMouseDown => false;
+
+  @override
+  EditorContentWidgetPosition? get position {
+    final InlineHintPosition? alwaysPosition = model.position;
+    final InlineGhostTextHintAnchor? anchor = model.ghostTextAnchor;
+    final InlineHintPosition? hintPosition =
+        alwaysPosition ??
+        (model.hoverToolbarVisible && anchor != null
+            ? InlineHintPosition(anchor.lineNumber, anchor.firstColumn)
+            : null);
+    if (hintPosition == null) return null;
+    final bool always = alwaysPosition != null;
+    return EditorContentWidgetPosition(
+      position: Position(hintPosition.lineNumber, hintPosition.column),
+      preference: always
+          ? const <ContentWidgetPositionPreference>[
+              ContentWidgetPositionPreference.above,
+              ContentWidgetPositionPreference.below,
+            ]
+          : const <ContentWidgetPositionPreference>[
+              ContentWidgetPositionPreference.below,
+              ContentWidgetPositionPreference.above,
+            ],
+      // Upstream `PositionAffinity.LeftOfInjectedText`; the port's
+      // `PositionAffinity` only models the wrap-boundary affinities
+      // (`content_widgets.dart` stores it for API parity).
+      positionAffinity: PositionAffinity.left,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // `colors` is resolved from the owning editor's theme on every build, so a
+    // theme change repaints the toolbar with `editorHoverWidget.*` / `menu.*`
+    // colours (`InlineCompletionsHintsColors.fromTheme`).
+    //
+    // The icon actions carry upstream `appendKeybinding` tooltips, rendered by
+    // `Tooltip`; that needs an `Overlay` ancestor. Real hosts usually have one
+    // (`MaterialApp`/`Navigator`), but a bare `SemiCodeEditor` does not, so the
+    // toolbar brings its own content-sized overlay (`Overlay.wrap`,
+    // `canSizeOverlay: true` → works under the content widget's unbounded
+    // width) instead of requiring hosts to add one.
+    return Overlay.wrap(
+      alwaysSizeToContent: true,
+      clipBehavior: Clip.none,
+      child: MouseRegion(
+        onEnter: (PointerEnterEvent _) => state._onInlineHintsPointerEnter(),
+        onExit: (PointerExitEvent _) => state._onInlineHintsPointerExit(),
+        child: InlineCompletionsHintsWidget(
+          model: model,
+          colors: InlineCompletionsHintsColors.fromTheme(state._theme),
+        ),
+      ),
     );
   }
 }

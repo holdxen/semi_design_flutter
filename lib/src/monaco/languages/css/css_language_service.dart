@@ -18,6 +18,8 @@
 //   references          -> references
 //   document highlights -> documentHighlights
 //   rename              -> prepareRename / rename
+//   document links      -> findDocumentLinks / findDocumentLinks2
+//   reference resolution -> resolveReference
 //
 // SCSS / LESS: upstream exposes `getSCSSLanguageService` /
 // `getLESSLanguageService` over the same completion engine, selected by
@@ -72,7 +74,19 @@
 // formatting remains CSS-only (it still runs the CSS surface / is not
 // claimed); see `css_completion.dart` for the completion surface and gaps.
 //
-// Not in this slice: code actions, links, on-type formatting, worker/isolate
+// Wave145 ports document links and file-import resolution
+// (`css_document_links.dart` / `css_uri.dart`): CSS `url()` + `@import`
+// strings, SCSS `@import` / `@use` / `@forward` with raw-link path variations
+// (`toPathVariations`: `.scss` / `_partial.scss` / `index.scss` /
+// `_index.scss` / `.css`), `sass:` short-circuit, LESS `@import` /
+// `url()`, `~module` / bare-module resolution through `node_modules`, and
+// `importAliases`; the oracle is
+// `reference/upstream_css_document_links_reference.json` (19 sync + 20 async
+// fixtures, 22 `toPathVariations` cases). Sync `findDocumentLinks` resolves
+// only through a `CssDocumentContext`; async `findDocumentLinks2` also uses
+// the injected [CssFileSystemProvider] (oracle `stat` order included).
+//
+// Not in this slice: code actions, on-type formatting, worker/isolate
 // transport, diagnostics debounce binding (the provider binding exposes a synchronous publisher; a caller can
 // debounce around it). Tokenization already lives in
 // `lib/src/monaco/languages/css_tokenizer.dart`.
@@ -94,6 +108,7 @@ import '../../textbuffer/range.dart';
 import 'css_colors.dart';
 import 'css_completion.dart';
 import 'css_diagnostics.dart';
+import 'css_document_links.dart';
 import 'css_document_symbols.dart';
 import 'css_folding.dart';
 import 'css_formatter.dart';
@@ -112,6 +127,8 @@ class CssLanguageService {
     this.diagnosticsOptions = const CssDiagnosticsOptions(),
     this.formattingOptions = const CssFormattingOptions(),
     this.completionOptions = const CssCompletionOptions(),
+    this.fileSystemProvider,
+    this.importAliases = const <String, String>{},
   });
 
   /// Language id used as diagnostic source (`css`).
@@ -127,6 +144,16 @@ class CssLanguageService {
   /// Default completion document settings (upstream
   /// `triggerPropertyValueCompletion` / `completePropertyWithSemicolon`).
   final CssCompletionOptions completionOptions;
+
+  /// Optional upstream `fileSystemProvider` used by [findDocumentLinks2]
+  /// (`stat`-only; `null` means no file exists, like upstream without a
+  /// provider).
+  final CssFileSystemProvider? fileSystemProvider;
+
+  /// Upstream `configure({ importAliases })` settings used by
+  /// [findDocumentLinks2] / [resolveReference] when a direct reference does
+  /// not exist.
+  final Map<String, String> importAliases;
 
   /// Registration metadata for [languageId]; unknown ids fall back to `css`.
   CssLanguageDefinition get language =>
@@ -439,6 +466,95 @@ class CssLanguageService {
     CssParseResult? parsed,
   }) {
     return CssNavigation(parsed ?? parse(text)).doRename(position, newName);
+  }
+
+  // -------------------------------------------------------------------------
+  // Document links / import resolution (wave145).
+  // -------------------------------------------------------------------------
+
+  /// Document links (`findDocumentLinks` upstream, the synchronous
+  /// context-only path).
+  ///
+  /// Collects CSS `url(...)` / `@import` strings, SCSS `@import` / `@use` /
+  /// `@forward` strings (and `url()` variants) and LESS `@import` literals,
+  /// then resolves each non-`data:`, non-scheme target through
+  /// [documentContext] (default: [CssWorkspaceDocumentContext] built from
+  /// [documentUri] + [workspaceFolders], the VS Code `getDocumentContext`
+  /// port). This sync path ignores [fileSystemProvider], SCSS path variations
+  /// and the `sass:` short-circuit, exactly like upstream `findDocumentLinks`.
+  ///
+  /// Ranges include quotes for quoted targets; unquoted `url(...)` ranges
+  /// cover only the unquoted argument. See `css_document_links.dart` for the
+  /// full surface and documented gaps.
+  List<CssDocumentLink> findDocumentLinks(
+    String text, {
+    required String documentUri,
+    List<String> workspaceFolders = const <String>[],
+    CssDocumentContext? documentContext,
+    CssParseResult? parsed,
+  }) {
+    return _documentLinks(parsed ?? parse(text)).findDocumentLinks(
+      documentUri: documentUri,
+      workspaceFolders: workspaceFolders,
+      documentContext: documentContext,
+    );
+  }
+
+  /// Document links (`findDocumentLinks2` upstream, the VS Code server path).
+  ///
+  /// Adds SCSS raw-link `toPathVariations` probing (partials / index files /
+  /// `.scss` / `.css`), the `sass:` short-circuit (dropped links), module
+  /// resolution through `node_modules` for SCSS/LESS, CSS/LESS `~` module
+  /// imports, and `importAliases`; file existence is probed through
+  /// [fileSystemProvider] (no provider means every `fileExists` is false).
+  /// Targets whose resolution returns `null` are dropped.
+  Future<List<CssDocumentLink>> findDocumentLinks2(
+    String text, {
+    required String documentUri,
+    List<String> workspaceFolders = const <String>[],
+    CssDocumentContext? documentContext,
+    CssParseResult? parsed,
+  }) {
+    return _documentLinks(parsed ?? parse(text)).findDocumentLinks2(
+      documentUri: documentUri,
+      workspaceFolders: workspaceFolders,
+      documentContext: documentContext,
+    );
+  }
+
+  /// Reference resolution for a single target (`resolveReference` upstream).
+  ///
+  /// Uses this service's language mode ([languageId]), [fileSystemProvider]
+  /// and [importAliases]; [isRawLink] selects the SCSS raw-link path
+  /// variations. A `null` result mirrors upstream `undefined` (`sass:`
+  /// targets, unresolvable `~module` targets).
+  Future<String?> resolveReference(
+    String target, {
+    required String documentUri,
+    List<String> workspaceFolders = const <String>[],
+    CssDocumentContext? documentContext,
+    bool isRawLink = false,
+  }) {
+    final CssDocumentContext context =
+        documentContext ??
+        CssWorkspaceDocumentContext(
+          documentUri: documentUri,
+          workspaceFolders: workspaceFolders,
+        );
+    return _documentLinks(parse('')).resolveReference(
+      target,
+      documentUri,
+      context,
+      isRawLink: isRawLink,
+    );
+  }
+
+  CssDocumentLinks _documentLinks(CssParseResult parsed) {
+    return CssDocumentLinks(
+      parsed,
+      fileSystemProvider: fileSystemProvider,
+      importAliases: importAliases,
+    );
   }
 
   /// Color presentations for a color/range pair (rgb, hex, hsl, hwb); the

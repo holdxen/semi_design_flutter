@@ -28,6 +28,10 @@
 //   css_hover.dart               hover (property/at-rule docs, selector markup)
 //   css_navigation.dart          definitions/references/highlights/rename
 //   css_navigation_ast.dart      upstream-shaped AST used by navigation
+//   css_document_links.dart      document links + file-import resolution
+//                                (CSS/SCSS/LESS, `toPathVariations`,
+//                                `node_modules`, `importAliases`)
+//   css_uri.dart                 vscode-uri / posix path subset for links
 //   css_selector_printing.dart   selector element skeleton + specificity
 //   css_data.dart                generated property/at-rule/color names
 //   css_text_document.dart       offset <-> position helpers
@@ -51,7 +55,7 @@
 // `test/monaco/languages/css/reference/upstream_css_reference.json`
 // (regenerate with `test/monaco/languages/css/tools/capture_upstream.mjs`).
 //
-// Not in this slice: code actions, document links, on-type formatting,
+// Not in this slice: code actions, on-type formatting,
 // tokenization (existing `css_tokenizer.dart`), a real worker/isolate
 // transport, controller/UI wiring, and the unimplemented lint rules listed in
 // `css_diagnostics.dart`. CSS custom-property completions (`var(--name)`
@@ -97,10 +101,21 @@
 // arbitrary identifier interpolation, ...).
 // Navigation deviations (custom-property sets, grid-line names, unicode
 // ranges) are listed in `css_navigation.dart`.
+//
+// Wave145 ports document links / file import resolution
+// (`css_document_links.dart`, `css_uri.dart`): CSS `url()` / `@import`; SCSS
+// `@import` / `@use` / `@forward` with the `toPathVariations` probe order
+// (partials, `index` / `_index`, `.scss` / `.css`), the `sass:` short-circuit
+// and `~module` resolution through `node_modules`; LESS `@import` / `url()`;
+// and `importAliases` fallbacks. The oracle is
+// `reference/upstream_css_document_links_reference.json` (19 sync + 20 async
+// fixtures, 22 path-variation cases; see `css_document_links.dart` for the
+// `fileSystemProvider` / `DocumentContext` hosting contract).
 
 export 'css_colors.dart';
 export 'css_completion.dart';
 export 'css_completion_data.dart';
+export 'css_document_links.dart';
 export 'css_language_mode.dart';
 export 'css_scss_less_completion_data.dart';
 export 'css_scss_less_parser.dart';
@@ -120,3 +135,4 @@ export 'css_scanner.dart';
 export 'css_selection_ranges.dart';
 export 'css_selector_printing.dart';
 export 'css_text_document.dart';
+export 'css_uri.dart';

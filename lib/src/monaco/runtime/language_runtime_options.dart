@@ -55,6 +55,9 @@ class MonacoLanguageRuntimeOptions {
     this.jsonMarkerOwner,
     this.jsoncMarkerOwner,
     this.jsonPriority = 0,
+    this.jsonDocumentSymbolLabel,
+    this.jsoncDocumentSymbolLabel,
+    this.documentSymbolLabelResolver,
     this.lspPriority = 100,
     this.bindJsonDiagnostics = true,
     this.jsonDiagnosticsDebounce = const Duration(milliseconds: 500),
@@ -116,6 +119,50 @@ class MonacoLanguageRuntimeOptions {
   /// `0`; LSP providers register at [lspPriority] = `100` and win).
   final int jsonPriority;
 
+  /// Host-supplied outline label for the built-in `json` document-symbol
+  /// provider, i.e. the port's `(metadata.label) || _extLabel(extension)`
+  /// result of the `json-language-features` extension
+  /// (`extHostLanguageFeatures.ts:2314-2319`).
+  ///
+  /// Upstream has no built-in labelled JSON provider: the symbols come from
+  /// `vscode-json-language-server` through `vscode-languageclient`, so the
+  /// label is the localized `%displayName%` of the `json-language-features`
+  /// extension ("JSON Language Features" in English), which this port cannot
+  /// reproduce stably on its own. `null` (default) keeps the provider
+  /// label-less, so outline groups use `'Unknown Outline Provider'`; a host
+  /// that knows the extension label passes it here (an empty string is kept,
+  /// like `DocumentSymbolProvider.displayName` at `outlineModel.ts:204`).
+  /// The label is stored on the mode's document-symbol provider and reaches
+  /// the registration, exactly like `mainThreadLanguageFeatures.ts:179-185`.
+  final String? jsonDocumentSymbolLabel;
+
+  /// Host-supplied outline label for the built-in `jsonc` document-symbol
+  /// provider. `json` and `jsonc` are contributed by the same upstream
+  /// extension, so hosts normally pass the same label as
+  /// [jsonDocumentSymbolLabel]; it is a separate field because the runtime
+  /// configures two independent modes. `null` (default) keeps the provider
+  /// label-less (`'Unknown Outline Provider'` fallback); an empty string is
+  /// kept.
+  final String? jsoncDocumentSymbolLabel;
+
+  /// Host-supplied extension-label hook for document-symbol providers
+  /// registered without a `DocumentSymbolProviderMetadata.label`, i.e. the
+  /// port's `_extLabel(extension)` counterpart
+  /// (`extHostLanguageFeatures.ts:2304-2310`, `displayName || name`).
+  ///
+  /// The port has no `IExtensionDescription`; the runtime is not tied to one
+  /// extension, so the host supplies the label per provider object (for
+  /// example returning "Dart Language Features" for an LSP provider that the
+  /// runtime registered). The hook is installed as
+  /// `DocumentSymbolService.labelResolver` on [MonacoLanguageServiceSet]; an
+  /// already-configured resolver on an adopted service is kept.
+  ///
+  /// Resolution order follows `documentSymbolProviderLabel`:
+  /// non-empty registration/metadata label, then this extension label
+  /// (returned verbatim, including an empty string), then the provider's
+  /// structural `displayName`, then `'Unknown Outline Provider'`.
+  final String? Function(Object provider)? documentSymbolLabelResolver;
+
   /// Registration priority for LSP providers (design default `100`).
   final int lspPriority;
 
@@ -175,6 +222,7 @@ class MonacoLspServerConfig {
     this.initializationOptions,
     this.clientName = 'semi_design_flutter',
     this.clientVersion,
+    this.documentSymbolLabel,
     this.restartPolicy = const LspRestartPolicy(),
     this.initializeTimeout = const Duration(seconds: 15),
     this.shutdownTimeout = const Duration(seconds: 2),
@@ -207,6 +255,23 @@ class MonacoLspServerConfig {
 
   final String clientName;
   final String? clientVersion;
+
+  /// Outline label registered for this server's document-symbol provider:
+  /// the port's `(metadata.label) || _extLabel(extension)` result
+  /// (`extHostLanguageFeatures.ts:2314-2319`), stored on the registered
+  /// provider by `mainThreadLanguageFeatures.ts:179-185`.
+  ///
+  /// LSP carries no label (neither `textDocument/documentSymbol` nor the
+  /// `initialize` `documentSymbolProvider` capability), so the runtime cannot
+  /// derive one: the host that owns the client supplies the label its
+  /// extension would have. `null` (default) leaves
+  /// `LspLanguageFeatures.documentSymbolDisplayName` / the binding's
+  /// registration label unset, so outline groups use
+  /// `'Unknown Outline Provider'` unless
+  /// `MonacoLanguageRuntimeOptions.documentSymbolLabelResolver` resolves one;
+  /// an empty string is kept (and falls through to that resolver/structural
+  /// label like `'' || x`).
+  final String? documentSymbolLabel;
 
   /// Reconnect policy for unexpected disconnects (default enabled with
   /// `[0.5s, 1s, 2s, 4s, 8s]`). Use `const LspRestartPolicy.disabled()` to
