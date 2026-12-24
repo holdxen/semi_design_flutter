@@ -55,10 +55,20 @@
 // ID-selector name nodes, the SCSS `ClassSelector > Identifier > Interpolation`
 // selector chain, attribute-selector value expressions, `@at-root` selection
 // nodes, CSS media range/nested condition and `@container` document colors,
-// and the `and`/`or`/`not`/`only` media keyword gaps). Remaining parser-shape
-// gaps are captured as `covered:false` documented deviations and asserted to
-// still differ in
-// `css_scss_less_selection_colors_upstream_test.dart`).
+// and the `and`/`or`/`not`/`only` media keyword gaps). Wave150 closes the
+// last ten selection parser-shape deviations — SCSS map/list `ListEntry` /
+// `BinaryExpression` wrappers and `@if`/`@else` control-statement nodes,
+// SCSS/LESS media preludes (`Medialist`/`MediaQuery`/`MediaCondition`/
+// `MediaFeature`), LESS namespace chains, detached-ruleset `@d()` mixin
+// references, guards (`LessGuard`/`GuardCondition`/`Expression`), lookups
+// (`@map[a]` nodes/brackets) and SCSS function-call parameter defaults /
+// named-argument wrappers — and the last seven color deviations
+// (`css_map_like` colon-in-parentheses declaration recovery and invalid
+// attribute-selector hash `#GGG`/`#12` recovery in CSS/SCSS/LESS). All 217
+// color and 56 selection fixtures are now `covered:true` parity cases; the
+// `covered:false` deviation groups remain in
+// `css_scss_less_selection_colors_upstream_test.dart` as the escape hatch for
+// any future parser-shape gap.
 //
 // Usage (from anywhere):
 //   node test/monaco/languages/css/tools/capture_scss_less_selection_colors.mjs
@@ -350,8 +360,7 @@ const colorFixtures = [
   "name": "css_map_like",
   "language": "css",
   "text": ".a { color: (red: 1); background: (blue); }\n@supports (color: (red: 1)) { .b { color: green; } }\n",
-  "covered": false,
-  "note": "CSS parser recovery for a colon inside a parenthesized value differs (`color: (red: 1); background: (blue)`): upstream stops the Expression at the failed Operation and recovers `background` as a selector; the port keeps parsing declarations and reports `blue` as an extra color."
+  "covered": true
  },
  {
   "name": "scss_attr_selector",
@@ -1335,43 +1344,37 @@ const colorFixtures = [
   "name": "media_attr_49_css",
   "language": "css",
   "text": "[href=#GGG] { color: blue; }",
-  "covered": false,
-  "note": "invalid attribute-selector hash recovery differs (`[href=#GGG] { color: blue; }`): upstream fails the attribute selector and loses the following declaration, the port parses the rule normally and reports the body color (color detection itself agrees)."
+  "covered": true
  },
  {
   "name": "media_attr_49_scss",
   "language": "scss",
   "text": "[href=#GGG] { color: blue; }",
-  "covered": false,
-  "note": "invalid attribute-selector hash recovery differs (`[href=#GGG] { color: blue; }`): upstream fails the attribute selector and loses the following declaration, the port parses the rule normally and reports the body color (color detection itself agrees)."
+  "covered": true
  },
  {
   "name": "media_attr_49_less",
   "language": "less",
   "text": "[href=#GGG] { color: blue; }",
-  "covered": false,
-  "note": "invalid attribute-selector hash recovery differs (`[href=#GGG] { color: blue; }`): upstream fails the attribute selector and loses the following declaration, the port parses the rule normally and reports the body color (color detection itself agrees)."
+  "covered": true
  },
  {
   "name": "media_attr_50_css",
   "language": "css",
   "text": "[href=#12] { color: blue; }",
-  "covered": false,
-  "note": "invalid attribute-selector hash recovery differs (`[href=#GGG] { color: blue; }`): upstream fails the attribute selector and loses the following declaration, the port parses the rule normally and reports the body color (color detection itself agrees)."
+  "covered": true
  },
  {
   "name": "media_attr_50_scss",
   "language": "scss",
   "text": "[href=#12] { color: blue; }",
-  "covered": false,
-  "note": "invalid attribute-selector hash recovery differs (`[href=#GGG] { color: blue; }`): upstream fails the attribute selector and loses the following declaration, the port parses the rule normally and reports the body color (color detection itself agrees)."
+  "covered": true
  },
  {
   "name": "media_attr_50_less",
   "language": "less",
   "text": "[href=#12] { color: blue; }",
-  "covered": false,
-  "note": "invalid attribute-selector hash recovery differs (`[href=#GGG] { color: blue; }`): upstream fails the attribute selector and loses the following declaration, the port parses the rule normally and reports the body color (color detection itself agrees)."
+  "covered": true
  },
  {
   "name": "media_attr_51_css",
@@ -1440,8 +1443,7 @@ const selectionFixtures = [
   "name": "scss_import",
   "language": "scss",
   "text": "@use \"sass:math\";\n@import \"foo\";\n$map: (a: 1, b: red);\n",
-  "covered": false,
-  "note": "`@import` at-rule end and stylesheet end differ: the port includes the trailing semicolon in `@import` (upstream ends before it) and ends the stylesheet at the last child instead of the last consumed token."
+  "covered": true
  },
  {
   "name": "scss_mixin",
@@ -1459,8 +1461,7 @@ const selectionFixtures = [
   "name": "scss_if",
   "language": "scss",
   "text": "$x: 1;\n@if $x > 0 {\n  .a { color: red; }\n} @else {\n  .b { color: blue; }\n}\n",
-  "covered": false,
-  "note": "SCSS `@if` control-statement nodes and its condition operator (`$x > 0`) are not modelled in the selection tree."
+  "covered": true
  },
  {
   "name": "scss_for",
@@ -1514,8 +1515,7 @@ const selectionFixtures = [
   "name": "scss_media",
   "language": "scss",
   "text": "@media screen and (min-width: 100px) {\n  .a { color: red; }\n}\n",
-  "covered": false,
-  "note": "the SCSS/LESS `@media` prelude AST (`Medialist`/`MediaQuery`/`MediaCondition`/`MediaFeature`) is not modelled in the SCSS/LESS parser (the CSS parser builds it)."
+  "covered": true
  },
  {
   "name": "scss_debug",
@@ -1557,8 +1557,7 @@ const selectionFixtures = [
   "name": "less_ns",
   "language": "less",
   "text": "#ns {\n  .mixin() { color: red; }\n}\n.a { #ns > .mixin(); }\n",
-  "covered": false,
-  "note": "namespace chain (`#ns > .mixin()`): upstream keeps a namespace `Nodelist` + `Identifier` child (`#ns`) alongside the final mixin identifier; the port models only the final identifier."
+  "covered": true
  },
  {
   "name": "less_nested",
@@ -1576,8 +1575,7 @@ const selectionFixtures = [
   "name": "less_media",
   "language": "less",
   "text": "@media screen and (min-width: 100px) {\n  .a { color: red; }\n}\n",
-  "covered": false,
-  "note": "the SCSS/LESS `@media` prelude AST (`Medialist`/`MediaQuery`/`MediaCondition`/`MediaFeature`) is not modelled in the SCSS/LESS parser."
+  "covered": true
  },
  {
   "name": "less_keyframes",
@@ -1595,22 +1593,19 @@ const selectionFixtures = [
   "name": "less_detached",
   "language": "less",
   "text": "@d: { color: red; };\n.a { @d(); }\n",
-  "covered": false,
-  "note": "upstream detached rulesets add a `BodyDeclaration` wrapper (`{ ... }`) step; the port attaches `Declarations` directly with its inner-content range."
+  "covered": true
  },
  {
   "name": "less_guard",
   "language": "less",
   "text": ".mixin(@a) when (@a > 1) {\n  color: red;\n}\n.a { .mixin(2); }\n",
-  "covered": false,
-  "note": "LESS `LessGuard`/`GuardCondition`/`Expression`/operator nodes are not in the selection tree (guard expressions are captured for colors only); the parameter-list wrapper now matches."
+  "covered": true
  },
  {
   "name": "less_lookup",
   "language": "less",
   "text": "@map: { a: 1; b: 2; };\n.a { width: @map[a]; }\n",
-  "covered": false,
-  "note": "LESS lookup `Node` child (`@map[a]`) and its bracket wrapper are not modelled; the port adds an `other` term wrapper around the lookup."
+  "covered": true
  },
  {
   "name": "less_plugin",
@@ -1760,15 +1755,13 @@ const selectionFixtures = [
   "name": "scss_map_keys",
   "language": "scss",
   "text": "$m: (red: 1, #fff: 2, blue: #000);\n",
-  "covered": false,
-  "note": "SCSS map entries (`ListEntry`/`BinaryExpression` wrappers) are not modelled in the port value AST; named-color map-key skipping is applied out of band."
+  "covered": true
  },
  {
   "name": "scss_fn_named_args",
   "language": "scss",
   "text": "@function f($a: red, $b: #fff) { @return $a; }\n.x { color: f($a: green, $b: blue); }\n",
-  "covered": false,
-  "note": "parameter default expressions are kept out of the selection tree (color-only subtrees), and named-argument value wrapping differs from the upstream `Expression`-before-`Variable` child order."
+  "covered": true
  },
  {
   "name": "scss_attr_selector",
@@ -1853,9 +1846,9 @@ const reference = {
     api: 'getCSSLanguageService / getSCSSLanguageService / getLESSLanguageService / findDocumentColors / getColorPresentations / getSelectionRanges',
     captureScript: 'tools/capture_scss_less_selection_colors.mjs',
     notes: [
-      'SCSS/LESS document colors: upstream parity for the captured fixtures, including map-key identifier suppression, parameter defaults, named arguments, guards, module `with (...)` config values, `@content(...)` args, `@media` / `@container` / `@supports` prelude values, unquoted attribute-selector values and prelude hex/function/parenthesized-value rules; wave148 closed the CSS media-feature range forms, nested media conditions, `@container` preludes and media keyword gaps (only `css_map_like` and invalid attribute hash recovery remain `covered:false`).',
-      'Selection ranges: covered cases exercise the upstream AST shape (rules, selectors, declarations, values incl. operators, SCSS/LESS variables, mixin/function parameter-list Nodelist, `@include` arguments incl. `using (...)`, nested rules, comments, @content blocks, @extend targets, keyframes keyword/percentage selectors, ID selectors, SCSS interpolation chains, attribute-selector value expressions, @at-root, stylesheet/@import ends, @debug/@warn/@error ends). `covered:false` cases record the remaining parser-shape gaps (SCSS control statements, map/list entries and named-argument defaults, nested properties, SCSS/LESS media preludes, LESS namespaces/guards/detached/lookups/plugins/escapes).',
-      'CSS sanity cases cover colors, attribute selectors, colon media features, @supports, calc operators and media range/nested conditions; remaining CSS deviations are the colon-in-parentheses recovery (`css_map_like`) and invalid attribute hash recovery (`[href=#GGG]` / `[href=#12]`).',
+      'SCSS/LESS document colors: upstream parity for all 217 captured fixtures, including map-key identifier suppression, parameter defaults, named arguments, guards, module `with (...)` config values, `@content(...)` args, `@media` / `@container` / `@supports` prelude values, unquoted attribute-selector values and prelude hex/function/parenthesized-value rules; wave148 closed the CSS media-feature range forms, nested media conditions, `@container` preludes and media keyword gaps; wave150 closed `css_map_like` colon-in-parentheses recovery and invalid attribute-selector hash (`[href=#GGG]` / `[href=#12]`) recovery (all `covered:true`).',
+      'Selection ranges: all 56 captured cases exercise the upstream AST shape (rules, selectors, declarations, values incl. operators, SCSS/LESS variables, mixin/function parameter-list Nodelist, `@include` arguments incl. `using (...)`, nested rules, comments, @content blocks, @extend targets, keyframes keyword/percentage selectors, ID selectors, SCSS interpolation chains, attribute-selector value expressions, @at-root, stylesheet/@import ends, @debug/@warn/@error ends, SCSS map/list entries and named-argument wrappers, SCSS `@if`/`@else` control statements, SCSS/LESS media preludes, LESS namespace chains, guards, detached-ruleset mixin references and lookups; all `covered:true`).',
+      'CSS sanity cases cover colors, attribute selectors, colon media features, @supports, calc operators and media range/nested conditions; wave150 closed the colon-in-parentheses recovery (`css_map_like`) and invalid attribute hash recovery (`[href=#GGG]` / `[href=#12]`), so the CSS color fixtures are all covered parity cases.',
     ],
   },
   colorCases,

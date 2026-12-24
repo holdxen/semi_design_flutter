@@ -44,15 +44,20 @@
 //     attribute-selector value expressions, `@at-root` selection nodes,
 //     nested-property / detached-ruleset body-range skipping (mirroring
 //     upstream's equal-range `NestedProperties` / `BodyDeclaration` wrapper),
-//     and LESS plugin literal / media variable prelude nodes. The references
-//     now record 46 covered + 10 `covered:false` selection fixtures and
-//     210 covered + 7 `covered:false` color fixtures.
-//   * the remaining `covered:false` selection gaps in
-//     `test/monaco/languages/css/reference/
-//     upstream_scss_less_selection_colors_reference.json` are SCSS control
-//     statements (`@if`/`@each`), map/list entries and parameter/named
-//     argument wrappers, SCSS/LESS media prelude ASTs, and LESS namespaces /
-//     guards / lookups / mixin references.
+//     and LESS plugin literal / media variable prelude nodes.
+//   * wave150 closes the remaining ten selection parser-shape deviations:
+//     SCSS `@if`/`@else` control-statement nodes (the `@else` body skips the
+//     "inside the braces" step via `CssDeclarations.isElseStatementBody`, like
+//     upstream's equal-range `ElseStatement`), SCSS map/list entries
+//     (`ListEntry` / `BinaryExpression` wrappers), SCSS function named-argument
+//     wrappers and parameter defaults, SCSS/LESS `@media` preludes
+//     (`MediaQueryList`/`MediaQuery`/`MediaCondition`/`MediaFeature`), LESS
+//     namespace chains, detached-ruleset `@d()` mixin references, guards
+//     (`LessGuard`/`GuardCondition`/`Expression`), and lookups (`@map[a]`
+//     `Variable` + bracket `Node`). Empty parameter/argument lists keep the
+//     upstream -1/-1 `Nodelist` placeholder so `findChildAtOffset` shadows the
+//     preceding children exactly like upstream. The reference now records all
+//     56 selection and 217 color fixtures as covered parity.
 //
 // Shared limits: operator nodes inside pseudo arguments (`:nth-child(2n + 1)`)
 // are not modeled; `@supports` uses equal-range prelude/feature nodes in place

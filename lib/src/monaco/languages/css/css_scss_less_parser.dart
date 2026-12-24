@@ -240,7 +240,11 @@
 // SCSS/LESS symbols/folding; wave141 covers SCSS/LESS document colors (full
 // captured parity) and a contained selection-range slice, with the remaining
 // selection AST gaps captured as `covered:false` deviations in
-// `upstream_scss_less_selection_colors_reference.json`. Wave142 ports
+// `upstream_scss_less_selection_colors_reference.json` (wave150 closed the
+// last ten: SCSS control statements, map/list entries and named-argument
+// wrappers, SCSS/LESS media preludes, LESS namespaces, guards, detached
+// mixin references and lookups — all 56 selection and 217 color fixtures are
+// now covered parity). Wave142 ports
 // SCSS/LESS hover over this AST (`upstream_scss_less_hover_reference.json`:
 // 280/284 covered + 4 parser-shape deviations). Wave143 ports SCSS/LESS
 // navigation over this AST (`upstream_scss_less_navigation_reference.json`:
@@ -2323,6 +2327,14 @@ class CssScssLessParser {
             preludeTokens.first.end,
           ),
         );
+      } else if (preludeTokens.isNotEmpty) {
+        // Wave150: upstream SCSS/LESS `@media` builds the same
+        // `Medialist > MediaQuery > (Identifier, MediaCondition >
+        // MediaFeature)` prelude tree as the CSS parser. Selection ranges see
+        // those node ranges; document colors keep using the side-captured
+        // values (the selection nodes deliberately contain no value/function
+        // nodes so the two walks do not double-report).
+        _addMediaPreludeSelectionNodes(atRule, preludeTokens);
       }
     }
     if (_current.type == CssTokenType.curlyL) {
@@ -2521,6 +2533,237 @@ class CssScssLessParser {
   ///
   /// Every speculative parse rolls back its token cursor, parser flags and
   /// parse-error markers, so diagnostics and the tolerant parser's recovery
+  /// Builds the upstream `@media` prelude selection tree for SCSS/LESS from
+  /// the prelude tokens: `MediaQueryList > MediaQuery > (Identifier,
+  /// MediaCondition > MediaFeature > Identifier + value)`. Feature values are
+  /// plain `other` terms (not `value`/`function` nodes), so document colors
+  /// keep reporting exclusively through the side-captured prelude values.
+  void _addMediaPreludeSelectionNodes(
+    CssAtRule atRule,
+    List<CssToken> tokens,
+  ) {
+    final CssNode list = CssNode(
+      CssNodeType.mediaQueryList,
+      tokens.first.start,
+      tokens.last.end,
+    );
+    final List<List<CssToken>> queries = <List<CssToken>>[];
+    List<CssToken> current = <CssToken>[];
+    int depth = 0;
+    for (final CssToken token in tokens) {
+      if (token.type == CssTokenType.parenL) depth++;
+      if (token.type == CssTokenType.parenR && depth > 0) depth--;
+      if (depth == 0 && token.type == CssTokenType.comma) {
+        if (current.isNotEmpty) queries.add(current);
+        current = <CssToken>[];
+        continue;
+      }
+      current.add(token);
+    }
+    if (current.isNotEmpty) queries.add(current);
+    for (final List<CssToken> queryTokens in queries) {
+      list.addChild(_mediaQueryNode(queryTokens));
+    }
+    atRule.addChild(list);
+  }
+
+  CssNode _mediaQueryNode(List<CssToken> tokens) {
+    final CssNode query = CssNode(
+      CssNodeType.mediaQuery,
+      tokens.first.start,
+      tokens.last.end,
+    );
+    int i = 0;
+    if (tokens[i].type == CssTokenType.ident) {
+      final String lower = tokens[i].text.toLowerCase();
+      if (lower == 'not' || lower == 'only') {
+        if (lower == 'not' &&
+            i + 1 < tokens.length &&
+            tokens[i + 1].type == CssTokenType.parenL) {
+          final _MediaTokenGroup group = _mediaParenGroup(tokens, i + 1);
+          query.addChild(
+            _mediaConditionNode(
+              tokens.sublist(i + 1, group.endIndex + 1),
+              startOverride: tokens[i].start,
+            ),
+          );
+          return query;
+        }
+        i++;
+      }
+    }
+    if (i < tokens.length &&
+        tokens[i].type == CssTokenType.ident &&
+        !const <String>{'and', 'or'}.contains(tokens[i].text.toLowerCase())) {
+      query.addChild(
+        CssIdentifier(tokens[i].start, tokens[i].end, tokens[i].text),
+      );
+      i++;
+    }
+    while (i < tokens.length) {
+      if (tokens[i].type == CssTokenType.parenL) {
+        final _MediaTokenGroup group = _mediaParenGroup(tokens, i);
+        query.addChild(
+          _mediaConditionNode(tokens.sublist(i, group.endIndex + 1)),
+        );
+        i = group.endIndex + 1;
+      } else {
+        i++;
+      }
+    }
+    return query;
+  }
+
+  CssNode _mediaConditionNode(
+    List<CssToken> tokens, {
+    int? startOverride,
+  }) {
+    // `tokens` starts at `(` and ends at the matching `)` (when present).
+    final int start = startOverride ?? tokens.first.start;
+    final int end = tokens.last.end;
+    final CssNode condition = CssNode(
+      CssNodeType.mediaCondition,
+      start,
+      end,
+    );
+    final bool hasClose =
+        tokens.length >= 2 && tokens.last.type == CssTokenType.parenR;
+    final List<CssToken> inner =
+        tokens.sublist(1, hasClose ? tokens.length - 1 : tokens.length);
+    int i = 0;
+    while (i < inner.length) {
+      if (inner[i].type == CssTokenType.ident &&
+          inner[i].text.toLowerCase() == 'not' &&
+          i + 1 < inner.length &&
+          inner[i + 1].type == CssTokenType.parenL) {
+        final _MediaTokenGroup group = _mediaParenGroup(inner, i + 1);
+        condition.addChild(
+          _mediaConditionNode(
+            inner.sublist(i + 1, group.endIndex + 1),
+            startOverride: inner[i].start,
+          ),
+        );
+        i = group.endIndex + 1;
+        continue;
+      }
+      if (inner[i].type == CssTokenType.parenL) {
+        final _MediaTokenGroup group = _mediaParenGroup(inner, i);
+        condition.addChild(
+          _mediaConditionNode(inner.sublist(i, group.endIndex + 1)),
+        );
+        i = group.endIndex + 1;
+        continue;
+      }
+      // Feature tokens up to the next parenthesized group / `and` / `or`.
+      int j = i;
+      while (j < inner.length && inner[j].type != CssTokenType.parenL) {
+        if (j > i &&
+            inner[j].type == CssTokenType.ident &&
+            const <String>{'and', 'or'}.contains(inner[j].text.toLowerCase())) {
+          break;
+        }
+        j++;
+      }
+      if (j > i) {
+        condition.addChild(_mediaFeatureNode(inner.sublist(i, j)));
+      }
+      i = j;
+      if (i < inner.length &&
+          inner[i].type == CssTokenType.ident &&
+          const <String>{'and', 'or'}.contains(inner[i].text.toLowerCase())) {
+        i++;
+      }
+    }
+    return condition;
+  }
+
+  CssNode _mediaFeatureNode(List<CssToken> tokens) {
+    final CssNode feature = CssNode(
+      CssNodeType.mediaFeature,
+      tokens.first.start,
+      tokens.last.end,
+    );
+    int sep = -1;
+    int depth = 0;
+    for (int i = 0; i < tokens.length; i++) {
+      final CssToken token = tokens[i];
+      if (token.type == CssTokenType.parenL) depth++;
+      if (token.type == CssTokenType.parenR && depth > 0) depth--;
+      if (depth == 0 && token.type == CssTokenType.colon) {
+        sep = i;
+        break;
+      }
+    }
+    if (sep > 0) {
+      final List<CssToken> name = tokens.sublist(0, sep);
+      if (name.length == 1 && name.first.type == CssTokenType.ident) {
+        feature.addChild(
+          CssIdentifier(
+            name.first.start,
+            name.first.end,
+            name.first.text,
+          ),
+        );
+      } else {
+        feature.addChild(
+          CssTerm(
+            start: name.first.start,
+            end: name.last.end,
+            value: text.substring(name.first.start, name.last.end),
+            kind: CssTermKind.other,
+          ),
+        );
+      }
+      final List<CssToken> value = tokens.sublist(sep + 1);
+      if (value.isNotEmpty) {
+        feature.addChild(
+          CssTerm(
+            start: value.first.start,
+            end: value.last.end,
+            value: text.substring(value.first.start, value.last.end),
+            kind: CssTermKind.other,
+          ),
+        );
+      }
+      return feature;
+    }
+    // Boolean feature (`(color)`) or range form: add an identifier leaf per
+    // identifier token and a term for numeric/variable tokens.
+    for (final CssToken token in tokens) {
+      if (token.type == CssTokenType.ident) {
+        feature.addChild(
+          CssIdentifier(token.start, token.end, token.text),
+        );
+      } else if (token.type == CssTokenType.number ||
+          token.type == CssTokenType.atKeyword) {
+        feature.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.other,
+          ),
+        );
+      }
+    }
+    return feature;
+  }
+
+  /// Index of the `)` matching the `(` at [openIndex], or `tokens.length - 1`
+  /// when unbalanced.
+  _MediaTokenGroup _mediaParenGroup(List<CssToken> tokens, int openIndex) {
+    int depth = 0;
+    for (int i = openIndex; i < tokens.length; i++) {
+      if (tokens[i].type == CssTokenType.parenL) depth++;
+      if (tokens[i].type == CssTokenType.parenR) {
+        depth--;
+        if (depth == 0) return _MediaTokenGroup(i);
+      }
+    }
+    return _MediaTokenGroup(tokens.length - 1);
+  }
+
+
   /// are unchanged.
   void _captureMediaPrelude(CssAtRule atRule) {
     final int startIndex = _index;
@@ -3260,12 +3503,28 @@ class CssScssLessParser {
       open.end,
     );
     final List<CssToken> innerTokens = <CssToken>[];
+    bool sawEquals = false;
     while (!_atEnd) {
       final CssToken token = _current;
       if (token.type == CssTokenType.bracketR) {
         _advance();
         attribute.end = token.end;
         break;
+      }
+      if (sawEquals &&
+          token.type == CssTokenType.hash &&
+          !_hexColorTokenPattern.hasMatch(token.text)) {
+        // Upstream `_parseAttrib` parses the value as a `_parseBinaryExpr()`;
+        // an invalid hash (`#GGG`, `#12`) cannot start a term, so the closing
+        // `]` is missing at the hash: the attribute ends at the previous token
+        // (`=`), reports `css-rbracketexpected` at the hash and leaves it for
+        // the selector (`IdentifierSelector`). The rule then has no `{` at
+        // the leftover `]`, so the declaration body is lost and no body color
+        // is reported — exactly like upstream.
+        _emitError(CssErrorCode.rightSquareBracketExpected, token);
+        attribute.end = _lastEnd > open.end ? _lastEnd : open.end;
+        _addAttributeSelectorChildren(attribute, innerTokens);
+        return attribute;
       }
       if (_isScss && _isInterpolationStart()) {
         // SCSS `_parseAttrib` -> `_parseIdent` accepts `#{...}` as the
@@ -3287,6 +3546,7 @@ class CssScssLessParser {
         attribute.end = _lastEnd > open.end ? _lastEnd : open.end;
         break;
       }
+      if (token.type == CssTokenType.equals) sawEquals = true;
       _advance();
       innerTokens.add(token);
       attribute.end = token.end;
@@ -6736,4 +6996,11 @@ class CssScssLessParser {
         return true;
     }
   }
+}
+
+/// Matching `)` index for a media prelude parenthesis group.
+class _MediaTokenGroup {
+  const _MediaTokenGroup(this.endIndex);
+
+  final int endIndex;
 }

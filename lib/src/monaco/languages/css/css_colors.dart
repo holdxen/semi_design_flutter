@@ -57,12 +57,12 @@
 //     `@container` preludes by scanning the feature / container text with
 //     the upstream MediaFeature identifier rule; the media query children
 //     skip the `and`/`or`/`not`/`only` keywords upstream does not create.
-//   * Remaining `covered:false` color deviations in
-//     `upstream_scss_less_selection_colors_reference.json`:
-//     `css_map_like` (colon-in-parentheses recovery,
-//     `color: (red: 1); background: (blue)`) and invalid attribute hash
-//     recovery (`[href=#GGG]` / `[href=#12]`), where the port's recovery
-//     differs from upstream's and loses/keeps the following declaration.
+//   * wave150 closes the last color recovery deviations: `css_map_like`
+//     (colon-in-parentheses recovery, `color: (red: 1); background: (blue)`)
+//     and invalid attribute-selector hash recovery (`[href=#GGG]` /
+//     `[href=#12]`) now follow upstream's failed-operation / missing-brace
+//     recovery and lose the following declaration. All 217 color fixtures in
+//     `upstream_scss_less_selection_colors_reference.json` are covered parity.
 //
 // Color presentations return the same four entries as upstream, in order:
 // `rgb()`/`rgba()`, hex, `hsl()`/`hsla()`, `hwb()`; each replaces the color

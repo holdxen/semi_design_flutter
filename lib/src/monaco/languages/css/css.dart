@@ -85,8 +85,9 @@
 // covered parity + 3 documented parser-level deviations; 30 folding cases all
 // covered). Wave141 ports SCSS/LESS document colors and a contained
 // selection-range slice (parameter-list `Nodelist` wrappers, LESS `.mixin`
-// inner identifiers; see `upstream_scss_less_selection_colors_reference.json`
-// for the 199/217 covered color cases and 23/56 covered selection cases).
+// inner identifiers; wave150 closes the remaining parser-shape deviations so
+// `upstream_scss_less_selection_colors_reference.json` records 217/217 color
+// cases and 56/56 selection cases as covered parity).
 // Wave142 ports SCSS/LESS hover over the same parser AST (`css_hover.dart`,
 // `css_selector_printing.dart`; oracle
 // `upstream_scss_less_hover_reference.json`: 284 cases, 280 covered parity +

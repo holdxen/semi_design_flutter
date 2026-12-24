@@ -114,6 +114,10 @@ enum CssNodeType {
   operation,
   listEntry,
   binaryExpression,
+
+  /// Media condition group (`(...)` / nested condition) inside a media query
+  /// prelude.
+  mediaCondition,
 }
 
 /// Base class for all CSS AST nodes. Offsets are UTF-16, `end` exclusive.
@@ -520,6 +524,11 @@ class CssParser {
 
   final String text;
   final CssTextDocument document;
+
+  /// Set when a parenthesized value operation stopped at a `:` (upstream
+  /// `_parseOperation` fails with `) expected` there); `_parseDeclarations`
+  /// mirrors upstream's `semi-colon expected` + resync for that declaration.
+  bool _parenValueFailedAtColon = false;
 
   late List<CssToken> _tokens;
   late List<CssToken> _allTokens;
@@ -1075,6 +1084,24 @@ class CssParser {
         attribute.addChild(valueNode);
         continue;
       }
+      if (token.type == CssTokenType.hash) {
+        if (!_isHexColor(token.text)) {
+          // Upstream `_parseAttrib`: the attribute value is a
+          // `_parseBinaryExpr()`; an invalid hash (`#GGG`, `#12`) cannot start
+          // a term, so `accept(BracketR)` fails at the hash and `finish` ends
+          // the AttributeSelector at the previous token (`=`), leaving the
+          // hash for the selector (`IdentifierSelector`) and the broken rule
+          // for the stylesheet's `{` resync. The following declaration is
+          // therefore lost, matching upstream document colors.
+          _emitError(CssErrorCode.rightSquareBracketExpected, token);
+          attribute.end = _lastEnd;
+          return attribute;
+        }
+        _advance();
+        valueNode = CssNode(CssNodeType.tagSelector, token.start, token.end);
+        attribute.addChild(valueNode);
+        continue;
+      }
       _advance();
     }
     if (attribute.end == open.end && _lastEnd > open.end) {
@@ -1126,6 +1153,16 @@ class CssParser {
       kind: kind,
     );
 
+    // Upstream `@supports (color: (red: 1))` recovery: the declaration value's
+    // parenthesized operation fails at the inner `:`, the condition's
+    // `)`-resync consumes the first closing paren, and the missing `{` then
+    // resyncs through the first `;` in the would-be body (losing the rule).
+    // Detect that shape before the generic prelude scan result is used.
+    final int supportsFailedPreludeEnd =
+        kind == CssAtRuleKind.supports
+            ? _supportsColonParenFailure(preludeTokens)
+            : -1;
+
     // Completion-only upstream condition tree for `@supports` (see
     // `_parseSupportsConditionPrelude`); parsing here re-reads the prelude
     // tokens without touching the shared prelude/nav shape below.
@@ -1172,8 +1209,12 @@ class CssParser {
           CssNode(CssNodeType.preludeTerm, atToken.start, atToken.end),
         );
       case CssAtRuleKind.supports:
-        if (preludeTokens.isNotEmpty) {
-          atRule.prelude = _parseSupportsPrelude(preludeTokens);
+        final List<CssToken> supportsPreludeTokens =
+            supportsFailedPreludeEnd >= 0
+                ? preludeTokens.sublist(0, supportsFailedPreludeEnd)
+                : preludeTokens;
+        if (supportsPreludeTokens.isNotEmpty) {
+          atRule.prelude = _parseSupportsPrelude(supportsPreludeTokens);
           atRule.addChild(atRule.prelude!);
         }
       case CssAtRuleKind.unknown:
@@ -1186,6 +1227,30 @@ class CssParser {
           atRule.prelude = _parseGenericPrelude(preludeTokens);
           if (atRule.prelude != null) atRule.addChild(atRule.prelude!);
         }
+    }
+
+    if (supportsFailedPreludeEnd >= 0) {
+      // Replay upstream's recovery from the failed condition: the position
+      // returns to the first unconsumed token (the unmatched `)` after the
+      // condition's resync); `_parseBody` reports `css-lcurlyexpected` there
+      // and consumes through the first `}`/`;`.
+      _index = preludeStartIndex + supportsFailedPreludeEnd;
+      final CssToken lastConsumed = preludeTokens[supportsFailedPreludeEnd - 1];
+      _lastEnd = lastConsumed.end;
+      _prevToken = lastConsumed;
+      _emitError(CssErrorCode.leftCurlyExpected, _current);
+      while (!_atEnd &&
+          _current.type != CssTokenType.curlyR &&
+          _current.type != CssTokenType.semicolon) {
+        _advance();
+      }
+      if (!_atEnd) {
+        final CssToken stop = _advance();
+        atRule.end = stop.end > atToken.end ? stop.end : atToken.end;
+      } else {
+        atRule.end = _lastEnd > atToken.end ? _lastEnd : atToken.end;
+      }
+      return atRule;
     }
 
     // Completion-only `Import` path literal: upstream `_parseImport` attaches
@@ -1410,6 +1475,44 @@ class CssParser {
       list.addChild(query);
     }
     return list;
+  }
+
+  /// Returns the number of prelude tokens consumed by upstream's failed
+  /// `@supports` condition parse when the first condition is a declaration
+  /// (`(property: ...)`) whose value starts with a parenthesized operation
+  /// containing a top-level `:` (e.g. `(color: (red: 1))`), or `-1` otherwise.
+  ///
+  /// Upstream: declaration value `(red` fails with `) expected` at the inner
+  /// colon; the condition resyncs `[ParenthesisR]` and consumes the first `)`
+  /// after that colon. The extra tokens (e.g. the outer `)`) stay unconsumed
+  /// and the missing `{` recovery consumes the following body up to `;`.
+  int _supportsColonParenFailure(List<CssToken> tokens) {
+    if (tokens.length < 5 ||
+        tokens[0].type != CssTokenType.parenL ||
+        tokens[1].type != CssTokenType.ident ||
+        tokens[2].type != CssTokenType.colon ||
+        tokens[3].type != CssTokenType.parenL) {
+      return -1;
+    }
+    int depth = 0;
+    int innerColon = -1;
+    for (int i = 3; i < tokens.length; i++) {
+      final CssTokenType type = tokens[i].type;
+      if (type == CssTokenType.parenL) depth++;
+      if (type == CssTokenType.parenR) {
+        depth--;
+        if (depth == 0) break;
+      }
+      if (type == CssTokenType.colon && depth >= 1) {
+        innerColon = i;
+        break;
+      }
+    }
+    if (innerColon < 0) return -1;
+    for (int i = innerColon + 1; i < tokens.length; i++) {
+      if (tokens[i].type == CssTokenType.parenR) return i + 1;
+    }
+    return -1;
   }
 
   CssNode _parseSupportsPrelude(List<CssToken> tokens) {
@@ -1802,6 +1905,32 @@ class CssParser {
       final CssNode? child = _parseBlockStatement();
       if (child != null) {
         node.addChild(child);
+        if (_parenValueFailedAtColon && child is CssDeclaration) {
+          // Upstream `_parseDeclarations`: a declaration whose expression
+          // stopped at `:` (the failed parenthesized operation above) is not
+          // followed by `;`; the block reports `css-semicolonexpected` at the
+          // colon, resyncs `[SemiColon, CurlyR]` consuming the stop and
+          // returns immediately. The following `background: ...` tokens are
+          // recovered at stylesheet level (as a broken ruleset), so its value
+          // is not parsed and its color is not reported.
+          _parenValueFailedAtColon = false;
+          _emitError(CssErrorCode.semiColonExpected, _current);
+          while (!_atEnd &&
+              _current.type != CssTokenType.semicolon &&
+              _current.type != CssTokenType.curlyR) {
+            _advance();
+          }
+          if (_atEnd) {
+            node.innerEnd = text.length;
+            node.end = text.length;
+          } else {
+            final CssToken stop = _advance();
+            node.innerEnd = stop.start;
+            node.end = stop.end;
+            if (stop.type == CssTokenType.curlyR) node.closed = true;
+          }
+          return node;
+        }
         _consumeSemicolons();
         continue;
       }
@@ -1883,6 +2012,7 @@ class CssParser {
     final CssToken colon = _advance();
     CssValueExpression? value;
     CssPriority? priority;
+    _parenValueFailedAtColon = false;
     if (_current.type == CssTokenType.semicolon ||
         _current.type == CssTokenType.curlyR ||
         _current.type == CssTokenType.eof ||
@@ -2015,10 +2145,13 @@ class CssParser {
         continue;
       }
       if (token.type == CssTokenType.parenL) {
-        // Bare parenthesised group in a value (e.g. `(a)`): consume as terms.
+        // Bare parenthesised group in a value (`(a)` / `(red: 1)`).
+        final bool failedBefore = _parenValueFailedAtColon;
         final CssFunction? group = _parseBareParenGroup(expression);
         if (group != null) {
           end = group.end;
+          // Upstream `_parseExpr` stops before a `:` after a failed operation.
+          if (_parenValueFailedAtColon && !failedBefore) break;
           continue;
         }
       }
@@ -2041,6 +2174,25 @@ class CssParser {
   CssFunction? _parseBareParenGroup(CssValueExpression expression) {
     final CssToken open = _current;
     if (open.type != CssTokenType.parenL) return null;
+    // Bare `(...)` value = upstream `_parseOperation`. When a `:` appears at
+    // the operation's top level, upstream's expression stops there, the `)`
+    // is missing and the operation finishes before the colon with
+    // `css-rparentexpected`; the enclosing declaration then ends early.
+    int depth = 0;
+    int colonIndex = -1;
+    for (int i = _index; i < _tokens.length; i++) {
+      final CssTokenType type = _tokens[i].type;
+      if (type == CssTokenType.parenL) depth++;
+      if (type == CssTokenType.parenR) {
+        depth--;
+        if (depth == 0) break;
+      }
+      if (type == CssTokenType.colon && depth == 1) {
+        colonIndex = i;
+        break;
+      }
+    }
+    final bool stopsAtColon = colonIndex >= 0;
     _advance();
     final CssFunction group = CssFunction(
       start: open.start,
@@ -2049,11 +2201,19 @@ class CssParser {
       nameEnd: open.start,
     );
     final CssArguments args = CssArguments(open.end, open.end);
-    _parseArgumentsInto(args, closeOnParen: true, raw: false);
+    _parseArgumentsInto(
+      args,
+      closeOnParen: true,
+      raw: false,
+      stopAtColon: stopsAtColon,
+    );
     group.arguments = args;
     group.addChild(args);
     group.end = _lastEnd > args.end ? _lastEnd : args.end;
     expression.addChild(group);
+    if (stopsAtColon && _current.type == CssTokenType.colon) {
+      _parenValueFailedAtColon = true;
+    }
     return group;
   }
 
@@ -2089,6 +2249,7 @@ class CssParser {
     CssArguments args, {
     required bool closeOnParen,
     required bool raw,
+    bool stopAtColon = false,
   }) {
     int parenDepth = 0;
     int bracketDepth = 0;
@@ -2097,6 +2258,12 @@ class CssParser {
       if (token.type == CssTokenType.curlyL ||
           token.type == CssTokenType.curlyR ||
           token.type == CssTokenType.semicolon) {
+        break;
+      }
+      if (stopAtColon &&
+          token.type == CssTokenType.colon &&
+          parenDepth == 0 &&
+          bracketDepth == 0) {
         break;
       }
       if (token.type == CssTokenType.parenR) {

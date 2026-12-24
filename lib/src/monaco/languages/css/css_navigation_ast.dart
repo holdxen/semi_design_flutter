@@ -1523,7 +1523,6 @@ class CssNavigationAst {
           item.children.first is CssVariable) {
         final CssVariable variable = item.children.first as CssVariable;
         if (variable.children.isNotEmpty &&
-            variable.children.first is CssNode &&
             variable.children.first.type == CssNodeType.lookupValue) {
           final CssTerm bracket = CssTerm(
             start: variable.children.first.start,
@@ -1900,6 +1899,28 @@ class CssNavigationAst {
       arguments.end,
     )..isNodelist = true;
     for (final List<CssNode> segment in segments) {
+      if (segment.length == 1 && segment.first is CssFunctionArgument) {
+        // Wave150: SCSS named function-call arguments are modelled as a
+        // `FunctionArgument` node with `[Expression(value), Variable(key)]`
+        // children (upstream order). Rebuild the nav argument directly.
+        final CssFunctionArgument argumentNode =
+            segment.first as CssFunctionArgument;
+        final CssNavNode argument = CssNavNode(
+          CssNavType.functionArgument,
+          argumentNode.start,
+          argumentNode.end,
+        );
+        CssValueExpression? value;
+        CssVariable? variable;
+        for (final CssNode child in argumentNode.children) {
+          if (child is CssValueExpression) value = child;
+          if (child is CssVariable) variable = child;
+        }
+        if (value != null) argument.add(_expression(value));
+        if (variable != null) argument.add(_variableNode(variable));
+        argsNode.add(argument);
+        continue;
+      }
       final CssNavNode argument = CssNavNode(
         CssNavType.functionArgument,
         segment.first.start,

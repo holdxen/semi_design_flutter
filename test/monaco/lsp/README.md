@@ -3,10 +3,11 @@
 > 对应设计：`docs/monaco_wp8_lsp_builtin_design.md` §5、§8、§9
 > 写范围：`lib/src/monaco/lsp/`、`test/monaco/lsp/`
 > 未修改 `marker_service.dart`、`language/`、controller、UI、审计文件与 manifest。
+> 以上写范围为 WP8-B/F/G 当时口径；wave150 的 §7.6 workspace symbol resolve 补齐同时改动 `lib/src/monaco/language/workspace_symbol.dart` 与 `test/monaco/language/workspace_symbol_cache_upstream_test.dart`。
 > WP8-B（LSP 核心：分帧/JSON-RPC/传输/生命周期/同步/诊断）见 §1–§5；
 > WP8-F（LSP → 现有 language provider 桥）见 §6。
 
-> **当前验证（2026-12-24，wave148 后）**：`flutter test test/monaco/lsp` **287 passed / 0 failed**；`flutter test test/monaco` **21338 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave148.log`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
+> **当前验证（2026-12-25，wave150 后）**：`flutter test test/monaco/lsp` **305 passed / 0 failed**（287 → +18；LSP workspace symbol resolve 补齐见 §7.6）；`flutter test test/monaco` **21524 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-25-monaco-tests-after-wave150.log`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
 
 ## 1. 范围
 
@@ -32,7 +33,7 @@
 
 > **WP8-F 增补**：provider 桥已在同一写范围内实现（completion/hover/definition 族/references/rename/documentSymbols/foldingRanges/formatting/rangeFormatting/codeAction/signatureHelp/documentHighlight/selectionRange/documentLinks/onTypeFormatting），详见 §6。
 >
-> **WP8-G 增补**：§7 在同一写范围内补齐 codeLens（+ resolve + refresh 事件）、inlayHint（+ resolve）、semanticTokens（full/delta/range）、documentColor（+ colorPresentation）、linkedEditing、documentLink/completionItem/codeAction resolve、workspace/symbol、workspace/executeCommand（基础 `LspCommandPolicy`）与 pull diagnostics（`textDocument/diagnostic` 请求/解析，未接 MarkerService 自动调度）。§6 中“未实现 resolve/pull/命令策略”的旧说明以 §7 为准。动态注册、UI/controller 接入仍未做。
+> **WP8-G 增补**：§7 在同一写范围内补齐 codeLens（+ resolve + refresh 事件）、inlayHint（+ resolve）、semanticTokens（full/delta/range）、documentColor（+ colorPresentation）、linkedEditing、documentLink/completionItem/codeAction resolve、workspace/symbol（resolve 于 wave150 补齐，见 §7.6）、workspace/executeCommand（基础 `LspCommandPolicy`）与 pull diagnostics（`textDocument/diagnostic` 请求/解析，未接 MarkerService 自动调度）。§6 中“未实现 resolve/pull/命令策略”的旧说明以 §7 为准。动态注册、UI/controller 接入仍未做。
 
 ## 2. 文件
 
@@ -279,7 +280,7 @@ lib/src/monaco/lsp/
 | documentLink | `textDocument/documentLink`、`documentLink/resolve` | `DocumentLinkProvider`（`MonacoDocumentLink`，丢弃 `data`） | `provideDocumentLinksDetailed` → `List<LspDocumentLink>`；`resolveDocumentLink` |
 | completion resolve | `completionItem/resolve` | `CompletionProvider` + `CompletionItemResolveProvider`（`CompletionItem`；provider 身份经 `Expando` 链接回 `LspCompletionItem`） | `resolveCompletionItemDetailed` → `LspCompletionItem?`；capability `resolveCompletionItem` 供 `CompletionService` 自动调用（`provideCompletionItems` 的投影与解析结果都保留链接） |
 | codeAction resolve | `codeAction/resolve` | —（`CodeActionProvider` 无 resolve） | `resolveCodeAction` |
-| workspace symbol | `workspace/symbol` | `WorkspaceSymbolProvider`（`WorkspaceSymbol`） | — |
+| workspace symbol | `workspace/symbol`、`workspaceSymbol/resolve` | `WorkspaceSymbolProvider` + `WorkspaceSymbolResolveProvider`（`WorkspaceSymbol`；`WorkspaceSymbolResolveCapability` 运行时门控） | `provideWorkspaceSymbols`；`resolveWorkspaceSymbol`（camelCase 方法；capability `workspaceSymbolProvider.resolveProvider == true`；tags/data/hasRange 保留；响应覆盖合并，见 §7.6） |
 | executeCommand | `workspace/executeCommand` | —（命令不自动执行） | `LspLanguageFeatures.executeCommand` → `LspCommandExecution` |
 | pull diagnostics | `textDocument/diagnostic` | —（未接 `MarkerService` 自动调度） | `LspLanguageFeatures.pullDiagnostics` → `LspPullDiagnosticsResult` |
 
@@ -292,7 +293,7 @@ lib/src/monaco/lsp/
 - **inlay hint**：LSP 省略 padding 时默认 `false`（与 `MonacoInlayHint` 默认 `true` 不同，桥显式赋值）；`label` 支持字符串与 `InlayHintLabelPart[]`（拼接 value）；`kind` 1→type、2→parameter、其余→other；`tooltip`（MarkupContent/string）→ 文本；`textEdits` 保留在 `LspInlayHint`。
 - **resolve 回传**：`LspCompletionItem`/`LspCodeAction`/`LspCodeLens`/`LspInlayHint`/`LspDocumentLink` 新增可选 `raw`（服务端原始 JSON）；resolve 请求原样回传（保留 `data`、label parts、`insertTextFormat` 等），响应通过 `lspMergeResolveJson` 覆盖合并后再转换。宿主手工构造的对象回退为按字段重新编码。
 - **linked editing**：`wordPattern`（JS regex 源串）保留在 `wordPatternSource`，并用 `compileLinkedEditingWordPattern` 尝试编译到 `wordPattern`；不支持语法编译失败时仅保留源串。
-- **workspace/symbol**：`Location` 保留 range；LSP 3.17 `{uri}`-only location 因现有 `MonacoLocation` 必填 range 回退为 `Range(1,1,1,1)`（已文档化偏差）。
+- **workspace/symbol + workspaceSymbol/resolve**：`Location` 保留 range；LSP 3.17 `{uri}`-only location 回退 `Range(1,1,1,1)` 但置 `WorkspaceSymbol.hasRange=false`（回传时只发 `{uri}`）；`lspWorkspaceSymbolFromJson`/`lspWorkspaceSymbolToJson` 全程保留 `tags`（LSP `SymbolTag` 1 → 小写 `'deprecated'`，未知 tag 忽略）、opaque `data` 与 `hasRange`。`resolveWorkspaceSymbol` 仅在 `workspaceSymbolProvider.resolveProvider == true` 时发送 `workspaceSymbol/resolve`（LSP 3.17 camelCase，非 `workspace/symbol/resolve`），响应经 `lspMergeResolveJson` 覆盖合并，省略字段保留请求（缓存原始符号）值；无 capability / 未 running / 预取消 / 请求中取消（`$/cancelRequest`）/ server `null` / `-32800` → `null`；server error / 超时 / 坏响应 → `LspFeatureException`（method `workspaceSymbol/resolve`）。缓存与 service 包装见 §7.6。
 - **命令策略**：`LspCommandPolicy` 复刻上游 `LspCommandPolicy.ts`：server 在 `executeCommandProvider.commands` 声明的命令回送 `workspace/executeCommand`（server 优先）；默认本地白名单仅 `editor.action.triggerSuggest`、`editor.action.triggerParameterHints`，宿主可用 `allowedLocalCommands` 追加；其余丢弃。本地命令交 `localCommandHandler`，不发 server；server 错误/本地 handler 异常通过 `LspCommandExecution.error` 返回而不抛出。`isLspCommandUri` 提供 `command:` URI 判定（供宿主过滤链接）。
 - **pull diagnostics**：`pullDiagnostics(model, token, {previousResultId})` 发送 `{textDocument, previousResultId?}`，解析 `full`/`unchanged`、items（`LspDiagnostic`，含 tags/relatedInformation/data）与 `relatedDocuments`；空/`null`/错误/stale 遵循桥统一契约。
 
@@ -303,7 +304,7 @@ lib/src/monaco/lsp/
 3. **codeLens 刷新**：`CodeLensService` 无变更通知；`onDidChangeCodeLens`（及 features/provider 上的流）由宿主监听后自行重新查询。无状态缓存/自动重新 resolve。
 4. **codeLens data 保留**：现有 `MonacoCodeLens` 无 `data`；`provideCodeLenses` 用 identity map 暂存本次结果的 `data` 供 `CodeLensService.resolveCodeLenses` 流程使用，下一次 `provideCodeLenses` 会清空该 map；长期持有请用 `LspCodeLens` + `provideCodeLensesDetailed`/`resolveCodeLensDetailed`。
 5. **semantic tokens**：`SemanticTokens` 已有 `resultId`/`rawData`；`SemanticTokensService` 消费 `SemanticTokensEdits` 做 delta 合并，而 LSP 适配器在自身缓存里合并 delta 后仍返回 full `SemanticTokens`（`LspSemanticTokensResult` 另带 `edits`）。`SemanticTokensService` 不暴露 legend，宿主需从 provider/`LspLanguageFeatures.semanticTokensLegend` 读取（`DocumentRangeSemanticTokensService.legendFor` 已可读 range 设计的 legend）。
-6. **workspace symbol**：`{uri}`-only location 的 range 回退（见 7.3）；`tags`/`data`/`WorkspaceSymbol.location` 的“无 range”语义不可表达。
+6. **workspace symbol**：`MonacoLocation` 必填 range，uri-only location 仍回退 `Range(1,1,1,1)`；但 `WorkspaceSymbol.hasRange=false` 保留“无 range”语义，`lspWorkspaceSymbolToJson` 对该符号只回传 `{uri}`（对应 upstream `ProtocolWorkspaceSymbol.hasRange`），`tags`/`data` 不再丢弃。`WorkspaceSymbolResolveProvider`/`WorkspaceSymbolResolveCapability`、`[sessionId,itemIndex]` 缓存与 `WorkspaceSymbolResolvingCachedProvider` 见 §7.6。
 7. **pull diagnostics**：未实现 500ms debounce、`previousResultId` 自动维护、`relatedDocuments` 写入 registry/MarkerService、`workspace/diagnostic`；`LspClient` 只负责 `workspace/diagnostic/refresh` 转发。
 8. **executeCommand**：未接入 controller 本地命令注册表；`localCommandHandler` 由宿主提供。命令结果/错误不自动展示 UI。
 9. **documentLink command URI**：`isLspCommandUri` 只提供判定，`LspDocumentLink` 不自动过滤 `command:` target（保持上游数据无损；宿主/UI 应过滤）。
@@ -321,6 +322,7 @@ lib/src/monaco/lsp/
 | `lsp_extended_providers_test.dart` | fake server 端到端：codeLens provide/resolve/refresh/门控/空/null/坏响应/error；inlay provide/resolve/门控/空/null/error；semantic full→delta→range 参数与结果/delta 失败回退/reset/门控（无 full/无 delta/无 range）/空/null/error/坏数据/请求中取消（`$/cancelRequest`）/stale 丢弃且不污染 delta 状态；documentColor + colorPresentation 参数/结果/门控/空/null/error；linkedEditing 范围/wordPattern/门控/null/坏响应；workspace/symbol Location/uri-only/门控/空/null/error/预取消；executeCommand server/local/未知/取消/额外白名单/server 与本地错误/无 capability/shutdown；pull diagnostics full/unchanged/previousResultId/relatedDocuments/门控/null/坏响应/error/stale；documentLink detailed+resolve+门控；shutdown 后新 provider 全部 null 且零请求 |
 | `lsp_resolve_providers_test.dart` | `completionItem/resolve` 原样回传 item JSON（含 snippet/data）并合并详情/文档/additionalTextEdits；`codeAction/resolve` 回传原 action JSON（含 edit/command/disabled/data）并合并 edit/command；resolve 门控、未跟踪文档、预取消、null、坏响应、server error、shutdown |
 | `lsp_extended_binding_test.dart` | 扩展服务注册（7 个服务/capability 门控/`requireServerCapability:false` 仍受 provider 级门控）、经现有 `CodeLensService`（含 resolve）/`InlayHintService`/`SemanticTokensService`/`DocumentRangeSemanticTokensService`/`DocumentColorService`/`LinkedEditingRangeService`/`WorkspaceSymbolService` 的完整调用、shutdown 注销 |
+| `lsp_workspace_symbol_resolve_test.dart` | wave150（18 tests，F-49 收尾）：`WorkspaceSymbol` tags/data/hasRange 往返与 uri-only（`{uri}`、hasRange=false、回退 range 保留）/ malformed tags；`workspaceSymbol/resolve` 请求参数与合并（data/tags/location、省略字段保留请求值、uri-only 只发 `{uri}`、resolved location/range/containerName/kind）；capability 需 `workspaceSymbolProvider.resolveProvider === true`（布尔/缺失/false/无 workspace/symbol 均拒绝、shutdown 后拒绝且零请求、`requireServerCapability:false` 仍门控）；server error/坏响应 → `LspFeatureException`（method `workspaceSymbol/resolve`）、`-32800` → null、预取消/请求中取消（`$/cancelRequest`）；`WorkspaceSymbolAdapter` 缓存 `[sessionId,itemIndex]` 与 `WorkspaceSymbolService` 集成（canResolve、cache id、merge、单会话替换） |
 
 验证记录：
 
@@ -332,3 +334,25 @@ flutter test test/monaco                             # 4100 passed, 118 skipped,
 ```
 
 2026-12-16 WP8-G 快照记录：`test/monaco` 全量运行中，`test/monaco/lsp` 全部通过；17 条失败位于 `test/monaco/diff/editor/editable_diff_editor_breadcrumbs_test.dart`（13 条）与 `test/monaco/controller/comment_upstream_test.dart`（4 条），不属于 `lsp/` 写范围，未在当次任务中修改。
+
+2026-12-25（wave150 后）复跑（当前基线）：
+
+```bash
+flutter test test/monaco/lsp                         # 305 passed / 0 failed（287 → +18）
+flutter test test/monaco/language/workspace_symbol_upstream_test.dart test/monaco/language/workspace_symbol_cache_upstream_test.dart
+                                                     # 42 passed（17 + 25）
+flutter test test/monaco                             # 21524 passed / 137 skipped / 0 failed
+```
+
+### 7.6 wave150：workspace symbol resolve 补齐（F-49 收尾）
+
+> 本节取代 §7.2–§7.5 中“workspace symbol 无 resolve / `tags`/`data`/无 range 语义丢弃”的旧说明；写范围：`lib/src/monaco/language/workspace_symbol.dart`、`lib/src/monaco/lsp/features/{lsp_extended_providers,lsp_language_converters,lsp_language_features}.dart`、`test/monaco/lsp/`、`test/monaco/language/workspace_symbol_cache_upstream_test.dart`。
+
+- **provider 能力**：`LspWorkspaceSymbolProvider` 现实现 `WorkspaceSymbolProvider, WorkspaceSymbolResolveProvider, WorkspaceSymbolResolveCapability`；`supportsResolve` / `supportsWorkspaceSymbolResolve` 仅当 `workspaceSymbolProvider.resolveProvider == true`（LSP 3.17 `WorkspaceSymbolOptions`；布尔 capability、缺失或 `false` 均视为不支持）时为 `true`；`WorkspaceSymbolItem.canResolve` 读取该运行时能力。
+- **协议方法**：`workspace/symbol` 请求 `{query}`；resolve 请求方法为 LSP 3.17 的 **`workspaceSymbol/resolve`**（camelCase，不是 `workspace/symbol/resolve`）。
+- **`WorkspaceSymbol` 字段**：新增 `tags`（`Set<String>`，小写名，`'deprecated'` 对应 LSP `SymbolTag` 1，未知 tag 忽略）、`data`（opaque `Object?`）与 `hasRange`（对应 vscode-languageclient `ProtocolWorkspaceSymbol.hasRange`）。`lspWorkspaceSymbolFromJson` / `lspWorkspaceSymbolToJson` 全程保留这三个字段；`location` 带 range 时原样回传，uri-only 时回退 `Range(1,1,1,1)` 但 `hasRange=false`，`toJson` 只发 `{uri}`（`MonacoLocation` 必填 range 的 `Range(1,1,1,1)` 仅是内存占位）。
+- **resolve 合并**：`resolveWorkspaceSymbol` 用 `lspWorkspaceSymbolToJson` 重建请求参数后发送；响应经 `lspMergeResolveJson(params, result, 'WorkspaceSymbol')` 覆盖合并，响应省略的 `tags`/`containerName`/`data` 保留请求（缓存原始符号）的值；resolved `location`/range、`kind`、`containerName` 等覆盖请求值。
+- **空/取消/错误契约**：未 `running`、预取消、请求中取消（发 `$/cancelRequest` 后返回 `null`）、server `null`、server `-32800` 取消、无 resolve capability（不发请求）→ `null`；server error / 超时 / 连接关闭 / 坏响应 → `LspFeatureException` 且 `method == 'workspaceSymbol/resolve'`；`requireServerCapability:false` 只影响 binding 注册，provider 级门控仍生效。
+- **缓存**：`WorkspaceSymbolAdapter`（port 自 VS Code `NavigateTypeAdapter`）把非空结果按 `[sessionId, itemIndex]` 的 `cacheId` 缓存原始符号（含 `tags`/`data`/`hasRange`），resolve 先查缓存再把响应合并到缓存符号上并保留 cacheId；取消/空结果不建会话。`WorkspaceSymbolService` 为注册的每个 provider 懒包装 `WorkspaceSymbolCachedProvider`（非 resolve）或 `WorkspaceSymbolResolvingCachedProvider`（resolve-capable，保留 capability），并保留上游 `lastResultId` 的单会话语义（新结果释放上一会话）。
+- **测试**：新增 `test/monaco/lsp/lsp_workspace_symbol_resolve_test.dart` **18 tests**；`test/monaco/language/workspace_symbol_cache_upstream_test.dart` **20 → 25 tests（+5）**；`test/monaco/language/workspace_symbol_upstream_test.dart` 17 tests → workspace-symbol language 合计 **42 passed**；`flutter test test/monaco/lsp` **305 passed / 0 failed**；全量 `flutter test test/monaco` **21524 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-25-monaco-tests-after-wave150.log`）；`test/monaco/audit_support/LSP_CLIENT_MAPPING.json` stats 同步为 `localTestFiles: 26` / `localTestCount: 305`（由 Lead 更新）。
+- **仍缺**：`language/workspace_symbol.dart` 之外的 UI 端 WorkspaceSymbol 选择器/符号快捷访问（`symbolsQuickAccess`）等 F-49 残余不在本 LSP 桥范围内，见审计条目 open issues。

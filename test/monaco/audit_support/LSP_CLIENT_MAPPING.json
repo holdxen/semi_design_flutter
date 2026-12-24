@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-18",
+  "generatedAt": "2026-12-25T00:35:00.000Z",
   "generatedBy": "lsp-support-map",
   "auditEntry": "MON-SUP-02",
   "upstreamRepo": "monaco-editor",
@@ -913,8 +913,8 @@
     },
     "localTopLevelFiles": 11,
     "localSubdirFiles": 15,
-    "localTestFiles": 25,
-    "localTestCount": 287,
+    "localTestFiles": 26,
+    "localTestCount": 305,
     "upstreamLanguageFeatureModules": 22,
     "coreModuleCount": 11,
     "languageFeatureModuleCount": 23

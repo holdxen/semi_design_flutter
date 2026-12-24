@@ -1,6 +1,6 @@
 # Monaco 编辑器迁移指南（0.0.1 → 0.1.0）
 
-> 适用版本：`semi_design_flutter 0.1.0`（行为变更基线 2026-12-16；当前状态与计数于 2026-12-24 同步）。本版本将 Monaco 对拍从 M0 推进到 M8，迁移动作表保留当时口径。
+> 适用版本：`semi_design_flutter 0.1.0`（行为变更基线 2026-12-16；当前状态与计数于 2026-12-25 同步）。本版本将 Monaco 对拍从 M0 推进到 M8，迁移动作表保留当时口径。
 > 当前对拍状态见 `docs/monaco_parity/status.md`：独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry = 36 verified / 42 partial / 0 open；选项注册表 189 spec = 180 editor（82 implemented / 17 partial / 81 explicitException）+ 7 model（4/1/2）+ 2 standalone（1/1/0）= 87 / 19 / 83；公开 facade 覆盖 38 导出。
 > 实现状态与已知例外见 `docs/monaco_editor_api.md` §9 与 `docs/monaco_upstream_parity_plan.md` §8。
 
@@ -89,7 +89,7 @@ python3 tool/monaco_parity/gaps_report.py
 flutter test benchmark/monaco_interaction_benchmark_test.dart --reporter expanded
 ```
 
-当前基线（2026-12-24，wave148 后）：`flutter test test/monaco` **21338 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-24-monaco-tests-after-wave148.log`）；options 189 spec = 87 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
+当前基线（2026-12-25，wave150 后）：`flutter test test/monaco` **21524 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-25-monaco-tests-after-wave150.log`）；options 189 spec = 87 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
 2026-12-16 M9 快照（历史）：`flutter test` 全仓 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；analyze 0 errors / 0 warnings；options 180/180 默认值 0 diff；gaps 78 verified / 0 open。
 
 若需回滚：本版本无存储/序列化格式变更；controller、widget 与 options 均无外部持久化状态。主要风险来自上面表格中的行为/默认值差异，按版本回退代码即可。

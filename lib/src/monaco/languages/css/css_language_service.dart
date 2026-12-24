@@ -49,9 +49,10 @@
 // `@container` / `@supports` preludes) and a contained selection-range slice
 // (parameter-list `Nodelist` wrappers, LESS `.mixin` inner identifiers,
 // mixin/function/`@include ... using` shapes); the oracle is
-// `reference/upstream_scss_less_selection_colors_reference.json` (217 color
-// cases: 199 covered + 18 documented deviations; 56 selection cases: 23
-// covered + 33 documented deviations). Wave142 ports SCSS/LESS hover over the
+// `reference/upstream_scss_less_selection_colors_reference.json` (wave150:
+// all 217 color cases and all 56 selection cases are `covered:true` parity;
+// wave148 + wave150 closed every parser-shape deviation). Wave142 ports
+// SCSS/LESS hover over the
 // same parser AST: `CssHoverComputer` (`css_hover.dart`) and
 // `css_selector_printing.dart` now match upstream's shared `CSSHover` for
 // declarations (nested property full names), selector printing (nesting
@@ -361,12 +362,12 @@ class CssLanguageService {
   ///
   /// With `languageId: 'scss'` / `'less'` this walks the SCSS/LESS parser
   /// AST (`css_scss_less_parser.dart`); covered constructs are listed in
-  /// `reference/upstream_scss_less_selection_colors_reference.json` (rules,
+  /// `reference/upstream_scss_less_selection_colors_reference.json` (all 56
+  /// captured fixtures are `covered:true` parity after wave150: rules,
   /// selectors, declarations, values, variables, mixin/function parameter
-  /// lists, `@include` arguments, nested rules, comments, `@content` blocks;
-  /// parameter `Nodelist` wrappers and LESS `.mixin` inner identifiers were
-  /// added in wave141). Remaining parser-shape gaps are documented
-  /// `covered:false` deviations in that reference.
+  /// lists, `@include` arguments, nested rules, comments, `@content` blocks,
+  /// SCSS map/list entries and `@if`/`@else`, SCSS/LESS media preludes, LESS
+  /// namespaces, guards, detached-ruleset mixin references and lookups).
   List<CssSelectionRange> selectionRanges(
     String text,
     List<Position> positions, {

@@ -31,15 +31,21 @@
 // The oracle was captured node by node by
 // `tools/capture_scss_less_selection_colors.mjs` into
 // `reference/upstream_scss_less_selection_colors_reference.json`
-// (wave148: 217 color cases: 210 covered parity + 7 documented deviations;
-// 56 selection cases: 46 covered + 10 documented deviations). Wave148 closed
-// the contained parser-shape deviations: value operators (declarations,
-// `@return`, `calc(...)`), stylesheet/`@import` ends, `@extend` targets,
-// keyframes keyword and percentage selector, ID-selector name, SCSS selector
-// interpolation chain, attribute-selector value expressions, `@at-root`,
-// CSS media range/nested/`@container` colors and media keyword gaps, nested
-// property / detached ruleset body ranges, LESS plugin literal and media
-// variable prelude nodes. Dart never runs Node; every expectation here is
+// (wave150: all 217 color cases and all 56 selection cases are `covered:true`
+// parity). Wave148 closed the contained parser-shape deviations: value
+// operators (declarations, `@return`, `calc(...)`), stylesheet/`@import`
+// ends, `@extend` targets, keyframes keyword and percentage selector,
+// ID-selector name, SCSS selector interpolation chain, attribute-selector
+// value expressions, `@at-root`, CSS media range/nested/`@container` colors
+// and media keyword gaps, nested property / detached ruleset body ranges,
+// LESS plugin literal and media variable prelude nodes. Wave150 closed the
+// remaining ten selection and seven color parser-shape deviations: SCSS map
+// list `ListEntry`/`BinaryExpression` wrappers and `@if`/`@else` control
+// statements, SCSS/LESS `@media` prelude AST, LESS namespace chains,
+// detached-ruleset `@d()` mixin references, guards, lookups, SCSS function
+// parameter defaults / named-argument wrappers, `css_map_like`
+// colon-in-parentheses recovery, and invalid attribute-selector hash
+// (`#GGG`/`#12`) recovery. Dart never runs Node; every expectation here is
 // committed test data.
 
 import 'dart:convert';
@@ -495,19 +501,22 @@ void main() {
       }
       expect(
         colorCases.where((Map<String, dynamic> c) => c['covered'] == true),
-        hasLength(greaterThanOrEqualTo(190)),
+        hasLength(greaterThanOrEqualTo(217)),
       );
       expect(
         selectionCases.where((Map<String, dynamic> c) => c['covered'] == true),
-        hasLength(greaterThanOrEqualTo(20)),
+        hasLength(greaterThanOrEqualTo(56)),
       );
+      // Wave150 closed every documented parser-shape deviation: the
+      // `covered:false` groups remain as the escape hatch for future gaps,
+      // and the reference must not quietly keep any uncovered case.
       expect(
         colorCases.where((Map<String, dynamic> c) => c['covered'] == false),
-        hasLength(greaterThanOrEqualTo(5)),
+        isEmpty,
       );
       expect(
         selectionCases.where((Map<String, dynamic> c) => c['covered'] == false),
-        hasLength(greaterThanOrEqualTo(10)),
+        isEmpty,
       );
       // CSS sanity + SCSS + LESS are all represented in both captures.
       for (final String language in <String>['css', 'scss', 'less']) {

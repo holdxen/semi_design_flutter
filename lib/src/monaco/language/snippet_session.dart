@@ -170,17 +170,15 @@
 // template is serialized with variables materialized to text, so the
 // pre-resolved values are replayed per cursor).
 //
-// Known gap after multi-selection `start()`: the controller's
-// `insertSnippet` still hands `fromSource` a single resolver built for the
-// primary selection (`snippetVariableResolverForContext(context...)`) instead
-// of `snippetVariableResolverFactory(...)`, so multi-cursor `insertSnippet`
-// inserts at every selection but selection-dependent variables
-// (`$CURSOR_*`, `$SELECTION`, `$TM_SELECTED_TEXT`, `$CLIPBOARD` spread) for
-// secondary cursors still come from the primary context until that call site
-// passes the factory. The semi widget's snippet suggestion accept also stays
-// on its single-main-edit model (multi-cursor plain insert only), and
-// `applyTextInput` still captures overtyping for changed programmatic text
-// inputs outside the opted-out snippet-session edits.
+// Wave150: the controller's fresh `insertSnippet` now passes
+// `resolverFactory: snippetVariableResolverFactory(...)` to `fromSource`, so
+// multi-cursor `insertSnippet` resolves selection-dependent variables
+// (`$CURSOR_*`, `$SELECTION`, `$TM_SELECTED_TEXT`, `$CLIPBOARD` spread) per
+// cursor through the wave149 `start()` seam. The semi widget's snippet
+// suggestion accept still stays on its single-main-edit model (multi-cursor
+// plain insert only), and `applyTextInput` still captures overtyping for
+// changed programmatic text inputs outside the opted-out snippet-session
+// edits.
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/indentation.dart' show normalizeIndentation;
