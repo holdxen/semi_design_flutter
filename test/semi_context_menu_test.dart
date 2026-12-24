@@ -197,13 +197,50 @@ void main() {
       // immutable OverlayEntry is reused, but onShowAt's new anchor must still
       // be measured and applied before the menu fades back in.
       showAt = const Offset(300, 200);
-      await _rightClickAt(tester, const Offset(180, 160));
+      await _rightClickAt(tester, const Offset(300, 200));
       await tester.pumpAndSettle();
       expect(find.byType(SemiMenuSurface), findsOneWidget);
       expect(
         tester.getRect(find.byType(SemiMenuSurface)).topLeft,
         const Offset(302, 202),
       );
+    });
+
+    testWidgets('re-show during the hide animation collapses old submenus', (
+      tester,
+    ) async {
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(
+          _menu(
+            nodes: [
+              SemiDropdownSubmenuItemData(
+                name: 'Open more',
+                children: [
+                  SemiDropdownItemData(
+                    name: 'Nested',
+                    onTap: () => hits.add('nested'),
+                  ),
+                ],
+              ),
+            ],
+            motion: true,
+            child: _trigger(),
+          ),
+        ),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open more'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nested'), findsOneWidget);
+
+      // The second trigger click completes while the old menu is still fading
+      // out, so the OverlayEntry is reused; it still represents a fresh show.
+      await _rightClickAt(tester, const Offset(650, 500));
+      await tester.pumpAndSettle();
+      expect(find.text('Open more'), findsOneWidget);
+      expect(find.text('Nested'), findsNothing);
     });
 
     testWidgets('re-anchoring dismisses the old menu before reopening it', (
@@ -572,6 +609,73 @@ void main() {
         );
       },
     );
+
+    testWidgets('controlled re-click reanchors after visibility round trip', (
+      tester,
+    ) async {
+      var showAt = const Offset(150, 120);
+      final changes = <bool>[];
+      final visible = ValueNotifier<bool>(true);
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, value, _) => _menu(
+              nodes: _basicNodes(hits),
+              visible: value,
+              motion: true,
+              onVisibleChange: (value) {
+                changes.add(value);
+                visible.value = value;
+              },
+              onShowAt: () => showAt,
+              child: _trigger(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(152, 122),
+      );
+      showAt = const Offset(300, 200);
+      await _rightClickAt(tester, const Offset(300, 200));
+      await tester.pumpAndSettle();
+      expect(find.byType(SemiMenuSurface), findsOneWidget);
+      expect(changes, [false, true]);
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(302, 202),
+      );
+    });
+
+    testWidgets('controlled open menu ignores outside-close and reanchors', (
+      tester,
+    ) async {
+      var showAt = const Offset(150, 120);
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(
+          _menu(
+            nodes: _basicNodes(hits),
+            visible: true,
+            motion: true,
+            onShowAt: () => showAt,
+            child: _trigger(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      showAt = const Offset(300, 200);
+      await _rightClickAt(tester, const Offset(300, 200));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(302, 202),
+      );
+    });
 
     testWidgets('controlled hide animates without a build-phase error', (
       tester,

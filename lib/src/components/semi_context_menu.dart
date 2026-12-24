@@ -167,6 +167,11 @@ class _SemiContextMenuState extends State<SemiContextMenu>
   Timer? _subCloseTimer;
   int _hoveredRowCount = 0;
 
+  /// Whether a controlled parent has been told `false` by the barrier but has
+  /// not rebuilt yet. A new show before that rebuild re-sends `true` so a fast
+  /// down/up pair cannot leave the parent stuck on the stale `false` request.
+  bool _hideNotifiedToControlledParent = false;
+
   bool get _isControlled => widget.visible != null;
 
   bool get _effectiveVisible => widget.visible ?? _visible;
@@ -227,6 +232,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       }
     }
     if (oldWidget.visible != widget.visible) {
+      _hideNotifiedToControlledParent = false;
       final wasVisible = oldWidget.visible ?? _visible;
       if (_effectiveVisible) {
         if (!wasVisible) _applyOnShowAt();
@@ -380,6 +386,10 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       // Re-anchor while open (Radix issue #2611 behavior). This is also a new
       // show target, so onShowAt still wins over the gesture point.
       _resolveShowAnchor(point);
+      if (_isControlled && _hideNotifiedToControlledParent) {
+        _hideNotifiedToControlledParent = false;
+        widget.onVisibleChange?.call(true);
+      }
       _refresh();
       _closeLevelsFrom(1);
       return;
@@ -389,6 +399,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       // didUpdateWidget applies onShowAt, so it is not called twice.
       _anchor = point;
       _anchorSet = true;
+      _hideNotifiedToControlledParent = false;
       widget.onVisibleChange?.call(true);
       return;
     }
@@ -402,7 +413,10 @@ class _SemiContextMenuState extends State<SemiContextMenu>
     _cancelTimers();
     if (outside) widget.onClickOutSide?.call();
     if (_isControlled) {
-      if (widget.visible != false) widget.onVisibleChange?.call(false);
+      if (widget.visible != false) {
+        _hideNotifiedToControlledParent = true;
+        widget.onVisibleChange?.call(false);
+      }
       return;
     }
     if (!_effectiveVisible && _entry == null) return;
