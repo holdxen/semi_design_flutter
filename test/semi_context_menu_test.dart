@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 // Only for the "renders without any Material dependency" assertion.
 import 'package:flutter/material.dart' show MaterialApp;
@@ -676,6 +678,119 @@ void main() {
         const Offset(302, 202),
       );
     });
+
+    testWidgets('manual controlled open from child secondary tap reanchors', (
+      tester,
+    ) async {
+      var open = false;
+      var showAt = const Offset(150, 120);
+      late StateSetter setHarnessState;
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(
+          StatefulBuilder(
+            builder: (context, setState) {
+              setHarnessState = setState;
+              return _menu(
+                nodes: _basicNodes(hits),
+                visible: open,
+                motion: true,
+                onVisibleChange: (value) {
+                  if (value) return;
+                  setHarnessState(() => open = value);
+                },
+                onShowAt: () => showAt,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onSecondaryTapUp: (details) {
+                    showAt = details.globalPosition;
+                  },
+                  onSecondaryTap: () {
+                    scheduleMicrotask(() => setHarnessState(() => open = true));
+                  },
+                  child: _trigger(),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(152, 122),
+      );
+
+      await _rightClickAt(tester, const Offset(300, 200));
+      await tester.pumpAndSettle();
+      expect(find.byType(SemiMenuSurface), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(302, 202),
+      );
+    });
+
+    testWidgets(
+      'manual controlled open reanchors when down crosses a frame before up',
+      (tester) async {
+        var open = false;
+        var showAt = const Offset(150, 120);
+        late StateSetter setHarnessState;
+        final hits = <String>[];
+        await tester.pumpWidget(
+          _app(
+            StatefulBuilder(
+              builder: (context, setState) {
+                setHarnessState = setState;
+                return _menu(
+                  nodes: _basicNodes(hits),
+                  visible: open,
+                  motion: true,
+                  onVisibleChange: (value) {
+                    if (value) return;
+                    setHarnessState(() => open = value);
+                  },
+                  onShowAt: () => showAt,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onSecondaryTapUp: (details) {
+                      showAt = details.globalPosition;
+                    },
+                    onSecondaryTap: () {
+                      scheduleMicrotask(
+                        () => setHarnessState(() => open = true),
+                      );
+                    },
+                    child: _trigger(),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+        await _rightClickAt(tester, const Offset(150, 120));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+          const Offset(152, 122),
+        );
+
+        final gesture = await tester.startGesture(
+          const Offset(300, 200),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(find.byType(SemiMenuSurface), findsOneWidget);
+        expect(
+          tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+          const Offset(302, 202),
+        );
+      },
+    );
 
     testWidgets('controlled hide animates without a build-phase error', (
       tester,

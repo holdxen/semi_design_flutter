@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -244,15 +245,25 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       // A controlled menu (or externally refreshed data) can change its nodes
       // while open: the root level snapshots the list at open time, so
       // rebuild it instead of rendering stale rows. The overlay's own widgets
-      // rebuild on the next frame anyway, so no explicit markNeedsBuild.
+      // are a separate subtree, so explicitly mark the entry once it is safe
+      // (after this build) rather than leaving the disposed levels mounted.
       final hadFocus = _levels.first.focus.hasFocus;
+      final previousTopLeft = _levels.first.topLeft;
+      final previousMeasured = _levels.first.measured;
       _disposeLevels();
-      _levels.add(_MenuLevel(widget.nodes));
-      if (hadFocus) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _levels.isNotEmpty) _levels.first.focus.requestFocus();
-        });
-      }
+      _levels.add(
+        _MenuLevel(widget.nodes)
+          ..topLeft = previousTopLeft
+          ..measured = previousMeasured,
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _entry == null) return;
+        _entry!.markNeedsBuild();
+        _scheduleMeasure();
+        if (hadFocus && _levels.isNotEmpty) {
+          _levels.first.focus.requestFocus();
+        }
+      });
     }
     if (oldWidget.visible != widget.visible) {
       _debugLog(
@@ -275,6 +286,20 @@ class _SemiContextMenuState extends State<SemiContextMenu>
       } else if (_entry != null || _showScheduled) {
         _scheduleHide();
       }
+    } else if (_isControlled &&
+        _effectiveVisible &&
+        _hideNotifiedToControlledParent) {
+      // The parent may flip its controlled visibility false then true again
+      // before a frame is built. This widget still sees `visible: true` on
+      // both sides of didUpdateWidget, but the barrier's false notification
+      // tells us this is a new show that still needs onShowAt applied.
+      _debugLog(
+        'didUpdate visible true (reasserted during pending controlled hide); '
+        'reapply onShowAt',
+      );
+      _hideNotifiedToControlledParent = false;
+      _applyOnShowAt();
+      _scheduleMeasure();
     }
   }
 
@@ -940,6 +965,12 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   void _measure() {
     if (!mounted) return;
+    _debugLog(
+      'measure: anchor=$_anchor entryOrigin=$_entryOrigin '
+      'viewport=$_viewport stack=${_stackKey.currentContext != null} '
+      'levels=${_levels.length} '
+      'topLeft=${_levels.map((level) => level.topLeft).toList()}',
+    );
     var changed = false;
     final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
     if (stackBox != null && stackBox.hasSize) {
@@ -993,6 +1024,10 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   /// Coalesces scroll-driven measurement to one post-frame pass per frame.
   void _scheduleMeasure() {
+    _debugLog(
+      'scheduleMeasure: alreadyScheduled=$_measureScheduled '
+      'frameworkPhase=${SchedulerBinding.instance.schedulerPhase}',
+    );
     if (_measureScheduled) return;
     _measureScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
