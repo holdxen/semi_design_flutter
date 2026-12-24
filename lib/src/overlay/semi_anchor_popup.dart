@@ -80,7 +80,7 @@ Offset semiPositionAtRect({
 
 /// Full-screen outside-press barrier for menu overlays. Pointer-downs inside
 /// any rect reported by [exemptRects] pass through (they belong to the open
-/// menu tree or its trigger); everything else calls [onDismiss].
+/// menu tree); everything else calls [onDismiss].
 ///
 /// [exemptRects] is queried per event (not snapshotted) so levels that mount
 /// later — submenus — are covered automatically.
@@ -94,7 +94,7 @@ class SemiMenuBarrier extends StatelessWidget {
   /// Called for every outside pointer-down.
   final ValueChanged<PointerDownEvent> onDismiss;
 
-  /// Global rects that count as "inside" (every open menu level, the trigger).
+  /// Global rects that count as "inside" (every open menu level).
   final List<Rect> Function() exemptRects;
 
   @override

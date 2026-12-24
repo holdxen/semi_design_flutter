@@ -43,7 +43,7 @@ SemiContextMenu(
 | `showTick` | `bool?` 组级对勾列；非 null 时优先于行级 `showTick`。含勾选/单选行的菜单恒定预留对勾列 | null |
 | `closeOnEsc` | 可见时消费 Escape 并关闭整棵菜单树 | `true` |
 | `motion` | 显隐动画（fade+scale，沿用 SemiTooltip 动画 token） | `true` |
-| `longPressEnabled` | 触摸/手写笔长按 700ms 打开（上游 `LONG_PRESS`） | `true` |
+| `longPressEnabled` | 触摸/手写笔长按 500ms 打开（Flutter `kLongPressTimeout`，`SemiGestureDetector` 默认） | `true` |
 | `visible` | `bool?` **非 null 即完全受控**：交互只回调、内部不改态（同 SemiDropdown） | null |
 | `onVisibleChange` | `ValueChanged<bool>`，显隐回调 | - |
 | `onClickOutSide` | 菜单树之外按下关闭前回调 | - |
@@ -65,13 +65,13 @@ SemiContextMenu(
 
 ## 打开与定位（Radix 行为映射）
 
-- **右键**（`Listener` + `kSecondaryMouseButton`，避开手势竞技场）在**指针位置**打开；菜单打开时再次右键**重新锚定**并收起子菜单（上游 issue #2611 行为）。
-- **触摸/手写笔长按 700ms** 打开（上游 `LONG_PRESS`）；指针移动/抬起取消。
+- **右键**由 `SemiGestureDetector.onSecondaryTapUp` 在**完整右键单击（抬起）时**打开，锚点为抬起位置（与浏览器 `contextmenu` 事件坐标一致；按住不放不打开）；菜单打开时再次右键：barrier 在按下时关闭旧菜单并触发 `onClickOutSide`/`onVisibleChange(false)`，抬起识别成功后重新锚定并重新打开、收起子菜单（上游 issue #2611 行为；统一采用 Windows/Chrome 抬起时机，不按平台分支）。
+- **触摸/手写笔长按 500ms** 由 `SemiGestureDetector.onLongPressStart` 打开，锚点为按下位置（上游 `LONG_PRESS` 为 700ms，本移植采用 Flutter 默认）；500ms 前移动超过滑动容差或抬起取消，鼠标左键长按不打开。
 - 根菜单定位：左上角 ≈ 指针 +2px（上游 `side: right, sideOffset: 2`），越界先翻转到指针对侧、再钳制到视口内 8px 边距（`semiPositionAtPoint`，`lib/src/overlay/semi_anchor_popup.dart`）。
 - 子菜单锚定父行矩形：LTR 贴行右缘、RTL 贴左缘、顶对齐（上游 `SubContent align: start`），越界翻边/钳制（`semiPositionAtRect`）。
 - 高度上限：菜单（含子菜单）高度钳制到 `视口高度 - 2×8px`，内容超出时菜单不越过窗口，而是内部滚动（见「溢出滚动」）。
 - 关闭：外部按下（菜单树矩形之外）、Escape、选中菜单项。`onClickOutSide` 只对"外部按下"触发。
-- 打开期间指针按下与触发器右键的竞争用 (pointer, timeStamp) claim 解耦（Radix `claimedLongPressEvents` 等价），与命中测试顺序无关。
+- 打开期间再次右键 trigger 按「先关闭旧菜单、抬起后由完整右键单击重新打开」处理（见上）；不再使用 (pointer, timeStamp) claim 解耦。
 
 ## 子菜单（Radix MenuSub 行为映射）
 
@@ -123,3 +123,5 @@ SemiContextMenu(
 - **position/zIndex 参数未移植**：Radix Content 的 `side/align` 由指针锚定语义取代；层叠由 Overlay 插入顺序决定（同 SemiDropdown 口径）。
 - **`className`/`style`/`getPopupContainer`/事件对象参数**：Flutter 无对应物，不移植。
 - **长按重开**：触摸长按期间菜单已打开时不重新锚定（外部按下先关闭，再次长按重开）；上游「新触摸先关闭」语义保留。
+- **长按时长**：上游 Radix `LONG_PRESS` 为 700ms；本移植使用 `SemiGestureDetector` 的 Flutter 默认 500ms；鼠标左键长按不触发（仅 touch/stylus）。
+- **右键时机**：上游 Web 的 `contextmenu` 事件随平台（Windows 抬起、macOS/Linux 按下）；本移植统一在完整右键单击抬起时打开并锚定在抬起点，不按平台分支。

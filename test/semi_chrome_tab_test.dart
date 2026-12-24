@@ -757,9 +757,8 @@ void main() {
         onTabActivate: (id) => activated = id,
       ),
     );
-    // Radix `ContextMenuTrigger` uses a 700ms touch long press (longer than
-    // the test framework's 600ms `longPress`), and the release must not
-    // activate the tab.
+    // The shared context-menu trigger uses SemiGestureDetector's Flutter
+    // long-press default, and the release must not activate the tab.
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(const ValueKey('semi-chrome-tab-t2'))),
     );

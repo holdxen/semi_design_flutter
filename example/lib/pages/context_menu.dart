@@ -9,7 +9,7 @@ class ContextMenuPage extends StatefulWidget {
 }
 
 class _ContextMenuPageState extends State<ContextMenuPage> {
-  String _status = '在触发区右键（触屏长按 700ms）展开菜单。';
+  String _status = '在触发区完整右键单击（触屏长按 500ms）展开菜单。';
   bool _showGrid = true;
   bool _snap = false;
   String _export = 'png';
@@ -55,7 +55,7 @@ class _ContextMenuPageState extends State<ContextMenuPage> {
         children: [
           _section('基础用法', [
             const SemiText(
-              '右键触发区在指针位置展开；触摸/手写笔长按 700ms 同样展开。',
+              '右键触发区在抬起位置展开；触摸/手写笔长按 500ms 同样展开。',
               type: SemiTextType.secondary,
             ),
             const SizedBox(height: 12),

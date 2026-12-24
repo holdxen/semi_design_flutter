@@ -11,13 +11,16 @@ import '../theme/semi_context_menu_theme.dart';
 import '../theme/semi_dropdown_theme_data.dart';
 import '../theme/semi_tooltip_theme.dart';
 import 'icon/semi_icons.dart';
+import 'semi_gesture_detector.dart';
 import 'semi_menu_nodes.dart';
 import 'semi_scroll_area.dart';
 import 'semi_menu_surface.dart';
 
-/// Radix `ContextMenuTrigger` touch/pen long-press timeout
-/// (`context-menu.tsx`, `LONG_PRESS`).
-const Duration kSemiContextMenuLongPressDelay = Duration(milliseconds: 700);
+/// Touch/pen long-press delay of the trigger, matching Flutter's
+/// [kLongPressTimeout] default. Radix `ContextMenuTrigger` uses 700ms
+/// (`context-menu.tsx`, `LONG_PRESS`); this port follows
+/// [SemiGestureDetector]'s Flutter gesture default instead.
+const Duration kSemiContextMenuLongPressDelay = kLongPressTimeout;
 
 /// Radix `MenuSub` hover-open delay (`menu.tsx`, `openTimerRef`).
 const Duration kSemiContextMenuSubmenuOpenDelay = Duration(milliseconds: 100);
@@ -36,9 +39,9 @@ const double kSemiContextMenuAnchorGap = 2;
 
 /// A right-click menu anchored at the pointer (Radix `@radix-ui/react-context-menu`).
 ///
-/// Wraps [child] as the trigger area: a secondary tap (or a
-/// [kSemiContextMenuLongPressDelay] long-press on touch/pen) opens the menu at
-/// the pointer position. The [nodes] model is shared with [SemiDropdown]
+/// Wraps [child] as the trigger area: a completed secondary tap (or a
+/// [kLongPressTimeout] long-press on touch/pen) opens the menu at the pointer
+/// position. The [nodes] model is shared with [SemiDropdown]
 /// (item/title/divider + checkbox/radio/submenu rows); visuals come from the
 /// SemiDropdown menu tokens. See docs/semi_context_menu.md for the behavior
 /// map and the difference list.
@@ -109,24 +112,6 @@ class SemiContextMenu extends StatefulWidget {
 
 class _SemiContextMenuState extends State<SemiContextMenu>
     with SingleTickerProviderStateMixin {
-  /// Radix `claimedLongPressEvents` equivalent: the trigger claims its
-  /// pointer-downs so the barrier's outside-press dismissal can never race the
-  /// trigger's own open/re-anchor (order-independent, see
-  /// [_handleBarrierDown]). Keyed by (pointer, timeStamp) because hit-test
-  /// entry transforms copy the event per listener — object identity is not
-  /// shared across the same physical press.
-  Duration? _claimedDownTime;
-  int _claimedDownPointer = -1;
-
-  bool _claimed(PointerDownEvent event) =>
-      _claimedDownTime == event.timeStamp &&
-      _claimedDownPointer == event.pointer;
-
-  void _claim(PointerDownEvent event) {
-    _claimedDownTime = event.timeStamp;
-    _claimedDownPointer = event.pointer;
-  }
-
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 150),
@@ -169,7 +154,6 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   String _typeaheadBuffer = '';
   Timer? _typeaheadTimer;
-  Timer? _longPressTimer;
   Timer? _subOpenTimer;
   Timer? _subCloseTimer;
   int _hoveredRowCount = 0;
@@ -257,11 +241,9 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   void _cancelTimers() {
     _typeaheadTimer?.cancel();
-    _longPressTimer?.cancel();
     _subOpenTimer?.cancel();
     _subCloseTimer?.cancel();
     _typeaheadTimer = null;
-    _longPressTimer = null;
     _subOpenTimer = null;
     _subCloseTimer = null;
   }
@@ -396,38 +378,15 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   // -- trigger gestures -----------------------------------------------------
 
-  void _handlePointerDown(PointerDownEvent event) {
-    if (!widget.enabled) return;
-    final secondary = event.buttons & kSecondaryMouseButton != 0;
-    final touchLike =
-        event.kind == PointerDeviceKind.touch ||
-        event.kind == PointerDeviceKind.stylus;
-    if (secondary) {
-      _claim(event);
-      _longPressTimer?.cancel();
-      _requestShow(event.position);
-      return;
-    }
-    if (touchLike && widget.longPressEnabled) {
-      _longPressTimer?.cancel();
-      final start = event.position;
-      _longPressTimer = Timer(kSemiContextMenuLongPressDelay, () {
-        if (!mounted) return;
-        _requestShow(start);
-      });
-    }
+  void _handleSecondaryTapUp(TapUpDetails details) {
+    // The secondary tap is only reported after winning the arena on pointer-up.
+    // Anchor at the release point, matching the browser's `contextmenu` event
+    // coordinates on platforms that open the menu on mouse-up.
+    _requestShow(details.globalPosition);
   }
 
-  void _handleBarrierDown(PointerDownEvent event) {
-    if (_claimed(event)) return;
-    // Deferred one microtask: a trigger claiming this press may run after us
-    // in the same dispatch; the microtask sees the final claim state, so
-    // open/re-anchor always wins over dismissal regardless of hit-test order.
-    scheduleMicrotask(() {
-      if (!mounted) return;
-      if (_claimed(event)) return;
-      _requestHide(outside: true);
-    });
+  void _handleLongPressStart(LongPressStartDetails details) {
+    _requestShow(details.globalPosition);
   }
 
   // -- level helpers --------------------------------------------------------
@@ -789,7 +748,7 @@ class _SemiContextMenuState extends State<SemiContextMenu>
             clipBehavior: Clip.none,
             children: [
               SemiMenuBarrier(
-                onDismiss: _handleBarrierDown,
+                onDismiss: (_) => _requestHide(outside: true),
                 exemptRects: _exemptRects,
               ),
               for (final level in _levels) _buildLevel(theme, level),
@@ -1067,13 +1026,22 @@ class _SemiContextMenuState extends State<SemiContextMenu>
 
   @override
   Widget build(BuildContext context) {
-    return Listener(
+    final enabled = widget.enabled;
+    return SemiGestureDetector(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: _handlePointerDown,
-      onPointerMove: (_) => _longPressTimer?.cancel(),
-      onPointerUp: (_) => _longPressTimer?.cancel(),
-      onPointerCancel: (_) => _longPressTimer?.cancel(),
-      child: KeyedSubtree(key: _triggerKey, child: widget.child),
+      supportedDevices: const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.stylus,
+      },
+      onLongPressStart: enabled && widget.longPressEnabled
+          ? _handleLongPressStart
+          : null,
+      child: SemiGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onSecondaryTapUp: enabled ? _handleSecondaryTapUp : null,
+        child: KeyedSubtree(key: _triggerKey, child: widget.child),
+      ),
     );
   }
 }

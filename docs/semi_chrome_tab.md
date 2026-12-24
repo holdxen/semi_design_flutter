@@ -78,7 +78,7 @@ class SemiChromeTabReorderInfo {
 - **关闭动画**：按 Chromium `TabContainer::StartRemoveTabAnimation` 实现。关闭的标签保留在布局中，与剩余标签一起在 200ms `easeOut` 内动画：它收缩到插入点（本移植为零宽；Chromium 为 overlap 约 18px），剩余标签同时移动到排除该标签后的 ideal bounds。`onTabClose` 在动画结束后触发，父级移除标签后不会再有二次重排。不做整 tab 的透明度/scale 淡出；宽度变窄时图标/关闭按钮隐藏、标题裁剪。
 - **进入/插入动画**：按 Chromium `TabContainer::StartInsertTabAnimation` 实现。新标签从插入点（前一个标签的当前右边缘）以 0 宽度出现，与后续标签和加号槽一起在 200ms `easeOut` 内过渡到目标 bounds；不做整 tab 的透明度/scale 淡入。本移植的标签相邻、没有 tab overlap，因此起始宽度为 0；Chromium 用 overlap（约 18px）作为起始宽度。极窄时图标和关闭按钮按可用宽度隐藏，对应 Chromium 在宽度为 0 时隐藏 title 并裁剪内容。
 - **拖拽**：拖起时源标签 45% 透明；目标标签按指针位于其左/右半区显示 2px accent 指示线，松手发 `onTabReorder`。
-- **右键菜单**：由共享组件 `SemiContextMenu` 承载（SemiDropdown 菜单模型 + 菜单 token），close / closeRight / closeOthers / closeLeft 四行，close 行下方保留上游的分组分隔线。右键在指针位置打开（越界先翻转再钳制到视口 8px 内），打开期间再次右键会重新锚定并收起子菜单；点击外部、Esc、选中行关闭。长按 700ms（`kSemiContextMenuLongPressDelay`）等同右键，长按释放不会激活标签。
+- **右键菜单**：由共享组件 `SemiContextMenu` 承载（SemiDropdown 菜单模型 + 菜单 token），close / closeRight / closeOthers / closeLeft 四行，close 行下方保留上游的分组分隔线。完整右键单击抬起后在抬起位置打开（越界先翻转再钳制到视口 8px 内），打开期间再次右键会先关闭旧菜单，抬起后重新锚定并重新打开；点击外部、Esc、选中行关闭。长按 500ms（`kSemiContextMenuLongPressDelay`，Flutter 默认）等同右键，长按释放不会激活标签。
 - **分组菜单**：触发器 30×30；下拉 210px、右对齐、顶部偏移 34px；行悬停时右侧出现重命名/删除按钮；当前分组 accent + 600。
 - **溢出**：滚动按钮 overlay 在左右两端（36px）；悬停列出该侧被裁掉的标签，点击即激活；滚轮在标签栏上转为横向滚动。
 - **活动标签可见**：`activeTabId` 变化或标签集变化后，按“最近边缘”滚动到可见区，并预留圆角和控制按钮宽度。
@@ -170,7 +170,7 @@ SemiChromeTabTheme(
 - `icon` 是 `Widget`；不解析 `favicon.url`、不请求 `/favicon.ico`（包内无网络层）。图片可用 `Image.network`，失败时由调用方处理。
 - 拖拽反馈是 Flutter 叠层里绘制的标签幽灵，不是浏览器的拖拽快照。
 - 右键菜单复用共享组件 `SemiContextMenu`（Flutter Overlay + 外部按下/Esc 关闭），不再自绘 `.tab-context-menu`；宽度改成菜单内容的 intrinsic 宽度（上游固定 172px），表面、行高、字体与 `SemiDropdown` 菜单一致，因此与上游 `.tab-context-menu` 的 CSS 外观存在差异。
-- 触控端没有 hover，长按标签（700ms）等同右键（打开批量关闭菜单）；这是移动端降级，上游 Web Component 只有 `contextmenu`。长按释放不会激活标签。
+- 触控端没有 hover，长按标签（500ms）等同右键（打开批量关闭菜单）；这是移动端降级，上游 Web Component 只有 `contextmenu`。长按释放不会激活标签。
 - tooltip 在标签间移动时的 `left 140ms` 过渡未移植（字段仍保留）；位置会直接跳转。
 - tooltip 浮层由 `SemiTooltip` 承载（`popupBare` 裸弹层，气泡仍用 `chromeTabsTooltip*` 主题自绘，无箭头、无出入场动效）；展示时机（进入即显、120ms 关闭延迟、气泡悬停续显）与外观保持不变。
 - 分组菜单使用组件外层 `DefaultTextStyle`（上游继承页面字体而非 `--chrome-tabs-font`）；右键菜单改用 `SemiContextMenu`，文字与行高取自 Semi 菜单 token。

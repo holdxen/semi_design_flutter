@@ -53,6 +53,7 @@ SemiContextMenu _menu({
   required Widget child,
   bool closeOnEsc = true,
   bool enabled = true,
+  bool longPressEnabled = true,
   bool? visible,
   ValueChanged<bool>? onVisibleChange,
   VoidCallback? onClickOutSide,
@@ -62,6 +63,7 @@ SemiContextMenu _menu({
   motion: false,
   closeOnEsc: closeOnEsc,
   enabled: enabled,
+  longPressEnabled: longPressEnabled,
   visible: visible,
   onVisibleChange: onVisibleChange,
   onClickOutSide: onClickOutSide,
@@ -95,6 +97,50 @@ void main() {
       );
     });
 
+    testWidgets('right-click opens only after the secondary tap completes', (
+      tester,
+    ) async {
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
+      );
+      final gesture = await tester.startGesture(
+        const Offset(150, 120),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      // Holding the secondary button is not enough: no recognizer opens the
+      // menu before the tap wins on pointer-up.
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.byType(SemiMenuSurface), findsNothing);
+      // The anchor is the release point, matching the browser's contextmenu
+      // event location when the menu opens on mouse-up.
+      await gesture.moveBy(const Offset(4, 4));
+      await gesture.up();
+      await _settle(tester);
+      expect(find.byType(SemiMenuSurface), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(156, 126),
+      );
+    });
+
+    testWidgets('a secondary drag does not open the menu', (tester) async {
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
+      );
+      final gesture = await tester.startGesture(
+        const Offset(150, 120),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await gesture.moveBy(const Offset(20, 20));
+      await gesture.up();
+      await _settle(tester);
+      expect(find.byType(SemiMenuSurface), findsNothing);
+    });
+
     testWidgets('the menu flips and clamps near the viewport edge', (
       tester,
     ) async {
@@ -120,6 +166,37 @@ void main() {
       expect(find.byType(SemiMenuSurface), findsOneWidget);
       final rect = tester.getRect(find.byType(SemiMenuSurface));
       expect(rect.topLeft, const Offset(302, 202));
+    });
+
+    testWidgets('re-anchoring dismisses the old menu before reopening it', (
+      tester,
+    ) async {
+      final changes = <bool>[];
+      var outside = 0;
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(
+          _menu(
+            nodes: _basicNodes(hits),
+            onVisibleChange: changes.add,
+            onClickOutSide: () => outside++,
+            child: _trigger(),
+          ),
+        ),
+      );
+      await _rightClickAt(tester, const Offset(150, 120));
+      expect(changes, [true]);
+      // The barrier still sees the second secondary press as a press outside
+      // the old menu: it dismisses on down, then the completed tap re-anchors
+      // and reopens the menu on up. This mirrors the browser/Radix flow.
+      await _rightClickAt(tester, const Offset(300, 200));
+      expect(changes, [true, false, true]);
+      expect(outside, 1);
+      expect(find.byType(SemiMenuSurface), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(SemiMenuSurface)).topLeft,
+        const Offset(302, 202),
+      );
     });
 
     testWidgets('an outside press closes the menu and reports it', (
@@ -186,7 +263,7 @@ void main() {
       expect(find.byType(SemiMenuSurface), findsNothing);
     });
 
-    testWidgets('the touch long-press opens the menu after 700ms', (
+    testWidgets('touch long-press opens the menu after Flutter\'s 500ms', (
       tester,
     ) async {
       final hits = <String>[];
@@ -197,13 +274,75 @@ void main() {
         const Offset(150, 120),
         kind: PointerDeviceKind.touch,
       );
-      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(
+        kSemiContextMenuLongPressDelay - const Duration(milliseconds: 1),
+      );
+      expect(find.byType(SemiMenuSurface), findsNothing);
+      await tester.pump(const Duration(milliseconds: 1));
       await _settle(tester);
       expect(find.byType(SemiMenuSurface), findsOneWidget);
       expect(
         tester.getRect(find.byType(SemiMenuSurface)).topLeft,
         const Offset(152, 122),
       );
+      await gesture.up();
+    });
+
+    testWidgets('small finger drift within the long-press slop still opens', (
+      tester,
+    ) async {
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
+      );
+      final gesture = await tester.startGesture(
+        const Offset(150, 120),
+        kind: PointerDeviceKind.touch,
+      );
+      await gesture.moveBy(const Offset(4, 4));
+      await tester.pump(kSemiContextMenuLongPressDelay);
+      await _settle(tester);
+      expect(find.byType(SemiMenuSurface), findsOneWidget);
+      await gesture.up();
+    });
+
+    testWidgets('holding the primary mouse button never opens the menu', (
+      tester,
+    ) async {
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(_menu(nodes: _basicNodes(hits), child: _trigger())),
+      );
+      final gesture = await tester.startGesture(
+        const Offset(150, 120),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(kSemiContextMenuLongPressDelay);
+      await _settle(tester);
+      expect(find.byType(SemiMenuSurface), findsNothing);
+      await gesture.up();
+    });
+
+    testWidgets('longPressEnabled false disables touch long-press', (
+      tester,
+    ) async {
+      final hits = <String>[];
+      await tester.pumpWidget(
+        _app(
+          _menu(
+            nodes: _basicNodes(hits),
+            longPressEnabled: false,
+            child: _trigger(),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        const Offset(150, 120),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(kSemiContextMenuLongPressDelay);
+      await _settle(tester);
+      expect(find.byType(SemiMenuSurface), findsNothing);
       await gesture.up();
     });
 
