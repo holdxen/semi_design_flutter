@@ -6,6 +6,7 @@
 // assertNotIn + docs （上游未消费） marks.
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -74,6 +75,18 @@ Future<void> setHosted(WidgetTester tester, Widget child) async {
 
 SemiResolvedUploadThemeData resolvedUpload() =>
     const SemiUploadThemeData().resolve(const SemiThemeData.light());
+
+Future<void> pumpUploadApp(WidgetTester tester, Widget child) async {
+  await tester.binding.setSurfaceSize(const Size(1200, 1200));
+  await tester.pumpWidget(
+    SemiApp(
+      theme: const SemiThemeData.light(),
+      debugShowCheckedModeBanner: false,
+      home: Center(child: child),
+    ),
+  );
+  await tester.pump();
+}
 
 /// Send Ctrl+V (or Meta+V with [meta]) through the hardware keyboard.
 Future<void> pressCtrlV(WidgetTester tester, {bool meta = false}) async {
@@ -1247,6 +1260,81 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('picture add is a keyboard-focusable button: Tab, Enter, '
+        'Space key-up, disabled loses focus and activation', (tester) async {
+      final semantics = tester.ensureSemantics();
+      var opens = 0;
+      var picks = 0;
+      Widget upload({bool disabled = false}) => SemiUpload(
+        listType: SemiUploadListType.picture,
+        disabled: disabled,
+        onOpenFileDialog: () => opens++,
+        onPickFiles: () async {
+          picks++;
+          return const [];
+        },
+        onRequest: (_) {},
+      );
+
+      await pumpUploadApp(tester, upload());
+      final add = find.byKey(SemiUpload.triggerKey);
+
+      // Enabled add card exposes an enabled button role.
+      var node = tester.getSemantics(add);
+      expect(node.flagsCollection.isButton, isTrue);
+      expect(node.flagsCollection.isEnabled, Tristate.isTrue);
+
+      // Tab reaches the add card, and Enter activates exactly once.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(opens, 1);
+      expect(picks, 1);
+
+      // Space activates on key-up only (key-down handled without activating).
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(opens, 1);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(opens, 2);
+      expect(picks, 2);
+      // Hold/repeat does not re-trigger; a full press still activates once.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(opens, 2);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(opens, 3);
+
+      // Pointer activation stays a single call (no GestureDetector double).
+      await tester.tap(add);
+      await tester.pump();
+      expect(opens, 4);
+
+      // Disabled: semantics is disabled, cannot request focus, and neither
+      // Tab nor keyboard activation triggers the picker.
+      await pumpUploadApp(tester, upload(disabled: true));
+      await tester.pump();
+      final addFocus = tester.widget<Focus>(
+        find.descendant(of: add, matching: find.byType(Focus)).first,
+      );
+      expect(addFocus.canRequestFocus, isFalse);
+      node = tester.getSemantics(add);
+      expect(node.flagsCollection.isButton, isTrue);
+      expect(node.flagsCollection.isEnabled, Tristate.isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(opens, 4);
+      expect(picks, 4);
+      semantics.dispose();
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('drag area renders texts, tips and disables cleanly', (
       tester,
     ) async {
@@ -1698,6 +1786,124 @@ void main() {
       await settle(tester);
       expect(changes, 0);
       expect(requests, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('paste: a pending read error is dropped after disabled or '
+        'addOnPasting off (token invalidated on unbind)', (tester) async {
+      for (final mode in ['disabled', 'addOnPasting']) {
+        final pending = Completer<List<SemiUploadFile>>();
+        final errors = <Object?>[];
+        var reads = 0;
+        SemiUpload build({bool disabled = false, bool addOnPasting = true}) =>
+            SemiUpload(
+              addOnPasting: addOnPasting,
+              disabled: disabled,
+              onPasteFiles: () {
+                reads++;
+                return pending.future;
+              },
+              onPickFiles: () async => const [],
+              onRequest: (_) {},
+              onPastingError: errors.add,
+              children: const Text('trigger'),
+            );
+
+        await pumpStableHost(tester, build());
+        await pressCtrlV(tester);
+        expect(reads, 1, reason: mode);
+        await setHosted(
+          tester,
+          mode == 'disabled'
+              ? build(disabled: true)
+              : build(addOnPasting: false),
+        );
+        pending.completeError(StateError('late clipboard error: $mode'));
+        await settle(tester);
+        expect(errors, isEmpty, reason: mode);
+        expect(tester.takeException(), isNull, reason: mode);
+      }
+    });
+
+    testWidgets('paste: overlapping reads only let the latest generation '
+        'upload; stale success is dropped', (tester) async {
+      final reads = <Completer<List<SemiUploadFile>>>[];
+      final changes = <SemiUploadChangeInfo>[];
+      var requests = 0;
+      await pumpStableHost(
+        tester,
+        SemiUpload(
+          addOnPasting: true,
+          onPasteFiles: () {
+            final pending = Completer<List<SemiUploadFile>>();
+            reads.add(pending);
+            return pending.future;
+          },
+          onPickFiles: () async => const [],
+          onRequest: (_) => requests++,
+          onChange: changes.add,
+          children: const Text('trigger'),
+        ),
+      );
+
+      await pressCtrlV(tester);
+      await pressCtrlV(tester);
+      expect(reads, hasLength(2));
+
+      reads[0].complete(
+        const [SemiUploadFile(uid: 'stale', name: 'stale.png', size: 10)],
+      );
+      await settle(tester);
+      expect(changes, isEmpty);
+      expect(requests, 0);
+      expect(find.text('stale.png'), findsNothing);
+
+      reads[1].complete(
+        const [SemiUploadFile(uid: 'latest', name: 'latest.png', size: 10)],
+      );
+      await settle(tester);
+      expect(changes, isNotEmpty);
+      expect(
+        changes.every((change) => change.currentFile?.name == 'latest.png'),
+        isTrue,
+      );
+      expect(changes.last.currentFile?.name, 'latest.png');
+      expect(requests, 1);
+      expect(find.text('latest.png'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('paste: a stale overlapping read error is ignored, only the '
+        'latest error reaches onPastingError', (tester) async {
+      final reads = <Completer<List<SemiUploadFile>>>[];
+      final errors = <Object?>[];
+      await pumpStableHost(
+        tester,
+        SemiUpload(
+          addOnPasting: true,
+          onPasteFiles: () {
+            final pending = Completer<List<SemiUploadFile>>();
+            reads.add(pending);
+            return pending.future;
+          },
+          onPickFiles: () async => const [],
+          onRequest: (_) {},
+          onPastingError: errors.add,
+          children: const Text('trigger'),
+        ),
+      );
+
+      await pressCtrlV(tester);
+      await pressCtrlV(tester);
+      expect(reads, hasLength(2));
+      reads[0].completeError(StateError('stale denied'));
+      await settle(tester);
+      expect(errors, isEmpty);
+
+      reads[1].completeError(StateError('latest denied'));
+      await settle(tester);
+      expect(errors, hasLength(1));
+      expect(errors.single, isA<StateError>());
       expect(tester.takeException(), isNull);
     });
 

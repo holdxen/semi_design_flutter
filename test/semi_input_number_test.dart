@@ -409,6 +409,77 @@ void main() {
       expect(inputText(tester), '1');
     });
 
+    testWidgets('exponent step from 1e-300 reaches 2e-300 (v2.106.0)', (
+      tester,
+    ) async {
+      final numbers = <num>[];
+      await tester.pumpWidget(
+        _app(
+          SemiInputNumber(
+            initialValue: 1e-300,
+            min: 0,
+            max: 3e-300,
+            step: 1e-300,
+            onNumberChange: numbers.add,
+          ),
+        ),
+      );
+      expect(inputText(tester), '1e-300');
+      await tester.tap(find.byType(EditableText));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(inputText(tester), '2e-300');
+      expect(numbers, [2e-300]);
+    });
+
+    testWidgets('huge exponent step does not overflow to Infinity (v2.106.0)', (
+      tester,
+    ) async {
+      final numbers = <num>[];
+      await tester.pumpWidget(
+        _app(
+          SemiInputNumber(
+            initialValue: 1e307,
+            step: 1e-7,
+            onNumberChange: numbers.add,
+          ),
+        ),
+      );
+      expect(inputText(tester), '1e+307');
+      await tester.tap(find.byType(EditableText));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(inputText(tester), '1e+307');
+      // The value did not change, so the number channel stays silent.
+      expect(numbers, isEmpty);
+    });
+
+    testWidgets(
+      'step past MAX_SAFE_INTEGER falls back to direct plus (v2.106.0)',
+      (tester) async {
+        final numbers = <num>[];
+        await tester.pumpWidget(
+          _app(
+            SemiInputNumber(
+              initialValue: 12345.6789,
+              step: 123456789012345,
+              onNumberChange: numbers.add,
+            ),
+          ),
+        );
+        await tester.tap(find.byType(EditableText));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump();
+        // The old scaled Math.round path produced ...690.69; JS direct plus
+        // (`12345.6789 + 123456789012345`) is ...690.67.
+        expect(inputText(tester), '123456789024690.67');
+        expect(numbers, [123456789024690.67]);
+      },
+    );
+
     testWidgets('the step result rounds to precision (up)', (tester) async {
       await tester.pumpWidget(
         _app(SemiInputNumber(initialValue: 0, step: 2.25, precision: 1)),

@@ -670,31 +670,169 @@ void main() {
       expect(log, [0.5]);
     });
 
-    testWidgets('step snap is relative to 0 (min=5 step=10 -> 10)', (
+    testWidgets(
+      'step snap counts from min (min=5 step=10, tap near 16 -> 15)',
+      (tester) async {
+        // ★ foundation.ts:352-355 (v2.106.0): the grid is min + n * step, so a
+        // pointer value near 16 snaps to 15 (not the old 0-relative grid's 20).
+        final log = <Object?>[];
+        await tester.pumpWidget(
+          host(
+            boxed(
+              SemiSlider(
+                min: 5,
+                max: 100,
+                step: 10,
+                defaultValue: 5,
+                onChanged: log.add,
+              ),
+            ),
+          ),
+        );
+        await tester.tapAt(
+          Offset(
+            valueToX(tester, 16, min: 5, max: 100),
+            tester.getRect(rail()).center.dy,
+          ),
+        );
+        await tester.pump();
+        expect(log, [15.0]);
+      },
+    );
+
+    testWidgets('outPutValue keeps min decimals (min=0.25 step=0.1 ArrowUp)', (
       tester,
     ) async {
-      // ★ foundation.ts:349-351: `value = (v / step).round() * step` on the
-      // 0-relative grid, then clamp — 5.95 snaps to 10 (not to a 5+10 grid
-      // point like 15).
+      // foundation.ts:424-458 (v2.106.0): decimals = max(step, min) — an
+      // ArrowUp from 0.25 yields 0.35 instead of rounding to 0.4.
       final log = <Object?>[];
       await tester.pumpWidget(
         host(
           boxed(
             SemiSlider(
-              min: 5,
-              max: 100,
-              step: 10,
-              defaultValue: 5,
+              min: 0.25,
+              max: 1,
+              step: 0.1,
+              defaultValue: 0.25,
+              onChanged: log.add,
+            ),
+          ),
+        ),
+      );
+      await focusHandle(tester, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(log, [0.35]);
+    });
+
+    testWidgets('step=1 also snaps from min (no step-1 special case)', (
+      tester,
+    ) async {
+      // foundation.ts:352-355 (v2.106.0) removed the old `step != 1` guard:
+      // min=0.25 step=1 taps near 1.2 snap to 1.25, not round to 1.0.
+      final log = <Object?>[];
+      await tester.pumpWidget(
+        host(
+          boxed(
+            SemiSlider(
+              min: 0.25,
+              max: 10,
+              step: 1,
+              defaultValue: 0.25,
               onChanged: log.add,
             ),
           ),
         ),
       );
       await tester.tapAt(
-        Offset(valueToX(tester, 6), tester.getRect(rail()).center.dy),
+        Offset(
+          valueToX(tester, 1.2, min: 0.25, max: 10),
+          tester.getRect(rail()).center.dy,
+        ),
       );
       await tester.pump();
-      expect(log, [10.0]);
+      expect(log, [1.25]);
+    });
+
+    testWidgets('exact max is preserved: End with max=3.75 step=0.1', (
+      tester,
+    ) async {
+      final log = <Object?>[];
+      await tester.pumpWidget(
+        host(
+          boxed(
+            SemiSlider(
+              min: 0,
+              max: 3.75,
+              step: 0.1,
+              defaultValue: 0,
+              onChanged: log.add,
+            ),
+          ),
+        ),
+      );
+      await focusHandle(tester, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pump();
+      expect(log, [3.75]);
+    });
+
+    testWidgets('dragging to the right clamps rounded output to max', (
+      tester,
+    ) async {
+      final log = <Object?>[];
+      await tester.pumpWidget(
+        host(
+          boxed(
+            SemiSlider(
+              min: 0,
+              max: 3.75,
+              step: 0.1,
+              defaultValue: 3,
+              onChanged: log.add,
+            ),
+          ),
+        ),
+      );
+      final c = tester.getCenter(handle(0));
+      final gesture = await startMouse(tester);
+      await gesture.moveTo(c);
+      await gesture.down(c);
+      await gesture.moveTo(Offset(tester.getRect(rail()).right + 30, c.dy));
+      await gesture.up();
+      await tester.pump();
+      expect(log.last, 3.75);
+    });
+
+    testWidgets('range max endpoint clamps to the exact frozen max', (
+      tester,
+    ) async {
+      final log = <Object?>[];
+      await tester.pumpWidget(
+        host(
+          boxed(
+            SemiSlider(
+              range: true,
+              min: 0,
+              max: 3.75,
+              step: 0.1,
+              defaultValue: [0.0, 0.5],
+              onChanged: log.add,
+            ),
+          ),
+        ),
+      );
+      final c = tester.getCenter(handle(1));
+      final gesture = await startMouse(tester);
+      await gesture.moveTo(c);
+      await gesture.down(c);
+      await gesture.moveTo(Offset(tester.getRect(rail()).right + 30, c.dy));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(log, [
+        [0.0, 3.75],
+      ]);
     });
 
     testWidgets('range onChange output is sorted ascending', (tester) async {
@@ -1915,6 +2053,63 @@ void main() {
         ),
       );
       expect(disabledNode.flagsCollection.isEnabled, ui.Tristate.isFalse);
+    });
+
+    testWidgets('semantics: validation, label and hint reach both handles', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          boxed(
+            SemiSlider(
+              range: true,
+              value: [20.0, 80.0],
+              validateStatus: SemiInputStatus.error,
+              semanticsLabel: 'level',
+              semanticsHint: 'must be higher',
+            ),
+          ),
+        ),
+      );
+      for (final i in [0, 1]) {
+        final semantics = tester.widget<Semantics>(
+          find.descendant(
+            of: handle(i),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.slider == true,
+            ),
+          ),
+        );
+        expect(semantics.properties.label, 'level');
+        expect(semantics.properties.hint, 'must be higher');
+        expect(
+          semantics.properties.validationResult,
+          ui.SemanticsValidationResult.invalid,
+        );
+      }
+      await tester.pumpWidget(
+        host(
+          boxed(
+            const SemiSlider(
+              value: 30.0,
+              validateStatus: SemiInputStatus.success,
+              semanticsLabel: 'level',
+            ),
+          ),
+        ),
+      );
+      final success = tester.widget<Semantics>(
+        find.descendant(
+          of: handle(0),
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.slider == true,
+          ),
+        ),
+      );
+      expect(
+        success.properties.validationResult,
+        ui.SemanticsValidationResult.valid,
+      );
     });
   });
 

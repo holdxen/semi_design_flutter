@@ -27,9 +27,9 @@ config 为全局缺省（上游 `Toast.config` + semiGlobal 覆盖语义）：nu
 
 ### 计时与更新
 
-- 每条独立计时（toastFoundation）：`duration*1000` ms 后关闭并回调 `onClose`；`duration: 0` 仅手动关。悬停（`onMouseEnter={this.clearCloseTimer}`/`onMouseLeave={this.startCloseTimer}`）暂停计时、离开**全量重启**（非续时，同上游 `startCloseTimer_()`）。
-- 同 id 重复调用：原地替换配置并 `restartCloseTimer()`（toastListFoundation `Reused instances need new timers, including same-id replacements before the next render.`）；离场中复出按新实例处理（新进场动画）。
-- `close(id)` 标记离场 → 离场动画结束裁剪（上游仅 leave onAnimationEnd 清理）；`onClose` 在关闭发起时回调（上游 `notifyWrapperToRemove` + `notifyClose`）。`destroyAll()` 清列表与宿主、不回调 `onClose`。
+- 每条独立计时（toastFoundation）：`duration*1000` ms 后关闭并回调 `onClose`；`duration: 0` 仅手动关。悬停（`onMouseEnter={this.clearCloseTimer}`/`onMouseLeave={this.startCloseTimer}`）暂停计时、离开**全量重启**（非续时，同上游 `startCloseTimer_()`）。**离场后（v2.106.0 的 `_closed` guard）悬停/离开不再启动新计时**；`prune` 时取消条目 timer，timer 回调还校验同一实例，旧 timer 不会误关后来同 id 的新 toast。
+- 同 id 重复调用：原地替换配置并 `restartCloseTimer()`（toastListFoundation `Reused instances need new timers, including same-id replacements before the next render.`）。**离场中同 id 复出**（v2.106.0）：复用同一个 `_ToastItem`（GlobalObjectKey 保留视图 State）和原槽位，`leaving` 复位、重开完整计时；`didUpdateWidget` 把离场动画打断并从 0 接回进场动画。旧离场动画的 dismissed 回调/延迟任务用 generation 作废，不会裁剪复出后的 toast；其它 pending leave 保持原位。
+- `close(id)` 标记离场 → 离场动画结束裁剪（上游仅 leave onAnimationEnd 清理）；`onClose` 在关闭发起时回调一次/代（上游 `notifyWrapperToRemove` + `notifyClose`，离场中重复 `close(id)` 不再触发）。`destroyAll()` 清列表与宿主、不回调 `onClose`。
 - `static pendingToasts`（挂载前 pending 队列）无对应——show 即入库。
 
 ### 视觉
@@ -149,8 +149,6 @@ rtl.scss `text-align: right` + text 边距互换（两侧同值 12，no-op）→
 - **icon**：上游对 SemiIcon 克隆 `size: 'large'`/className → `Widget?` 原样渲染（不强制尺寸）。
 - **onClose**：上游 `() => void` 相同；`close(e)` 的 `e.stopPropagation()` 不适用（Flutter 无冒泡）。
 - **pendingToasts**：上游挂载前 pending 队列 → show 即入库（宿主惰性创建）。
-- **离场中同 id 复出**：上游 Set 去重渲染语义含混 → 按新实例处理（新进场动画）。
-- **离场动画位置**：上游把 removedItems 渲染在列表末尾（离场条目瞬移到列表底部淡出、存活条目立刻补位）→ 本实现离场条目原位淡出、动画结束裁剪后存活条目补位（补位语义一致，无空位残留）。
 - **break-word**：CSS `word-wrap`/`overflow-wrap` → Flutter 软换行 + ConstrainedBox 尺寸约束（超长单词断行细节依平台文本布局）。
 - **`className`/`style` 未移植**（外层布局承担）。
 - **主题解析**：带 `context` 调用时快照（含本地 `SemiToastTheme` patch）；缺省宿主构建时随环境主题（SemiModal `_resolveTheme` 先例）。

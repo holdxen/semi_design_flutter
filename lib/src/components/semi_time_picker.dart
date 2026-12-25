@@ -301,19 +301,30 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
       oldWidget.controller?._detach(this);
       widget.controller?._attach(this);
     }
-    // ★释放控制（value 非空→空）保留最后显示值（semi_rating 先例）；进入控制
-    // 或受控值/格式变化时重建内部状态（foundation.refreshProps）。
+    // ★释放控制（value 非空→空）保留最后显示值（semi_rating 先例）；受控值 /
+    // type 变化重新解析 props（foundation.refreshProps），仅 format/use12Hours
+    // 变化则把「已解析的 state.value」重新格式化。
     // ★defaultValue 仅初值语义（上游 React 同款——getInitialState 只跑一次），
     // 不进重建条件：范围的内联 List 字面量每次重建都是新实例（恒等比较不等），
     // 若参与重建会把已选值回滚到种子（TimePickerPage 实测）。
     final released = oldWidget.value != null && widget.value == null;
-    if (!released &&
-        (oldWidget.value != widget.value ||
-            oldWidget.type != widget.type ||
-            oldWidget.format != widget.format ||
-            oldWidget.use12Hours != widget.use12Hours)) {
-      _initFromProps();
-      _repositionKey = Object();
+    final valueOrTypeChanged =
+        oldWidget.value != widget.value || oldWidget.type != widget.type;
+    final formatChanged =
+        oldWidget.format != widget.format ||
+        oldWidget.use12Hours != widget.use12Hours;
+    if (!released) {
+      if (valueOrTypeChanged) {
+        _initFromProps();
+        _repositionKey = Object();
+      } else if (formatChanged) {
+        // 上游 componentDidUpdate：
+        // `refreshProps({ value: this.state.value })`——传的是已解析的
+        // Date[]，不能拿原始 String seed 用新 format 重新解析（例如
+        // `HH:mm:ss` → `HH:mm` 会把 `'10:20:30'` 解析失败并清空）。
+        _refreshFormattedValue();
+        _repositionKey = Object();
+      }
     }
     if (oldWidget.open != widget.open) {
       // Upstream componentDidUpdate: a controlled `open` drives the panel.
@@ -357,8 +368,10 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
   bool get _showMinute => _formatToken.contains('mm');
   bool get _showSecond => _formatToken.contains('ss');
 
-  List<DateTime?> get _effectiveValue =>
-      widget.value != null ? _normalizeValue(widget.value).$1 : _value;
+  /// 当前解析值：`_value` 同时承载受控与未受控状态（上游 `state.value`）。
+  /// 受控值/type 变化在 `didUpdateWidget` 里重建；format/use12Hours 变化只
+  /// 重新格式化它，避免对原始 String 按新 format 再解析一次。
+  List<DateTime?> get _effectiveValue => _value;
 
   String get _display {
     if (_inputValue != null) return _inputValue!;
@@ -478,6 +491,16 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
     } else {
       apply();
     }
+  }
+
+  /// `refreshProps({ value: this.state.value })`（TimePicker.tsx
+  /// componentDidUpdate 的 format/use12Hours 分支）：保留已解析值，用新的
+  /// format 重算显示文本；不触发 onChange，也不重新解析原始 String seed。
+  void _refreshFormattedValue() {
+    setState(() {
+      _inputValue = null;
+      _invalid = _isDisabledAny(_value);
+    });
   }
 
   /// foundation.ts:162-165：`const isAM = [true, false]; parsedValues.map(...)`
@@ -694,6 +717,9 @@ class _SemiTimePickerState extends State<SemiTimePicker> {
   /// `handlePanelChange`（foundation.ts:206-240）+ `Combobox.onItemChange`
   /// （Combobox.tsx:135-174）：按列选中/切 AM/PM 后落值（受控只回传）。
   void _handleSelect(int index, _ColumnType type, int value) {
+    // 上游 handlePanelChange 顶部 `if (this.getProp('disabled')) return;`：
+    // 已打开/离场中的面板在 picker 变成 disabled 后仍可能收到点击。
+    if (widget.disabled) return;
     final base = _panelDate(index);
     var hour = base.hour;
     var minute = base.minute;

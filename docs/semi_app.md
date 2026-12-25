@@ -34,7 +34,7 @@ SemiApp(
 
 ### 本地化数据
 
-`lib/src/localization/semi_locale_data.dart` 由 `tool/generate_localizations.py` 生成：上游 `@douyinfe/semi-ui@2.105.2` 的 `packages/semi-ui/locale/source` 提供 57 个语言包的组件文案；上游没有对应 key 的移植专用文案（Form 校验、无障碍 label、ChromeTab 的 12 条）维护在 `tool/localization/seed.py`（zh 基线 + en 回退）与 `tool/localization/chrome_tab_strings.json`（其余语言的 ChromeTab 翻译）。修改翻译后重新生成：
+`lib/src/localization/semi_locale_data.dart` 由 `tool/generate_localizations.py` 生成：上游 `@douyinfe/semi-ui@2.106.0` 的 `packages/semi-ui/locale/source` 提供 57 个语言包的组件文案；上游没有对应 key 的移植专用文案（Form 校验、无障碍 label、ChromeTab 的 12 条）维护在 `tool/localization/seed.py`（zh 基线 + en 回退）与 `tool/localization/chrome_tab_strings.json`（其余语言的 ChromeTab 翻译）。修改翻译后重新生成：
 
 ```bash
 python3 tool/generate_localizations.py            # 自动下载并缓存上游包

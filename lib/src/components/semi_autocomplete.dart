@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -220,6 +222,18 @@ class SemiAutoComplete extends StatefulWidget {
 }
 
 class _SemiAutoCompleteState extends State<SemiAutoComplete> {
+  /// Stable per-State identity for the semantics relationships below. Multiple
+  /// AutoComplete instances can share one semantics tree, so their identifiers
+  /// must not collide.
+  static int _nextSemanticsInstance = 0;
+  late final String _semanticsInstance =
+      'semi-autocomplete-${_nextSemanticsInstance++}';
+
+  String get _inputSemanticsIdentifier => '$_semanticsInstance-input';
+  String get _listboxSemanticsIdentifier => '$_semanticsInstance-listbox';
+  String _optionSemanticsIdentifier(int index) =>
+      '$_semanticsInstance-option-$index';
+
   late TextEditingController _controller;
   late bool _ownsController;
   late FocusNode _focusNode;
@@ -373,6 +387,22 @@ class _SemiAutoCompleteState extends State<SemiAutoComplete> {
     for (final option in widget.data)
       if (option.show) option,
   ];
+
+  /// The listbox-ish node only exists while the panel actually shows options.
+  /// Loading, empty data and a closed panel must not leave a dangling
+  /// `controlsNodes` relationship.
+  bool get _showsOptionList =>
+      _open && !widget.loading && _visibleOptions.isNotEmpty;
+
+  Set<String>? get _controlsNodeIdentifiers {
+    if (!_showsOptionList) return null;
+    final identifiers = <String>{_listboxSemanticsIdentifier};
+    final visible = _visibleOptions;
+    if (_focusIndex >= 0 && _focusIndex < visible.length) {
+      identifiers.add(_optionSemanticsIdentifier(_focusIndex));
+    }
+    return identifiers;
+  }
 
   // -- panel open/close ------------------------------------------------------
 
@@ -639,25 +669,36 @@ class _SemiAutoCompleteState extends State<SemiAutoComplete> {
           canRequestFocus: false,
           skipTraversal: true,
           onKeyEvent: _handleKey,
-          child: SemiInput(
-            value: widget.value != null ? _resolveDisplay(widget.value!) : null,
-            controller: _controller,
-            focusNode: _focusNode,
-            size: widget.size,
-            validateStatus: widget.validateStatus,
-            disabled: widget.disabled,
-            placeholder: widget.placeholder,
-            prefix: widget.prefix,
-            suffix: widget.suffix,
-            insetLabel: widget.insetLabel,
-            showClear: widget.showClear,
-            clearIcon: widget.clearIcon,
-            onChanged: _handleTextChanged,
-            onEnterPress: _handleEnterPress,
-            onClear: widget.onClear,
-            onFocusChange: widget.onFocusChange,
-            onBlur: widget.onBlur,
-            semanticsLabel: widget.semanticsLabel,
+          // Extend SemiInput's existing textField semantics node with the
+          // combobox state. `SemanticsRole.comboBox` itself is unusable on the
+          // installed Flutter SDK: its `_DebugSemanticsRoleChecks` branch is
+          // marked `_unimplemented` and throws on the first semantics update.
+          // The textField flag + expanded + controlsNodes/identifier carry the
+          // useful combobox information without breaking debug builds.
+          child: Semantics(
+            identifier: _inputSemanticsIdentifier,
+            expanded: _open,
+            controlsNodes: _controlsNodeIdentifiers,
+            child: SemiInput(
+              value: widget.value != null ? _resolveDisplay(widget.value!) : null,
+              controller: _controller,
+              focusNode: _focusNode,
+              size: widget.size,
+              validateStatus: widget.validateStatus,
+              disabled: widget.disabled,
+              placeholder: widget.placeholder,
+              prefix: widget.prefix,
+              suffix: widget.suffix,
+              insetLabel: widget.insetLabel,
+              showClear: widget.showClear,
+              clearIcon: widget.clearIcon,
+              onChanged: _handleTextChanged,
+              onEnterPress: _handleEnterPress,
+              onClear: widget.onClear,
+              onFocusChange: widget.onFocusChange,
+              onBlur: widget.onBlur,
+              semanticsLabel: widget.semanticsLabel,
+            ),
           ),
         ),
       ),
@@ -690,39 +731,46 @@ class _SemiAutoCompleteState extends State<SemiAutoComplete> {
       body = widget.emptyContent ?? const SizedBox.shrink();
     } else {
       final visible = _visibleOptions;
-      body = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Invisible width floor: rows fill the recorded input width even
-          // when the option texts are narrower (upstream block rows).
-          if (_panelMinWidth != null)
-            SizedBox(width: _panelMinWidth, height: 0),
-          for (final (index, option) in visible.indexed)
-            Padding(
-              padding: EdgeInsetsDirectional.only(
-                top: index == 0
-                    ? theme.spacingAutoCompleteOptionFirstMarginTop
-                    : 0,
-                bottom: index == visible.length - 1
-                    ? theme.spacingAutoCompleteOptionLastMarginBottom
-                    : 0,
-              ),
-              child: KeyedSubtree(
-                key: _optionKeys.putIfAbsent(index, () => GlobalKey()),
-                child: _AutoCompleteOptionView(
-                  option: option,
-                  focused: _focusIndex == index,
-                  selected: _isSelected(option),
-                  inputText: _inputText,
-                  renderItem: widget.renderItem,
-                  theme: theme,
-                  onTap: option.disabled ? null : () => _handleSelect(option),
-                  onHover: () => _handleOptionHover(index),
+      body = Semantics(
+        container: true,
+        explicitChildNodes: true,
+        role: SemanticsRole.list,
+        identifier: _listboxSemanticsIdentifier,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Invisible width floor: rows fill the recorded input width even
+            // when the option texts are narrower (upstream block rows).
+            if (_panelMinWidth != null)
+              SizedBox(width: _panelMinWidth, height: 0),
+            for (final (index, option) in visible.indexed)
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  top: index == 0
+                      ? theme.spacingAutoCompleteOptionFirstMarginTop
+                      : 0,
+                  bottom: index == visible.length - 1
+                      ? theme.spacingAutoCompleteOptionLastMarginBottom
+                      : 0,
+                ),
+                child: KeyedSubtree(
+                  key: _optionKeys.putIfAbsent(index, () => GlobalKey()),
+                  child: _AutoCompleteOptionView(
+                    option: option,
+                    focused: _focusIndex == index,
+                    selected: _isSelected(option),
+                    inputText: _inputText,
+                    renderItem: widget.renderItem,
+                    theme: theme,
+                    semanticsIdentifier: _optionSemanticsIdentifier(index),
+                    onTap: option.disabled ? null : () => _handleSelect(option),
+                    onHover: () => _handleOptionHover(index),
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       );
     }
     return ConstrainedBox(
@@ -783,6 +831,7 @@ class _AutoCompleteOptionView extends StatefulWidget {
     required this.inputText,
     required this.renderItem,
     required this.theme,
+    required this.semanticsIdentifier,
     required this.onTap,
     required this.onHover,
   });
@@ -793,6 +842,7 @@ class _AutoCompleteOptionView extends StatefulWidget {
   final String inputText;
   final Widget Function(SemiAutoCompleteOption)? renderItem;
   final SemiResolvedAutoCompleteThemeData theme;
+  final String semanticsIdentifier;
 
   /// Null when disabled (upstream drops the click on disabled rows).
   final VoidCallback? onTap;
@@ -910,6 +960,8 @@ class _AutoCompleteOptionViewState extends State<_AutoCompleteOptionView> {
       container: true,
       enabled: !option.disabled,
       selected: widget.selected,
+      focused: widget.focused ? true : null,
+      identifier: widget.semanticsIdentifier,
       child: box,
     );
   }

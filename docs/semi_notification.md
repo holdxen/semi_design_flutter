@@ -18,7 +18,7 @@ type `SemiNotificationType`（normal/info/success/warning/error；`default` 是 
 
 - 挂载即 `restartCloseTimer` 族：`duration` 有效则排自动关闭计时（秒→ms）；`Duration.zero` 固定（上游 falsy `duration`）。
 - 悬停（`onMouseEnter`）清计时；离开（`onMouseLeave`）`!isClosing` 守卫恢复（closeLifecycle：leaving 时离开不再触发 onClose）。挂载即 isClosing 不排计时；isClosing 撤销后 `restartCloseTimer`。
-- 关闭钮：`onCloseClick(id)` 先行 → `notifyWrapperToRemove`（宿主移除）+ `notifyClose`（`onClose`）；`e.stopPropagation()` 不适用（Flutter 无冒泡，按钮手势不透传父级）。计时器关闭不触发 onCloseClick。
+- 关闭钮：`onCloseClick(id)` 先行 → `notifyWrapperToRemove`（宿主移除）+ `notifyClose`（`onClose`）；`e.stopPropagation()` 不适用（Flutter 无冒泡，按钮手势不透传父级）。计时器关闭不触发 onCloseClick。离场期关闭钮仍挂载但再次点击被忽略——`isClosing` 与组件本地 `_closing` 双重守卫，覆盖宿主重建 `isClosing` 之前的同帧二次点击；同 id 离场中复出（新代通知）会重置本地 `_closing`。`_closing` 同时阻止离场期悬停移出重启计时。
 - `SemiNotification.close(id)` 列表级静默移除（含 leave 动画）——不触发 onClose/onCloseClick（上游 removeNotice 语义）。
 - `destroyAll()` 瞬时卸载宿主（上游 microtask 卸 wrapper——leave 动画不播、无回调）。
 

@@ -3,6 +3,7 @@
 // live in the widget's `_FormMetrics` / call sites. ★0 死变量.
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show SemanticsValidationResult;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -693,6 +694,52 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.getTouched('level'), isTrue);
     });
+
+    testWidgets(
+      'Form.Slider exposes invalid validationResult and error/help hint',
+      (tester) async {
+        final controller = SemiFormController();
+        await pumpHost(
+          tester,
+          SemiForm(
+            controller: controller,
+            child: Column(
+              children: [
+                SemiFormSlider(
+                  field: 'level',
+                  label: '等级',
+                  rules: const [
+                    SemiFormFieldRule(required: true, message: '请选择等级'),
+                  ],
+                  helpText: const Text('等级范围 0 到 100'),
+                ),
+              ],
+            ),
+          ),
+        );
+        await expectLater(
+          controller.validate(fields: ['level']),
+          throwsA(isA<Map>()),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('请选择等级'), findsOneWidget);
+        final semantics = tester.widget<Semantics>(
+          find.descendant(
+            of: find.byKey(SemiSlider.handleKey(0)),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.slider == true,
+            ),
+          ),
+        );
+        expect(
+          semantics.properties.validationResult,
+          SemanticsValidationResult.invalid,
+        );
+        expect(semantics.properties.label, '等级');
+        expect(semantics.properties.hint, contains('请选择等级'));
+        expect(semantics.properties.hint, contains('等级范围 0 到 100'));
+      },
+    );
 
     testWidgets('blur trigger defers validation until blur', (tester) async {
       final controller = SemiFormController();

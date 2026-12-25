@@ -1523,6 +1523,51 @@ void main() {
       expect(log.single.itemKey, 0);
       expect(selectedFlag(tester, 'Zero'), isTrue);
     });
+
+    testWidgets('numeric SubNav itemKey matches the String form in '
+        'selectedKeys; item rows stay strict', (tester) async {
+      // Upstream #4100 / SubNav.tsx:142-148；数字来自 URL/storage 时
+      // selectedKeys 可能是字符串。Sub 标题按 includes(itemKey) ||
+      // includes(String(itemKey)) 判断；普通 item 行仍严格 includes。
+      final cases = <(Object, List<Object>, bool)>[
+        (1, const <Object>['1'], true),
+        (1, const <Object>[1], true),
+        ('1', const <Object>['1'], true),
+        (0, const <Object>['0'], true),
+        (1, const <Object>['2'], false),
+      ];
+      for (final (itemKey, selectedKeys, selected) in cases) {
+        await pumpHost(
+          tester,
+          nav(
+            items: <Object>[
+              SemiNavigationItem(
+                itemKey: itemKey,
+                text: 'Parent',
+                items: const <Object>[
+                  SemiNavigationItem(itemKey: 'child', text: 'Child'),
+                ],
+              ),
+            ],
+            selectedKeys: selectedKeys,
+            subNavMotion: false,
+          ),
+        );
+        expect(
+          selectedFlag(tester, 'Parent'),
+          selected,
+          reason: 'itemKey=$itemKey selectedKeys=$selectedKeys',
+        );
+      }
+      await pumpHost(
+        tester,
+        nav(
+          items: const <Object>[SemiNavigationItem(itemKey: 2, text: 'Two')],
+          selectedKeys: const <Object>['2'],
+        ),
+      );
+      expect(selectedFlag(tester, 'Two'), isFalse);
+    });
   });
 
   group('open state and Sub', () {
@@ -1562,6 +1607,92 @@ void main() {
       // foundation.ts:174-188 getWillOpenKeys: auto-expanded ancestors
       expect(find.text('ChildA'), findsOneWidget);
       expect(selectedFlag(tester, 'ChildA'), isTrue);
+    });
+
+    testWidgets('items change keeps a manually closed default submenu closed '
+        'unless a selected key is newly resolved', (tester) async {
+      var items = nestedItems();
+      late StateSetter rebuild;
+      // host()/pumpHost() 会 UniqueKey 重挂载 State；这里必须原地重建，
+      // 才会走到 SemiNavigation.didUpdateWidget。
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return nav(
+              items: items,
+              defaultSelectedKeys: const <Object>['a'],
+              subNavMotion: false,
+            );
+          },
+        ),
+      );
+      expect(find.text('ChildA'), findsOneWidget);
+
+      await tester.tap(find.text('Sub1'));
+      await tester.pumpAndSettle();
+      expect(find.text('ChildA'), findsNothing);
+
+      // 新 List 身份、内容相同：旧 itemKeysMap 已解析过 'a'，不得重开。
+      rebuild(() => items = nestedItems());
+      await tester.pump();
+      expect(find.text('ChildA'), findsNothing);
+    });
+
+    testWidgets('late-loaded items still auto-open the parent of a '
+        'default-selected key', (tester) async {
+      var items = const <Object>[];
+      late StateSetter rebuild;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return nav(
+              items: items,
+              defaultSelectedKeys: const <Object>['a'],
+              subNavMotion: false,
+            );
+          },
+        ),
+      );
+      expect(find.text('ChildA'), findsNothing);
+
+      // 'a' 上一轮未解析、这一轮新出现在 itemKeysMap → newlyResolvedSelectedKeys。
+      rebuild(() => items = nestedItems());
+      await tester.pump();
+      expect(find.text('ChildA'), findsOneWidget);
+      expect(selectedFlag(tester, 'ChildA'), isTrue);
+    });
+
+    testWidgets('controlled selectedKeys change still opens ancestors', (
+      tester,
+    ) async {
+      final items = nestedItems();
+      var selectedKeys = const <Object>[];
+      late StateSetter rebuild;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return nav(
+              items: items,
+              selectedKeys: selectedKeys,
+              subNavMotion: false,
+            );
+          },
+        ),
+      );
+      expect(find.text('ChildB'), findsNothing);
+
+      rebuild(() {
+        selectedKeys = const <Object>['b'];
+      });
+      await tester.pump();
+      expect(find.text('ChildB'), findsOneWidget);
+      expect(selectedFlag(tester, 'ChildB'), isTrue);
     });
 
     testWidgets('openKeys is controlled only in vertical non-collapsed mode', (

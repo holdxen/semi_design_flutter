@@ -167,11 +167,17 @@ class SemiNotificationNotice extends StatefulWidget {
 class _SemiNotificationNoticeState extends State<SemiNotificationNotice> {
   Timer? _timer;
 
+  /// 本地关闭标记（上游 notice.tsx `_closing`）：关闭钮触发后、宿主把
+  /// `isClosing: true` 重建回来之前，`widget.isClosing` 仍是旧值；没有它
+  /// 同一帧内的第二次点击会重复调用 onCloseClick/onClose。
+  bool _closing = false;
+
   @override
   void initState() {
     super.initState();
     // notificationFoundation.ts init：`_startCloseTimer()`——挂载即退出
     // （isClosing）不排计时（closeLifecycle 语义）。
+    _closing = widget.isClosing;
     if (!widget.isClosing) _startTimer();
   }
 
@@ -180,13 +186,17 @@ class _SemiNotificationNoticeState extends State<SemiNotificationNotice> {
     super.didUpdateWidget(oldWidget);
     if (widget.isClosing != oldWidget.isClosing) {
       if (widget.isClosing) {
+        _closing = true;
         _clearCloseTimer();
       } else {
+        _closing = false;
         restartCloseTimer();
       }
     } else if (widget.updateSeq != oldWidget.updateSeq) {
       // 上游 ref 回调：`appliedUpdates` 命中后 `restartCloseTimer()`——
       // 每次 update() 恰好一次（entrance 结束的重渲染不再触发）。
+      // 同 id 更新/离场中复出是一代新通知，清掉上一代的本地关闭标记。
+      if (!widget.isClosing) _closing = false;
       restartCloseTimer();
     }
   }
@@ -214,7 +224,11 @@ class _SemiNotificationNoticeState extends State<SemiNotificationNotice> {
   void _startTimer() {
     // 上游 `_startCloseTimer`：`duration && isNumber(duration)`——0 不排
     // 计时（测试以 `duration: 0` 固定通知）。
-    if (widget.duration <= Duration.zero) return;
+    // 上游 startCloseTimer_ 的 `_closed` 守卫：关闭已发起（即使宿主尚未
+    // 重建 isClosing）就不再排计时，离场期悬停移出也不能复活它。
+    if (widget.isClosing || _closing || widget.duration <= Duration.zero) {
+      return;
+    }
     _timer = Timer(widget.duration, _autoClose);
   }
 
@@ -229,6 +243,10 @@ class _SemiNotificationNoticeState extends State<SemiNotificationNotice> {
     // notice.tsx close：`props.onCloseClick(props.id)` 先行，再
     // foundation.close(e)（`e.stopPropagation()`——Flutter 无冒泡，按钮
     // 手势不透传父级 GestureDetector）。
+    // 离场期关闭钮仍可命中：`isClosing` 或本地 `_closing` 只看一次回调。
+    if (widget.isClosing || _closing) return;
+    _closing = true;
+    _clearCloseTimer();
     widget.onCloseClick?.call(widget.id);
     widget.onRemove?.call();
     widget.onClose?.call();
@@ -446,7 +464,7 @@ class _SemiNotificationNoticeState extends State<SemiNotificationNotice> {
         onEnter: (_) => _clearCloseTimer(),
         // `onMouseLeave`：`startCloseTimer`（`!isClosing` 守卫恢复计时）。
         onExit: (_) {
-          if (!widget.isClosing) restartCloseTimer();
+          if (!widget.isClosing && !_closing) restartCloseTimer();
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,

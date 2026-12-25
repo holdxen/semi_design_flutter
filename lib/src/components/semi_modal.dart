@@ -25,6 +25,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -759,7 +760,7 @@ class SemiModal extends StatefulWidget {
       motion: motion,
       afterClose: afterClose,
       onMask: () => state.handleMask(),
-      builder: (dragOffset) => state.build(dragOffset),
+      builder: (dragOffset, visible) => state.build(dragOffset, visible),
     );
     state = _ConfirmState(
       type: type,
@@ -812,10 +813,17 @@ class SemiModal extends StatefulWidget {
     required bool motion,
     required VoidCallback? afterClose,
     required VoidCallback onMask,
-    required Widget Function(ValueNotifier<Offset> dragOffset) builder,
+    required Widget Function(
+      ValueNotifier<Offset> dragOffset,
+      ValueListenable<bool> visible,
+    )
+    builder,
   }) {
     final t = theme;
     if (region == null) {
+      // 每次入库一对[可见信号]：隐藏开始即置 false，内容盒里的焦点会话
+      // 立刻停用 Esc/焦点，不必等关闭动画结束卸载。
+      final visible = ValueNotifier<bool>(true);
       unawaited(() async {
         // 拖拽位移挪到动画/缩放层之外：内容盒拖出原布局盒后，只有最外层的
         // 命中测试不再按内容盒尺寸裁剪（`RenderTransform.hitTest` 自身不做
@@ -862,10 +870,10 @@ class SemiModal extends StatefulWidget {
                   )
                 : null,
             builder: (_) => motion
-                ? builder(dragOffset)
+                ? builder(dragOffset, visible)
                 : _ModalDragTranslate(
                     dragOffset: dragOffset,
-                    child: builder(dragOffset),
+                    child: builder(dragOffset, visible),
                   ),
           );
         } finally {
@@ -873,8 +881,9 @@ class SemiModal extends StatefulWidget {
         }
         afterClose?.call();
       }());
-      return _EngineHost(tag, controller);
+      return _EngineHost(tag, controller, visible);
     }
+    final visible = ValueNotifier<bool>(true);
     final key = GlobalKey<_RegionModalLayerState>();
     late final _RegionModalLayer layer;
     layer = _RegionModalLayer(
@@ -884,10 +893,10 @@ class SemiModal extends StatefulWidget {
       mask: mask,
       motion: motion,
       onMask: onMask,
-      builder: builder,
+      builder: (dragOffset) => builder(dragOffset, visible),
     );
     region._insert(layer);
-    return _RegionHost(region, layer, key, afterClose);
+    return _RegionHost(region, layer, key, afterClose, visible);
   }
 
   @override
@@ -904,26 +913,38 @@ abstract class _ModalHost {
 }
 
 class _EngineHost implements _ModalHost {
-  _EngineHost(this._tag, this._controller);
+  _EngineHost(this._tag, this._controller, this._visible);
 
   final String _tag;
   final SmartDialogController _controller;
+  final ValueNotifier<bool> _visible;
 
   @override
   void refresh() => _controller.refresh();
 
   @override
-  Future<void> dismiss({bool force = false}) =>
-      SmartDialog.dismiss<void>(tag: _tag, force: force);
+  Future<void> dismiss({bool force = false}) {
+    // 上游 7cc5e4c03：visible=false 即 destroy 键盘监听/还焦点，不等离场
+    // 动画卸载。先通知内容盒，再交给引擎播关闭动画。
+    _visible.value = false;
+    return SmartDialog.dismiss<void>(tag: _tag, force: force);
+  }
 }
 
 class _RegionHost implements _ModalHost {
-  _RegionHost(this._region, this._layer, this._key, this._afterClose);
+  _RegionHost(
+    this._region,
+    this._layer,
+    this._key,
+    this._afterClose,
+    this._visible,
+  );
 
   final _SemiModalRegionState _region;
   final _RegionModalLayer _layer;
   final GlobalKey<_RegionModalLayerState> _key;
   final VoidCallback? _afterClose;
+  final ValueNotifier<bool> _visible;
   bool _closed = false;
 
   @override
@@ -934,6 +955,7 @@ class _RegionHost implements _ModalHost {
   Future<void> dismiss({bool force = false}) async {
     if (_closed) return;
     _closed = true;
+    _visible.value = false;
     if (!force) {
       // 关闭动画后卸层（层在中途被卸载时落空即出）。
       try {
@@ -1289,7 +1311,10 @@ class _SemiModalState extends State<SemiModal> {
     super.dispose();
   }
 
-  Widget _buildContent(ValueNotifier<Offset> dragOffset) {
+  Widget _buildContent(
+    ValueNotifier<Offset> dragOffset,
+    ValueListenable<bool> visible,
+  ) {
     final content = _ModalContent(
       config: _ModalConfig.fromWidget(widget),
       onClose: () {
@@ -1300,6 +1325,7 @@ class _SemiModalState extends State<SemiModal> {
       confirmLoading: widget.confirmLoading ?? _okPending,
       cancelLoading: widget.cancelLoading ?? _cancelPending,
       dragOffset: dragOffset,
+      visible: visible,
     );
     final wrapped = widget.modalRender?.call(content) ?? content;
     return wrapped;
@@ -1366,7 +1392,10 @@ class _ConfirmState {
     await host.dismiss();
   }
 
-  Widget build(ValueNotifier<Offset> dragOffset) => _ModalContent(
+  Widget build(
+    ValueNotifier<Offset> dragOffset,
+    ValueListenable<bool> visible,
+  ) => _ModalContent(
     config: config,
     type: type,
     onClose: handleCancel,
@@ -1375,6 +1404,7 @@ class _ConfirmState {
     confirmLoading: confirmPending,
     cancelLoading: cancelPending,
     dragOffset: dragOffset,
+    visible: visible,
   );
 }
 
@@ -1516,6 +1546,7 @@ class _ModalContent extends StatefulWidget {
     this.type,
     required this.confirmLoading,
     required this.cancelLoading,
+    required this.visible,
   });
 
   final _ModalConfig config;
@@ -1528,6 +1559,10 @@ class _ModalContent extends StatefulWidget {
   final SemiModalConfirmType? type;
   final bool confirmLoading;
   final bool cancelLoading;
+
+  /// `visible` 的 Flutter 形态：内容盒随离场动画仍挂载时，焦点会话据此
+  /// 立即停用 Esc 并归还焦点（上游 ModalContent 的 `visible` prop）。
+  final ValueListenable<bool> visible;
 
   @override
   State<_ModalContent> createState() => _ModalContentState();
@@ -1939,6 +1974,7 @@ class _ModalContentState extends State<_ModalContent> {
       zRank: zRank,
       closeOnEsc: config.closeOnEsc == true,
       onEscape: onClose,
+      visible: widget.visible,
       child: Semantics(container: true, child: placed),
     );
   }
@@ -2082,6 +2118,7 @@ class _ModalFocusSession extends StatefulWidget {
     required this.zRank,
     required this.closeOnEsc,
     required this.onEscape,
+    required this.visible,
     required this.child,
   });
 
@@ -2098,6 +2135,10 @@ class _ModalFocusSession extends StatefulWidget {
 
   /// Esc 按下时的动作（旧实现调 `onClose`）。
   final VoidCallback onEscape;
+
+  /// 弹层是否仍可见。隐藏开始即为 false（内容盒可能还在播离场动画）：
+  /// 焦点会话立即停用键盘、让出焦点，并退出顶层仲裁。
+  final ValueListenable<bool> visible;
 
   final Widget child;
 
@@ -2122,14 +2163,107 @@ class _ModalFocusSessionState extends State<_ModalFocusSession> {
   /// 当前是否是全局最上层。由 [_ModalFocusArbiter] 的回调刷新。
   bool _active = false;
 
+  /// 当前是否可见（监听 [widget.visible]）。与 [_active] 分开：隐藏后
+  /// 立即失活，不等离场动画结束 dispose。
+  bool _visible = true;
+  bool _registered = false;
+
   @override
   void initState() {
     super.initState();
     _scopeNode.addListener(_handleFocusChange);
-    _active = _ModalFocusArbiter.register(this);
+    _visible = widget.visible.value;
+    widget.visible.addListener(_handleVisibleChanged);
+    if (_visible) {
+      _active = _ModalFocusArbiter.register(this);
+      _registered = true;
+      if (_active) {
+        _rememberPreviousFocus();
+        _scheduleFocus();
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _ModalFocusSession oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.visible, widget.visible)) {
+      oldWidget.visible.removeListener(_handleVisibleChanged);
+      widget.visible.addListener(_handleVisibleChanged);
+      _applyVisible(widget.visible.value);
+    }
+  }
+
+  /// 隐藏开始（宿主在启动离场动画前置 `visible.value = false`）——
+  /// 上游 ModalContent 在 visible false 当刻 `foundation.destroy()`：
+  /// 停止键盘处理、退出焦点栈、还焦点给上一层/页面。旧实现在整个离场
+  /// 动画期仍持有 Esc 与焦点，直到 dispose 才释放。
+  void _handleVisibleChanged() {
+    if (!mounted) return;
+    _applyVisible(widget.visible.value);
+  }
+
+  void _applyVisible(bool visible) {
+    if (visible == _visible) return;
+    _visible = visible;
+    if (visible) {
+      _registerAndActivate();
+    } else {
+      _deactivateForHide();
+    }
+    _markNeedsBuildSafely();
+  }
+
+  void _registerAndActivate() {
+    if (!_registered) {
+      _registered = true;
+      _active = _ModalFocusArbiter.register(this);
+    } else {
+      _active = _ModalFocusArbiter.isTop(this);
+    }
     if (_active) {
       _rememberPreviousFocus();
       _scheduleFocus();
+    }
+  }
+
+  void _deactivateForHide() {
+    if (_registered) {
+      _registered = false;
+      _ModalFocusArbiter.unregister(this);
+    }
+    _active = false;
+    _restorePreviousFocus();
+  }
+
+  /// 隐藏/卸载共用的还焦点逻辑。隐藏时调用后把 [_hadFocus] 清零，避免
+  /// 动画结束真正 dispose 又还一次（可能抢走新弹层的焦点）。
+  void _restorePreviousFocus() {
+    final previous = _previousFocus;
+    final wasFocused = _hadFocus;
+    _hadFocus = false;
+    if (!wasFocused) return;
+    _scopeNode.unfocus(disposition: UnfocusDisposition.scope);
+    if (previous != null &&
+        previous.context != null &&
+        previous.context!.mounted &&
+        previous.canRequestFocus) {
+      previous.requestFocus();
+    }
+  }
+
+  /// visible 信号可能来自 build/布局期（如 dispose 强关）——树锁定阶段
+  /// 不能直接 setState，推迟到 post-frame；逻辑字段已同步生效，Esc 守卫
+  /// 不依赖这一帧重建。
+  void _markNeedsBuildSafely() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
     }
   }
 
@@ -2138,6 +2272,7 @@ class _ModalFocusSessionState extends State<_ModalFocusSession> {
     if (!mounted) {
       return;
     }
+    if (!_visible) return;
     final active = _ModalFocusArbiter.isTop(this);
     if (active == _active) {
       return;
@@ -2152,7 +2287,7 @@ class _ModalFocusSessionState extends State<_ModalFocusSession> {
 
   void _handleFocusChange() {
     if (mounted) {
-      _hadFocus = _scopeNode.hasFocus;
+      _hadFocus = _visible && _scopeNode.hasFocus;
     }
   }
 
@@ -2163,7 +2298,10 @@ class _ModalFocusSessionState extends State<_ModalFocusSession> {
     // 显示时若本层仍是全局顶层，把焦点要回来——否则 Esc/Tab 会落到页面
     // 或别的标签上。`TickerMode` 是 inherited widget，显示/隐藏切换会走到
     // 这里；没有 TickerMode 祖先时 `of` 返回 true，不影响首帧激活。
-    if (TickerMode.valuesOf(context).enabled &&
+    if (_visible &&
+        _registered &&
+        _active &&
+        TickerMode.valuesOf(context).enabled &&
         _ModalFocusArbiter.isTop(this) &&
         !_scopeNode.hasFocus) {
       _scheduleFocus();
@@ -2184,7 +2322,10 @@ class _ModalFocusSessionState extends State<_ModalFocusSession> {
     _activationScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _activationScheduled = false;
-      if (!mounted || !_ModalFocusArbiter.isTop(this)) {
+      if (!mounted || !_visible || !_registered || !_active) {
+        return;
+      }
+      if (!_ModalFocusArbiter.isTop(this)) {
         return;
       }
       if (!_scopeNode.canRequestFocus) {
@@ -2197,7 +2338,9 @@ class _ModalFocusSessionState extends State<_ModalFocusSession> {
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent &&
+    if (_visible &&
+        _active &&
+        event is KeyDownEvent &&
         widget.closeOnEsc &&
         event.logicalKey == LogicalKeyboardKey.escape) {
       widget.onEscape();
@@ -2208,8 +2351,12 @@ class _ModalFocusSessionState extends State<_ModalFocusSession> {
 
   @override
   void dispose() {
+    widget.visible.removeListener(_handleVisibleChanged);
     _scopeNode.removeListener(_handleFocusChange);
-    _ModalFocusArbiter.unregister(this);
+    if (_registered) {
+      _registered = false;
+      _ModalFocusArbiter.unregister(this);
+    }
     final previous = _previousFocus;
     // 只有本层确实拿到过焦点、且之前的焦点还活着时才还焦点；否则（例如本层
     // 被新顶层盖住后又被程序关闭）焦点应留给新的顶层。
@@ -2226,10 +2373,11 @@ class _ModalFocusSessionState extends State<_ModalFocusSession> {
 
   @override
   Widget build(BuildContext context) {
+    final enabled = _active && _visible;
     return ExcludeSemantics(
-      excluding: !_active,
+      excluding: !enabled,
       child: ExcludeFocus(
-        excluding: !_active,
+        excluding: !enabled,
         child: FocusScope(
           node: _scopeNode,
           onKeyEvent: _handleKey,

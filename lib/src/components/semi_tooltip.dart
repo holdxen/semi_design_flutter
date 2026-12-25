@@ -281,6 +281,24 @@ class _SemiTooltipState extends State<SemiTooltip>
   /// never gains focus from pointer input on its own).
   final FocusNode _focusNode = FocusNode();
 
+  /// Whether the trigger subtree already owns a traversal stop. A wrapper that
+  /// also entered traversal would add a second Tab stop around things like
+  /// SemiCheckbox / SemiCopyable's button. Probed after the frame because the
+  /// descendants are only in the focus tree after the child has been hosted.
+  bool _hasFocusableDescendant = false;
+  bool _focusProbeScheduled = false;
+
+  /// Triggers whose wrapper is intentionally focusable when the child itself
+  /// is not (upstream Tooltip clones the child with `tabIndex` 0). Hover and
+  /// custom tooltips must not turn their target into an extra focus target.
+  bool get _wrapperMayOwnFocusTarget =>
+      widget.trigger == SemiTooltipTrigger.click ||
+      widget.trigger == SemiTooltipTrigger.contextMenu ||
+      widget.trigger == SemiTooltipTrigger.focus;
+
+  bool get _wrapperOwnsFocusTarget =>
+      _wrapperMayOwnFocusTarget && !_hasFocusableDescendant;
+
   bool get _isControlled => widget.visible != null;
 
   bool get _effectiveVisible => _isControlled ? widget.visible! : _visible;
@@ -388,6 +406,19 @@ class _SemiTooltipState extends State<SemiTooltip>
       if (!_disposed) fn();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _scheduleFocusTraversalProbe() {
+    if (!_wrapperMayOwnFocusTarget || _focusProbeScheduled) return;
+    _focusProbeScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focusProbeScheduled = false;
+      if (_disposed || !mounted) return;
+      final has = _focusNode.traversalDescendants.isNotEmpty;
+      if (has != _hasFocusableDescendant) {
+        setState(() => _hasFocusableDescendant = has);
+      }
+    });
   }
 
   @override
@@ -745,6 +776,13 @@ class _SemiTooltipState extends State<SemiTooltip>
                             // the focus chain of content inside the overlay
                             // never passes through the trigger node.
                             child: Focus(
+                              // Popup content may contain real focus targets
+                              // (menu items, buttons). This listener only exists
+                              // to receive their bubbled Escape events, so it
+                              // must not add a traversal stop or semantics node.
+                              canRequestFocus: false,
+                              skipTraversal: true,
+                              includeSemantics: false,
                               onKeyEvent: _handleKeyEvent,
                               child: SemiTooltipPopup(
                                 key: _popupKey,
@@ -875,8 +913,15 @@ class _SemiTooltipState extends State<SemiTooltip>
       case SemiTooltipTrigger.custom:
         break;
     }
+    final wrapperOwnsFocus = _wrapperOwnsFocusTarget;
     child = Focus(
       focusNode: _focusNode,
+      // Hover/custom wrappers and wrappers around an independently focusable
+      // child only listen for focus changes and bubble key events. Keep the
+      // node reachable programmatically (click/requestFocus + Esc) but out of
+      // Tab traversal and out of the focusable semantics tree.
+      skipTraversal: !wrapperOwnsFocus,
+      includeSemantics: wrapperOwnsFocus,
       onKeyEvent: _handleKeyEvent,
       onFocusChange:
           widget.trigger == SemiTooltipTrigger.hover ||
@@ -885,6 +930,7 @@ class _SemiTooltipState extends State<SemiTooltip>
           : null,
       child: child,
     );
+    if (_wrapperMayOwnFocusTarget) _scheduleFocusTraversalProbe();
     if (widget.trigger == SemiTooltipTrigger.hover) {
       // `onPointerHover` 只随真实指针移动触发（合成 enter 无 hover 事件），
       // 对齐 web mouseenter：收起侧边栏后光标不动不闪「展开侧边栏」。

@@ -513,6 +513,88 @@ void main() {
       expect(find.byType(SemiButton), findsNothing);
     });
 
+    testWidgets('关闭钮离场期再次点击只通知一次（重建前本地 guard）', (tester) async {
+      await pumpHost(tester);
+      var clicks = 0;
+      var closed = 0;
+      SemiNotification.info(
+        id: 'close-once',
+        title: 'close once',
+        duration: Duration.zero,
+        onCloseClick: (_) => clicks++,
+        onClose: () => closed++,
+      );
+      await pumpOpen(tester);
+      await settleEnter(tester);
+
+      final closeButton = find.byType(SemiButton);
+      expect(closeButton, findsOneWidget);
+      // 同一帧内第二次点击：宿主 setState 还没重建，widget.isClosing 仍为
+      // false，只能靠组件本地的 _closing 标记挡住。
+      await tester.tap(closeButton);
+      await tester.tap(closeButton);
+      expect(clicks, 1);
+      expect(closed, 1);
+
+      // 宿主重建出 isClosing:true 后，离场中的关闭钮仍能命中，但同样不再
+      // 发第二次回调。
+      await tester.pump();
+      await tester.tap(closeButton);
+      await tester.pump();
+      expect(clicks, 1);
+      expect(closed, 1);
+
+      await pumpLeave(tester);
+      expect(find.text('close once'), findsNothing);
+    });
+
+    testWidgets('离场中同 id 复出重置本地关闭 guard', (tester) async {
+      await pumpHost(tester);
+      var clicks = 0;
+      var closed = 0;
+      SemiNotification.info(
+        id: 'close-reset',
+        title: 'Generation 1',
+        duration: Duration.zero,
+        onCloseClick: (_) => clicks++,
+        onClose: () => closed++,
+      );
+      await pumpOpen(tester);
+      await settleEnter(tester);
+      final firstState = tester.state(find.byType(SemiNotificationNotice));
+
+      await tester.tap(find.byType(SemiButton));
+      await tester.pump();
+      expect(clicks, 1);
+      expect(closed, 1);
+
+      // leaving 中同 id 复出复用同一个 State（ValueKey(entry.id)），必须清掉
+      // 上一代的本地 _closing，否则新通知的关闭钮会被永久静音。
+      SemiNotification.info(
+        id: 'close-reset',
+        title: 'Generation 2',
+        duration: Duration.zero,
+        onCloseClick: (_) => clicks++,
+        onClose: () => closed++,
+      );
+      await pumpOpen(tester);
+      await settleEnter(tester);
+      expect(find.text('Generation 2'), findsOneWidget);
+      expect(
+        identical(
+          tester.state(find.byType(SemiNotificationNotice)),
+          firstState,
+        ),
+        isTrue,
+      );
+
+      await tester.tap(find.byType(SemiButton));
+      await tester.pump();
+      expect(clicks, 2);
+      expect(closed, 2);
+      await pumpLeave(tester);
+    });
+
     testWidgets('close(id) 静默移除（无 onClose/onCloseClick）', (tester) async {
       await pumpHost(tester);
       var closed = 0;

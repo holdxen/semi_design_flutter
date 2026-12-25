@@ -136,6 +136,13 @@ class SemiAvatarBorder {
   final bool motion;
 }
 
+/// Callback for an image load failure.
+///
+/// Receives the Flutter image error (an exception, never null when invoked by
+/// [SemiAvatar]). Returning `false` keeps the image slot instead of falling
+/// back to [SemiAvatar.text]/[child].
+typedef SemiAvatarImageErrorCallback = bool Function(Object? error);
+
 /// 非 Material 头像。图片（src）优先于文字（text）优先于 child。
 ///
 /// 上游 index.tsx：图片加载失败时回落文字内容（`onImageError` 返回 false
@@ -190,9 +197,12 @@ class SemiAvatar extends StatefulWidget {
 
   final VoidCallback? onTap;
 
-  /// 图片加载失败回调；返回 `false` 保留图片占位、不回落文字（上游 onError
-  /// 契约）。
-  final bool Function()? onImageError;
+  /// 图片加载失败回调。回调收到 Flutter 的图片加载异常（非空）；返回 `false`
+  /// 保留图片占位、不回落文字（上游 onError 契约）。
+  ///
+  /// 每个不同的 [src] 最多上报一次（上游 v2.106.0 的 `imageVersion` /
+  /// `errorHandledForVersion` 语义）；切换 src 会重置，下一次失败可再次回调。
+  final SemiAvatarImageErrorCallback? onImageError;
 
   /// 悬浮遮罩（上游 `hoverMask`，hover 时铺满头像）。
   final Widget? hoverMask;
@@ -218,6 +228,13 @@ class SemiAvatar extends StatefulWidget {
 
 class _SemiAvatarState extends State<SemiAvatar> with TickerProviderStateMixin {
   bool _imgFailed = false, _hovering = false, _focused = false;
+
+  /// src 版本。每次 [SemiAvatar.src] 变化递增，用来丢弃旧 src 的迟到错误事件
+  /// 以及待执行的回落 setState（上游 `imageVersion`）。
+  int _imageVersion = 0;
+
+  /// 已上报过错误的 src 版本（上游 `errorHandledForVersion`，初值 -1 语义）。
+  int _errorHandledVersion = -1;
   final _focus = FocusNode();
   late final AnimationController _content = AnimationController(
     vsync: this,
@@ -231,8 +248,13 @@ class _SemiAvatarState extends State<SemiAvatar> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(SemiAvatar old) {
     super.didUpdateWidget(old);
-    // index.tsx:145-158 src 变化重新探测加载状态。
-    if (old.src != widget.src) _imgFailed = false;
+    // index.tsx:145-158 + v2.106.0：src 变化重置探测结果，并开启新的错误上报
+    // 版本；旧 provider 的迟到 error 不能污染新 src。
+    if (old.src != widget.src) {
+      _imageVersion++;
+      _errorHandledVersion = -1;
+      _imgFailed = false;
+    }
   }
 
   @override
@@ -243,12 +265,23 @@ class _SemiAvatarState extends State<SemiAvatar> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  void _handleImageError() {
-    // foundation.ts:34-40 handleImgLoadError：onError 返回 false 保留图片位。
-    final keep = widget.onImageError?.call() == false;
+  /// foundation.ts:34-40 handleImgLoadError：onError 返回 false 保留图片位。
+  ///
+  /// 每个 src 版本只调用一次 onImageError：onImageError 返回 false 时 Image
+  /// 会留在树上，父级每次 rebuild 都会再次进入 errorBuilder，不能因此重复
+  /// 回调。错误值与版本号一起校验，避免旧 src 的错误影响新 src。
+  void _handleImageError(Object error, int version) {
+    if (!mounted ||
+        version != _imageVersion ||
+        _errorHandledVersion == version) {
+      return;
+    }
+    _errorHandledVersion = version;
+    final keep = widget.onImageError?.call(error) == false;
     if (!keep && !_imgFailed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _imgFailed = true);
+        if (!mounted || version != _imageVersion || _imgFailed) return;
+        setState(() => _imgFailed = true);
       });
     }
   }
@@ -290,6 +323,7 @@ class _SemiAvatarState extends State<SemiAvatar> with TickerProviderStateMixin {
 
     Widget content;
     if (imgVisible) {
+      final version = _imageVersion;
       content = Image(
         image: widget.src!,
         // avatar.scss:145 `object-fit: cover`。
@@ -297,7 +331,7 @@ class _SemiAvatarState extends State<SemiAvatar> with TickerProviderStateMixin {
         width: box,
         height: box,
         errorBuilder: (context, error, stack) {
-          _handleImageError();
+          _handleImageError(error, version);
           return const SizedBox.shrink();
         },
       );

@@ -565,6 +565,156 @@ void main() {
       await pumpClosed(tester);
     });
 
+    testWidgets('离场动画期立即停用 Esc 并归还焦点；重开后恢复（引擎路）', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      final pageFocus = FocusNode(debugLabel: 'modal-page-focus');
+      addTearDown(pageFocus.dispose);
+      var cancels = 0;
+
+      Widget tree({required bool visible}) => Stack(
+        children: [
+          Focus(
+            autofocus: true,
+            focusNode: pageFocus,
+            child: const SizedBox(width: 120, height: 40),
+          ),
+          SemiModal(
+            visible: visible,
+            motion: true,
+            title: '离场焦点',
+            content: const Text('modal-body'),
+            onCancel: () => cancels++,
+          ),
+        ],
+      );
+
+      Future<void> setTree(Widget next) async {
+        _body.value = next;
+        await tester.pump();
+        await tester.pump();
+      }
+
+      await setTree(tree(visible: true));
+      await pumpOpen(tester);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(pageFocus.hasPrimaryFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(cancels, 1);
+
+      await setTree(tree(visible: false));
+      // 120ms 离场动画尚未结束：内容盒还在树上，但键盘/焦点必须已经
+      // 按 visible=false 失活（不能等到 dispose）。
+      expect(find.text('离场焦点'), findsOneWidget);
+      expect(pageFocus.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(cancels, 1, reason: '离场动画期 Esc 不得再触发 onCancel');
+
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('离场焦点'), findsOneWidget, reason: '关闭动画仍在进行');
+      await pumpClosed(tester);
+      expect(find.text('离场焦点'), findsNothing);
+      expect(pageFocus.hasPrimaryFocus, isTrue);
+
+      // 重开：焦点重新进入弹层、Esc 重新生效。
+      // pumpClosed 里的 SmartDialogTestState.reset 会解绑 DialogProxy。
+      DialogProxy.instance.bind(
+        tester.state<OverlayState>(find.byType(Overlay)),
+      );
+      await tester.pump();
+      await setTree(tree(visible: true));
+      await pumpOpen(tester);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(pageFocus.hasPrimaryFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(cancels, 2);
+
+      await setTree(tree(visible: false));
+      await pumpClosed(tester);
+      _body.value = const SizedBox.shrink();
+      await tester.pump();
+    });
+
+    testWidgets('离场动画期立即停用 Esc 并归还焦点；重开后恢复（区域路）', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      final pageFocus = FocusNode(debugLabel: 'modal-region-page-focus');
+      addTearDown(pageFocus.dispose);
+      var cancels = 0;
+
+      Widget tree({required bool visible}) => SizedBox(
+        width: 480,
+        height: 360,
+        child: SemiModalRegion(
+          child: Stack(
+            children: [
+              Focus(
+                autofocus: true,
+                focusNode: pageFocus,
+                child: const SizedBox(width: 120, height: 40),
+              ),
+              SemiModal(
+                visible: visible,
+                motion: true,
+                title: '区域离场焦点',
+                content: const Text('region-modal-body'),
+                onCancel: () => cancels++,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      Future<void> setTree(Widget next) async {
+        _body.value = next;
+        await tester.pump();
+        await tester.pump();
+      }
+
+      await setTree(tree(visible: true));
+      await pumpOpen(tester);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(pageFocus.hasPrimaryFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(cancels, 1);
+
+      await setTree(tree(visible: false));
+      expect(find.text('区域离场焦点'), findsOneWidget);
+      expect(pageFocus.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(cancels, 1, reason: '区域离场动画期 Esc 不得再触发 onCancel');
+
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('区域离场焦点'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('区域离场焦点'), findsNothing);
+      expect(pageFocus.hasPrimaryFocus, isTrue);
+
+      await setTree(tree(visible: true));
+      await pumpOpen(tester);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(pageFocus.hasPrimaryFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(cancels, 2);
+
+      await setTree(tree(visible: false));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      await tester.pump();
+      _body.value = const SizedBox.shrink();
+      await tester.pump();
+    });
+
     testWidgets('onOk notifies; hasCancel hides cancel; okText/okType apply', (
       tester,
     ) async {

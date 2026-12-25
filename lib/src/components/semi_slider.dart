@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsValidationResult;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -8,6 +9,7 @@ import '../theme/semi_slider_theme.dart';
 import '../theme/semi_slider_theme_data.dart';
 import '../theme/semi_theme.dart';
 import '../theme/semi_theme_data.dart';
+import 'semi_input.dart';
 import 'semi_tooltip.dart';
 
 /// Per-handle inner dot styling (upstream `handleDot?: { size, color }`).
@@ -62,6 +64,9 @@ class SemiSlider extends StatefulWidget {
     this.onMouseUp,
     this.onBlur,
     this.getAriaValueText,
+    this.validateStatus = SemiInputStatus.normal,
+    this.semanticsLabel,
+    this.semanticsHint,
   }) : assert(
          value == null ||
              (range ? value is List && value.length == 2 : value is num),
@@ -150,6 +155,21 @@ class SemiSlider extends StatefulWidget {
 
   /// `aria-valuetext` provider (`(value, index)`).
   final String Function(double value, int index)? getAriaValueText;
+
+  /// Validation state exposed on each handle's semantics
+  /// (`SemanticsValidationResult`): error → invalid, success → valid,
+  /// normal/warning → none. Upstream forwards `aria-invalid` to the handles;
+  /// Form.Slider supplies this from the field status.
+  final SemiInputStatus validateStatus;
+
+  /// Label of both handle semantics (upstream `aria-label`; when omitted a
+  /// disabled slider falls back to the upstream `'Disabled Slider'` string).
+  final String? semanticsLabel;
+
+  /// Hint of both handle semantics (upstream `aria-describedby` /
+  /// `aria-errormessage` have no Flutter node-id equivalent; Form.Slider
+  /// passes its help/error text here instead).
+  final String? semanticsHint;
 
   /// Key of the handle at [index] (0 = 'min', 1 = 'max').
   static Key handleKey(int index) => ValueKey('SemiSlider.handle$index');
@@ -330,17 +350,27 @@ class _SemiSliderState extends State<SemiSlider> {
     return _checkValidity(value as double, _frozenMin, _frozenMax);
   }
 
-  /// ★ outPutValue (foundation.ts:420-447): round to the step's decimal count
-  /// (multiplier = 10^decimals(step); step 1 rounds to whole numbers).
+  /// ★ outPutValue (foundation.ts:424-458, v2.106.0): values sit on
+  /// `min + n * step`, so the multiplier uses `max(decimals(step),
+  /// decimals(min))` (absolute values), an exact max is preserved, and a
+  /// rounded value is clamped back to the frozen max.
   double _round(double v) {
-    final multiplier = _pow10(_decimals(_step));
-    return (v * multiplier).roundToDouble() / multiplier;
+    final stepDecimals = _decimals(widget.step);
+    final minDecimals = _decimals(_frozenMin);
+    final decimals = stepDecimals > minDecimals ? stepDecimals : minDecimals;
+    final multiplier = _pow10(decimals);
+    if (v == _frozenMax) return _frozenMax;
+    final rounded = (v * multiplier).roundToDouble() / multiplier;
+    return rounded > _frozenMax ? _frozenMax : rounded;
   }
 
-  /// JS `String(num)` decimal count (foundation.ts:421-427): integers carry
-  /// no decimal part.
+  /// JS `checkHowManyDecimals` (foundation.ts:425-432, v2.106.0): decimal
+  /// count of the absolute value; integers and exponent strings carry no
+  /// decimal part.
   static int _decimals(double num) {
-    final text = num == num.roundToDouble() ? '${num.round()}' : '$num';
+    final abs = num.abs();
+    if (!abs.isFinite) return 0;
+    final text = abs == abs.roundToDouble() ? '${abs.round()}' : '$abs';
     if (!RegExp(r'^\d+(\.\d+)?$').hasMatch(text)) return 0;
     final dot = text.indexOf('.');
     return dot < 0 ? 0 : text.length - dot - 1;
@@ -358,12 +388,18 @@ class _SemiSliderState extends State<SemiSlider> {
   /// producing `Infinity`/`NaN` (Dart has no JS `truthy` step guard).
   double get _step => widget.step > 0 ? widget.step : 1;
 
-  /// ★ Step snap relative to 0 (foundation.ts:349-351) — only when
-  /// `step != 1` — then clamp to `[min, max]`.
+  /// ★ Step snap from the frozen min (foundation.ts:352-355, v2.106.0):
+  /// `min + round((v - min) / step) * step`, clamped to the frozen max.
+  /// Only `step > 0` snaps (step 1 included; there is no step-1 special
+  /// case anymore); a non-positive step leaves the value unsnapped.
   double _finalize(double v) {
-    final step = _step;
-    final snapped = step != 1 ? (v / step).roundToDouble() * step : v;
-    return _clampV(snapped);
+    if (widget.step > 0) {
+      final step = widget.step;
+      final snapped =
+          _frozenMin + ((v - _frozenMin) / step).roundToDouble() * step;
+      return _clampV(snapped > _frozenMax ? _frozenMax : snapped);
+    }
+    return _clampV(v);
   }
 
   /// ★ outPutValue on a pair: round both ends; when crossed, both collapse —
@@ -1108,6 +1144,14 @@ class _SemiSliderState extends State<SemiSlider> {
       slider: true,
       enabled: !widget.disabled,
       value: _ariaValue(index),
+      label:
+          widget.semanticsLabel ?? (widget.disabled ? 'Disabled Slider' : null),
+      hint: widget.semanticsHint,
+      validationResult: switch (widget.validateStatus) {
+        SemiInputStatus.error => SemanticsValidationResult.invalid,
+        SemiInputStatus.success => SemanticsValidationResult.valid,
+        _ => SemanticsValidationResult.none,
+      },
       child: handle,
     );
     handle = Focus(

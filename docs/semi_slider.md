@@ -1,10 +1,10 @@
 # SemiSlider
 
-非 Material 滑动条。值模型单值 `double` / range `List<double>`（长度 2），轨道几何完全按 slider.scss：wrapper 32 高（horizontal，`height-slider_wrapper`）+ 13px X 内边距；rail/track 4 高、top 14；handle 24×24 圆 + `margin-top: 4`（垂直时 `margin-left: -10` 对齐 4px 轨）；刻度点 4×4 top 14（`calc(... - 2px)` 居中）；刻度标签 top 23；boundary top 30。拖拽以指针-手柄中心偏移为准并全程保留（手柄不跳向光标）。★输出恒过 `outPutValue`（按 step 小数位取整）且 onChange 报升序副本。Tooltip 用 `SemiTooltip(trigger: custom)` + 可见性状态机；标记点/标签可点（跳最近手柄）。光标照上游逐选择器映射（slider.scss）：手型只覆盖 `-rail`(37)/`-track`(90)/`-handle`(58)/`-dot`(113)/`-mark`(134)/`-mark-reverse`(151)，按下 handle 为 `grabbing`(82)，wrapper/边界文字无 cursor 覆盖、禁用组 `not-allowed`(218-241)——手型不铺满组件外接矩形。
+非 Material 滑动条。值模型单值 `double` / range `List<double>`（长度 2），轨道几何完全按 slider.scss：wrapper 32 高（horizontal，`height-slider_wrapper`）+ 13px X 内边距；rail/track 4 高、top 14；handle 24×24 圆 + `margin-top: 4`（垂直时 `margin-left: -10` 对齐 4px 轨）；刻度点 4×4 top 14（`calc(... - 2px)` 居中）；刻度标签 top 23；boundary top 30。拖拽以指针-手柄中心偏移为准并全程保留（手柄不跳向光标）。★输出恒过 `outPutValue`（按 `max(decimals(step), decimals(min))` 取整、精确 max 保真并 clamp）且 onChange 报升序副本。Tooltip 用 `SemiTooltip(trigger: custom)` + 可见性状态机；标记点/标签可点（跳最近手柄）。光标照上游逐选择器映射（slider.scss）：手型只覆盖 `-rail`(37)/`-track`(90)/`-handle`(58)/`-dot`(113)/`-mark`(134)/`-mark-reverse`(151)，按下 handle 为 `grabbing`(82)，wrapper/边界文字无 cursor 覆盖、禁用组 `not-allowed`(218-241)——手型不铺满组件外接矩形。
 
 ## API
 
-`SemiSlider({key, value, defaultValue, range, min, max, step, disabled, vertical, verticalReverse, included, marks, showMarkLabel, tooltipOnMark, showTooltip, tipFormatter, tooltipVisible, showArrow, showBoundary, handleDot, onChanged, onAfterChange, onMouseUp, onBlur, getAriaValueText})`。
+`SemiSlider({key, value, defaultValue, range, min, max, step, disabled, vertical, verticalReverse, included, marks, showMarkLabel, tooltipOnMark, showTooltip, tipFormatter, tooltipVisible, showArrow, showBoundary, handleDot, onChanged, onAfterChange, onMouseUp, onBlur, getAriaValueText, validateStatus, semanticsLabel, semanticsHint})`。
 
 value/defaultValue `Object?`（double | List<double> 长度 2，range 时必须为后者；assert 形态校验，SemiPinCode.format 先例），非空即受控（项目惯例）：渲染 value、只发事件；**拖拽例外**：drag 期间手柄跟手（foundation.ts:552 "allow drag for controlled component"），松手回到 value 渲染，value 流回即对齐。释放控制保留最后受控值（semi_rating.dart:122-129 同款），进入控制保留内部态。range false、min 0、max 100（**min/max 在构造时冻结进 state，不随 props 更新**——SLIDER-01）、step 1、disabled false、vertical false、verticalReverse false、included true。marks `Map<double, String>?`（键越界隐藏）。showMarkLabel true、tooltipOnMark false。
 
@@ -12,15 +12,17 @@ showTooltip true（上游 `tipFormatter: null` 哨兵的拆分，差异清单）
 
 onChanged `ValueChanged<Object?>?`（double | 升序 List<double>）。onAfterChange 同型：拖拽结束、点击跳转完成、识别键 KeyUp、★以及外部受控 value 变化（index.tsx:315）。onMouseUp `VoidCallback?`（拖拽/按键结束时先于 onAfterChange）。onBlur `VoidCallback?`（焦点离开整个 slider 才报，双手柄互切不算）。getAriaValueText `String Function(double value, int index)?`。静态 `SemiSlider.handleKey(int index)` / `SemiSlider.railKey` 供测试定位。
 
+validateStatus `SemiInputStatus`（缺省 normal）：只影响每个手柄的 `Semantics.validationResult`（error → invalid、success → valid、normal/warning → none），不改视觉。semanticsLabel `String?`（缺省 disabled 时为上游 `'Disabled Slider'`）与 semanticsHint `String?`（上游 `aria-describedby`/`aria-errormessage` 的 Flutter 对应；两者转发到**每个**手柄，没有 DOM 节点 id 关联）。`SemiFormSlider` 自动传入 `validateStatus`、可见 label 文本及 error/help/extra 文本（仅 `Text`/`RichText` 可提取，其它自定义 widget 需另用 standalone `SemiSlider` 的 `semanticsHint`）。
+
 ## 行为
 
 ### 值模型与输出取整
 
-★`outPutValue`（foundation.ts:420-447）：乘数 = `10^decimals(step)`，onChange/onAfterChange/tooltip 内容恒为取整后的值（step=1 → 整数，step=0.1 → 1 位小数）。★range 输出按升序排序（`notifyChange` 复制后排序，绝不改写入参）。受控 value 仅参与渲染；内部态在非受控时落地。
+★`outPutValue`（foundation.ts:424-458，v2.106.0）：乘数 = `10^max(decimals(step), decimals(min))`（先取绝对值；指数字符串/非有限值按 0 位小数），onChange/onAfterChange/tooltip 内容恒为取整后的值（min=0.25 step=0.1 → 2 位小数）。任何端点恰等于冻结 max 时原样保留该值（如 max=3.75 step=0.1 得 3.75）；否则四舍五入后再 `min(frozenMax, rounded)`——避免取整越过 max。★range 输出按升序排序（`notifyChange` 复制后排序，绝不改写入参）。受控 value 仅参与渲染；内部态在非受控时落地。
 
-### 步进吸附（★相对 0）
+### 步进吸附（★从 min 起算，v2.106.0）
 
-拖拽/点击换算值先 `value = (v / step).round() * step`（仅 `step != 1`，foundation.ts:349-351）再 clamp 到冻结 `[min, max]`（构造时 state min/max）——网格以 0 为原点：min=5 step=10 时落点是 0/10/20…（点击 5.95 → 10 而非 15），越界后 clamp（5 → 5）。键盘不做吸附（±step 后 clamp）。
+拖拽/点击换算值先 `min + ((v - min) / step).round() * step`，再 `min(frozenMax, …)`（foundation.ts:352-355）——网格以 **frozen min** 为原点：min=5 step=10 时落点是 5/15/25…（指针值约 16 → 15）；取整越过 max 时落回 max。`step > 0` 才吸附，**step=1 也吸附**（2.106.0 删除了旧的 `step != 1` 特例）；`step <= 0` 不吸附、原值 clamp。键盘不做吸附（±step 后 clamp，并过新的 `outPutValue` 取整/上限——min=0.25 step=0.1 ArrowUp → 0.35）。
 
 ### 拖拽
 
@@ -60,7 +62,7 @@ onChanged `ValueChanged<Object?>?`（double | 升序 List<double>）。onAfterCh
 
 ### 语义
 
-每手柄 `Semantics(container: true, slider: true, value: …, enabled: !disabled)`，value 走 `getAriaValueText(value, index)`（缺省用值字符串）。
+每手柄 `Semantics(container: true, slider: true, value: …, enabled: !disabled)`，value 走 `getAriaValueText(value, index)`（缺省用值字符串）。v2.106.0 起每个手柄还透传 `label: semanticsLabel ?? (disabled ? 'Disabled Slider' : null)`、`hint: semanticsHint` 和 `validationResult`（validateStatus：error → invalid、success → valid、normal/warning → none）——对应上游 `aria-label`/`aria-describedby`/`aria-errormessage`/`aria-invalid` 逐 handle 转发。`SemiFormSlider` 把字段状态（`SemiFormValidateStatus → SemiInputStatus`）和 label 传下来，并将当前 error/help/extra 的可见文本合并成 hint（error 文本来自 control.error，help/extra 取 `Text`/`RichText` 的明文）。
 
 ## 主题（61 对账）
 
@@ -148,8 +150,8 @@ onChanged `ValueChanged<Object?>?`（double | 升序 List<double>）。onAfterCh
 照搬留档（★，刻意与上游一致的行为）：
 
 - **★onChange 输出升序排序**：range 回调一律 `[min, max]` 排序副本，绝不改写入参（index.tsx:202 `[...cbValue].sort(...)`）。
-- **★outPutValue 取整**：所有输出按 step 小数位取整（10^decimals(step)），step=1 时落到整数（foundation.ts:420-447）。
-- **★步进吸附相对 0**：`(v/step).round()*step` 后 clamp——min=5 step=10 的网格是 0/10/20…（foundation.ts:349-351）。
+- **★outPutValue 取整（v2.106.0）**：所有输出按 `max(decimals(step), decimals(min))` 取整（绝对值；指数/非有限值按 0 位小数）；精确 max 原样保留，取整结果再 clamp 到 frozen max（foundation.ts:424-458）。
+- **★步进吸附从 min 起算（v2.106.0）**：`min + ((v-min)/step).round()*step` 后按 frozen max clamp——min=5 step=10 的网格是 5/15/25…，step=1 也吸附，step<=0 不吸附（foundation.ts:352-355）。
 - **★交叉塌陷**：双手柄拖拽允许交叉，越过即双双塌陷到被动端值（`[max,max]`/`[min,min]`；foundation.ts:441 按 focusPos 判键，本移植按被动手柄，点击场景不可达交叉）。
 - **★RTL 箭头/Page 反转、Home/End 不反转**（foundation.ts:698-728）。
 - **★KeyUp 触发链**：识别键 KeyUp 先 onMouseUp 再 onAfterChange，无关键完全不响应（foundation.ts:599-602）。
@@ -166,7 +168,7 @@ onChanged `ValueChanged<Object?>?`（double | 升序 List<double>）。onAfterCh
 - **tooltip/边界文本 `'$value'`**：JS 渲染数字 `30`，Dart `'$value'` 得 `30.0`（tipFormatter 可自定义抹平）。
 - **style / railStyle / className 不移植**（样式走私有 theme patch / 外层 Widget）。
 - **Form.Slider**：已由 `SemiFormSlider` 便捷包装提供（值取单值 double，docs/semi_form.md）。controlled-zero（props.value 显式置 undefined → 重置 min，index.tsx:310-311）不可移植——Dart `null` 即非受控，释放控制保留最后值。
-- **aria 透传简化**：`aria-label`/`aria-labelledby`/`aria-valuetext` prop 不移植；语义以 `Semantics(slider: true, value: …)` + `getAriaValueText` 表达。
+- **语义 API（v2.106.0）**：不照搬 DOM `aria-*` 属性；以 `validateStatus`/`semanticsLabel`/`semanticsHint` 映射 `aria-invalid`/`aria-label`/`aria-describedby`+`aria-errormessage`，在**每个**手柄的 `Semantics` 上生效。`aria-labelledby`/`aria-valuetext` prop 仍不单独移植（label 用 semanticsLabel，值文本用 getAriaValueText）；无 DOM 节点 id，所以帮助/错误文本合并进 hint（Form.Slider 仅能提取 `Text`/`RichText`）。
 - **checkWhichHandle verticalReverse 翻转不移植**：上游在最近手柄判定后再 `isMin = !isMin`（foundation.ts:840-842，reverse 下会跳较远手柄，疑为上游 bug）；本移植恒跳最近手柄。
 - **2 条事实死**：`$color-slider_disabled-text-default`（死赋值）与 `$spacing-slider_tooltip-top`（死 CSS 块）保留 theme 字段但 widget 不消费，见主题表。
 

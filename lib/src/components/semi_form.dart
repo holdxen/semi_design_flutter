@@ -3311,6 +3311,55 @@ class SemiFormSlider extends StatelessWidget {
   final Object? initValue;
   final bool disabled;
 
+  /// Plain text of a Text/RichText label/help/extra widget. Custom widgets
+  /// have no inspectable text, so callers should keep the visible text in a
+  /// Text or RichText when it must be linked to the slider's semantics.
+  static String? _plainText(Widget? widget) {
+    if (widget is Text) {
+      return widget.data ?? widget.textSpan?.toPlainText();
+    }
+    if (widget is RichText) return widget.text.toPlainText();
+    return null;
+  }
+
+  static String? _errorText(Object? error) {
+    if (error == null) return null;
+    final String? text;
+    if (error is List) {
+      final filtered = [
+        for (final e in error)
+          if (e != null) '$e',
+      ];
+      text = filtered.isEmpty ? null : filtered.join(', ');
+    } else {
+      text = '$error';
+    }
+    return text == null || text.isEmpty ? null : text;
+  }
+
+  String _sliderSemanticsLabel() {
+    final value = label;
+    if (value is String) return value;
+    if (value is Widget) return _plainText(value) ?? field;
+    return field;
+  }
+
+  /// Flutter has no DOM node ids for aria-describedby/aria-errormessage, so
+  /// the form's visible error/help/extra text is attached to both handles as
+  /// one hint instead (same text the field renders below the control).
+  String? _sliderSemanticsHint(SemiFormFieldControl control) {
+    final parts = <String>[];
+    void add(String? text) {
+      final value = text?.trim();
+      if (value != null && value.isNotEmpty) parts.add(value);
+    }
+
+    add(_errorText(control.error));
+    add(_plainText(helpText));
+    add(_plainText(extraText));
+    return parts.isEmpty ? null : parts.join(' ');
+  }
+
   @override
   Widget build(BuildContext context) {
     return SemiFormField(
@@ -3327,19 +3376,24 @@ class SemiFormSlider extends StatelessWidget {
       labelPosition: labelPosition,
       labelWidth: labelWidth,
       labelAlign: labelAlign,
-      builder: (context, control) => SemiSlider(
-        value: (control.value as num?)?.toDouble(),
-        min: min,
-        max: max,
-        disabled: disabled || control.disabled,
-        onChanged: (v) {
-          // 上游 Slider 载荷 Object?（单值/区间）——本包装取单值 double。
-          final d = (v as num).toDouble();
-          onChanged?.call(d);
-          control.onChanged(d);
-        },
-        onBlur: control.onBlur,
-      ),
+      builder: (context, control) {
+        return SemiSlider(
+          value: (control.value as num?)?.toDouble(),
+          min: min,
+          max: max,
+          disabled: disabled || control.disabled,
+          validateStatus: _statusOf(control),
+          semanticsLabel: _sliderSemanticsLabel(),
+          semanticsHint: _sliderSemanticsHint(control),
+          onChanged: (v) {
+            // 上游 Slider 载荷 Object?（单值/区间）——本包装取单值 double。
+            final d = (v as num).toDouble();
+            onChanged?.call(d);
+            control.onChanged(d);
+          },
+          onBlur: control.onBlur,
+        );
+      },
     );
   }
 }

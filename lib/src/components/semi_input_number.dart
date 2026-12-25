@@ -471,14 +471,46 @@ class _SemiInputNumberState extends State<SemiInputNumber> {
   }
 
   /// JS `Math.round` (ties toward +∞) — upstream `utils/number.ts` math.
-  static double _jsRound(double x) => (x + 0.5).floorToDouble();
+  ///
+  /// The naive `(x + 0.5).floor()` rounds odd integral doubles at/above 2^52
+  /// up; JS keeps every already-integral value unchanged. Using the fractional
+  /// remainder also avoids that precision loss.
+  static double _jsRound(double x) {
+    if (!x.isFinite) return x;
+    final floor = x.floorToDouble();
+    return x - floor >= 0.5 ? floor + 1 : floor;
+  }
 
-  /// Upstream `utils/number.ts` `plus`: float-error-free addition.
+  /// JS `Number.MAX_SAFE_INTEGER` (2^53 - 1), stored exactly as a double.
+  static const double _maxSafeInteger = 9007199254740991;
+
+  /// JS `Math.pow(10, exponent)` with a double base: `math.pow(10, 300)` is an
+  /// int and wraps to 0 in Dart, while JS yields `1e300`.
+  static double _pow10(int exponent) => math.pow(10.0, exponent).toDouble();
+
+  /// Upstream v2.106.0 `utils/number.ts` `plus`: exponent-aware decimal digits,
+  /// integer scaled addition with MAX_SAFE guards, then shift back in decimal
+  /// string form (avoiding division rounding errors).
   static double _numPlus(double a, double b) {
-    final base = math
-        .pow(10, math.max(_precLenOf(a), _precLenOf(b)))
-        .toDouble();
-    return _jsRound(a * base + b * base) / base;
+    final digits = math.max(_precLenOf(a), _precLenOf(b));
+    final baseNum = _pow10(digits);
+    final scaled1 = a * baseNum;
+    final scaled2 = b * baseNum;
+    final scaledSum = scaled1 + scaled2;
+    if (!scaledSum.isFinite ||
+        scaled1.abs() > _maxSafeInteger ||
+        scaled2.abs() > _maxSafeInteger ||
+        scaledSum.abs() > _maxSafeInteger) {
+      return a + b;
+    }
+    // Shift back in decimal form to avoid introducing division rounding errors.
+    final rounded = _jsRound(scaledSum);
+    final parts = (rounded == 0 ? '0' : _jsNumStr(rounded)).split(
+      RegExp('[eE]'),
+    );
+    final coefficient = parts[0];
+    final exponent = parts.length > 1 ? num.parse(parts[1]) : 0;
+    return double.parse('${coefficient}e${exponent - digits}');
   }
 
   /// Upstream `utils/number.ts` `minus`.
@@ -869,24 +901,31 @@ class _SemiInputNumberState extends State<SemiInputNumber> {
     var curNum = _number?.toDouble() ?? 0.0;
     final min = widget.min?.toDouble();
     final max = widget.max?.toDouble();
-    final scale = math
-        .pow(
-          10,
-          [
-            _getPrecLen(min),
-            _getPrecLen(max),
-            _getPrecLen(curNum),
-            _getPrecLen(step),
-          ].reduce(math.max),
-        )
-        .toDouble();
+    final scale = _pow10(
+      [
+        _getPrecLen(min),
+        _getPrecLen(max),
+        _getPrecLen(curNum),
+        _getPrecLen(step),
+      ].reduce(math.max),
+    );
+    // Upstream 6c40022ab: the scaled fast path only when both operands stay
+    // within MAX_SAFE_INTEGER; otherwise fall back to `numberPlus`.
+    final scaledSafe =
+        scale.isFinite &&
+        (curNum * scale).abs() <= _maxSafeInteger &&
+        (step * scale).abs() <= _maxSafeInteger;
     if (step < 0) {
       if (_numMinus(min ?? -double.infinity, curNum).abs() >= stepAbs) {
-        curNum = _jsRound(curNum * scale + step * scale) / scale;
+        curNum = scaledSafe
+            ? _jsRound(curNum * scale + step * scale) / scale
+            : _numPlus(curNum, step);
       }
     } else if (step > 0) {
       if (_numMinus(max ?? double.infinity, curNum).abs() >= stepAbs) {
-        curNum = _jsRound(curNum * scale + step * scale) / scale;
+        curNum = scaledSafe
+            ? _jsRound(curNum * scale + step * scale) / scale
+            : _numPlus(curNum, step);
       }
     }
     if (min != null && min > curNum) curNum = min;

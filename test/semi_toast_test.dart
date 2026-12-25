@@ -765,6 +765,138 @@ void main() {
       await done(tester);
     });
 
+    testWidgets('hover-exit during leave cannot arm a stale close timer', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      var newClosed = 0;
+      SemiToast.info(id: 'a', content: '甲', duration: 2);
+      await pumpFor(tester, const Duration(milliseconds: 350));
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(tester.getCenter(find.text('甲')));
+      await tester.pump();
+      SemiToast.close('a');
+      await tester.pump(const Duration(milliseconds: 80));
+      // Leaving: moving the pointer away must not restart the old 2s timer.
+      await gesture.moveTo(Offset.zero);
+      await tester.pump();
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      expect(find.text('甲'), findsNothing);
+      SemiToast.info(
+        id: 'a',
+        content: '乙',
+        duration: 0,
+        onClose: () => newClosed++,
+      );
+      await pumpFor(tester, const Duration(milliseconds: 350));
+      expect(find.text('乙'), findsOneWidget);
+      // Past the old toast's 2s duration: a stale timer would close 乙 here.
+      await pumpFor(tester, const Duration(milliseconds: 2300));
+      expect(find.text('乙'), findsOneWidget);
+      expect(newClosed, 0);
+      await done(tester);
+    });
+
+    testWidgets('same-id reopen during leave keeps its original slot', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      SemiToast.info(id: 'a', content: '一', duration: 0);
+      SemiToast.info(id: 'b', content: '二', duration: 0);
+      await pumpFor(tester, const Duration(milliseconds: 600));
+      final yA = tester.getTopLeft(find.text('一')).dy;
+      final yB = tester.getTopLeft(find.text('二')).dy;
+      expect(yA, lessThan(yB));
+
+      SemiToast.close('a');
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(find.text('一'), findsOneWidget);
+
+      SemiToast.info(id: 'a', content: '一·新', duration: 0);
+      await tester.pump();
+      expect(find.text('一'), findsNothing);
+      expect(find.text('一·新'), findsOneWidget);
+      await pumpFor(tester, const Duration(milliseconds: 700));
+      expect(find.text('一·新'), findsOneWidget);
+      expect(find.text('二'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('一·新')).dy, closeTo(yA, 0.5));
+      expect(tester.getTopLeft(find.text('二')).dy, closeTo(yB, 0.5));
+      final opacity = tester.widget<Opacity>(
+        find
+            .ancestor(of: find.text('一·新'), matching: find.byType(Opacity))
+            .first,
+      );
+      expect(opacity.opacity, 1.0);
+      await done(tester);
+    });
+
+    testWidgets('reopening one id leaves other pending leaves intact', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      SemiToast.info(id: 'a', content: '一', duration: 0);
+      SemiToast.info(id: 'b', content: '二', duration: 0);
+      SemiToast.info(id: 'c', content: '三', duration: 0);
+      await pumpFor(tester, const Duration(milliseconds: 600));
+      final yA = tester.getTopLeft(find.text('一')).dy;
+      final yB = tester.getTopLeft(find.text('二')).dy;
+
+      SemiToast.close('a');
+      SemiToast.close('b');
+      await tester.pump(const Duration(milliseconds: 80));
+      SemiToast.info(id: 'a', content: '一·新', duration: 0);
+      await tester.pump();
+      await pumpFor(tester, const Duration(milliseconds: 700));
+
+      // b finishes its pending leave; a's reopened generation stays ahead of
+      // c in a's original slot rather than being appended after c.
+      expect(find.text('二'), findsNothing);
+      expect(find.text('一·新'), findsOneWidget);
+      expect(find.text('三'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('一·新')).dy, closeTo(yA, 0.5));
+      expect(tester.getTopLeft(find.text('三')).dy, closeTo(yB, 0.5));
+      await done(tester);
+    });
+
+    testWidgets('close fires onClose once per toast generation', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      final closes = <String>[];
+      SemiToast.info(
+        id: 'a',
+        content: '一',
+        duration: 0,
+        onClose: () => closes.add('g1'),
+      );
+      await pumpFor(tester, const Duration(milliseconds: 350));
+      SemiToast.close('a');
+      SemiToast.close('a');
+      await tester.pump(const Duration(milliseconds: 80));
+      SemiToast.close('a');
+      await tester.pump();
+      expect(closes, ['g1']);
+      await pumpFor(tester, const Duration(milliseconds: 450));
+      expect(find.text('一'), findsNothing);
+
+      SemiToast.info(
+        id: 'a',
+        content: '二',
+        duration: 0,
+        onClose: () => closes.add('g2'),
+      );
+      await pumpFor(tester, const Duration(milliseconds: 350));
+      SemiToast.close('a');
+      SemiToast.close('a');
+      await tester.pump();
+      expect(closes, ['g1', 'g2']);
+      await pumpFor(tester, const Duration(milliseconds: 450));
+      expect(find.text('二'), findsNothing);
+      await done(tester);
+    });
+
     testWidgets('stacks oldest on top; destroyAll clears without onClose', (
       tester,
     ) async {

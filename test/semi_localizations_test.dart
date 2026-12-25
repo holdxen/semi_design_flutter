@@ -11,6 +11,23 @@ void main() {
     expect(SemiLocalizations.enUS.monthTitle(2026, 11), 'November 2026');
   });
 
+  test('v2.106.0 locale refresh updates mapped strings', () {
+    final ar = SemiLocalizations.forLocale(const Locale('ar'));
+    expect(ar.confirm, 'تأكيد');
+    expect(ar.imageCrop, 'قص الصورة');
+    expect(ar.selectTime, 'حدد الوقت');
+
+    final tr = SemiLocalizations.forLocale(const Locale('tr', 'TR'));
+    expect(tr.page, '');
+    expect(tr.imageCrop, 'Resmi kırp');
+    expect(tr.monthTitle(2026, 11), 'Kasım 2026');
+    expect(tr.selectTime, 'Saat seçin');
+
+    final ko = SemiLocalizations.forLocale(const Locale('ko', 'KR'));
+    expect(ko.imageCrop, '이미지 자르기');
+    expect(ko.clear, '지우기');
+  });
+
   test('every locale resolves and covers the Chrome-tab strings', () {
     for (final locale in SemiLocalizations.supportedLocales) {
       final strings = SemiLocalizations.forLocale(locale);

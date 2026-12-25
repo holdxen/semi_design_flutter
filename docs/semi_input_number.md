@@ -62,7 +62,7 @@ SemiInputNumber(
 
 **precision**：JS `Number.prototype.toFixed` 语义（ECMA-262 ToFixed，二进制值上 round-half-away-from-zero）——`2.25 → 2.30`、`-2.25 → -2.30`、`(1.005).toFixed(2) = "1.00"`、`(2.675).toFixed(2) = "2.67"`。Dart `num.toStringAsFixed` 与 JS 在这些临界值、负零（`-0`）、大数量级（`1e+21`）上逐值等价（已对 Node 全量对拍）。
 
-**步进**（上游 `add`/`minus` + `utils/number.ts`）：Shift 用 `shiftStep`；浮点误差消解 = `10^max(操作数小数位)` 放大取整（`0.1 + 0.2 = 0.3`）；越界先判 `|bound - cur| >= |step|` 才累加，最后 clamp 到 `[min, max]`；步进结果经 toFixed 格式化显示（不施加科学计数）。
+**步进**（上游 `add`/`minus` + v2.106.0 `utils/number.ts`）：Shift 用 `shiftStep`；越界先判 `|bound - cur| >= |step|` 才累加，最后 clamp 到 `[min, max]`；有 `precision` 时步进结果经 toFixed 显示（不施加科学计数）。浮点误差消解先按 JS number 字符串（含指数，如 `1e-300` 的小数位为 300）计算 `scale = 10^max(操作数小数位)`；仅当 `scale` 有限且 `|cur*scale|`、`|step*scale|` 都不超过 `Number.MAX_SAFE_INTEGER`（`2^53-1`）时用 `round(cur*scale + step*scale) / scale`，否则回退 `plus(cur, step)`。`plus` 的缩放和也做 `Number.isFinite`/三个 `MAX_SAFE_INTEGER` 守卫（任一失败回退原始 `a + b`）；安全时以 `Math.round(scaledSum)` 的字符串指数回移 `e-digits`（不引入除法舍入）。例：`0.1 + 0.2 = 0.3`、`1e-300 + 1e-300 = 2e-300`、`1e307 + 1e-7 = 1e307`、`12345.6789 + 123456789012345 = 123456789024690.67`。
 
 **连发**：按下立即步进一次，`pressTimeout` 后按 `pressInterval` 连发；释放 / 移出按钮 / dispose 停止（Timer 实现）。
 

@@ -22,6 +22,11 @@ type `SemiTimePickerType.time`（| timeRange）。value/defaultValue `Object?`�
 
 每次变更先过 `isTimeFormatLike` 形状门（utils/index.ts:126-153：长度/分段校验，半截输入如 `12:0` 直接放行不打断；空串特跳）；合法/空提交按 format 解析落值并发 `onChanged`（★dateStr 为**原文输入**——`_notifyChange(value, input)` 传 input 而非格式串）。★**blur 回滚**（foundation.ts:404-427）：非空 → 回写 `formatValue(value)` 并清 error；空 → 清空值（uncontrolled 落 `[]`）。清空（showClear，disabled 强制关；clearText 有值时 tooltip 语义；★inputReadOnly 时仍可清——上游 `showClearIgnoreDisabled`（TimeInput.tsx:197），SemiInput 未移植故 readonly 分支自绘清空按钮，见差异清单 2）。触发器 = SemiInput（size 三档、placeholder、insetLabel、borderless、validateStatus、inputReadOnly→readonly、suffix `SemiIcons.clock`、hideSuffix 语义）；popover 挂 `SemiTooltip(trigger: custom, visible, showArrow: false, popupBare: true, zIndex: 1030, position, autoAdjustOverflow, motion, repositionKey)`（semi_date_picker.dart:1527-1575 先例；触发 `Listener(onPointerDown, translucent)`，focus 开、外点关报 false，disabled 不开）。★键盘/无面板导航、Esc 关闭无实现（外点关）——照搬不加戏。
 
+### 运行时 prop 更新
+
+- **format / use12Hours 变化**：沿用已经解析好的当前值（`state.value`），用新 format 重新格式化显示文本与列显隐；**不**把原始 `String` 的 `defaultValue`/`value` 拿新 format 再解析一遍，因此 `defaultValue: '10:20:30'`、`format: 'HH:mm:ss'` 原地改成 `HH:mm` 后显示 `10:20`、值仍保留到秒（改回 `HH:mm:ss` 显示 `10:20:30`），且不发 `onChanged`（上游 TimePicker.tsx `componentDidUpdate` → `foundation.refreshProps({ value: this.state.value })`，commit `792a9c66b`）。若同一次更新里受控 `value` 也变了，则按新 format 解析新的受控值；单纯 `value` 改变仍按新 format 解析。
+- **运行时 disabled**：`disabled` 从 false 就地变 true 时已打开的面板可以留在屏幕上（上游 guard 是选中入口拦截，不主动关闭），但随后任何面板选中（滚轮点击、含 `inline: true`）都 no-op，不改值、不发 `onChanged`；上游 `handlePanelChange` 顶部 `if (this.getProp('disabled')) return;`（commit `7ee354163`）。
+
 ### 12 小时制
 
 `use12Hours`：小时列选项 `[12, 1..11]`（Combobox.tsx:194-196 `hourOptionsAdj = [12].concat(hourOptions.filter(h => h < 12 && h > 0))`、`hourAdj = hour % 12 || 12`）；选时 `AM: setHours(v%12)`、`PM: setHours(v%12+12)`（:141-145）；切 AM/PM `<12→+12、>=12→-12`（:151-163）；`disabledHours` 12h 重映射照 ComboxFoundation.disabledHours:98-110（AM 过滤 `<12` 且 `0→12`；PM `12→12` 其余减 12）。输出格式化 ★大写 `A` 当小写 `a`（Combobox.tsx:171 `format.replace(/(\s+)A/g, '$1a')` 语义），`a`/`A` 均输出 zh `上午/下午`。
@@ -115,7 +120,7 @@ type `SemiTimePickerType.time`（| timeRange）。value/defaultValue `Object?`�
 22. **`$radius-timePicker_input` 未消费注记**：触发器圆角由 SemiInput input 主题承担（本移植由 SemiInput input 主题承担（字段未消费）——非死变量，上游 timePicker.scss:122 消费于 `.semi-timepicker-input`）。
 23. **受控惯例**：`value != null` 即受控（项目惯例）；★上游 truthiness（`value = value || defaultValue`，`''`/`0` 值会被 defaultValue 覆盖）——本移植 `??` 语义，`0` 时间戳/空串 value 保持受控。
 24. **invalid 落点**：上游 `handleInputChange`/`handlePanelChange` 仅非受控落 invalid（`refreshProps` 在受控值变化时重算）；本移植同口径（受控打字不置 error，blur 清 error）。
-25. **defaultValue 仅初值语义**（★照搬，上游 React `getInitialState` 只跑一次）：内部状态重建仅由受控值或结构（type/format/use12Hours）变化触发；`defaultValue` 引用变化（如范围内联 `List` 字面量每次重建都是新实例）不重置已选值。
+25. **defaultValue 仅初值语义**（★照搬，上游 React `getInitialState` 只跑一次）：受控值或 `type` 变化才重新解析 props；仅 `format`/`use12Hours` 变化时沿用已解析值、只重新格式化（见「运行时 prop 更新」，上游 `refreshProps({ value: this.state.value })`）；`defaultValue` 引用变化（如范围内联 `List` 字面量每次重建都是新实例）不重置已选值。
 
 ## 用法
 

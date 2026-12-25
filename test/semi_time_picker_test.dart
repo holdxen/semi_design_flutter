@@ -162,6 +162,7 @@ Widget picker({
   SemiTooltipPosition? position,
   bool autoAdjustOverflow = true,
   bool motion = true,
+  bool inline = false,
   SemiTimePickerController? controller,
   Widget? child,
 }) => SemiTimePicker(
@@ -199,6 +200,7 @@ Widget picker({
   position: position,
   autoAdjustOverflow: autoAdjustOverflow,
   motion: motion,
+  inline: inline,
   controller: controller,
   child: child,
 );
@@ -624,6 +626,210 @@ void main() {
           reason: label,
         );
       }
+    });
+  });
+
+  group('runtime prop updates', () {
+    testWidgets(
+      'format change reformats the parsed String value without notifying',
+      (tester) async {
+        final changes = <(Object?, Object?)>[];
+        late StateSetter rebuild;
+        var format = 'HH:mm:ss';
+        await pumpHost(
+          tester,
+          StatefulBuilder(
+            builder: (context, setState) {
+              rebuild = setState;
+              return picker(
+                format: format,
+                defaultValue: '10:20:30',
+                onChanged: (date, dateStr) => changes.add((date, dateStr)),
+              );
+            },
+          ),
+        );
+        expect(inputText(tester), '10:20:30');
+        await openPicker(tester);
+        expect(find.byKey(SemiTimePicker.secondListKey), findsOneWidget);
+
+        rebuild(() => format = 'HH:mm');
+        await settlePanel(tester);
+        expect(inputText(tester), '10:20');
+        expect(find.byKey(SemiTimePicker.secondListKey), findsNothing);
+        expect(changes, isEmpty);
+
+        rebuild(() => format = 'HH:mm:ss');
+        await settlePanel(tester);
+        expect(inputText(tester), '10:20:30');
+        expect(find.byKey(SemiTimePicker.secondListKey), findsOneWidget);
+        expect(changes, isEmpty);
+      },
+    );
+
+    testWidgets('use12Hours switch reformats the parsed String seed', (
+      tester,
+    ) async {
+      final changes = <(Object?, Object?)>[];
+      late StateSetter rebuild;
+      var use12Hours = false;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return picker(
+              defaultValue: '10:20:30',
+              use12Hours: use12Hours,
+              onChanged: (date, dateStr) => changes.add((date, dateStr)),
+            );
+          },
+        ),
+      );
+      expect(inputText(tester), '10:20:30');
+
+      rebuild(() => use12Hours = true);
+      await settlePanel(tester);
+      expect(inputText(tester), '上午 10:20:30');
+      expect(changes, isEmpty);
+
+      rebuild(() => use12Hours = false);
+      await settlePanel(tester);
+      expect(inputText(tester), '10:20:30');
+      expect(changes, isEmpty);
+    });
+
+    testWidgets(
+      'controlled String value survives format changes and later updates '
+      'parse with the latest format',
+      (tester) async {
+        final changes = <(Object?, Object?)>[];
+        late StateSetter rebuild;
+        Object? value = '10:20:30';
+        var format = 'HH:mm:ss';
+        await pumpHost(
+          tester,
+          StatefulBuilder(
+            builder: (context, setState) {
+              rebuild = setState;
+              return picker(
+                value: value,
+                format: format,
+                onChanged: (date, dateStr) => changes.add((date, dateStr)),
+              );
+            },
+          ),
+        );
+        expect(inputText(tester), '10:20:30');
+
+        rebuild(() => format = 'HH:mm');
+        await settlePanel(tester);
+        expect(inputText(tester), '10:20');
+        expect(changes, isEmpty);
+
+        rebuild(() => format = 'HH:mm:ss');
+        await settlePanel(tester);
+        expect(inputText(tester), '10:20:30');
+
+        // New controlled value + new format in the same rebuild.
+        rebuild(() {
+          value = '11:22';
+          format = 'HH:mm';
+        });
+        await settlePanel(tester);
+        expect(inputText(tester), '11:22');
+
+        rebuild(() => format = 'HH:mm:ss');
+        await settlePanel(tester);
+        expect(inputText(tester), '11:22:00');
+        expect(changes, isEmpty);
+      },
+    );
+
+    testWidgets('disabling an open picker blocks panel selection', (
+      tester,
+    ) async {
+      final changes = <(Object?, Object?)>[];
+      late StateSetter rebuild;
+      var disabled = false;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return picker(
+              defaultOpen: true,
+              motion: false,
+              infinite: false,
+              format: 'HH:mm',
+              defaultValue: '10:00',
+              disabled: disabled,
+              onChanged: (date, dateStr) => changes.add((date, dateStr)),
+            );
+          },
+        ),
+      );
+      await settlePanel(tester);
+      expect(find.byKey(SemiTimePicker.panelKey), findsOneWidget);
+
+      rebuild(() => disabled = true);
+      await tester.pumpAndSettle();
+      await tapRow(
+        tester,
+        find.descendant(
+          of: find.byKey(SemiTimePicker.hourListKey),
+          matching: find.text('11时'),
+        ),
+      );
+      expect(changes, isEmpty);
+      expect(inputText(tester), '10:00');
+
+      rebuild(() => disabled = false);
+      await tester.pumpAndSettle();
+      await tapRow(
+        tester,
+        find.descendant(
+          of: find.byKey(SemiTimePicker.hourListKey),
+          matching: find.text('11时'),
+        ),
+      );
+      expect(changes.single.$1, isA<DateTime>());
+      expect((changes.single.$1 as DateTime).hour, 11);
+      expect(changes.single.$2, '11:00');
+      expect(inputText(tester), '11:00');
+    });
+
+    testWidgets('a disabled inline panel ignores selection', (tester) async {
+      final changes = <(Object?, Object?)>[];
+      await pumpHost(
+        tester,
+        picker(
+          inline: true,
+          disabled: true,
+          infinite: false,
+          format: 'HH:mm',
+          defaultValue: '10:00',
+          onChanged: (date, dateStr) => changes.add((date, dateStr)),
+        ),
+      );
+      expect(find.byKey(SemiTimePicker.hourListKey), findsOneWidget);
+      await tapRow(
+        tester,
+        find.descendant(
+          of: find.byKey(SemiTimePicker.hourListKey),
+          matching: find.text('11时'),
+        ),
+      );
+      expect(changes, isEmpty);
+      // The value does not change either: the old row stays selected.
+      expect(
+        rowColor(tester, SemiTimePicker.hourListKey, '10时'),
+        _lightPrimary,
+      );
+      expect(
+        rowColor(tester, SemiTimePicker.hourListKey, '11时'),
+        isNot(_lightPrimary),
+      );
     });
   });
 

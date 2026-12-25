@@ -16,6 +16,8 @@ children `Widget?`（触发内容；与 `dragArea: true` 二选一；两者皆�
 
 触发点击（或替换）→ `onOpenFileDialog` → `onPickFiles` 取文件。`handleChange`（foundation.ts:315-367）：accept 过滤（非法 → `onAcceptInvalid`；空则中止）→ 补 uid → 尺寸校验（KB；`size > maxSize*1024 || size < minSize*1024` → status `validateFail` + `onSizeError`，`validateMessage` 缺省「文件尺寸不合法」）→ 超限（`onExceed`；★`limit === 1` 用最后一个文件替换整表；否则截断到剩余名额）→ 入表（wait）+ 逐文件 `onChange`（currentFile）→ 自动上传（尺寸非法跳过）。
 
+图片墙 add 卡是键盘可聚焦的按钮（2026-12-25 对齐上游 `3d6c12e6a`）：`Tab` 可到达，`Enter` 在 KeyDown 激活、`Space` 在 KeyUp 激活（长按重复键不重复触发，失焦时丢弃未释放的 Space）；鼠标/触摸单次点击仍只触发一次。`disabled` 时不可聚焦、不接受键盘激活，语义为 enabled=false 的 `button`（另暴露 tap 语义动作）。语义节点以 `container: true` 与 Upload 根 `semanticsLabel` 分离；不新增可见焦点样式（上游只补 `tabIndex`/`aria-disabled`）。
+
 ### 拖拽与粘贴（UPLOAD-02）
 
 **拖拽（`dragArea`，= 上游 `draggable`）**：列表模式拖拽区（含 `children` 自定义内容）与图片墙模式 add 卡外包 `DragTarget<SemiUploadDragData>`。
@@ -30,6 +32,7 @@ children `Widget?`（触发内容；与 `dragArea: true` 二选一；两者皆�
 - `addOnPasting && !disabled` 时向 `HardwareKeyboard` 绑定全局处理器（等价 document.body 的 keydown/paste）：Mac 平台（`TargetPlatform.macOS`）识别 `Meta+V`，其它平台识别 `Ctrl+V`（对应上游 `isMac() ? metaKey : ctrlKey && code === 'KeyV'`）；不吞事件（返回 false）；
 - 触发时调用 `onPasteFiles()`（对应 `navigator.clipboard.read()`；Flutter `Clipboard` 只有文本，图片/文件读取由应用经插件提供），结果非空则走 `handleChange(files)`；空结果忽略；读取抛出异常回调 `onPastingError(error)`；
 - 生命周期：`initState`、`didUpdateWidget`（`addOnPasting`/`disabled` 变化）与 `dispose` 同步绑定/解绑；禁用/关闭后取消绑定，反复开关不会重复注册；异步 `onPasteFiles` 完成时若已 `disabled`/关闭/卸载则丢弃结果（不调用 onChange/请求）；`onPasteFiles == null` 时保持绑定语义但不产生动作。
+- 在途读取代次（2026-12-25 对齐上游 `6c40022ab` 的 `beginPasting`/`markPastingHandled`/`pending.handled`）：每次 Ctrl/Cmd+V 都开启新一代并使旧读取失效——旧读取的**成功文件不会入表/上传，旧异常不会回调 `onPastingError`**；`disabled` 变 true、`addOnPasting` 变 false 或 dispose 时的解绑同样立即失效在途读取。`onPastingError` 只在读取完成时仍 mounted、开启 `addOnPasting` 且未 disabled 才回调；新一代读取返回空列表仍按空结果忽略。
 
 ### 上传与状态
 
@@ -165,7 +168,7 @@ children `Widget?`（触发内容；与 `dragArea: true` 二选一；两者皆�
 偏差/裁剪：
 
 7. **文件选择抽象**：`input[type=file]` 不移植——`onPickFiles` 由应用打开 picker（file_selector/file_picker 等）并返回 `SemiUploadFile`；`multiple/accept/capture/directory` 为 picker 语义提示。
-8. **外部文件拖入/系统剪贴板读取经应用桥接**（UPLOAD-02 已修复 2026-12-19）：组件级拖拽与粘贴生命周期已移植——`dragArea`（= 上游 `draggable`）用 `DragTarget<SemiUploadDragData>` 接收应用 `Draggable`，进入/离开/落下状态与 `onDrop`、accept/limit 链路对齐上游；粘贴经全局 Ctrl/Cmd+V + `onPasteFiles` + `onPastingError`，绑定/解绑/重复开关/在途读取丢弃与 `pastingLifecycle` 一致。OS 外部文件拖入与系统剪贴板图像读取不是 Flutter core 能力，由应用经平台插件取得文件后转为 `SemiUploadDragData` 或从 `onPasteFiles` 返回（与 `onPickFiles` 同抽象）。
+8. **外部文件拖入/系统剪贴板读取经应用桥接**（UPLOAD-02 已修复 2026-12-19；2026-12-25 补齐 pending 代次与失效后错误抑制）：组件级拖拽与粘贴生命周期已移植——`dragArea`（= 上游 `draggable`）用 `DragTarget<SemiUploadDragData>` 接收应用 `Draggable`，进入/离开/落下状态与 `onDrop`、accept/limit 链路对齐上游；粘贴经全局 Ctrl/Cmd+V + `onPasteFiles` + `onPastingError`，绑定/解绑/重复开关/在途读取丢弃（仅最新代次生效、失效后的成功与错误都丢弃）与 `pastingLifecycle`/`pending.handled` 一致。OS 外部文件拖入与系统剪贴板图像读取不是 Flutter core 能力，由应用经平台插件取得文件后转为 `SemiUploadDragData` 或从 `onPasteFiles` 返回（与 `onPickFiles` 同抽象）。
 9. **默认 XHR 上传不移植**：`action` 仅元数据；请求必须经 `onRequest`（无 onRequest 时停在 uploading）。
 10. **裁剪（crop）/预览弹层不移植**：`previewFile`/`onPreviewClick` 保留回调，预览 UI 由应用实现。
 11. **手动上传（uploadTrigger: custom）不移植**：仅自动触发；`insert/upload/openFileDialog` 命令式 API 无落点。

@@ -20,6 +20,8 @@ title/content `Object?`（String | Widget）。okType `SemiButtonType`（上游 
 
 声明式 `visible` 驱动（引擎 tag 一一对应）；onOk/onCancel/关闭按钮/蒙层点击（`maskClosable`）/Esc（`closeOnEsc`）只通知 `onCancel`（上游 handleCancel→notifyCancel 语义），是否关闭由使用方改 `visible`。命令式内部显隐：ok/cancel 完成即关（上游 ConfirmModal handleOk：promise 则 loading→关，同步即关）；`destroy` 关、`update` 就地重渲染（引擎 controller.refresh）。`afterClose` 在关闭动画完成后回调（上游卸载期 Promise.then）。
 
+离场生命周期：`visible` 变 `false` 启动关闭动画的同时，内容盒的焦点会话立即停用 Esc/焦点并归还上一层或页面，不等 120ms 离场动画结束 dispose（上游 7cc5e4c03 / `ModalContent visible=false → destroy()` 对应行为，引擎路与区域路一致）；离场动画期再按 Esc 不会重复触发 `onCancel`。重开时焦点重新进入新弹层、Esc 重新生效。`keepDOM` 未移植，故无「隐藏但保留的对话框仍可聚焦」场景；离场动画期间内容仍渲染（用于关闭过渡），仅键盘/焦点生命周期提前结束。
+
 ### 结构（modal.scss `.semi-modal-content` 族）
 
 内容盒：bg bg2、1px border border 色、圆角 large（fullScreen → 0 无描边）、padding 0/24、shadow-elevated、overflow hidden。header 行（`margin: 24px 0`；confirm 仅覆写 margin-bottom 为 8、顶 24 保持）：icon-wrapper（宽 24 `width-icon-extra-large` + margin-right 12）+ 标题（Typography.Title heading 5）+ 关闭钮（tertiary borderless small icon）。有 icon 时 body `margin-left: 36`（`content_withicon-marginLeft`）；无 header 时 body-wrapper 行（icon + body + closer，margin 24/0）。body `flex: 1 1 auto`（定高容器里吃满余量、footer 推到底部）；footer 行（margin 24/0、`text-align: right`，RTL 翻左）：取消（tertiary）+ 确定（okType），按钮间距 12（RTL 翻右）；`footerFill` 通栏（按钮 block）。非 centered 距顶 80（`margin: 80px auto`）；centered 居中。

@@ -538,6 +538,12 @@ class _SemiUploadState extends State<SemiUpload> {
   );
   late SemiUploadDragAreaStatus _dragAreaStatus = widget.dragAreaStatus;
   bool _pastingBound = false;
+  // Monotonic token for in-flight clipboard reads. It mirrors upstream
+  // `PendingPaste.handled` / `beginPasting()`'s `markPastingHandled()`:
+  // a newer paste, an unbind (disabled / addOnPasting off / dispose) or a
+  // completed read's own generation makes older reads stale, so both stale
+  // files and stale errors are ignored.
+  int _pasteRequestId = 0;
   int _uid = 0;
 
   List<SemiUploadFile> get _effective => widget.fileList ?? _fileList;
@@ -614,20 +620,25 @@ class _SemiUploadState extends State<SemiUpload> {
   /// 不产生重复监听。
   void _syncPastingHandler() {
     final shouldBind = widget.addOnPasting && !widget.disabled;
-    if (shouldBind && !_pastingBound) {
-      HardwareKeyboard.instance.addHandler(_handlePastingKey);
-      _pastingBound = true;
-    } else if (!shouldBind && _pastingBound) {
+    if (shouldBind) {
+      if (!_pastingBound) {
+        HardwareKeyboard.instance.addHandler(_handlePastingKey);
+        _pastingBound = true;
+      }
+    } else {
       _unbindPastingHandler();
     }
   }
 
   void _unbindPastingHandler() {
-    if (!_pastingBound) {
-      return;
+    if (_pastingBound) {
+      HardwareKeyboard.instance.removeHandler(_handlePastingKey);
+      _pastingBound = false;
     }
-    HardwareKeyboard.instance.removeHandler(_handlePastingKey);
-    _pastingBound = false;
+    // Invalidate in-flight reads on disable/unmount. The error path must be
+    // invalidated too: upstream `notifyPastingErrorIfUnhandled` re-checks
+    // `addOnPasting && !disabled` after the pending paste becomes ready.
+    _pasteRequestId++;
   }
 
   /// 上游 keydown 路径：Mac 用 Meta、其它平台用 Ctrl —— 与 `KeyV` 组合触发
@@ -658,6 +669,9 @@ class _SemiUploadState extends State<SemiUpload> {
       return;
     }
     final reader = widget.onPasteFiles;
+    // Every paste attempt is a new generation (upstream `beginPasting()`'s
+    // `markPastingHandled()`), including one with no reader.
+    final requestId = ++_pasteRequestId;
     if (reader == null) {
       return;
     }
@@ -665,14 +679,20 @@ class _SemiUploadState extends State<SemiUpload> {
     try {
       files = await reader();
     } catch (error) {
-      if (mounted) {
+      if (mounted &&
+          requestId == _pasteRequestId &&
+          widget.addOnPasting &&
+          !widget.disabled) {
         widget.onPastingError?.call(error);
       }
       return;
     }
-    // 异步读取完成时若已禁用/关闭/卸载，丢弃结果（上游 pastingLifecycle
-    // "ignores clipboard reads that finish after disabling"）。
-    if (!mounted || widget.disabled || !widget.addOnPasting) {
+    // 异步读取完成时若已禁用/关闭/卸载、或有更新的粘贴请求，丢弃结果
+    // （上游 pastingLifecycle + pending.handled / markPastingHandled）。
+    if (!mounted ||
+        requestId != _pasteRequestId ||
+        widget.disabled ||
+        !widget.addOnPasting) {
       return;
     }
     if (files.isEmpty) {
@@ -1699,6 +1719,61 @@ class _UploadPictureAdd extends StatefulWidget {
 class _UploadPictureAddState extends State<_UploadPictureAdd> {
   bool _hover = false;
   bool _pressed = false;
+  bool _spaceActivationPending = false;
+  final FocusNode _focusNode = FocusNode(debugLabel: 'SemiUpload.pictureAdd');
+
+  @override
+  void didUpdateWidget(covariant _UploadPictureAdd oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.disabled && !oldWidget.disabled) {
+      _spaceActivationPending = false;
+      _focusNode.unfocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _activate() {
+    if (!widget.disabled) widget.onTap();
+  }
+
+  /// 上游 `onKeyDown`（Enter / ' '）的 Flutter 键盘激活。Enter 在 KeyDown
+  /// 激活，Space 在 KeyUp 激活（原生按钮习惯）；重复键不重复触发。键盘事件
+  /// 只走这里，不会经过 GestureDetector 造成二次激活。
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (widget.disabled) {
+      _spaceActivationPending = false;
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key != LogicalKeyboardKey.enter &&
+        key != LogicalKeyboardKey.space) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      if (key == LogicalKeyboardKey.enter) {
+        _activate();
+      } else {
+        _spaceActivationPending = true;
+      }
+      return KeyEventResult.handled;
+    }
+    if (event is KeyUpEvent) {
+      if (key == LogicalKeyboardKey.space && _spaceActivationPending) {
+        _spaceActivationPending = false;
+        _activate();
+      }
+      return KeyEventResult.handled;
+    }
+    if (event is KeyRepeatEvent) {
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1718,7 +1793,7 @@ class _UploadPictureAddState extends State<_UploadPictureAdd> {
     } else {
       bg = t.colorUploadPicAddBg;
     }
-    return MouseRegion(
+    Widget add = MouseRegion(
       cursor: widget.disabled
           ? SystemMouseCursors.forbidden
           : SystemMouseCursors.click,
@@ -1758,6 +1833,24 @@ class _UploadPictureAddState extends State<_UploadPictureAdd> {
           ),
         ),
       ),
+    );
+    add = Focus(
+      focusNode: _focusNode,
+      canRequestFocus: !widget.disabled,
+      onFocusChange: (focused) {
+        // Focus left while Space is still down: do not activate on the orphan
+        // key-up.
+        if (!focused) _spaceActivationPending = false;
+      },
+      onKeyEvent: _handleKey,
+      child: add,
+    );
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: !widget.disabled,
+      onTap: widget.disabled ? null : _activate,
+      child: add,
     );
   }
 }

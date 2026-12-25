@@ -455,12 +455,19 @@ class _ToastItem {
   /// `startCloseTimer_()`：秒制计时；`duration: 0` 不自动关（上游
   /// `if (duration && isNumber(duration))`）。
   void startCloseTimer() {
+    // Upstream v2.106.0 `_closed` guard: a toast that is already leaving must
+    // not start a fresh timer from a hover exit or a late update.
+    if (leaving) return;
+    cancelTimer();
     final duration = spec.duration;
     if (duration != null && duration > 0) {
-      timer = Timer(
-        Duration(milliseconds: (duration * 1000).round()),
-        () => _ToastList.instance.close(id),
-      );
+      late final Timer current;
+      current = Timer(Duration(milliseconds: (duration * 1000).round()), () {
+        if (!leaving && identical(timer, current)) {
+          _ToastList.instance.close(id);
+        }
+      });
+      timer = current;
     }
   }
 
@@ -472,6 +479,9 @@ class _ToastItem {
 
   /// `restartCloseTimer()`：清后重启**全量**时长（同 id 更新/悬停离开）。
   void restartCloseTimer() {
+    // Hover leaving during the leave animation must not resurrect the timer;
+    // only the list's same-id reopen clears `leaving` and restarts it.
+    if (leaving) return;
     cancelTimer();
     startCloseTimer();
   }
@@ -498,15 +508,13 @@ class _ToastList extends ChangeNotifier {
     final index = items.indexWhere((item) => item.id == id);
     if (index >= 0) {
       final item = items[index];
-      if (item.leaving) {
-        // 离场中复出按新实例处理（新进场动画）。
-        item.cancelTimer();
-        items.removeAt(index);
-        items.add(_ToastItem(id, spec)..startCloseTimer());
-      } else {
-        item.spec = spec;
-        item.restartCloseTimer();
-      }
+      // v2.106.0：离场中同 id 复出复用同一个 _ToastItem（上游 orderedIds
+      // 保留原槽 + 同 key 复用 Toast 实例）。清掉 leaving 后，_ToastItemView
+      // 的 didUpdateWidget 会把旧的离场动画接回进场动画；旧 timer 已被
+      // close 取消，新计时从本轮完整时长开始。
+      item.leaving = false;
+      item.spec = spec;
+      item.restartCloseTimer();
     } else {
       items.add(_ToastItem(id, spec)..startCloseTimer());
     }
@@ -528,6 +536,10 @@ class _ToastList extends ChangeNotifier {
 
   /// 离场动画结束后裁剪（上游 onAnimationEnd 从 removedItems 移除）。
   void prune(_ToastItem item) {
+    // A stale dismissed callback must not prune a toast that was reopened as
+    // a new generation (same item instance, leaving=false now).
+    if (!item.leaving) return;
+    item.cancelTimer();
     if (items.remove(item)) notifyListeners();
   }
 
@@ -783,6 +795,10 @@ class _ToastItemViewState extends State<_ToastItemView>
   bool _started = false;
   bool _leaving = false;
 
+  /// Invalidates delayed enter/leave continuations and stale post-frame
+  /// prune callbacks when a same-id reopen starts a new generation.
+  int _animationGeneration = 0;
+
   @override
   void initState() {
     super.initState();
@@ -801,7 +817,14 @@ class _ToastItemViewState extends State<_ToastItemView>
   @override
   void didUpdateWidget(covariant _ToastItemView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.item.leaving) _startLeave();
+    if (widget.item.leaving) {
+      _startLeave();
+    } else if (_leaving) {
+      // v2.106.0: a same-id reopen during the leave animation reuses this
+      // State (GlobalObjectKey on the same _ToastItem) and turns the leave
+      // back into a fresh enter animation in its original slot.
+      _beginEnter();
+    }
   }
 
   /// 启动离场（幂等）：`notifyWrapperToRemove` 后播离场动画再裁剪；进场未
@@ -810,13 +833,19 @@ class _ToastItemViewState extends State<_ToastItemView>
   void _startLeave() {
     if (_leaving) return;
     _leaving = true;
+    final generation = ++_animationGeneration;
     if (_controller.isDismissed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _ToastList.instance.prune(widget.item);
+        // Reopened before this frame: the old leave no longer owns the prune.
+        if (mounted &&
+            generation == _animationGeneration &&
+            widget.item.leaving) {
+          _ToastList.instance.prune(widget.item);
+        }
       });
       return;
     }
-    unawaited(_leave());
+    unawaited(_leave(generation));
   }
 
   @override
@@ -835,7 +864,7 @@ class _ToastItemViewState extends State<_ToastItemView>
     );
     if (!_started) {
       _started = true;
-      unawaited(_enter());
+      if (!widget.item.leaving) _beginEnter();
     }
   }
 
@@ -848,22 +877,36 @@ class _ToastItemViewState extends State<_ToastItemView>
     );
   }
 
-  Future<void> _enter() async {
+  /// Starts (or restarts, after a same-id reopen) the enter animation from
+  /// the beginning, matching upstream's enter class re-application.
+  void _beginEnter() {
+    _leaving = false;
+    final generation = ++_animationGeneration;
+    unawaited(_enter(generation));
+  }
+
+  Future<void> _enter(int generation) async {
     // `animation_delay-toast-show: 0s`（★`0s` 写法）——零延迟直接放行，
     // 不起 Timer。
     if (_t.animationDelayToastShow > Duration.zero) {
       await Future<void>.delayed(_t.animationDelayToastShow);
     }
-    if (mounted && !widget.item.leaving) {
-      await _controller.forward();
+    if (!mounted || generation != _animationGeneration || widget.item.leaving) {
+      return;
     }
+    unawaited(_controller.forward(from: 0));
   }
 
-  Future<void> _leave() async {
+  Future<void> _leave(int generation) async {
     if (_t.animationDelayToastHide > Duration.zero) {
       await Future<void>.delayed(_t.animationDelayToastHide);
     }
-    if (mounted) await _controller.reverse();
+    if (!mounted ||
+        generation != _animationGeneration ||
+        !widget.item.leaving) {
+      return;
+    }
+    unawaited(_controller.reverse());
   }
 
   @override

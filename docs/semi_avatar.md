@@ -6,7 +6,7 @@
 
 `SemiAvatar({text, child, src, alt, color: grey, shape: circle, size: medium, customSize, gap: 3, onTap, onImageError, hoverMask, border, contentMotion: false, topSlot, bottomSlot, backgroundColor, textColor, semanticsLabel})`。
 
-内容优先级：图片（src 加载成功）> 文字（text，自动缩放）> child。color 为 16 个 palette 色加 white（★white 无上游样式：透明底、文字随宿主继承）。size 七档 extraExtraSmall 20 / extraSmall 24 / small 32 / normal 40 / medium 48 / large 72 / extraLarge 128（上游 `'default'` 档 → 枚举 `normal`）；`customSize` 为自由边长（覆盖 size 盒，文字回落基础 `font-size-regular`，square 圆角回落 0）。gap 是文字缩放留白。onImageError 返回 `false` 保留图片占位不回落文字（上游 onError 契约）。border 传 `SemiAvatarBorder({color, motion})` 开启额外描边环（motion 呼吸动画）。contentMotion 开启内容脉冲。topSlot/bottomSlot 传配置对象（`render` 整体替换默认渲染）；backgroundColor/textColor 是 Flutter 额外覆盖（不来自 Sass）。
+内容优先级：图片（src 加载成功）> 文字（text，自动缩放）> child。color 为 16 个 palette 色加 white（★white 无上游样式：透明底、文字随宿主继承）。size 七档 extraExtraSmall 20 / extraSmall 24 / small 32 / normal 40 / medium 48 / large 72 / extraLarge 128（上游 `'default'` 档 → 枚举 `normal`）；`customSize` 为自由边长（覆盖 size 盒，文字回落基础 `font-size-regular`，square 圆角回落 0）。gap 是文字缩放留白。onImageError 接收 Flutter 的图片加载异常对象（实际触发时非空；类型为 `bool Function(Object? error)`，旧的无参回调需改为接收参数），返回 `false` 保留图片占位不回落文字（上游 onError 契约）。每个 src 版本最多上报一次错误：同 src 的 rebuild 不再重复回调，切换 src 后重置，新失败 src 可再次回调（上游 v2.106.0 去重语义）。border 传 `SemiAvatarBorder({color, motion})` 开启额外描边环（motion 呼吸动画）。contentMotion 开启内容脉冲。topSlot/bottomSlot 传配置对象（`render` 整体替换默认渲染）；backgroundColor/textColor 是 Flutter 额外覆盖（不来自 Sass）。
 
 `SemiAvatarGroup({children, size: medium, shape: circle, overlapFrom: start, maxCount, renderMore})`。size/shape 统一决定组内头像（覆盖子项参数，上游 cloneElement 语义）；overlapFrom：start 首项在上 / end 末项在上；maxCount 折叠尾部为 `+N` 头像（背景 `colorAvatarMoreDefaultBgDefault`），renderMore(restNumber, restAvatars) 自定义折叠渲染。
 
@@ -14,7 +14,7 @@
 
 ### 内容与文字缩放
 
-字符串内容按 `gap * 2 < nodeWidth` 缩放（可用宽 nodeWidth-gap*2，Padding+FittedBox.scaleDown 与 scale 公式等价）。图片 `object-fit: cover` 铺满；加载失败回落文字内容（onImageError 返回 false 保留图片位）。★CSS `transform: scale(0.8)`（xs 两档）被行内 transform 覆盖——从不生效，Flutter 端不复现；★CSS `&-image` 透明背景类与渲染类 `-img` 拼写不匹配，图片透明背景实际由「不加颜色类」达成。
+字符串内容按 `gap * 2 < nodeWidth` 缩放（可用宽 nodeWidth-gap*2，Padding+FittedBox.scaleDown 与 scale 公式等价）。图片 `object-fit: cover` 铺满；加载失败回落文字内容（onImageError 返回 false 保留图片位）。错误按 src 版本去重：`_handleImageError(error, version)` 拒绝迟到/旧版本回调，`keep-image` 模式下父级 rebuild 再次进入 errorBuilder 也不会重复调用 onImageError；只有旧版本待执行的回落 setState 也会被跳过。★CSS `transform: scale(0.8)`（xs 两档）被行内 transform 覆盖——从不生效，Flutter 端不复现；★CSS `&-image` 透明背景类与渲染类 `-img` 拼写不匹配，图片透明背景实际由「不加颜色类」达成。
 
 ### 交互
 
@@ -180,6 +180,7 @@ topSlot 仅 circle 且非 extra-extra-small（上游守卫 `"extra-small", "smal
 - `transform: scale(0.8)`（xs）是死 CSS（行内覆盖），不复现；文字缩放由 FittedBox 完成。
 - `&-image`/`-img`、`shape_square-extra_small`/`-extra-small` 两处类名拼写 quirk 照实留档；后者使 `widthAvatarBottomSlotSquareExtraSmallBorder` 成为死变量（上游未消费）。
 - `srcSet`/`imgAttr`/`className`/`style` 直通属性、`onMouseEnter/Leave` 原始鼠标回调未移植（hoverMask 内部 MouseRegion 承担 hover）；`role`/`tabIndex` 换算为 Semantics/Focus 语义。
+- **图片错误事件（v2.106.0 对齐）**：上游 `1397ea657` + `fc4f791b5` 的 `imageVersion` / `errorHandledForVersion` 映射为 `_imageVersion` / `_errorHandledVersion`；`onImageError` 转发 Flutter `Image.errorBuilder` 的 error 对象而非 React `SyntheticEvent`（Flutter 无 DOM 事件），返回 `false` 仍保留 Image 位。回调类型为 `bool Function(Object? error)`（`SemiAvatarImageErrorCallback`），旧无参回调需改为接收参数。上游的 `componentDidMount` 缓存失败探测与 `new Image` 手动 probe 不适用（Flutter Image 自己报告缓存的 error）。
 - 上游 `focusOnRoot`（外层传 tabIndex 时焦点落根）简化为：onTap 存在即可聚焦。
 - 组层序换算 Stack 绘制序（等价 z-index 语义，>21 项 auto 层低于正 z 的 quirk 照抄）。
 - TopSlotSvg 由 CustomPainter 复刻（路径/渐变/投影同参），非逐像素 SVG 渲染。

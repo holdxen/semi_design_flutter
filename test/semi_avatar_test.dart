@@ -221,7 +221,7 @@ void main() {
         SemiAvatar(
           src: const _FailingImage(),
           text: 'AB',
-          onImageError: () => false,
+          onImageError: (_) => false,
         ),
       );
       await tester.pump();
@@ -229,6 +229,95 @@ void main() {
       expect(find.text('AB'), findsNothing);
       expect(find.byType(Image), findsOneWidget);
     });
+
+    testWidgets('fallback reports the error once and forwards its payload', (
+      tester,
+    ) async {
+      final errors = <Object?>[];
+      late StateSetter rebuild;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return SemiAvatar(
+              src: const _FailingImage(),
+              text: 'AB',
+              onImageError: (error) {
+                errors.add(error);
+                return true;
+              },
+            );
+          },
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(errors, hasLength(1));
+      expect(errors.single, isNotNull);
+      expect(find.text('AB'), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+
+      // Parent rebuilds keep the same src: the error stays deduped.
+      rebuild(() {});
+      await tester.pump();
+      rebuild(() {});
+      await tester.pump();
+      expect(errors, hasLength(1));
+      expect(find.text('AB'), findsOneWidget);
+    });
+
+    testWidgets(
+      'keep-image mode dedupes per src and a new failing src reports again',
+      (tester) async {
+        final errors = <Object?>[];
+        var provider = _FailingImage();
+        late StateSetter rebuild;
+        await pumpHost(
+          tester,
+          StatefulBuilder(
+            builder: (context, setState) {
+              rebuild = setState;
+              return SemiAvatar(
+                src: provider,
+                text: 'AB',
+                onImageError: (error) {
+                  errors.add(error);
+                  return false;
+                },
+              );
+            },
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(errors, hasLength(1));
+        expect(errors.single, isNotNull);
+        expect(find.byType(Image), findsOneWidget);
+        expect(find.text('AB'), findsNothing);
+
+        // The callback opted to keep the Image; rebuild-triggered errorBuilder
+        // calls must not re-fire the callback for the same src.
+        rebuild(() {});
+        await tester.pump();
+        rebuild(() {});
+        await tester.pump();
+        expect(errors, hasLength(1));
+        expect(find.byType(Image), findsOneWidget);
+        expect(find.text('AB'), findsNothing);
+
+        // A distinct (also failing) provider opens a new src version.
+        rebuild(() {
+          provider = _FailingImage();
+        });
+        await tester.pump();
+        await tester.pump();
+        expect(errors, hasLength(2));
+        expect(errors.last, isNotNull);
+        expect(find.byType(Image), findsOneWidget);
+        expect(find.text('AB'), findsNothing);
+      },
+    );
   });
 
   group('interaction', () {

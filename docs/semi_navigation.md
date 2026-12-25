@@ -20,11 +20,17 @@ items `List<Object>`（`String | SemiNavigationItem` 混排——String 自动�
 
 ### items 与选中
 
-items 归一化（NavItem.ts:12-24）：String 条目 → `{text, itemKey}`（同一字符串）；`SemiNavigationItem` 原样；嵌套 items 递归归一化（一层或多层）。选中（itemFoundation.ts:67-96）：点击非 disabled 条目 → 单选替换（含自动附的一级父 key）；★已选中再点**不触发 onSelect 不移除**；★选中子项自动附一级父 key（`selectLevelZeroParentKeys`——Sub 标题亮 selected，父 key 只进内部 state/视觉，不进 onSelect 载荷）；selectedKeys 非空即受控（受控时点击只发 onSelect 由应用改 props）；★numeric 0 值 key 合法（foundation.ts:79 `??` 判定 quirk，不做 falsy 丢弃）；disabled 条目点击/键盘均不响应（itemFoundation.ts:70-72）。
+items 归一化（NavItem.ts:12-24）：String 条目 → `{text, itemKey}`（同一字符串）；`SemiNavigationItem` 原样；嵌套 items 递归归一化（一层或多层）。选中（itemFoundation.ts:67-96）：点击非 disabled 条目 → 单选替换（含自动附的一级父 key）；★已选中再点**不触发 onSelect 不移除**；★选中子项自动附一级父 key（`selectLevelZeroParentKeys`——Sub 标题亮 selected，父 key 只进内部 state/视觉，不进 onSelect 载荷）；selectedKeys 非空即受控（受控时点击只发 onSelect 由应用改 props）；★numeric 0 值 key 合法（foundation.ts:79 `??` 判定 quirk，不做 falsy 丢弃）；disabled 条目点击/键盘均不响应（itemFoundation.ts:70-72）。**v2.106.0 #4100**：数字 `itemKey` 的 **Sub 标题**还要匹配 `selectedKeys` 中的 `String(itemKey)`（key 可能来自 URL/storage）；普通 item 行仍严格按 `selectedKeys.includes(itemKey)`，`selectLevelZeroParentKeys` 的父 key 计算也未放宽。
 
 ### 展开与 Sub
 
-Sub 标题点击 toggle（subNavFoundation.ts:97-125）：openKeys add/remove + onOpenChange + onClick（sub 路 payload）；★openKeys 受控**仅 vertical 未折叠生效**（index.tsx:407 `isControlled('openKeys') && mode === 'vertical' && !isCollapsed` quirk——collapsed/horizontal 弹层可见性也走 onOpenChange 但内部 state 照更）；无 openKeys/defaultOpenKeys 输入且 vertical 时自动展开选中项祖先（foundation.ts:174-188 `getWillOpenKeys`——selectedKeys props 变更时重算）；chevron 旋转 `transform 200ms ease-in-out`（nav:343-350 硬编码，subNavMotion 开启且 vertical 才旋转——horizontal 不旋转 fix#1198 SubNav.tsx:217-218）。
+Sub 标题点击 toggle（subNavFoundation.ts:97-125）：openKeys add/remove + onOpenChange + onClick（sub 路 payload）；★openKeys 受控**仅 vertical 未折叠生效**（index.tsx:407 `isControlled('openKeys') && mode === 'vertical' && !isCollapsed` quirk——collapsed/horizontal 弹层可见性也走 onOpenChange 但内部 state 照更）；无 openKeys/defaultOpenKeys 输入且 vertical 时自动展开选中项祖先（foundation.ts v2.106.0:174-190 `getWillOpenKeys`：初始化、受控 selectedKeys 变更、items 变化时按规则补开；items 变化只有 `newlyResolvedSelectedKeys` 非空才补开）；chevron 旋转 `transform 200ms ease-in-out`（nav:343-350 硬编码，subNavMotion 开启且 vertical 才旋转——horizontal 不旋转 fix#1198 SubNav.tsx:217-218）。
+
+### 状态更新（v2.106.0 对齐）
+
+- `selectedKeys`/`openKeys` props 在 `didUpdateWidget` 中按**内容**（`listEquals`，对应上游 `isEqual`）而非 List 身份判断是否变化；父级重建传入同内容的新 List 不会触发重算。
+- items 换新 List 走上游 `foundation.init()`（`componentDidUpdate` items 分支）：受控 `selectedKeys` 仍按 props 重算祖先；非受控只在 `newlyResolvedSelectedKeys`（上一轮 `itemKeysMap` 没有、这一轮新出现）非空时开祖先。上一轮已解析过的 selected key 不会再因 items 重建而重开用户手动收起的 Sub；items 晚到时 `defaultSelectedKeys` 的父级仍会自动展开（`cf2870dbd` + `c850ed17a` + `6c40022ab`）。
+- 数字/字符串 `itemKey` 在 `itemKeysMap` 里按 JS 属性键同化（`1` 与 `'1'` 是同一个 map key）用于 newlyResolved 判定；Sub 标题高亮按 `includes(itemKey) || includes(String(itemKey))`，其它选中判定不扩大范围。
 
 ### 三模式
 

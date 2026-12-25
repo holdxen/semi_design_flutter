@@ -13,6 +13,7 @@
 //
 // HARDCODES（另列）上游片段以注释逐字留档在 `_NavigationMetrics` / 调用点，
 // 生成器 HARDCODES 锚点断言这些片段出现在本文件。
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -293,6 +294,11 @@ class _SemiNavigationState extends State<SemiNavigation> {
   /// 展开 Sub 的 key 集。
   List<Object> _openKeys = <Object>[];
 
+  /// 上一轮 items 已解析的 itemKey（JS `itemKeysMap` 的字符串属性键）。
+  /// 供 `newlyResolvedSelectedKeys` 判断：只有这一轮新解析出来的选中 key
+  /// 才补开祖先，上一轮已解析过的 key 不重开用户手动收起的菜单。
+  Set<String> _resolvedItemKeys = <String>{};
+
   /// 收起态（isCollapsed 非空即受控——非空即受控惯例）。
   bool _isCollapsed = false;
 
@@ -307,6 +313,7 @@ class _SemiNavigationState extends State<SemiNavigation> {
   @override
   void initState() {
     super.initState();
+    _resolvedItemKeys = _itemKeySet(widget.items);
     _selectedKeys = _withLevelZeroParents(
       List<Object>.of(
         widget.selectedKeys ?? widget.defaultSelectedKeys ?? const [],
@@ -328,28 +335,60 @@ class _SemiNavigationState extends State<SemiNavigation> {
   @override
   void didUpdateWidget(SemiNavigation oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.selectedKeys != null &&
-        widget.selectedKeys != oldWidget.selectedKeys) {
+    final itemsChanged = widget.items != oldWidget.items;
+    final selectedKeysChanged =
+        widget.selectedKeys != null &&
+        !listEquals(widget.selectedKeys, oldWidget.selectedKeys);
+    final openKeysChanged =
+        widget.openKeys != null &&
+        !listEquals(widget.openKeys, oldWidget.openKeys);
+    final canAutoOpen =
+        widget.openKeys == null &&
+        widget.defaultOpenKeys == null &&
+        widget.mode == SemiNavigationMode.vertical;
+
+    if (itemsChanged) {
+      // upstream componentDidUpdate items 分支：总能拿到新 itemKeysMap。
+      final selectedBefore = _selectedKeys;
+      final nextResolvedItemKeys = _itemKeySet(widget.items);
+      _selectedKeys = _withLevelZeroParents(
+        List<Object>.of(widget.selectedKeys ?? selectedBefore),
+      );
+      if (widget.openKeys != null) {
+        // init() 里 getWillOpenKeys 以 openKeys prop 为起点并 updateOpenKeys。
+        _openKeys = List<Object>.of(widget.openKeys!);
+      } else if (canAutoOpen) {
+        final List<Object> keysToOpen;
+        if (widget.selectedKeys != null) {
+          // 受控 selectedKeys：上游 getWillOpenKeys 取 props.selectedKeys。
+          keysToOpen = widget.selectedKeys!;
+        } else {
+          // newlyResolvedSelectedKeys（v2.106.0 foundation.ts:176-185）：
+          // 上一轮 itemKeysMap 无此 key、这一轮 itemKeysMap 新出现的选中 key。
+          // JS 的 `key in map` 会把数字/字符串统一成同一属性键。
+          keysToOpen = selectedBefore
+              .where(
+                (key) =>
+                    !_resolvedItemKeys.contains(_keyString(key)) &&
+                    nextResolvedItemKeys.contains(_keyString(key)),
+              )
+              .toList();
+        }
+        _openKeys = _withAncestors(_openKeys, keysToOpen);
+      }
+      _resolvedItemKeys = nextResolvedItemKeys;
+    } else if (selectedKeysChanged) {
       _selectedKeys = _withLevelZeroParents(
         List<Object>.of(widget.selectedKeys!),
       );
       // upstream `getWillOpenKeys` + `updateOpenKeys` on selectedKeys change:
       // the ancestors of a newly selected item must open, or the selection
       // stays hidden inside a collapsed Sub.
-      if (widget.openKeys == null &&
-          widget.defaultOpenKeys == null &&
-          widget.mode == SemiNavigationMode.vertical) {
-        _openKeys = _withAncestors(_openKeys, _selectedKeys);
+      if (canAutoOpen) {
+        _openKeys = _withAncestors(_openKeys, widget.selectedKeys!);
       }
     }
-    if (widget.items != oldWidget.items &&
-        widget.openKeys == null &&
-        widget.defaultOpenKeys == null &&
-        widget.mode == SemiNavigationMode.vertical) {
-      _selectedKeys = _withLevelZeroParents(List<Object>.of(_selectedKeys));
-      _openKeys = _withAncestors(_openKeys, _selectedKeys);
-    }
-    if (widget.openKeys != null && widget.openKeys != oldWidget.openKeys) {
+    if (openKeysChanged) {
       _openKeys = List<Object>.of(widget.openKeys!);
     }
     if (widget.isCollapsed != null &&
@@ -362,6 +401,15 @@ class _SemiNavigationState extends State<SemiNavigation> {
   SemiNavigationItem _normalize(Object raw) => raw is SemiNavigationItem
       ? raw
       : SemiNavigationItem(itemKey: raw, text: raw);
+
+  /// JS 对象属性键：数字与字符串 key 落到同一个 `itemKeysMap` 键
+  /// （上游 `key in itemKeysMap` / `String(itemKey)` 的 Dart 对应）。
+  static String _keyString(Object key) => key is String ? key : '$key';
+
+  /// 当前 items 全部已解析 itemKey（等价 `itemKeysMap` 的属性键集）。
+  Set<String> _itemKeySet(List<Object> items) => <String>{
+    for (final item in _walk(items)) _keyString(item.itemKey),
+  };
 
   Iterable<SemiNavigationItem> _walk(List<Object> raws) sync* {
     for (final raw in raws) {
@@ -916,7 +964,12 @@ class _SemiNavigationState extends State<SemiNavigation> {
       item: item,
       level: level,
       isOpen: isOpen,
-      selected: _selectedKeys.contains(item.itemKey),
+      // SubNav.tsx:142-148（v2.106.0 #4100）：数字 itemKey 还要匹配
+      // selectedKeys 内的 String(itemKey)（键可能来自 URL/storage）；
+      // 仅 Sub 标题这样判断，普通 item 行仍按上游严格 includes(itemKey)。
+      selected:
+          _selectedKeys.contains(item.itemKey) ||
+          _selectedKeys.contains(_keyString(item.itemKey)),
       horizontal: horizontal,
       inPopup: inPopup,
       collapsed: collapsedLabel,
