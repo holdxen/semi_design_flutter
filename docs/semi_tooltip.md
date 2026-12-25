@@ -129,7 +129,7 @@ bottomLeft   bottom   bottomRight  （下方三位置，translateY=0）
 ## 交互与 Escape
 
 - `hover`：50/50 延时，trigger 与 popup 各有 `MouseRegion` 共享同一计时器，间隙移动 50ms 内不关闭。**显示只认真实指针移动**（`onPointerHover`，web mouseenter 语义）：布局变化把控件推到静止光标下时 Flutter 会合成 MouseRegion enter（如收起侧边栏后按钮在光标下换新），不触发显示——否则闪一下 tooltip。
-- `click`：点击显示；外部点击（trigger/popup 之外）触发 `onClickOutSide` 并关闭。
+- `click`：点击显示；外部点击（trigger/popup 之外）触发 `onClickOutSide` 并关闭。**仅 click 模式**在 Trigger 外包一层 `SemiGestureDetector(onTap: 空函数)`：让这次按压进竞技场、由它占住一次有效 tap（也是 `Semantics` 的 tap action 来源）。实际开合仍由 `Listener` 观察：判定抄了 `TapGestureRecognizer` 中不依赖手势竞技场的本地条件——仅主键、仅首指针、位移超过 touch slop（优先 `MediaQuery.maybeGestureSettingsOf` 的 `touchSlop`，缺省 `kTouchSlop` = 18）或按键变化、pointer cancel 即取消；仍要求抬手点落在触发区 bounds 内（DOM click 语义），且不读取竞技场胜负——内层 recognizer 赢了也不会取消本次 click（上游 prop 合并语义的对应物）。
 - `focus`：聚焦显示、失焦隐藏（延时同 hover）。
 - `custom`：纯受控，仅 `visible` 驱动。
 - `contextMenu`：右键（secondary tap）显示，外部点击关闭。

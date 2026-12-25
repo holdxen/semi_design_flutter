@@ -100,6 +100,136 @@ void main() {
     expect(log, [true, false]);
   });
 
+  testWidgets('click trigger cancels a press moved past touch slop', (
+    tester,
+  ) async {
+    const key = Key('big-trigger');
+    await tester.pumpWidget(
+      _app(
+        SemiTooltip(
+          trigger: SemiTooltipTrigger.click,
+          motion: false,
+          content: const Text('Hint'),
+          child: const SizedBox(key: key, width: 120, height: 120),
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(key)),
+    );
+    await tester.pump();
+    await gesture.moveBy(const Offset(30, 0));
+    await tester.pump();
+    await gesture.up();
+    await _settleOpen(tester);
+    expect(find.byType(SemiTooltipPopup), findsNothing);
+  });
+
+  testWidgets('click trigger still opens when moving within touch slop', (
+    tester,
+  ) async {
+    const key = Key('big-trigger');
+    await tester.pumpWidget(
+      _app(
+        SemiTooltip(
+          trigger: SemiTooltipTrigger.click,
+          motion: false,
+          content: const Text('Hint'),
+          child: const SizedBox(key: key, width: 120, height: 120),
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(key)),
+    );
+    await tester.pump();
+    await gesture.moveBy(const Offset(10, 0));
+    await tester.pump();
+    await gesture.up();
+    await _settleOpen(tester);
+    expect(find.byType(SemiTooltipPopup), findsOneWidget);
+  });
+
+  testWidgets('click trigger ignores non-primary buttons', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        SemiTooltip(
+          trigger: SemiTooltipTrigger.click,
+          motion: false,
+          content: const Text('Hint'),
+          child: _trigger(),
+        ),
+      ),
+    );
+    await tester.tap(
+      find.byKey(_kTrigger),
+      buttons: kSecondaryMouseButton,
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    expect(find.byType(SemiTooltipPopup), findsNothing);
+  });
+
+  testWidgets('click trigger cancels when pressed buttons change', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        SemiTooltip(
+          trigger: SemiTooltipTrigger.click,
+          motion: false,
+          content: const Text('Hint'),
+          child: _trigger(),
+        ),
+      ),
+    );
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    final position = tester.getCenter(find.byKey(_kTrigger));
+    await tester.sendEventToBinding(pointer.down(position));
+    await tester.sendEventToBinding(
+      pointer.move(
+        position + const Offset(2, 0),
+        buttons: kPrimaryButton | kSecondaryMouseButton,
+      ),
+    );
+    await tester.sendEventToBinding(pointer.up());
+    await _settleOpen(tester);
+    expect(find.byType(SemiTooltipPopup), findsNothing);
+  });
+
+  testWidgets('only the click trigger claims taps via SemiGestureDetector', (
+    tester,
+  ) async {
+    for (final trigger in [
+      SemiTooltipTrigger.hover,
+      SemiTooltipTrigger.focus,
+      SemiTooltipTrigger.contextMenu,
+      SemiTooltipTrigger.click,
+    ]) {
+      await tester.pumpWidget(
+        _app(
+          SemiTooltip(
+            trigger: trigger,
+            motion: false,
+            content: const Text('Hint'),
+            child: _trigger(),
+          ),
+          overlayKey: UniqueKey(),
+        ),
+      );
+      final detector = find.descendant(
+        of: find.byType(SemiTooltip),
+        matching: find.byType(SemiGestureDetector),
+      );
+      if (trigger == SemiTooltipTrigger.click) {
+        expect(detector, findsOneWidget);
+        expect(tester.widget<SemiGestureDetector>(detector).onTap, isNotNull);
+      } else {
+        expect(detector, findsNothing);
+      }
+    }
+  });
+
   testWidgets('click outside closes and reports onClickOutSide', (
     tester,
   ) async {

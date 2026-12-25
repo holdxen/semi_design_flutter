@@ -10,6 +10,7 @@ import '../theme/semi_theme.dart';
 import '../theme/semi_tooltip_theme.dart';
 import '../theme/semi_tooltip_theme_data.dart';
 import '../tokens/token_types.dart';
+import 'semi_gesture_detector.dart';
 import 'tooltip_arrow_paths.dart';
 
 /// How the tooltip is triggered (web `strings.TRIGGER_SET`).
@@ -882,10 +883,17 @@ class _SemiTooltipState extends State<SemiTooltip>
       case SemiTooltipTrigger.click:
         // Focus on press like a focusable web element, so closeOnEsc can
         // receive the key from the trigger's Focus node.
-        child = _PointerTapArea(
-          onDown: (_) => _focusNode.requestFocus(),
-          onUpInside: (_) => _requestShow(),
-          child: child,
+        child = SemiGestureDetector(
+          behavior: HitTestBehavior.translucent,
+          // Claim the tap in the gesture arena so it is recognized as a
+          // valid tap; opening is still observed by the Listener below.
+          onTap: () {},
+          child: _PointerTapArea(
+            onDown: (_) => _focusNode.requestFocus(),
+            onUpInside: (_) => _requestShow(),
+            tapLike: true,
+            child: child,
+          ),
         );
       case SemiTooltipTrigger.contextMenu:
         child = _PointerTapArea(
@@ -967,26 +975,85 @@ class _SemiTooltipState extends State<SemiTooltip>
 /// listeners that always observe child clicks — a [Listener] mirrors that
 /// semantics. [onUpInside] fires only when the pointer is released within the
 /// trigger bounds (DOM click: down and up on the element).
+///
+/// With [tapLike] enabled the listener also copies the local checks of
+/// Flutter's [TapGestureRecognizer] that do not require the gesture arena:
+/// only the primary button starts a tap, only the first pointer counts,
+/// moving past the device touch slop (or changing buttons) cancels it, and a
+/// pointer cancel abandons it. The arena outcome itself is still unknown to a
+/// pure listener, so an inner recognizer winning does not cancel this tap.
 class _PointerTapArea extends StatelessWidget {
-  const _PointerTapArea({required this.child, this.onDown, this.onUpInside});
+  const _PointerTapArea({
+    required this.child,
+    this.onDown,
+    this.onUpInside,
+    this.tapLike = false,
+  });
 
   final Widget child;
   final ValueChanged<PointerDownEvent>? onDown;
   final ValueChanged<PointerUpEvent>? onUpInside;
+  final bool tapLike;
 
   @override
   Widget build(BuildContext context) {
+    final slop =
+        MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ?? kTouchSlop;
     Offset? downPosition;
+    int? primaryPointer;
+    int? downButtons;
+    bool tapCancelled = false;
+    void resetTap() {
+      downPosition = null;
+      primaryPointer = null;
+      downButtons = null;
+      tapCancelled = false;
+    }
+
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
+        if (tapLike) {
+          // Keep focus-on-press and the other raw-pointer side effects, but
+          // only a primary press on the first pointer can be a tap.
+          onDown?.call(event);
+          if (primaryPointer != null) return;
+          if (event.buttons != kPrimaryButton) return;
+          primaryPointer = event.pointer;
+          downButtons = event.buttons;
+          downPosition = event.position;
+          return;
+        }
         downPosition = event.position;
         onDown?.call(event);
       },
+      onPointerMove: !tapLike
+          ? null
+          : (event) {
+              if (event.pointer != primaryPointer || tapCancelled) return;
+              if (event.buttons != downButtons) {
+                tapCancelled = true;
+                return;
+              }
+              final down = downPosition;
+              if (down == null) return;
+              if ((event.position - down).distance > slop) {
+                tapCancelled = true;
+              }
+            },
       onPointerUp: (event) {
-        final down = downPosition;
-        downPosition = null;
-        if (down == null || onUpInside == null) return;
+        if (tapLike) {
+          if (event.pointer != primaryPointer) return;
+          final down = downPosition;
+          final valid = !tapCancelled && down != null;
+          resetTap();
+          if (!valid || onUpInside == null) return;
+          if ((event.position - down).distance > slop) return;
+        } else {
+          final down = downPosition;
+          downPosition = null;
+          if (down == null || onUpInside == null) return;
+        }
         // The trigger subtree may unmount while the pointer is held (e.g. a
         // drag reorders the list this hover tooltip sits on) — a defunct
         // element's renderObject would throw mid-dispatch.
@@ -999,7 +1066,11 @@ class _PointerTapArea extends StatelessWidget {
           onUpInside!(event);
         }
       },
-      onPointerCancel: (_) {
+      onPointerCancel: (event) {
+        if (tapLike) {
+          if (event.pointer == primaryPointer) resetTap();
+          return;
+        }
         downPosition = null;
       },
       child: child,
