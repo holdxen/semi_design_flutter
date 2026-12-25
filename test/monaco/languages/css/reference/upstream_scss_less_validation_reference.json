@@ -14,6 +14,7 @@
       "wave137 closed the non-term value-continuation residual (next-line nested selectors misclassified by the old flat-{ scan; next-line SCSS at-keywords swallowed by the tolerant value parser; LESS invalid-hash/mixin-reference terms; @plugin prelude; !important / !default / !global suffixes; missing-value resync) by porting the upstream expression grammar (`_parseExpr`/`_parseBinaryExpr`/`_parseTerm`/`_parseTermExpression`/`_parseOperation`/`_parsePrio`) and `_tryParseRuleset(true)` dispatch. It added 165 fixtures; 413/413 cases were covered:true.",
       "wave138 closed the malformed interpolation error cascades (SCSS property names and LESS property/selector names: expression/identifier marker on the child, declarations-loop semicolonexpected at the value, Stylesheet rule error at the leftover `}` — collected pre-order), statements starting at `!` (`_parseDeclarations` ends at the token, reports `css-rcurlyexpected` and resyncs `[CurlyR, SemiColon]`, including SCSS nested-property declarations that need no semicolon and leading `;` empty-statement handling), and `!default`/`!global` in parameter defaults (`_parseParameterDeclaration` has no priority suffix: `css-rparentexpected` at `!` plus `[CurlyR]` resync; `_parseFunctionArgument` consumes `!` via non-try `_parsePrio`, so `@include m($x: 1px !default)` reports at the flag ident and `!important` is valid). It added 75 fixtures; covered:true grew from 413 to 488.",
       "wave139 closed the 10 remaining broad-probe divergences and the adjacent non-oracle parser gaps: LESS detached ruleset variable values (`@d: { ... }` with a declarations body, `needsSemicolon=false`, anonymous-mixin parameter lists, mixin arguments and mixin parameter defaults), lookups (`@map[a]`, `@map[a][b]`, `@map[]`; a malformed chain restores the variable and fails the value), guards in mixin declarations and selectors (`when`/`not`/`and`/comma conditions; missing `)`/condition markers; guard markers persist when `{` does not follow), the mixin-declaration `!default`/`!important` fallback to a mixin reference plus the recovery-ruleset cascade, unknown-at-rule delimiter-depth scans (`_parseUnknownAtRule`), SCSS `@if`/`@for`/`@each`/`@while` prelude parsing with `[CurlyR]`/`[CurlyR, SemiColon]` resyncs and `@else` chains, unary `not` value terms, LESS backtick escaped JavaScript (`EscapedJavaScript`/`BadEscapedJavaScript`) and `@content(...)` argument markers (the terminator is left to the enclosing loop). It added 126 fixtures; covered:true grew from 488 to 614.",
+      "wave154 adds the two invalid multi-condition `@at-root` header recovery cascades: `@at-root (without: media, supports)` reports `css-lcurlyexpected` at the final `}` then `css-rparentexpected` at the `,` (the RuleSet marker is collected before its placeholder child), and `@at-root (with: rule) and (without: media)` reports the Stylesheet `css-ruleorselectorexpected` at the first stray `}` before the RuleSet `css-lcurlyexpected` at the second `(` (body resync consumes the `.a` `;`); 616/616 cases covered:true.",
       "The upstream SCSS/LESS parsers share the CSS data/lint tables. README/plan: `CSSValidation.doValidation` receives the already-parsed stylesheet; `getSCSSLanguageService`/`getLESSLanguageService` differ only by parser + completion/navigation."
     ]
   },
@@ -136,6 +137,70 @@
       "text": "a { @at-root .b { color: red; } }",
       "covered": true,
       "diagnostics": []
+    },
+    {
+      "name": "scss_atroot_invalid_multi_without",
+      "language": "scss",
+      "text": "@at-root (without: media, supports) { .a { color: red; } }\n",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            58,
+            1,
+            59
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            25,
+            1,
+            26
+          ],
+          "severity": "error",
+          "message": ") expected",
+          "code": "css-rparentexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_atroot_invalid_multi_and",
+      "language": "scss",
+      "text": "@at-root (with: rule) and (without: media) { .a { color: red; } }\n",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            63,
+            1,
+            64
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            27,
+            1,
+            28
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
     },
     {
       "name": "scss_valid_comment_only",

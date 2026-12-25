@@ -21,11 +21,13 @@
 //    and materializes already resolved variables before the fragments are
 //    merged, so a later fragment cannot re-resolve them.
 //    Each placeholder occurrence keeps its own insertion line's leading
-//    whitespace (read from the post-edit document, so whitespace added by
-//    earlier edits of the batch counts), which `OneSnippet.move` uses to
+//    whitespace (for a multi-edit additions-based accept, read from the
+//    document after the batch's addition edits and before its main snippet
+//    edits; for a multi-selection `fromSource`/`merge` insertion, read from
+//    that selection's own insertion line), which `OneSnippet.move` uses to
 //    re-indent multiline transform output; one merged session stands in for
-//    upstream's per-selection `OneSnippet` list on the additions-based
-//    suggestion accept path (`snippetSession.ts:561-565,583`).
+//    upstream's per-selection `OneSnippet` list (`snippetSession.ts:561-565,
+//    583`).
 //  * Repeated indices (`$1 … $1`) are one group. Selecting it selects every
 //    occurrence, so typing into the group keeps the mirrors in sync (upstream
 //    "snippets, repeated tabstops").
@@ -165,8 +167,10 @@
 // ...)` (which runs it before variable resolution, like upstream) and
 // `start()`, and `OneSnippet.move`'s
 // re-indentation of multiline transform output (`snippetSession.ts:105-121`)
-// through the line leading whitespace stored on the session at insertion (and,
-// for `applyEdits` sessions, per placeholder occurrence), and
+// through the line leading whitespace stored on the session at insertion and
+// per placeholder occurrence (one per selection in a multi-selection
+// `fromSource`/`merge` insertion, one per edit fragment in an `applyEdits`
+// session), and
 // `OneSnippet.move`'s stickiness for placeholders enclosing the active
 // placeholder (`snippetSession.ts:169-175`), multi-selection fresh insertion
 // (`start()` on `controller.selections`; per-selection whitespace adjustment,
@@ -203,6 +207,27 @@
 // without its copied default children so the transform (not just its text)
 // survives the merged-template re-parse; `merge`/`fromSource` behavior is
 // unchanged.
+//
+// Wave154: `fromSource` multi-selection sessions (and `merge` on them) now
+// store per-occurrence insertion-line leading whitespace. Each selection
+// fragment's `lineLeadingWhitespace` (computed at the selection start, like
+// `createEditsAndSnippetsFromSelections`' `SnippetSession.adjustWhitespace`
+// call, `snippetSession.ts:561-565,583`) is assigned to the tab stops that
+// fragment produced; `merge` nested occurrences keep inheriting the replaced
+// outer occurrence's value (upstream merges into the outer `OneSnippet`, so
+// the outer insertion line drives `OneSnippet.move`'s re-indentation). The
+// session-level `_snippetLineLeadingWhitespace` stays the primary selection's
+// value for the single-selection path and as fallback only.
+// `applyEdits(..., perEditLineLeadingWhitespace: false)` selects literal
+// upstream `createEditsAndSnippetsFromEdits`' `''` for every edit (the
+// behavior for plain multi-edit `SnippetController2.apply(ISnippetEdit[])`
+// callers); the default `true` keeps the additions-based accept extension.
+// Its whitespace is computed from the document with the batch's non-main
+// (addition) edits applied, so two main edits on the same line each read
+// their own pre-main insertion line instead of the earlier main edit's
+// inserted text. Edits remain assumed non-overlapping and range-sorted (the
+// batch's merged text has always required that; upstream `TextModel.applyEdits`
+// rejects overlapping operations).
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/indentation.dart' show normalizeIndentation;
@@ -550,19 +575,34 @@ class SnippetSession {
   /// range.getStartPosition(), ...)`.
   ///
   /// Leading whitespace for `OneSnippet.move`'s multiline transform
-  /// re-indentation is stored per placeholder occurrence: after the batch is
-  /// applied, each edit's insertion line leading whitespace is read from the
-  /// resulting document at its shifted start offset (so text added by earlier
-  /// edits of the batch, such as `additionalTextEdits`, counts), and the
-  /// merged tab stops are attributed to the fragment that produced them. This
-  /// mirrors `createEditsAndSnippetsFromSelections` storing one `OneSnippet` per
-  /// selection with its own `SnippetSession.adjustWhitespace` result
-  /// (`snippetSession.ts:561-565,583`) and `OneSnippet.move`
-  /// (`snippetSession.ts:105-121`). A single-edit batch keeps upstream
-  /// `createEditsAndSnippetsFromEdits`' `''` (`snippetSession.ts:677-679`):
-  /// that is the direct `SnippetController2.apply` path and its behavior is
-  /// unchanged; suggestions with additional edits always add at least one
-  /// escaped edit, so they take the per-edit branch.
+  /// re-indentation is stored per placeholder occurrence and attributed to the
+  /// fragment that produced the occurrence's tab stops. By default
+  /// ([perEditLineLeadingWhitespace] `true`), a multi-edit batch reads each
+  /// main fragment's insertion-line leading whitespace as
+  /// `createEditsAndSnippetsFromSelections` does for an additions-based
+  /// snippet suggestion accept (`snippetSession.ts:561-565,583`;
+  /// `suggestController.ts:337-377,436-451`): the batch's addition edits
+  /// (`additionalTextEdits`, represented here by the edits whose fragment
+  /// produced no tab stops, escaped text) are treated as applied before the
+  /// main snippet edits, so an addition adding indentation at the line start
+  /// counts while an earlier main edit on the same line does not extend a
+  /// later main edit's leading whitespace. This mirrors
+  /// `createEditsAndSnippetsFromSelections` storing one `OneSnippet` per
+  /// selection with its own `SnippetSession.adjustWhitespace` result and
+  /// `OneSnippet.move` (`snippetSession.ts:105-121`).
+  ///
+  /// Literal upstream `createEditsAndSnippetsFromEdits` builds its single
+  /// `OneSnippet` with `''` (`snippetSession.ts:677-679`), the behavior for a
+  /// direct `SnippetController2.apply(ISnippetEdit[])` batch (drop/paste,
+  /// workspace edit). A single-edit batch always keeps that `''`.
+  /// [perEditLineLeadingWhitespace] `false` selects the literal `''` for every
+  /// edit of a multi-edit batch too; the default `true` is the port extension
+  /// for the additions-based accept shape, because this seam cannot tell a
+  /// caller's main edits from its additions and the semi suggestion accept
+  /// reaches it as one batch (`semi_code_editor.dart` `_acceptSuggestion`).
+  /// Plain multi-edit callers (drop/paste, workspace edit, any other
+  /// `SnippetController2.apply(ISnippetEdit[])` equivalent) should pass
+  /// `false`.
   ///
   /// Variables in every edit's template are resolved before its fragment is
   /// serialized and merged (`createEditsAndSnippetsFromEdits` resolves
@@ -596,6 +636,7 @@ class SnippetSession {
     Map<String, String> variables = const <String, String>{},
     SnippetVariableResolver? resolver,
     SnippetVariableResolverFactory? resolverFactory,
+    bool perEditLineLeadingWhitespace = true,
   }) {
     if (edits.isEmpty) return null;
     final Document document = controller.model;
@@ -787,25 +828,28 @@ class SnippetSession {
     // accept reaches this seam as one multi-edit batch of main edits plus
     // escaped `additionalTextEdits` entries (the port's stand-in for upstream's
     // `executeEdits(additionalTextEdits)` followed by
-    // `snippetController.insert`, `suggestController.ts:337-377,436-451`), so
-    // read each edit's insertion-line leading whitespace from the post-edit
-    // document: earlier edits of the batch may have added the indentation the
-    // main edit's line now has.
+    // `snippetController.insert`, `suggestController.ts:337-377,436-451`).
+    // With [perEditLineLeadingWhitespace] the batch's non-main (addition)
+    // edits are treated as applied before the main snippet edits, so each main
+    // fragment reads the insertion line it would have seen upstream: indentation
+    // added by an addition at the line start counts, while an earlier main edit
+    // on the same line does not extend a later main edit's leading whitespace.
     //
     // A single-edit batch is the direct `SnippetController2.apply(ISnippetEdit[])`
     // path (drop/paste, workspace edit); upstream `createEditsAndSnippetsFromEdits`
-    // stores `''` for it (`snippetSession.ts:677-679`) and that behavior is
-    // unchanged here. Suggestions with `additionalTextEdits` always add at
-    // least one escaped edit to the main edit(s), so they take the per-edit
-    // branch.
-    final List<String> lineLeadingWhitespaces = ordered.length == 1
-        ? const <String>['']
+    // stores `''` for it (`snippetSession.ts:677-679`) and that behavior is kept
+    // here. `perEditLineLeadingWhitespace: false` keeps that `''` for a
+    // multi-edit batch too (the literal upstream behavior for plain multi-edit
+    // callers); the default `true` is the additions-based accept extension.
+    final List<String> lineLeadingWhitespaces =
+        ordered.length == 1 || !perEditLineLeadingWhitespace
+        ? List<String>.filled(ordered.length, '')
         : _applyEditLineLeadingWhitespaces(
-            document,
-            controller.value.length,
+            oldValue,
             starts,
             ends,
             fragmentTexts,
+            fragmentStopCounts,
           );
 
     final int base = starts[0];
@@ -1131,7 +1175,10 @@ class SnippetSession {
   /// editor-state built-ins for each selection. A secondary selection whose
   /// line's first non-whitespace column differs from the primary's is
   /// indentation-adjusted even when `adjustWhitespace` is false
-  /// (`snippetSession.ts:516-518,561-563`).
+  /// (`snippetSession.ts:516-518,561-563`). Each selection's insertion-line
+  /// leading whitespace is stored on the placeholder occurrences its fragment
+  /// produced (`snippetSession.ts:561-565,583`), so `OneSnippet.move`
+  /// re-indents that fragment's multiline transform output with its own line.
   bool _startFromMultipleSelections(List<Selection> inputSelections) {
     final Document document = controller.model;
     final String oldValue = controller.value;
@@ -1195,11 +1242,31 @@ class SnippetSession {
     // Parse, adjust and resolve each selection's fragment. The adjustment
     // runs before variable resolution (`snippetSession.ts:561-575`), so a
     // multiline `$SELECTION` occurrence sees its own template indentation.
+    // Each fragment also keeps its selection's insertion-line leading
+    // whitespace (upstream `snippetLineLeadingWhitespace` from
+    // `SnippetSession.adjustWhitespace`, `snippetSession.ts:561-565,583`), which
+    // is assigned to the placeholder occurrences the fragment produces.
     final List<
-      ({String template, int stopCount, int order, int start, int end})
+      ({
+        String template,
+        int stopCount,
+        int order,
+        int start,
+        int end,
+        String lineLeadingWhitespace,
+      })
     >
     fragments =
-        <({String template, int stopCount, int order, int start, int end})>[];
+        <
+          ({
+            String template,
+            int stopCount,
+            int order,
+            int start,
+            int end,
+            String lineLeadingWhitespace,
+          })
+        >[];
     // With neither a host resolver nor a factory, derive the controller's
     // editor-state built-ins through one batch factory: upstream builds one
     // `TimeBasedVariableResolver` / `RandomBasedVariableResolver` for the
@@ -1267,6 +1334,7 @@ class SnippetSession {
         order: entry.order,
         start: entry.start,
         end: entry.end,
+        lineLeadingWhitespace: lineLeadingWhitespace,
       ));
     }
 
@@ -1344,9 +1412,7 @@ class SnippetSession {
           (_) => <SnippetTabStop>[],
         );
     int stopTotal = 0;
-    for (final ({String template, int stopCount, int order, int start, int end})
-        fragment
-        in fragments) {
+    for (final fragment in fragments) {
       stopTotal += fragment.stopCount;
     }
     if (stopTotal == allStops.length) {
@@ -1381,6 +1447,12 @@ class SnippetSession {
       for (final _SnippetOccurrence occurrence in _makeOccurrences(
         stopsByFragment[i],
         base,
+        // Each selection's `OneSnippet` has its own insertion-line leading
+        // whitespace (`snippetSession.ts:561-565,583`); in the merged session
+        // the occurrences that fragment produced carry that value so
+        // `OneSnippet.move` re-indents its multiline transform output with
+        // this selection's line, not the primary's.
+        leadingWhitespaceFor: (_) => fragments[i].lineLeadingWhitespace,
       )) {
         _groups
             .putIfAbsent(occurrence.index, () => <_SnippetOccurrence>[])
@@ -2315,9 +2387,12 @@ class _SnippetOccurrence {
 
   /// `OneSnippet._snippetLineLeadingWhitespace` for the insertion this
   /// occurrence came from (`snippetSession.ts:43-47,561-565,583`). `null`
-  /// falls back to the session's primary insertion line. Upstream has one
-  /// `OneSnippet` per selection; the port merges selections into one session,
-  /// so `OneSnippet.move`'s transform re-indentation
+  /// falls back to the session's primary insertion line (the single-selection
+  /// `start()` path). Upstream has one `OneSnippet` per selection; the port
+  /// merges selections into one session, so a multi-selection
+  /// `fromSource`/`merge` insertion stores each selection fragment's own
+  /// insertion-line whitespace here (and `applyEdits` stores each edit
+  /// fragment's), and `OneSnippet.move`'s transform re-indentation
   /// (`snippetSession.ts:105-121`) picks this per-occurrence value.
   final String? lineLeadingWhitespace;
 
@@ -2380,33 +2455,82 @@ Selection _selectionFromOffsets(
   return Selection(a.lineNumber, a.column, b.lineNumber, b.column);
 }
 
-/// Leading whitespace of each edit's insertion line in the document after the
-/// whole [SnippetSession.applyEdits] batch has been applied.
+/// Leading whitespace of each edit's insertion line for a multi-edit
+/// [SnippetSession.applyEdits] batch, computed the way an additions-based
+/// snippet suggestion accept sees it.
+///
+/// Upstream executes the suggestion's `additionalTextEdits` first and then
+/// calls `snippetController.insert` (`suggestController.ts:337-377,436-451`),
+/// whose `createEditsAndSnippetsFromSelections` reads every selection's
+/// `snippetLineLeadingWhitespace` from that post-addition, pre-main-snippet
+/// document (`snippetSession.ts:561-565,583`). The port reaches this seam as
+/// one batch and cannot tell a caller's main edits from its additions, so
+/// [stopCounts] identifies the main fragments: a fragment that produced tab
+/// stops is a main snippet edit; edits whose fragments produced none (escaped
+/// `additionalTextEdits` text) are treated as the pre-insert additions and
+/// are applied to build the document whose insertion-line whitespace is
+/// returned. An earlier main edit on the same line therefore does not extend
+/// a later main edit's leading whitespace (upstream computes every selection's
+/// whitespace before the main edits run), while indentation added at the line
+/// start by an addition still counts.
 ///
 /// [starts]/[ends] are old-document offsets and [fragmentTexts] the inserted
-/// text per edit, in range order. An earlier edit on the same line shifts the
-/// insertion point; reading the post-edit line up to its shifted offset yields
-/// the leading whitespace including any whitespace that earlier edit added
-/// (for example an `additionalTextEdits` entry, which upstream executes before
-/// `snippetController.insert`, `suggestController.ts:337-377,436-451`). That
-/// matches `SnippetSession.adjustWhitespace` at each selection start
-/// (`snippetSession.ts:561-565`) and the leading whitespace upstream stores on
-/// each selection's `OneSnippet` (`:583`).
+/// text per edit, in range order, with [stopCounts] the number of tab stops
+/// each fragment produced. Edits are assumed range-sorted and non-overlapping
+/// like the merged-text construction in
+/// [SnippetSession.applyEdits] above (`TextModel.applyEdits` rejects
+/// overlapping operations upstream).
 List<String> _applyEditLineLeadingWhitespaces(
-  Document document,
-  int valueLength,
+  String oldValue,
   List<int> starts,
   List<int> ends,
   List<String> fragmentTexts,
+  List<int> stopCounts,
 ) {
-  final List<String> result = List<String>.filled(starts.length, '');
-  int delta = 0;
+  final List<bool> isMainEdit = <bool>[
+    for (final int count in stopCounts) count > 0,
+  ];
+  // The document after the batch's additions, before its main snippet edits.
+  final StringBuffer additions = StringBuffer();
+  int cursor = 0;
   for (int i = 0; i < starts.length; i++) {
-    final int offset = (starts[i] + delta).clamp(0, valueLength);
-    final Position position = document.getPositionAt(offset);
-    final String line = document.getLineContent(position.lineNumber);
-    result[i] = getLeadingWhitespace(line, 0, position.column - 1);
-    delta += fragmentTexts[i].length - (ends[i] - starts[i]);
+    if (isMainEdit[i]) continue;
+    final int start = starts[i] < cursor ? cursor : starts[i];
+    final int safeStart = start > oldValue.length ? oldValue.length : start;
+    additions.write(oldValue.substring(cursor, safeStart));
+    additions.write(fragmentTexts[i]);
+    final int end = ends[i] > safeStart ? ends[i] : safeStart;
+    cursor = end > oldValue.length ? oldValue.length : end;
+  }
+  additions.write(oldValue.substring(cursor));
+  final String additionsValue = additions.toString();
+
+  final List<String> result = List<String>.filled(starts.length, '');
+  int additionsDelta = 0;
+  for (int i = 0; i < starts.length; i++) {
+    final int offset = (starts[i] + additionsDelta)
+        .clamp(0, additionsValue.length);
+    result[i] = _lineLeadingWhitespaceAt(additionsValue, offset);
+    if (!isMainEdit[i]) {
+      additionsDelta += fragmentTexts[i].length - (ends[i] - starts[i]);
+    }
   }
   return result;
+}
+
+/// Leading whitespace of the line containing [offset] in [text], capped at
+/// [offset] — the value `getLeadingWhitespace(line, 0, column - 1)` returns
+/// for the corresponding position.
+String _lineLeadingWhitespaceAt(String text, int offset) {
+  final int target = offset.clamp(0, text.length);
+  final int lineStart = target <= 0
+      ? 0
+      : text.lastIndexOf('\n', target - 1) + 1;
+  int end = lineStart;
+  while (end < target && end < text.length) {
+    final int code = text.codeUnitAt(end);
+    if (code != 0x20 && code != 0x09) break;
+    end++;
+  }
+  return text.substring(lineStart, end);
 }

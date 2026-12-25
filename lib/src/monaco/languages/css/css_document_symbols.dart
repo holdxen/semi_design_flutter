@@ -17,7 +17,13 @@
 //   SCSS/LESS: VariableDeclaration ($name / @name) -> Variable (13),
 //   MixinDeclaration (@mixin name / LESS .name) -> Method (6),
 //   FunctionDeclaration (@function name) -> Function (12), and the SCSS
-//   `@at-root` rule (upstream parses it as a RuleSet) -> Class (5).
+//   `@at-root` rule (upstream parses it as a RuleSet) -> Class (5). Wave154:
+//   each selector of an at-root selector list becomes its own Class symbol
+//   (`@at-root .a, .b` -> `@at-root .a` and `.b`, range from the selector's
+//   own start to the rule end, nested symbols attached to the last selector),
+//   and an invalid multi-condition header yields the single selector text
+//   upstream's placeholder/body resyncs leave behind (`@at-root (without:
+//   media, supports) { .a { color: red; }` / `@at-root (with: rule) and`).
 //
 // SCSS/LESS are collected over `css_scss_less_parser.dart`'s AST using the
 // same `collectDocumentSymbols` walk rules as upstream:
@@ -140,6 +146,16 @@ class CssDocumentSymbols {
     return collector.collectFlat();
   }
 }
+
+/// One SCSS `@at-root` Class symbol: the selector wrapper name plus the
+/// selection range and the range start (the selector's own start; the range
+/// end is the enclosing at-rule's end).
+typedef _AtRootSymbol = ({
+  String name,
+  int start,
+  int selectionStart,
+  int selectionEnd,
+});
 
 class _SymbolCollector {
   _SymbolCollector(this.parseResult)
@@ -325,25 +341,63 @@ class _SymbolCollector {
     );
   }
 
-  /// SCSS `@at-root [query]` is parsed as a RuleSet upstream: a Class symbol
-  /// whose name/selection is the whole selector text (`@at-root` or
-  /// `@at-root (without: media)`), with the block as its body.
-  ({String name, int selectionStart, int selectionEnd})? _atRootSymbol(
-    CssAtRule node,
-  ) {
+  /// The selector wrappers the parser attaches to an SCSS `@at-root`
+  /// (`nodelist > compoundSelector` for a trailing selector list, or a
+  /// single `compoundSelector` for a bare / query-only header).
+  List<CssNode> _atRootSelectorWrappers(CssAtRule atRule) {
+    for (final CssNode child in atRule.children) {
+      if (child.type != CssNodeType.nodelist) continue;
+      final List<CssNode> wrappers = child.children
+          .where((CssNode c) => c.type == CssNodeType.compoundSelector)
+          .toList();
+      if (wrappers.isNotEmpty) return wrappers;
+    }
+    return atRule.children
+        .where((CssNode c) => c.type == CssNodeType.compoundSelector)
+        .toList();
+  }
+
+  /// SCSS `@at-root [query] [selectors]` is parsed as a RuleSet upstream:
+  /// every `Selector` in the selector list becomes a Class symbol, so a
+  /// comma-separated at-root (`@at-root .a, .b`) emits one symbol per
+  /// selector with its own name/selection (`@at-root .a`, `.b`) and range
+  /// from the selector start to the rule set end — exactly upstream
+  /// `collectDocumentSymbols`'s per-selector `collect(selector.getText(),
+  /// Class, [selector.offset, node.end], selector, declarations)`.
+  ///
+  /// Malformed multi-condition headers attach a single selector wrapper that
+  /// swallows the resynced text (`@at-root (without: media, supports) { .a {
+  /// color: red; }`), so the symbol name is the upstream selector text.
+  List<_AtRootSymbol> _atRootSymbols(CssAtRule node) {
     if (parseResult.language != CssLanguage.scss ||
         node.lowerName != 'at-root') {
-      return null;
+      return const <_AtRootSymbol>[];
     }
+    final List<CssNode> wrappers = _atRootSelectorWrappers(node);
+    if (wrappers.isNotEmpty) {
+      return <_AtRootSymbol>[
+        for (final CssNode wrapper in wrappers)
+          (
+            name: parseResult.text.substring(wrapper.start, wrapper.end),
+            start: wrapper.start,
+            selectionStart: wrapper.start,
+            selectionEnd: wrapper.end,
+          ),
+      ];
+    }
+    // Fallback for a parser shape without synthetic selector wrappers.
     final int boundary = node.block?.start ?? node.semicolonOffset ?? node.end;
     final String raw = parseResult.text
         .substring(node.start, boundary)
         .trimRight();
-    return (
-      name: raw,
-      selectionStart: node.start,
-      selectionEnd: node.start + raw.length,
-    );
+    return <_AtRootSymbol>[
+      (
+        name: raw,
+        start: node.start,
+        selectionStart: node.start,
+        selectionEnd: node.start + raw.length,
+      ),
+    ];
   }
 
   /// Variable symbol name + selection range.
@@ -485,18 +539,19 @@ class _SymbolCollector {
           node.declarations,
         );
       } else if (node is CssAtRule) {
-        final ({String name, int selectionStart, int selectionEnd})? atRoot =
-            _atRootSymbol(node);
-        if (atRoot != null) {
-          add(
-            atRoot.name,
-            CssSymbolKind.classKind,
-            node.start,
-            node.end,
-            atRoot.selectionStart,
-            atRoot.selectionEnd,
-            node.block,
-          );
+        final List<_AtRootSymbol> atRootSymbols = _atRootSymbols(node);
+        if (atRootSymbols.isNotEmpty) {
+          for (final _AtRootSymbol atRoot in atRootSymbols) {
+            add(
+              atRoot.name,
+              CssSymbolKind.classKind,
+              atRoot.start,
+              node.end,
+              atRoot.selectionStart,
+              atRoot.selectionEnd,
+              node.block,
+            );
+          }
           return;
         }
         if (!_atRuleIsSymbol(node)) return;
@@ -590,10 +645,11 @@ class _SymbolCollector {
       } else if (node is CssFunctionDeclaration) {
         add(node.name, CssSymbolKind.function, node.start, node.end);
       } else if (node is CssAtRule) {
-        final ({String name, int selectionStart, int selectionEnd})? atRoot =
-            _atRootSymbol(node);
-        if (atRoot != null) {
-          add(atRoot.name, CssSymbolKind.classKind, node.start, node.end);
+        final List<_AtRootSymbol> atRootSymbols = _atRootSymbols(node);
+        if (atRootSymbols.isNotEmpty) {
+          for (final _AtRootSymbol atRoot in atRootSymbols) {
+            add(atRoot.name, CssSymbolKind.classKind, atRoot.start, node.end);
+          }
           return;
         }
         if (!_atRuleIsSymbol(node)) return;

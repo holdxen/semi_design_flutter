@@ -64,9 +64,13 @@
 // (`@map[a]` nodes/brackets) and SCSS function-call parameter defaults /
 // named-argument wrappers — and the last seven color deviations
 // (`css_map_like` colon-in-parentheses declaration recovery and invalid
-// attribute-selector hash `#GGG`/`#12` recovery in CSS/SCSS/LESS). All 217
-// color and 62 selection fixtures are now `covered:true` parity cases; the
-// `covered:false` deviation groups remain in
+// attribute-selector hash `#GGG`/`#12` recovery in CSS/SCSS/LESS). Wave153
+// added six selection fixtures for the exotic forms, and wave154 adds the two
+// invalid multi-condition `@at-root` recovery cascades (`@at-root (without:
+// media, supports)` placeholder `[CurlyR]` resync; `@at-root (with: rule) and
+// (without: media)` body `[CurlyR, SemiColon]` resync + Stylesheet recovery).
+// All 219 color and 64 selection fixtures are now `covered:true` parity
+// cases; the `covered:false` deviation groups remain in
 // `css_scss_less_selection_colors_upstream_test.dart` as the escape hatch for
 // any future parser-shape gap.
 //
@@ -258,6 +262,18 @@ const colorFixtures = [
   "name": "scss_atroot_query",
   "language": "scss",
   "text": ".a { @at-root (without: red) { .b { color: blue; } } }\n",
+  "covered": true
+ },
+ {
+  "name": "scss_atroot_invalid_multi_without",
+  "language": "scss",
+  "text": "@at-root (without: media, supports) { .a { color: red; } }\n",
+  "covered": true
+ },
+ {
+  "name": "scss_atroot_invalid_multi_and",
+  "language": "scss",
+  "text": "@at-root (with: rule) and (without: media) { .a { color: red; } }\n",
   "covered": true
  },
  {
@@ -1788,6 +1804,18 @@ const selectionFixtures = [
   "covered": true
  },
  {
+  "name": "scss_atroot_invalid_multi_without",
+  "language": "scss",
+  "text": "@at-root (without: media, supports) { .a { color: red; } }\n",
+  "covered": true
+ },
+ {
+  "name": "scss_atroot_invalid_multi_and",
+  "language": "scss",
+  "text": "@at-root (with: rule) and (without: media) { .a { color: red; } }\n",
+  "covered": true
+ },
+ {
   "name": "less_guard_selector_conditions",
   "language": "less",
   "text": ".a when (@x), (@y) and not (@z) { color: red; }\n.outer { .b when (@x) and (@y) { color: blue; } }\n.l when not (@mode = dark) { color: white; }\n",
@@ -1882,8 +1910,8 @@ const reference = {
     api: 'getCSSLanguageService / getSCSSLanguageService / getLESSLanguageService / findDocumentColors / getColorPresentations / getSelectionRanges',
     captureScript: 'tools/capture_scss_less_selection_colors.mjs',
     notes: [
-      'SCSS/LESS document colors: upstream parity for all 217 captured fixtures, including map-key identifier suppression, parameter defaults, named arguments, guards, module `with (...)` config values, `@content(...)` args, `@media` / `@container` / `@supports` prelude values, unquoted attribute-selector values and prelude hex/function/parenthesized-value rules; wave148 closed the CSS media-feature range forms, nested media conditions, `@container` preludes and media keyword gaps; wave150 closed `css_map_like` colon-in-parentheses recovery and invalid attribute-selector hash (`[href=#GGG]` / `[href=#12]`) recovery (all `covered:true`).',
-      'Selection ranges: all 62 captured cases exercise the upstream AST shape (wave153 adds SCSS `@at-root` interpolation / selector lists, LESS selector-level guard conditions and SCSS module preludes / `@include module.mixin`; rules, selectors, declarations, values incl. operators, SCSS/LESS variables, mixin/function parameter-list Nodelist, `@include` arguments incl. `using (...)`, nested rules, comments, @content blocks, @extend targets, keyframes keyword/percentage selectors, ID selectors, SCSS interpolation chains, attribute-selector value expressions, @at-root, stylesheet/@import ends, @debug/@warn/@error ends, SCSS map/list entries and named-argument wrappers, SCSS `@if`/`@else` control statements, SCSS/LESS media preludes, LESS namespace chains, guards, detached-ruleset mixin references and lookups; all `covered:true`).',
+      'SCSS/LESS document colors: upstream parity for all 219 captured fixtures, including map-key identifier suppression, parameter defaults, named arguments, guards, module `with (...)` config values, `@content(...)` args, `@media` / `@container` / `@supports` prelude values, unquoted attribute-selector values and prelude hex/function/parenthesized-value rules; wave148 closed the CSS media-feature range forms, nested media conditions, `@container` preludes and media keyword gaps; wave150 closed `css_map_like` colon-in-parentheses recovery and invalid attribute-selector hash (`[href=#GGG]` / `[href=#12]`) recovery; wave154 adds the two invalid multi-condition `@at-root` fixtures (no colors upstream: the multi-condition header recovery swallows the declaration body; all `covered:true`).',
+      'Selection ranges: all 64 captured cases exercise the upstream AST shape (wave153 adds SCSS `@at-root` interpolation / selector lists, LESS selector-level guard conditions and SCSS module preludes / `@include module.mixin`; wave154 adds the two invalid multi-condition `@at-root` recovery cascades — one placeholder `[CurlyR]` resync with the final `}` body marker, one body `[CurlyR, SemiColon]` resync plus Stylesheet recovery `}` tokens; rules, selectors, declarations, values incl. operators, SCSS/LESS variables, mixin/function parameter-list Nodelist, `@include` arguments incl. `using (...)`, nested rules, comments, @content blocks, @extend targets, keyframes keyword/percentage selectors, ID selectors, SCSS interpolation chains, attribute-selector value expressions, @at-root, stylesheet/@import ends, @debug/@warn/@error ends, SCSS map/list entries and named-argument wrappers, SCSS `@if`/`@else` control statements, SCSS/LESS media preludes, LESS namespace chains, guards, detached-ruleset mixin references and lookups; all `covered:true`).',
       'CSS sanity cases cover colors, attribute selectors, colon media features, @supports, calc operators and media range/nested conditions; wave150 closed the colon-in-parentheses recovery (`css_map_like`) and invalid attribute hash recovery (`[href=#GGG]` / `[href=#12]`), so the CSS color fixtures are all covered parity cases.',
     ],
   },

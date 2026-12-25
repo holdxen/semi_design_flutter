@@ -126,6 +126,7 @@ import '../language/references_model.dart'
         OneReference,
         ReferenceLocation,
         ReferencesModel;
+import '../language/symbol_navigation.dart';
 import 'reference_peek_widget.dart';
 import '../language/rename.dart';
 import '../language/workspace_edit.dart' show BulkEditResult;
@@ -466,6 +467,28 @@ class SemiCodeEditorHandle extends ChangeNotifier {
 
   bool get isAttached => _state != null;
 
+  /// Adopts a cross-editor references-peek migration handed off by another
+  /// `SemiCodeEditor`'s [SemiCodeEditor.onOpenPeekInEditor] hook
+  /// (`ReferencesController._gotoReference`'s foreign-editor branch): builds a
+  /// fresh open [ReferencePeekController] over the cloned model
+  /// (`ReferencePeekMigration.toController` with this editor's
+  /// `nearestReference` selection at the migrated anchor, the same
+  /// `peekMode` and [layoutData]), shows it and resolves foreign previews.
+  ///
+  /// Returns false when the handle is detached or the editor is not mounted; the
+  /// caller then still owns the migration model.
+  bool openReferencePeekMigration(
+    ReferencePeekMigration migration, {
+    ReferencePeekLayoutData? layoutData,
+  }) {
+    final _SemiCodeEditorState? state = _state;
+    if (state == null) return false;
+    return state._adoptReferencePeekMigration(
+      migration,
+      layoutData: layoutData,
+    );
+  }
+
   // --- Focus / accessibility ------------------------------------------------
 
   bool get hasFocus => _state?._focus.hasFocus ?? false;
@@ -694,6 +717,24 @@ class _CallbackHistoryStorage implements HistoryStorage {
   void store(String key, String value) => _store?.call(key, value);
 }
 
+/// Host hand-off for the cross-editor references-peek migration
+/// (`ReferencesController._gotoReference`'s foreign-editor branch,
+/// `referencesController.ts:268-286`): after the source editor has closed its
+/// peek and called `onOpenLocation` for [location], the host opens/focuses the
+/// target editor, adopts [migration] there (for example through
+/// [SemiCodeEditorHandle.openReferencePeekMigration]) and returns whether the
+/// target peek is now open.
+///
+/// [layoutData] is the `peekViewLayout` layout the target controller loads
+/// (`toggleWidget`'s `LayoutData.fromJSON`), read through the source editor's
+/// history storage seam. Returning false tells the source editor to dispose the
+/// migrated model (no controller took ownership of the clone).
+typedef OpenPeekInEditor = bool Function(
+  MonacoLocation location,
+  ReferencePeekMigration migration,
+  ReferencePeekLayoutData layoutData,
+);
+
 class SemiCodeEditor extends StatefulWidget {
   const SemiCodeEditor({
     super.key,
@@ -750,6 +791,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.newSymbolNameService,
     this.onOpenLocation,
     this.onOpenLocationToSide,
+    this.onOpenPeekInEditor,
     this.workspaceSymbolService,
     this.inlineCompletionService,
     this.documentLinkService,
@@ -1114,6 +1156,22 @@ class SemiCodeEditor extends StatefulWidget {
   /// [onOpenLocation] (or, for a same-document location, to the in-editor
   /// selection path): the port has no pane manager of its own.
   final ValueChanged<MonacoLocation>? onOpenLocationToSide;
+
+  /// Optional cross-editor peek migration hook
+  /// (`ReferencesController._gotoReference`'s foreign-editor branch):
+  /// when a peek-mode goto target lives in another document, the source editor
+  /// clones the references model (`ReferencePeekController.migrationTarget`),
+  /// closes its own peek, calls [onOpenLocation] and then calls this hook with
+  /// the target location, the [ReferencePeekMigration] and the loaded
+  /// `peekViewLayout` layout data. The host opens the target editor, focuses
+  /// it and adopts the clone (`SemiCodeEditorHandle
+  /// .openReferencePeekMigration` or its own `migration.toController`), then
+  /// returns true; returning false makes the source editor dispose the clone.
+  ///
+  /// When null the port keeps its previous single-editor fallback: the source
+  /// peek stays open, re-anchored at the target reference, and only
+  /// [onOpenLocation] is called.
+  final OpenPeekInEditor? onOpenPeekInEditor;
 
   /// Optional workspace-symbol service; Ctrl/Cmd+T opens a picker (M9).
   final WorkspaceSymbolService? workspaceSymbolService;
@@ -2182,6 +2240,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// peek `when` clauses resolve against the focused tree row.
   Map<String, Object?> _referencePeekContextKeys =
       const <String, Object?>{};
+
+  /// `SymbolNavigationService` (`symbolNavigation.ts`): owns the `hasSymbols`
+  /// context key, the status message and the goto-mode multi-location result
+  /// walked by `editor.gotoNextSymbolFromResult` / `.cancel`.
+  SymbolNavigationService? _symbolNavigation;
+
+  /// The `ReferencesModel` transferred to [_symbolNavigation]'s `put`, kept
+  /// alive while `hasSymbols` (the port's `ReferencesModel.dispose()` clears
+  /// `references`; the service never disposes it, so the view releases it when
+  /// the walk resets or the widget is disposed).
+  ReferencesModel? _symbolNavigationModel;
+
+  /// `{hasSymbols}` last published by [_symbolNavigation]
+  /// (`RawContextKey('hasSymbols', false)`), merged into [_buildKeyContext]
+  /// after the references-peek map so the live service value wins.
+  Map<String, Object?> _symbolNavigationContextKeys = const <String, Object?>{};
 
   List<MonacoLocation> _locations = const <MonacoLocation>[];
   String _locationEmptyMessage = '未找到结果';
@@ -3482,14 +3556,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoViewCommands.peekReferences:
         // `PeekReferencesAction` (`editor.action.referenceSearch.trigger`)
         // carries `openInPeek: true` (`goToCommands.ts:707`).
-        unawaited(_openReferencesPeek(forcePeek: true, peekMode: true));
+        unawaited(
+          _openReferencesPeek(
+            forcePeek: true,
+            peekMode: true,
+            showLoading: true,
+          ),
+        );
         return true;
       // `MonacoViewCommands.referencePeekIds` (upstream `references.ts` /
       // `goToCommands.ts`). `findReferences`/`goToLocations`/`peekLocations`
       // are command-registry commands with arguments upstream; without an
       // argument the port resolves the position from the cursor.
       case MonacoViewCommands.findReferences:
-        unawaited(_openReferencesPeek());
+        // `editor.action.findReferences` calls
+        // `controller.toggleWidget(range, references, false)` directly
+        // (`goToCommands.ts:853`), so it always peeks (even for one reference)
+        // and shows the `Loading...` placeholder before the model resolves.
+        unawaited(
+          _openReferencesPeek(
+            forcePeek: true,
+            showLoading: true,
+          ),
+        );
         return true;
       // `editor.action.peekLocations` (`goToCommands.ts`): the peek variant of
       // `goToLocations`. Both take `(uri, position, locations, multiple)`; the
@@ -3502,9 +3591,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoViewCommands.peekLocations:
         // `editor.action.peekLocations` forwards to `goToLocations` with
         // `openInPeek: true` (`goToCommands.ts:801`).
-        unawaited(_openReferencesPeek(forcePeek: true, peekMode: true));
+        unawaited(
+          _openReferencesPeek(
+            forcePeek: true,
+            peekMode: true,
+            showLoading: true,
+          ),
+        );
         return true;
       case MonacoViewCommands.closeReferenceSearch:
+        // `closeReferenceSearch`'s Escape/Shift+Escape rules carry
+        // `!config.editor.stablePeek` (and the widget's own Escape handler
+        // ignores the key while stablePeek is on): keep the command route in
+        // step so no fallback path closes a stable peek.
+        if (_stablePeek) return false;
         return _closeReferencesPeek();
       case MonacoViewCommands.goToNextReference:
         return _navigateReferencePeek(next: true);
@@ -3526,9 +3626,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoViewCommands.openReferenceToSide:
         return _openReferencePeekSelected(sideBySide: true);
       case MonacoViewCommands.gotoNextSymbolFromResult:
-        return _navigateReferencePeek(next: true);
+        // `symbolNavigation.ts`: `editor.gotoNextSymbolFromResult` (F12,
+        // precondition `hasSymbols`) → `SymbolNavigationService.revealNext`.
+        final SymbolNavigationService? navigation = _symbolNavigation;
+        if (navigation == null || !navigation.hasSymbols) return false;
+        unawaited(navigation.revealNext());
+        return true;
       case MonacoViewCommands.gotoNextSymbolFromResultCancel:
-        return _closeReferencesPeek();
+        // `editor.gotoNextSymbolFromResult.cancel` (Escape, `hasSymbols`) →
+        // `SymbolNavigationService.reset()`.
+        final SymbolNavigationService? navigation = _symbolNavigation;
+        if (navigation == null || !navigation.hasSymbols) return false;
+        navigation.reset();
+        return true;
       case MonacoViewCommands.showContextMenu:
         _openContextMenuAtCaret();
         return true;
@@ -4899,6 +5009,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   MonacoEditorOptions get _options => _controller.options;
 
+  /// `editor.stablePeek` (`editorConfigurationSchema.ts:89-93`, default false):
+  /// "Keep peek editors open even when double-clicking their content or when
+  /// hitting `Escape`." Published as `config.editor.stablePeek`.
+  bool get _stablePeek => _options.optionValue('stablePeek') == true;
+
   GotoLinePreferences get _gotoLinePreferences =>
       widget.gotoLinePreferences ?? GotoLinePreferences.instance;
 
@@ -5353,6 +5468,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _attachCursorRevealHook();
     _attachWordHighlighterHooks();
     _registerViewCommands();
+    // `symbolNavigation.ts` `SymbolNavigationService`: the view owns the
+    // service (the port has no global editor service); it publishes
+    // `{hasSymbols}` through [_onSymbolNavigationContextKeysChanged] and opens
+    // a reference by collapsing to its start / revealing
+    // `NearTopIfOutsideViewport` ([_openSymbolNavigationReference]).
+    _symbolNavigation = SymbolNavigationService(
+      openReference: _openSymbolNavigationReference,
+      onContextKeysChanged: _onSymbolNavigationContextKeysChanged,
+      onStatusMessageChanged: _onSymbolNavigationStatusChanged,
+      keybindingLabel: _quickAccessKeybindingLabelForId,
+    );
     _syncDecorationCollections();
     widget.handle?._attach(this);
     widget.handle?.addListener(_onHandleChanged);
@@ -6458,6 +6584,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _referencePeek?.removeListener(_onReferencePeekChanged);
     _referencePeek?.close();
     _referencePeek = null;
+    // `SymbolNavigationService` is view-owned; drop the current walk and the
+    // model it borrowed (the service's `reset()` would notify listeners during
+    // dispose, so just release the state here).
+    _symbolNavigation = null;
+    _symbolNavigationModel?.dispose();
+    _symbolNavigationModel = null;
+    _symbolNavigationContextKeys = const <String, Object?>{};
     _markerService.removeListener(_onMarkersChanged);
     // `ZoneWidget.dispose`: `this._positionMarkerId.clear()`.
     _markerNavigationAnchorDeco?.clear();
@@ -7821,6 +7954,33 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _scheduleDocumentLinks();
       if (computedFolding) {
         _scheduleFoldingRanges();
+      }
+    }
+    if (change.model) {
+      // `symbolNavigation.ts` `EditorState.onDidChangeModel`: a model switch
+      // drops the pending goto walk. `handleEditorChange` is only for the
+      // active model's cursor/content; there is nothing to compare after the
+      // model was replaced, so reset directly.
+      _symbolNavigation?.reset();
+    } else if (change.content || change.selection) {
+      // `EditorState.onDidChange` (`symbolNavigation.ts:70-97`): forward the
+      // active editor's position/content changes to the service. It resets
+      // when the cursor leaves every reference range of the model's uri
+      // (and ignores the change while `revealNext`'s open is in flight).
+      _symbolNavigation?.handleEditorChange(
+        uri: _documentUri,
+        position: _controller.primarySelection.getPosition(),
+      );
+      // `INotificationService.status` outlives cursor moves; the port's inline
+      // `MessageController` closes on selection/content changes
+      // (`_emit`), so re-show the service's live status while the walk is
+      // still active.
+      final String? status = _symbolNavigation?.statusMessage;
+      if (status != null && !_controller.messageController.isVisible) {
+        _controller.messageController.showMessage(
+          status,
+          _controller.primarySelection.getPosition(),
+        );
       }
     }
     if (change.model || change.language) {
@@ -10564,7 +10724,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           // .trigger` (`PeekReferencesAction`, `openInPeek: true`): always the
           // references peek.
           onTap: () => unawaited(
-            _openReferencesPeek(forcePeek: true, peekMode: true),
+            _openReferencesPeek(
+              forcePeek: true,
+              peekMode: true,
+              showLoading: true,
+            ),
           ),
         ),
       if (hasRenameProvider)
@@ -11425,6 +11589,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       referencePeekTreeElementCanCollapseContextKey: false,
       referencePeekTreeElementCanExpandContextKey: false,
       if (_referencePeek?.isOpen ?? false) ..._referencePeekContextKeys,
+      // `SymbolNavigationService`'s `hasSymbols` (`ctxHasSymbols`) and the
+      // `editor.stablePeek` configuration key. Merged AFTER the peek map (which
+      // echoes a `hasSymbols` value) so the live service value always wins:
+      // `gotoNextSymbolFromResult` / `.cancel` are gated on `hasSymbols`, and
+      // `closeReferenceSearch` on `referenceSearchVisible &&
+      // !config.editor.stablePeek`.
+      ..._symbolNavigationContextKeys,
+      hasSymbolsContextKey: _symbolNavigation?.hasSymbols ?? false,
+      'config.editor.stablePeek': _stablePeek,
       // Raw workbench keys folded into `WorkbenchListFocusContextKey`. The
       // standalone port has no workbench list-focus service; the peek widget
       // computes the composite `listFocus` above, and these stay false.
@@ -14945,6 +15118,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final bool peek = multiple == 'peek' && locations.length > 1;
     if (!peek) {
       _acceptLocation(locations.first);
+      // `SymbolNavigationAction._onResult` (`goToCommands.ts:177-199`):
+      // after opening the first reference, only `'goto'` mode keeps the
+      // remaining locations for `editor.gotoNextSymbolFromResult`
+      // (`symbolNavService.put(next)`); `'peek'` and `'gotoAndPeek'` do not.
+      if (multiple == 'goto') {
+        final ReferencesModel? model = _symbolNavigationModelForLocations(
+          locations,
+          title: '声明',
+        );
+        final OneReference? first = model?.firstReference();
+        if (model != null && first != null) {
+          _putSymbolNavigation(model, first);
+        } else {
+          model?.dispose();
+        }
+      }
       // `'gotoAndPeek'`: jump first, then show the peek with the same model.
       if (multiple == 'gotoAndPeek' && locations.length > 1) {
         _openLocationPicker(locations, title: '声明', emptyMessage: '未找到声明');
@@ -15084,6 +15273,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Future<void> _openReferencesPeek({
     bool forcePeek = false,
     bool peekMode = false,
+    bool showLoading = false,
   }) async {
     final ReferenceService? service = widget.referenceService;
     if (service == null) return;
@@ -15091,7 +15281,45 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hideSuggest();
     _hideSignatureHelp();
     final Position position = _controller.primarySelection.getPosition();
+    final Range anchor = _controller.primarySelection.getRange();
     final int request = ++_referencePeekRequest;
+    final HistoryStorage storage = _historyStorage ??= _resolveHistoryStorage();
+    // `ReferencesController.toggleWidget` (`referencesController.ts:98-100`):
+    // `LayoutData.fromJSON(storageService.get('peekViewLayout', PROFILE, '{}'))`.
+    final ReferencePeekLayoutData layoutData =
+        referencePeekLayoutDataFromStorage(
+          storage.get(referencePeekLayoutStorageKey),
+        );
+    // `toggleWidget` shows the widget with `setTitle(localize('labelLoading',
+    // "Loading..."))` + `show(range)` BEFORE `modelPromise` resolves. For the
+    // always-peek paths (findReferences, Peek References, peekLocations, the
+    // peek context-menu item) the port creates the pending controller here and
+    // completes it below with the built model.
+    ReferencePeekController? loading;
+    if (showLoading) {
+      final ReferencePeekController controller =
+          ReferencePeekController.loading(
+            anchor: anchor,
+            peekMode: peekMode,
+            layoutData: layoutData,
+          );
+      loading = controller;
+      final ReferencePeekController? previous = _referencePeek;
+      if (previous != null) {
+        previous.removeListener(_onReferencePeekChanged);
+        previous.close();
+      }
+      setState(() {
+        _referencePeek = controller;
+        // `toggleWidget` sets `referenceSearchVisible` synchronously; the
+        // widget republishes the focus-derived keys after its first frame.
+        _referencePeekContextKeys = controller.contextKeys(
+          listFocus: false,
+          hasSymbols: _symbolNavigation?.hasSymbols ?? false,
+        );
+      });
+      controller.addListener(_onReferencePeekChanged);
+    }
     final List<ReferenceLocation> links = await service.findReferenceLinks(
       controller: _controller,
       position: position,
@@ -15104,6 +15332,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // opening the widget (`ReferencesAction._getNoResultFoundMessage`:
     // "No references found for '{0}'" / "No references found").
     if (links.isEmpty) {
+      // Drop the pending placeholder before showing the message so a stale
+      // `Loading...` peek cannot remain on screen.
+      if (loading != null && identical(_referencePeek, loading)) {
+        _closeReferencesPeek();
+      }
       final String? word = getWordAtPosition(_controller.model, position)?.word;
       _controller.messageController.showMessage(
         word == null || word.isEmpty
@@ -15116,6 +15349,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // `ReferencesController.toggleWidget`: a single location opens directly
     // unless the caller forced the peek.
     if (links.length == 1 && !forcePeek) {
+      if (loading != null && identical(_referencePeek, loading)) {
+        _closeReferencesPeek();
+      }
       _acceptReferenceLocation(links.first);
       return;
     }
@@ -15129,11 +15365,30 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // model, so same-document references get their `FilePreview.preview` text
     // (and tokenization) right away.
     _attachSameDocumentReferencePreviews(model);
+    if (loading != null && identical(_referencePeek, loading)) {
+      // `modelPromise.then`: still current request? widget still open? → apply
+      // the model, then `model.nearestReference(uri, pos)` selection.
+      final bool completed = loading.complete(
+        model,
+        selected: model.nearestReference(_documentUri, position),
+      );
+      if (!completed) {
+        model.dispose();
+        return;
+      }
+      _referencePeekContextKeys = loading.contextKeys(
+        listFocus: false,
+        hasSymbols: _symbolNavigation?.hasSymbols ?? false,
+      );
+      unawaited(_resolveForeignReferencePreviews(model, loading));
+      return;
+    }
     final ReferencePeekController controller = ReferencePeekController(
       model: model,
-      anchor: _controller.primarySelection.getRange(),
+      anchor: anchor,
       selected: model.nearestReference(_documentUri, position),
       peekMode: peekMode,
+      layoutData: layoutData,
     );
     setState(() {
       _referencePeek?.close();
@@ -15141,7 +15396,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `toggleWidget` sets `referenceSearchVisible` synchronously and
       // `focusOnReferenceTree()` follows; the widget publishes the live
       // focus-derived keys after its first frame (`onContextKeysChanged`).
-      _referencePeekContextKeys = controller.contextKeys(listFocus: false);
+      _referencePeekContextKeys = controller.contextKeys(
+        listFocus: false,
+        hasSymbols: _symbolNavigation?.hasSymbols ?? false,
+      );
     });
     controller.addListener(_onReferencePeekChanged);
     unawaited(_resolveForeignReferencePreviews(model, controller));
@@ -15222,12 +15480,180 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     setState(() {});
   }
 
+  /// `SymbolNavigationService` context-key publication
+  /// (`ctxHasSymbols.set(true)` / `.reset()`): store `{hasSymbols}` for
+  /// [_buildKeyContext] and release the transferred model when the walk ends.
+  void _onSymbolNavigationContextKeysChanged(Map<String, Object?> keys) {
+    _symbolNavigationContextKeys = <String, Object?>{
+      ..._symbolNavigationContextKeys,
+      ...keys,
+    };
+    if (keys[hasSymbolsContextKey] == false) {
+      // The port's `ReferencesModel.dispose()` clears `references`; the service
+      // therefore never owns the model it borrows via `put`. Release it once
+      // `hasSymbols` is cleared (reset/cancel/editor change).
+      _symbolNavigationModel?.dispose();
+      _symbolNavigationModel = null;
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// `INotificationService.status(message)` / `_currentMessage?.close()`.
+  ///
+  /// Upstream shows the `Symbol N of M[, K for next]` text in the status bar;
+  /// the port's transient-message surface is the inline
+  /// `MessageController`, anchored at the primary cursor.
+  void _onSymbolNavigationStatusChanged(String? message) {
+    final MonacoMessageController messages = _controller.messageController;
+    if (message == null) {
+      messages.closeMessage();
+      return;
+    }
+    messages.showMessage(message, _controller.primarySelection.getPosition());
+  }
+
+  /// Forwards a foreign [location] the host opened (`onOpenLocation`) to the
+  /// symbol-navigation walk as the newly active editor's uri + collapsed start,
+  /// mirroring `EditorState.onDidChange`'s `getActiveCodeEditor()` scan
+  /// (`symbolNavigation.ts:70-97`): the walk stays active only when that
+  /// target is one of the model's references, otherwise `reset()` runs.
+  void _forwardSymbolNavigationToLocation(MonacoLocation location) {
+    final String? uri = location.uri;
+    if (uri == null) return;
+    final Range range = location.range;
+    _symbolNavigation?.handleEditorChange(
+      uri: uri,
+      position: Position(range.startLineNumber, range.startColumn),
+    );
+  }
+
+  /// `ICodeEditorService.openCodeEditor({ resource, options: {
+  /// selection: Range.collapseToStart(reference.range),
+  /// selectionRevealType: NearTopIfOutsideViewport } }, source)`.
+  ///
+  /// Same-document references select the collapsed start and reveal it
+  /// `nearTopIfOutsideViewport`; a foreign reference is handed to the host's
+  /// [SemiCodeEditor.onOpenLocation] hook with a collapsed-start range.
+  Future<void> _openSymbolNavigationReference(OneReference reference) async {
+    final Range range = reference.range;
+    final Range collapsed = Range(
+      range.startLineNumber,
+      range.startColumn,
+      range.startLineNumber,
+      range.startColumn,
+    );
+    if (reference.uri.isNotEmpty && reference.uri != _documentUri) {
+      widget.onOpenLocation?.call(
+        MonacoLocation(uri: reference.uri, range: collapsed),
+      );
+      return;
+    }
+    _controller.setSelections(<Selection>[
+      Selection.collapsed(
+        Position(range.startLineNumber, range.startColumn),
+      ),
+    ]);
+    revealRange(
+      collapsed,
+      revealType: MonacoRevealType.nearTopIfOutsideViewport,
+    );
+  }
+
+  /// Transfers [model] to [anchor]'s navigation walk
+  /// (`SymbolNavigationService.put(anchor)`) and keeps it alive while
+  /// `hasSymbols`.
+  ///
+  /// Upstream's `put` resets when the model has at most one reference; the
+  /// port disposes such a model here (nothing borrows it). The previous model
+  /// is released after the new one is active (or immediately when `put`
+  /// resets).
+  void _putSymbolNavigation(ReferencesModel model, OneReference anchor) {
+    final SymbolNavigationService? navigation = _symbolNavigation;
+    if (model.references.length <= 1) {
+      navigation?.put(anchor);
+      model.dispose();
+      return;
+    }
+    final ReferencesModel? previous = _symbolNavigationModel;
+    _symbolNavigationModel = model;
+    navigation?.put(anchor);
+    if (!identical(previous, model)) previous?.dispose();
+  }
+
+  /// Builds the `ReferencesModel` a `'goto'`-mode declaration result hands to
+  /// `SymbolNavigationService.put`. Same-document locations (null/empty uri)
+  /// are normalised to [_documentUri] so the service's editor-change coverage
+  /// scan (`reference.uri == active uri`) matches while the walk is active.
+  ReferencesModel? _symbolNavigationModelForLocations(
+    List<MonacoLocation> locations, {
+    required String title,
+  }) {
+    if (locations.isEmpty) return null;
+    final String documentUri = _documentUri;
+    return ReferencesModel(
+      <ReferenceLocation>[
+        for (final MonacoLocation location in locations)
+          ReferenceLocation(
+            uri: location.uri == null || location.uri!.isEmpty
+                ? documentUri
+                : location.uri!,
+            range: location.range,
+          ),
+      ],
+      title,
+    );
+  }
+
+  /// `ReferencesController.toggleWidget` on the target editor after the
+  /// cross-editor `_gotoReference` hand-off: a fresh open controller over the
+  /// cloned [ReferencePeekMigration.model], anchored at the target start with
+  /// this editor's `nearestReference` selection and the target `LayoutData`.
+  bool _adoptReferencePeekMigration(
+    ReferencePeekMigration migration, {
+    ReferencePeekLayoutData? layoutData,
+  }) {
+    if (!mounted) return false;
+    final Position position = Position(
+      migration.anchor.startLineNumber,
+      migration.anchor.startColumn,
+    );
+    final ReferencePeekController controller = migration.toController(
+      layoutData: layoutData,
+      selected: migration.model.nearestReference(_documentUri, position),
+    );
+    final ReferencePeekController? previous = _referencePeek;
+    previous?.removeListener(_onReferencePeekChanged);
+    previous?.close();
+    // A pending `_openReferencesPeek` request on the target editor must not
+    // overwrite the migrated peek when it resolves later.
+    _referencePeekRequest++;
+    setState(() {
+      _referencePeek = controller;
+      _referencePeekContextKeys = controller.contextKeys(
+        listFocus: false,
+        hasSymbols: _symbolNavigation?.hasSymbols ?? false,
+      );
+    });
+    controller.addListener(_onReferencePeekChanged);
+    unawaited(_resolveForeignReferencePreviews(migration.model, controller));
+    return true;
+  }
+
   /// `ReferencesController.closeWidget`: drops the peek and republishes
   /// `referenceSearchVisible`.
   bool _closeReferencesPeek() {
     final ReferencePeekController? controller = _referencePeek;
     if (controller == null) return false;
     controller.removeListener(_onReferencePeekChanged);
+    // `this._widget.onDidClose`: persist `JSON.stringify(layoutData)` under
+    // `peekViewLayout` before the controller is dropped
+    // (`referencesController.ts:110-111`). The workspace history storage seam
+    // is the port's `IStorageService`.
+    final HistoryStorage storage = _historyStorage ??= _resolveHistoryStorage();
+    storage.store(
+      referencePeekLayoutStorageKey,
+      referencePeekLayoutDataToStorage(controller.layoutData),
+    );
     controller.close();
     // `ReferencesController.closeWidget`: `this._requestIdPool += 1` cancels
     // the pending model request so a late response cannot reopen the widget.
@@ -15305,8 +15731,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// tree, and re-anchor the peek at the target's start (upstream
   /// `Range.lift(ref.range).collapseToStart()`; `_widget.show(range)`). A
   /// foreign URI is handed to [SemiCodeEditor.onOpenLocation] like
-  /// [_acceptLocation] does (the port has no second editor controller to reopen
-  /// the peek in, and the peek stays anchored at the target range).
+  /// [_acceptLocation] does.
+  ///
+  /// `ReferencesController._gotoReference`'s foreign-editor branch
+  /// (`referencesController.ts:268-286`) clones the model, closes this widget,
+  /// focuses/opens the other editor and calls its `toggleWidget(range, clone,
+  /// _peekMode)`. When the host supplies [SemiCodeEditor.onOpenPeekInEditor],
+  /// the port follows that sequence: `controller.migrationTarget(collapsed
+  /// start)` → close → `onOpenLocation` → the hook adopts the clone in the
+  /// target editor (e.g. `SemiCodeEditorHandle.openReferencePeekMigration`).
+  /// Without the hook the previous single-editor fallback is kept: the peek
+  /// stays open, re-anchored at the target start, and only the opener is called.
   bool _revealReferenceKeepingPeek(OneReference reference) {
     final ReferencePeekController? controller = _referencePeek;
     if (controller == null || !controller.isOpen) return false;
@@ -15340,7 +15775,38 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     final ValueChanged<MonacoLocation>? opener = widget.onOpenLocation;
     if (opener == null) return false;
+    final OpenPeekInEditor? peekOpener = widget.onOpenPeekInEditor;
+    if (peekOpener == null) {
+      // No host seam for the target editor: keep the pre-existing fallback
+      // (source peek re-anchored, host opens the location).
+      opener(target);
+      _forwardSymbolNavigationToLocation(target);
+      return true;
+    }
+    // `const model = this._model!.clone(); this.closeWidget();
+    // openedEditor.focus(); other?.toggleWidget(range, ...model, _peekMode)`.
+    final ReferencePeekMigration? migration = controller.migrationTarget(
+      Range(
+        range.startLineNumber,
+        range.startColumn,
+        range.startLineNumber,
+        range.startColumn,
+      ),
+    );
+    _closeReferencesPeek();
     opener(target);
+    _forwardSymbolNavigationToLocation(target);
+    if (migration == null) return true;
+    final HistoryStorage storage = _historyStorage ??= _resolveHistoryStorage();
+    final ReferencePeekLayoutData layoutData =
+        referencePeekLayoutDataFromStorage(
+          storage.get(referencePeekLayoutStorageKey),
+        );
+    final bool adopted = peekOpener(target, migration, layoutData);
+    if (!adopted) {
+      // Nobody took ownership of the cloned model.
+      migration.model.dispose();
+    }
     return true;
   }
 
@@ -15439,13 +15905,35 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       sourceUri: _controller.documentBaseName,
     );
     if (!mounted || request != _referencePeekRequest || links.isEmpty) return;
+    // Same-document links (`uri == ''`) are normalised to [_documentUri] in the
+    // model handed to `SymbolNavigationService.put`, so its editor-change
+    // coverage scan matches the active model's uri; the original link still
+    // drives the in-editor vs host-open decision below.
     final ReferencesModel model = ReferencesModel(
-      links,
+      <ReferenceLocation>[
+        for (final ReferenceLocation link in links)
+          if (link.uri.isEmpty)
+            ReferenceLocation(
+              uri: _documentUri,
+              range: link.range,
+              originSelectionRange: link.originSelectionRange,
+              targetSelectionRange: link.targetSelectionRange,
+            )
+          else
+            link,
+      ],
       _controller.documentBaseName,
     );
     final OneReference? first = model.firstReference();
-    if (first == null) return;
-    _acceptReferenceLocation(first.link);
+    if (first == null) {
+      model.dispose();
+      return;
+    }
+    _acceptReferenceLocation(links.first);
+    // `SymbolNavigationAction._onResult`: `if (gotoLocation === 'goto')
+    // symbolNavService.put(next)` — the model stays alive while `hasSymbols`
+    // (the port's `dispose()` clears `references`); reset releases it.
+    _putSymbolNavigation(model, first);
   }
 
   int _referencePeekRequest = 0;
@@ -15460,6 +15948,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _acceptLocation(MonacoLocation location) {
     if (location.uri != null) {
       widget.onOpenLocation?.call(location);
+      // `EditorState.onDidChange` follows the active editor: the host just
+      // opened the foreign target, so forward its uri and collapsed start to
+      // the symbol-navigation walk (keeps a matching pending walk, resets one
+      // that does not cover the target).
+      _forwardSymbolNavigationToLocation(location);
     } else {
       final Range range = location.range;
       _controller.setSelections(<Selection>[
@@ -16727,6 +17220,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final bool shift =
           pressed.contains(LogicalKeyboardKey.shiftLeft) ||
           pressed.contains(LogicalKeyboardKey.shiftRight);
+      if (event.logicalKey == LogicalKeyboardKey.escape &&
+          (_symbolNavigation?.hasSymbols ?? false)) {
+        // The port renders the symbol-navigation status through the inline
+        // `MessageController`; its `leaveEditorMessage` Escape rule (weight
+        // 1300) would shadow `editor.gotoNextSymbolFromResult.cancel` (1100),
+        // whereas upstream's status-bar entry never sets `messageVisible`.
+        // Let Escape run the cancel handler unless the higher-priority
+        // `closeReferenceSearch` rule (or stablePeek's disable of it) decides.
+        final EditorKeyChord? escapeChord = chordForKeyboardEvent(event);
+        final String? escapeCommand = escapeChord == null
+            ? null
+            : _quickAccessKeyResolver.resolve(escapeChord, _keyContext());
+        if (escapeCommand == null ||
+            escapeCommand == 'leaveEditorMessage' ||
+            escapeCommand == MonacoViewCommands.gotoNextSymbolFromResultCancel) {
+          if (_runViewCommand(
+            MonacoViewCommands.gotoNextSymbolFromResultCancel,
+            null,
+          )) {
+            return KeyEventResult.handled;
+          }
+        }
+      }
       // Resolve F1 (and any host binding to the quick-access actions) through
       // the same keymap the editor view uses, so the default `F1` rule in
       // `defaultMonacoKeybindings` is what actually drives the palette.
@@ -24223,6 +24739,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         referencePeekTreeElementCanExpandContextKey,
         'inputFocus',
         'treestickyScrollFocused',
+        // `ctxHasSymbols` (`symbolNavigation.ts`) and the `editor.stablePeek`
+        // configuration key, both published by `_buildKeyContext`.
+        hasSymbolsContextKey,
+        'config.editor.stablePeek',
       ])
         key: context.get(key),
     };
@@ -26199,6 +26719,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // highlighter is bound to the current language.
       previewHighlighter: widget.highlighter,
       previewLanguageId: _controller.languageId,
+      // `SymbolNavigationService.hasSymbols` (`ctxHasSymbols`) and
+      // `editor.stablePeek`: echoed in the keys the widget publishes and in
+      // its Escape handling (`ReferencePeekWidget.stablePeek` ignores Escape
+      // while on).
+      hasSymbols: _symbolNavigation?.hasSymbols ?? false,
+      stablePeek: _stablePeek,
       geometry: ReferencePeekGeometry(
         anchorRowTop: layout.lineTop(viewLine) - _scroll.scrollTop,
         anchorLineHeight: layout.lineHeightFor(viewLine),

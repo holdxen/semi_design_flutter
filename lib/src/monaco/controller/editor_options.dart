@@ -1265,6 +1265,7 @@ class MonacoEditorOptions {
     this.renderWhitespace = MonacoRenderWhitespace.selection,
     this.mouseWheelZoom = false,
     this.stickyScroll = true,
+    this.stablePeek = false,
     this.overtype = false,
     this.domReadOnly = false,
     this.readOnlyMessage,
@@ -1526,6 +1527,18 @@ class MonacoEditorOptions {
   /// Whether enclosing scopes are pinned at the top while scrolling (M6).
   final bool stickyScroll;
 
+  /// `editor.stablePeek` (`editorConfigurationSchema.ts:89-93`, default
+  /// `false`): "Keep peek editors open even when double-clicking their content
+  /// or when hitting `Escape`."
+  ///
+  /// Not an `EditorOption` (`editorOptions.ts` has no `stablePeek` entry) and
+  /// not one of the captured standalone construction options: it is a
+  /// configuration-schema key the port reads through [optionValue] /
+  /// `SemiCodeEditor` publishes as `config.editor.stablePeek`. It gates the
+  /// `closeReferenceSearch` binding (`!config.editor.stablePeek`) and keeps
+  /// the references peek open on `Escape` / an editor `'open'` selection.
+  final bool stablePeek;
+
   /// Overtype (insert vs overwrite) input mode (M6).
   final bool overtype;
 
@@ -1755,6 +1768,7 @@ class MonacoEditorOptions {
     MonacoRenderWhitespace? renderWhitespace,
     bool? mouseWheelZoom,
     bool? stickyScroll,
+    bool? stablePeek,
     bool? overtype,
     bool? domReadOnly,
     Object? readOnlyMessage = _unset,
@@ -1879,6 +1893,7 @@ class MonacoEditorOptions {
       renderWhitespace: renderWhitespace ?? this.renderWhitespace,
       mouseWheelZoom: mouseWheelZoom ?? this.mouseWheelZoom,
       stickyScroll: stickyScroll ?? this.stickyScroll,
+      stablePeek: stablePeek ?? this.stablePeek,
       overtype: overtype ?? this.overtype,
       domReadOnly: domReadOnly ?? this.domReadOnly,
       readOnlyMessage: identical(readOnlyMessage, _unset)
@@ -2074,6 +2089,13 @@ class MonacoEditorOptions {
           ...sub('stickyScroll'),
           'enabled': stickyScroll,
         };
+      case 'stablePeek':
+        // Typed field, with `extraOptions` accepted as an override for hosts
+        // that configure schema keys through the generic map (e.g.
+        // `extraOptions: {'stablePeek': true}`).
+        return extraOptions.containsKey('stablePeek')
+            ? extraOptions['stablePeek']
+            : stablePeek;
       case 'wordSeparators':
         return wordSeparators;
       case 'multiCursorModifier':
@@ -2268,6 +2290,7 @@ class MonacoEditorOptions {
         other.renderWhitespace == renderWhitespace &&
         other.mouseWheelZoom == mouseWheelZoom &&
         other.stickyScroll == stickyScroll &&
+        other.stablePeek == stablePeek &&
         other.overtype == overtype &&
         other.quickSuggestionsDelay == quickSuggestionsDelay &&
         other.suggestOnTriggerCharacters == suggestOnTriggerCharacters &&
@@ -2346,6 +2369,7 @@ class MonacoEditorOptions {
     renderWhitespace,
     mouseWheelZoom,
     stickyScroll,
+    stablePeek,
     overtype,
     quickSuggestionsDelay,
     suggestOnTriggerCharacters,
@@ -2420,7 +2444,7 @@ class MonacoEditorOptions {
       'placeholder: $placeholder, rulers: $rulers, minimap: $minimap, '
       'glyphMargin: $glyphMargin, renderWhitespace: $renderWhitespace, '
       'mouseWheelZoom: $mouseWheelZoom, stickyScroll: $stickyScroll, '
-      'overtype: $overtype, '
+      'stablePeek: $stablePeek, overtype: $overtype, '
       'maxTokenizationLineLength: $maxTokenizationLineLength)';
 }
 

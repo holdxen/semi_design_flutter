@@ -148,6 +148,64 @@ class FoldingRegion {
       '${isCollapsed ? ', collapsed' : ''})';
 }
 
+/// One persisted fold entry: upstream `ILineMemento`, the element type of
+/// `CollapseMemento` (`contrib/folding/browser/foldingModel.ts:21-26,34`).
+///
+/// [startLine]/[endLine] are the region saved at save time (1-based,
+/// inclusive). A null [isCollapsed] restores as collapsed (upstream
+/// `range.isCollapsed ?? true`); a null [source] restores as
+/// [FoldingRegionSource.provider] (upstream `range.source ?? FoldSource.provider`).
+///
+/// [checksum] is the 6-digit line-content checksum [FoldingModel.getMemento]
+/// writes (`_getLinesChecksum(startLine + 1, endLine)`). When present and
+/// non-zero, [FoldingModel.applyMemento] skips the entry if the two lines at
+/// those positions no longer hash to the same value, so a saved fold is not
+/// restored over unrelated text.
+class FoldingLineMemento {
+  const FoldingLineMemento({
+    required this.startLine,
+    required this.endLine,
+    this.isCollapsed,
+    this.source,
+    this.checksum,
+  });
+
+  /// First line of the saved region.
+  final int startLine;
+
+  /// Last line of the saved region.
+  final int endLine;
+
+  /// Saved collapse state; null means "restore collapsed" (upstream `?? true`).
+  final bool? isCollapsed;
+
+  /// Saved [FoldingRegionSource]; null means provider (upstream `?? provider`).
+  final FoldingRegionSource? source;
+
+  /// Optional content checksum over lines `startLine + 1` and `endLine`.
+  final int? checksum;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FoldingLineMemento &&
+      other.startLine == startLine &&
+      other.endLine == endLine &&
+      other.isCollapsed == isCollapsed &&
+      other.source == source &&
+      other.checksum == checksum;
+
+  @override
+  int get hashCode =>
+      Object.hash(startLine, endLine, isCollapsed, source, checksum);
+
+  @override
+  String toString() =>
+      'FoldingLineMemento($startLine..$endLine'
+      '${isCollapsed == null ? '' : isCollapsed! ? ', collapsed' : ', expanded'}'
+      '${source == null ? '' : ', $source'}'
+      '${checksum == null ? '' : ', checksum: $checksum'})';
+}
+
 /// Upstream `FoldingRegions.sanitizeAndMerge`
 /// (`contrib/folding/browser/foldingRanges.ts:301-398`): the pure two-list merge
 /// `FoldingModel.update` runs before installing the new region set.
@@ -337,22 +395,36 @@ class FoldingModel {
   /// every time the user types inside it, and keeps manual folds across
   /// provider refreshes.
   ///
+  /// [selectionStartLines] models upstream `toSelectedLines(selections)`: the
+  /// 1-based start line of each selection. It feeds both selection checks
+  /// `FoldingModel.update(newRegions, selection)` performs:
+  ///
+  ///  * `_currentFoldedOrManualRanges(selection)` uncollapses a current
+  ///    collapsed range whose hidden area (`start + 1 .. end`) contains a
+  ///    selection start line before it enters the merge as list B, so a fold
+  ///    the cursor moved into is expanded even when its span is unchanged;
+  ///  * `sanitizeAndMerge` keeps list A's changed-span range collapsed only
+  ///    when B was collapsed and no selection starts inside
+  ///    `start + 1 .. end + 1`.
+  ///
   /// Inputs may arrive unsorted (the previous contract); they are sorted by
   /// start line before the merge, which upstream requires of its provider
   /// list. A stale range past the document end is clamped (the previous
   /// contract; upstream `sanitizeAndMerge` drops it) so the decoration range
   /// stays legal; ranges that become single-line after clamping hide nothing
   /// and are dropped.
-  void setRegions(Iterable<FoldingRegion> newRegions) {
+  void setRegions(
+    Iterable<FoldingRegion> newRegions, {
+    Iterable<int>? selectionStartLines,
+  }) {
     final int lineCount = _document.getLineCount();
+    final List<int>? selection = selectionStartLines?.toList(growable: false);
 
     // Upstream `_currentFoldedOrManualRanges`: what must survive a provider
     // refresh — collapsed ranges and ranges whose source is not provider.
-    final List<FoldingRegion> foldedOrManual = <FoldingRegion>[
-      for (final FoldingRegion region in regions())
-        if (region.isCollapsed || region.source != FoldingRegionSource.provider)
-          region,
-    ];
+    final List<FoldingRegion> foldedOrManual = _currentFoldedOrManualRanges(
+      selectionStartLines: selection,
+    );
 
     final List<FoldingRegion> incoming = <FoldingRegion>[];
     for (final FoldingRegion region in newRegions) {
@@ -370,8 +442,64 @@ class FoldingModel {
       incoming,
       foldedOrManual,
       maxLineNumber: lineCount,
+      selectionStartLines: selection,
     );
 
+    _installRegions(merged);
+  }
+
+  /// Upstream `FoldingModel._currentFoldedOrManualRanges(selection?)`
+  /// (`foldingModel.ts:213-236`): the ranges a provider refresh must preserve
+  /// — every collapsed range plus every range whose source is not provider.
+  ///
+  /// When [selectionStartLines] is given, a collapsed range whose hidden area
+  /// (`start + 1 .. end`) contains a selection start line is returned
+  /// uncollapsed. (Upstream checks `selection?.startsInside(decRange.startLineNumber
+  /// + 1, decRange.endLineNumber)`; the +1 on the end is only in
+  /// `sanitizeAndMerge`'s changed-span rule.)
+  List<FoldingRegion> _currentFoldedOrManualRanges({
+    Iterable<int>? selectionStartLines,
+  }) {
+    final List<FoldingRegion> foldedRanges = <FoldingRegion>[];
+    for (final FoldingRegion region in regions()) {
+      bool isCollapsed = region.isCollapsed;
+      if (!isCollapsed && region.source == FoldingRegionSource.provider) {
+        continue;
+      }
+      if (isCollapsed &&
+          _selectionStartsInside(
+            selectionStartLines,
+            region.startLine + 1,
+            region.endLine,
+          )) {
+        isCollapsed = false;
+      }
+      foldedRanges.add(
+        isCollapsed == region.isCollapsed
+            ? region
+            : region.copyWith(isCollapsed: isCollapsed),
+      );
+    }
+    return foldedRanges;
+  }
+
+  /// Whether any 1-based selection start line is in `[startLine, endLine]`.
+  static bool _selectionStartsInside(
+    Iterable<int>? selectionStartLines,
+    int startLine,
+    int endLine,
+  ) {
+    if (selectionStartLines == null) return false;
+    for (final int line in selectionStartLines) {
+      if (line >= startLine && line <= endLine) return true;
+    }
+    return false;
+  }
+
+  /// Installs [merged] as the model's regions: upstream `updatePost`
+  /// (`foldingModel.ts:138-159`). The collapsed flag, kind and origin are
+  /// stored per decoration id so they follow tracked ranges across edits.
+  void _installRegions(List<FoldingRegion> merged) {
     _document.removeDecorationsWithOwnerId(ownerId);
     _decorationIds = const <String>[];
     _collapsed.clear();
@@ -410,6 +538,226 @@ class FoldingModel {
       final FoldingRegionKind? kind = region.kind;
       if (kind != null) _kinds[ids[i]] = kind;
     }
+  }
+
+  /// Collapse-state memento for persistence: upstream `getMemento`
+  /// (`foldingModel.ts:238-258`).
+  ///
+  /// Returns one [FoldingLineMemento] per currently collapsed range or range
+  /// whose source is not provider, with the checksum over lines
+  /// `start + 1` and `end`. Returns null when there is nothing to persist
+  /// (upstream returns `undefined` for an empty array).
+  List<FoldingLineMemento>? getMemento() {
+    final List<FoldingRegion> foldedOrManualRanges =
+        _currentFoldedOrManualRanges();
+    final List<FoldingLineMemento> result = <FoldingLineMemento>[];
+    final int maxLineNumber = _document.getLineCount();
+    for (final FoldingRegion range in foldedOrManualRanges) {
+      if (range.startLine >= range.endLine ||
+          range.startLine < 1 ||
+          range.endLine > maxLineNumber) {
+        continue;
+      }
+      final int checksum = _linesChecksum(range.startLine + 1, range.endLine);
+      result.add(
+        FoldingLineMemento(
+          startLine: range.startLine,
+          endLine: range.endLine,
+          isCollapsed: range.isCollapsed,
+          source: range.source,
+          checksum: checksum,
+        ),
+      );
+    }
+    return result.isNotEmpty ? result : null;
+  }
+
+  /// Applies persisted collapse state: upstream `applyMemento`
+  /// (`foldingModel.ts:263-287`).
+  ///
+  /// Each entry must still describe a valid, multi-line region inside the
+  /// document; entries outside the document or with `start >= end` are
+  /// skipped. An entry whose [FoldingLineMemento.checksum] is present (and
+  /// non-zero) is skipped unless the current lines at `start + 1` and `end`
+  /// hash to the same value — a saved range is not restored over unrelated
+  /// text. A missing [FoldingLineMemento.isCollapsed] restores as collapsed; a
+  /// missing [FoldingLineMemento.source] restores as provider.
+  ///
+  /// The memento entries become list B of `sanitizeAndMerge` against the
+  /// model's current provider ranges (list A), so a user-defined entry wins
+  /// over provider ranges it overlaps, an expanded provider entry is
+  /// recovered, and ranges not mentioned by the memento keep their current
+  /// state. Like upstream, [state] is expected in start-line order (what
+  /// [getMemento] produces); out-of-order entries are dropped by the merge.
+  void applyMemento(Iterable<FoldingLineMemento> state) {
+    final int maxLineNumber = _document.getLineCount();
+    final List<FoldingRegion> rangesToRestore = <FoldingRegion>[];
+    for (final FoldingLineMemento range in state) {
+      if (range.startLine >= range.endLine ||
+          range.startLine < 1 ||
+          range.endLine > maxLineNumber) {
+        continue;
+      }
+      final int checksum = _linesChecksum(range.startLine + 1, range.endLine);
+      if (range.checksum == null ||
+          range.checksum == 0 ||
+          checksum == range.checksum) {
+        rangesToRestore.add(
+          FoldingRegion(
+            startLine: range.startLine,
+            endLine: range.endLine,
+            isCollapsed: range.isCollapsed ?? true,
+            source: range.source ?? FoldingRegionSource.provider,
+          ),
+        );
+      }
+    }
+
+    final List<FoldingRegion> newRanges = sanitizeAndMergeFoldingRegions(
+      regions(),
+      rangesToRestore,
+      maxLineNumber: maxLineNumber,
+    );
+    _installRegions(newRanges);
+  }
+
+  /// Upstream `_getLinesChecksum` (`foldingModel.ts:289-292`): hash of
+  /// `lineContent(startLine) + lineContent(endLine)`, reduced to six digits.
+  int _linesChecksum(int startLine, int endLine) {
+    final int h = _stringHash(
+      _document.getLineContent(startLine) + _document.getLineContent(endLine),
+      0,
+    );
+    return _jsRemainder(h, 1000000);
+  }
+
+  /// Upstream `hash` (`base/common/hash.ts:21-53`): `stringHash` is
+  /// `numberHash(149417, initial)` then `numberHash(charCode, hash)` per
+  /// UTF-16 code unit, with `numberHash(v, h) = ((h << 5) - h + v) | 0`.
+  /// Dart ints are 64-bit, so each step truncates to signed int32 to match
+  /// JS `| 0`.
+  static int _numberHash(int value, int initialHash) {
+    final int result =
+        ((initialHash << 5) - initialHash + value) & 0xFFFFFFFF;
+    return result >= 0x80000000 ? result - 0x100000000 : result;
+  }
+
+  static int _stringHash(String s, int initialHash) {
+    int hash = _numberHash(149417, initialHash);
+    for (int i = 0; i < s.length; i++) {
+      hash = _numberHash(s.codeUnitAt(i), hash);
+    }
+    return hash;
+  }
+
+  /// JS `%` truncates toward zero, while Dart's `%` is Euclidean; `hash(...)`
+  /// can be a negative int32, so `hash % 1000000` may be negative upstream.
+  static int _jsRemainder(int value, int divisor) {
+    final int remainder = value.abs() % divisor;
+    return value < 0 ? -remainder : remainder;
+  }
+
+  /// Removes manual folding ranges: upstream `removeManualRanges`
+  /// (`foldingModel.ts:100-131`).
+  ///
+  /// A collapsed selection (upstream `Range.isEmpty`) finds the innermost range
+  /// containing its start line, walks up past provider ranges to the nearest
+  /// non-provider ancestor, and removes that range. When there is no such
+  /// ancestor (the cursor is outside every range, or only inside provider
+  /// ranges) every non-provider range is removed. A non-empty selection
+  /// removes every non-provider range it intersects (inclusive line overlap).
+  ///
+  /// Provider ranges are always kept. Like upstream, "non-provider" includes
+  /// both [FoldingRegionSource.userDefined] and
+  /// [FoldingRegionSource.recovered] (the keep test is `source === provider`),
+  /// and the surviving ranges are reinstalled through `updatePost` without a
+  /// merge, preserving their current collapse state and tracked positions.
+  void removeManualRanges(Iterable<IRange> ranges) {
+    final List<FoldingRegion> current = regions();
+    final List<IRange> selections = ranges.toList(growable: false);
+    final List<int> parents = _parentIndexes(current);
+
+    // Upstream `FoldingRegions.findRange`: last range starting at/before
+    // `line`, otherwise walk the parent chain.
+    int findRange(int line) {
+      int low = 0;
+      int high = current.length;
+      if (high == 0) return -1;
+      while (low < high) {
+        final int mid = (low + high) >> 1;
+        if (line < current[mid].startLine) {
+          high = mid;
+        } else {
+          low = mid + 1;
+        }
+      }
+      int index = low - 1;
+      if (index >= 0) {
+        if (current[index].endLine >= line) return index;
+        index = parents[index];
+        while (index != -1) {
+          if (current[index].containsLine(line)) return index;
+          index = parents[index];
+        }
+      }
+      return -1;
+    }
+
+    final Set<int> rangeIndexesToRemove = <int>{};
+    bool removeAll = false;
+    for (final IRange range in selections) {
+      if (Range.isEmpty(range)) {
+        int index = findRange(range.startLineNumber);
+        while (index != -1 &&
+            current[index].source == FoldingRegionSource.provider) {
+          index = parents[index];
+        }
+        if (index == -1) {
+          removeAll = true;
+        } else {
+          rangeIndexesToRemove.add(index);
+        }
+      }
+    }
+
+    bool intersectsSelection(FoldingRegion foldRange) {
+      for (final IRange range in selections) {
+        if (!Range.isEmpty(range) &&
+            !(range.startLineNumber > foldRange.endLine ||
+                foldRange.startLine > range.endLineNumber)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    final List<FoldingRegion> newFoldingRanges = <FoldingRegion>[];
+    for (int i = 0; i < current.length; i++) {
+      final FoldingRegion foldRange = current[i];
+      if (foldRange.source == FoldingRegionSource.provider ||
+          (!removeAll &&
+              !rangeIndexesToRemove.contains(i) &&
+              !intersectsSelection(foldRange))) {
+        newFoldingRanges.add(foldRange);
+      }
+    }
+    _installRegions(newFoldingRanges);
+  }
+
+  /// Parent index per region, mirroring upstream `FoldingRegions.ensureParentIndices`
+  /// (`foldingRanges.ts:95-119`): the stack of enclosing ranges in start order.
+  static List<int> _parentIndexes(List<FoldingRegion> regions) {
+    final List<int> parents = <int>[];
+    final List<int> stack = <int>[];
+    for (int i = 0; i < regions.length; i++) {
+      final FoldingRegion region = regions[i];
+      while (stack.isNotEmpty && !region.containedBy(regions[stack.last])) {
+        stack.removeLast();
+      }
+      parents.add(stack.isEmpty ? -1 : stack.last);
+      stack.add(i);
+    }
+    return parents;
   }
 
   /// Clamps a candidate to the document's line bounds (the port's tolerance

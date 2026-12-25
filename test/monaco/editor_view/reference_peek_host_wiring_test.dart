@@ -355,6 +355,8 @@ void main() {
       'treeElementCanExpand': false,
       'inputFocus': false,
       'treestickyScrollFocused': false,
+      'hasSymbols': false,
+      'config.editor.stablePeek': false,
     });
 
     // ArrowUp focuses the expanded `a.dart` file row (collapsible, not

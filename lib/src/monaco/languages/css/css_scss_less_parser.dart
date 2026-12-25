@@ -99,15 +99,16 @@
 //     selector node covering `%name` (so selector completion ranges cover the
 //     whole placeholder and rule-symbol registration yields `%name`).
 //
-// Not modelled (documented remaining gaps in `css_completion.dart`):
 // `@content(...)` arguments keep the tolerant `CssAtRule` shape with no
 // `FunctionArgument` children; they are parsed into `colorOnlyChildren` (plus
-// validation markers), so *completion inside* a complete argument still
-// returns no items (upstream proposes interpolation variables / `var()`
-// custom properties there). Wave151 ports the upstream crash shape from those
+// validation markers) with their `parent` linked to the at-rule so completion
+// can walk the subtree. Wave151 ports the upstream crash shape from those
 // arguments: a complete argument throws `CssCompletionException` with
 // upstream's `func.getIdentifier is not a function` message at the argument's
 // inclusive range (`scssCompletionThrows` holds the two captured calls).
+// Wave154 closes the non-throwing inside-argument completion (interpolation
+// variables / `var()` custom properties) by visiting `colorOnlyChildren`
+// from `CssCompletion._nodePath`; see `css_completion.dart`.
 // Wave140 ports SCSS/LESS
 // symbols/folding, and wave141 ports document colors plus a contained
 // selection-range slice (parameter-list `Nodelist` wrapper, LESS `.mixin`
@@ -122,7 +123,15 @@
 // `ForwardVisibility` nodes, `@include module.mixin` carries the upstream
 // `Module` child (range quirk included), and `@at-root` trailing selectors
 // are parsed as a real selector list (`#{...}` interpolation, pseudo,
-// combinator and comma cases). Formatting is shared by CSS/SCSS/LESS (the
+// combinator and comma cases). Wave154 parses SCSS `@at-root` through a
+// dedicated rule-set-shaped path: the query placeholder is parsed with
+// upstream `_parseSelectorPlaceholder`'s single `(with|without: <ident>)`
+// grammar, and a multi-condition header follows upstream `_parseRuleset` /
+// `_parseBody` recovery (`css-rparentexpected` + `[CurlyR]` resync on the
+// comma form; body `css-lcurlyexpected` + `[CurlyR, SemiColon]` resync on the
+// `and` form, leaving the trailing `}` tokens to the Stylesheet). The
+// selector wrappers are attached per comma-separated selector so the document
+// symbols emit one Class per selector. Formatting is shared by CSS/SCSS/LESS (the
 // upstream `format` function is parser-independent); hover is ported in wave142
 // and navigation in wave143 on top of this AST (`css_hover.dart` /
 // `css_selector_printing.dart`, `css_navigation_ast.dart` /
@@ -686,6 +695,23 @@ class CssScssLessParser {
     }
   }
 
+  /// A marker on the enclosing at-root node (the port's `CssAtRule` stand-in
+  /// for upstream's `RuleSet`): inserted at [at] so pre-order collection lists
+  /// it before markers emitted by its selector children (the at-root
+  /// placeholder's `css-rparentexpected` comes after the RuleSet's own
+  /// `css-lcurlyexpected`).
+  void _emitErrorAt(String code, CssToken token, int at) {
+    if (_errorTokens.contains(token.start)) return;
+    _errorTokens.add(token.start);
+    final CssParseError error = CssParseError(
+      start: token.start,
+      end: token.end,
+      code: code,
+      message: cssParseErrorMessages[code] ?? code,
+    );
+    _errors.insert(at.clamp(0, _errors.length), error);
+  }
+
   void _addError(
     List<CssParseError> errors,
     String code,
@@ -900,9 +926,18 @@ class CssScssLessParser {
           _emitRootError(CssErrorCode.ruleOrSelectorExpected, _current);
           inRecovery = true;
         }
-        _advance();
+        // Upstream's recovery `consumeToken()` advances `prevToken`, which is
+        // what `finish(Stylesheet)` uses for the stylesheet end: trailing
+        // recovery junk (e.g. the two stray `}` after a failed `@at-root`
+        // body) is inside the Stylesheet range, so selection chains include
+        // it as the outermost range.
+        final CssToken consumed = _advance();
+        if (consumed.end > lastStatementEnd) lastStatementEnd = consumed.end;
       }
-      if (_index == before) _advance();
+      if (_index == before) {
+        final CssToken consumed = _advance();
+        if (consumed.end > lastStatementEnd) lastStatementEnd = consumed.end;
+      }
     }
     if (sheet.children.isNotEmpty) {
       sheet.start = sheet.children.first.start;
@@ -1012,6 +1047,8 @@ class CssScssLessParser {
       case 'debug':
       case 'error':
         return _parseScssWarnAndDebug();
+      case 'at-root':
+        return _parseScssAtRoot();
       default:
         return _parseGenericAtRule();
     }
@@ -1818,15 +1855,32 @@ class CssScssLessParser {
         // `FunctionArgument` -> `Expression` child, so document colors report
         // `red` even when the closing `)` is missing. The port keeps the
         // argument subtrees out of [children] (the tolerant at-rule stays as
-        // captured for completion) and exposes them for color discovery.
-        atRule.colorOnlyChildren.addAll(arguments);
+        // captured for selection) and exposes them for color discovery and
+        // completion.
+        _attachContentArguments(atRule, arguments);
         return atRule;
       }
       final CssToken close = _advance();
       atRule.end = close.end;
     }
-    atRule.colorOnlyChildren.addAll(arguments);
+    _attachContentArguments(atRule, arguments);
     return atRule;
+  }
+
+  /// Links the parsed `@content(...)` arguments to their at-rule while keeping
+  /// them out of [children] (selection ranges and document colors read the
+  /// captured shape). Completion visits the argument subtrees explicitly
+  /// from the at-rule and rebuilds the ancestor chain through
+  /// [CssNode.parent], so the top-level `FunctionArgument` nodes need their
+  /// parent set to the `@content` at-rule.
+  void _attachContentArguments(
+    CssAtRule atRule,
+    List<CssFunctionArgument> arguments,
+  ) {
+    for (final CssFunctionArgument argument in arguments) {
+      argument.parent = atRule;
+      atRule.colorOnlyChildren.add(argument);
+    }
   }
 
   /// Upstream SCSS `_parseWarnAndDebug`: `@warn` / `@debug` / `@error` with an
@@ -2656,6 +2710,263 @@ class CssScssLessParser {
       break;
     }
     return (end: end!, nextIndex: i);
+  }
+
+  /// Upstream SCSS parses `@at-root` through `_parseRuleset`: the selector
+  /// starts with `_parseSelectorPlaceholder`, which is
+  ///
+  /// ```
+  /// '@at-root' ['(' ('with'|'without') ':' <ident> ')']
+  /// ```
+  ///
+  /// followed by ordinary trailing simple selectors. A multi-condition
+  /// header therefore never becomes one combined query: `_parseIdent` reads
+  /// only the first query value and `accept(ParenthesisR)` fails on the
+  /// comma / second `(`. The resulting error cascade drives what the
+  /// symbols, colors and selection ranges see:
+  ///
+  ///   * `@at-root (without: media, supports) { ... }`:
+  ///     `css-rparentexpected` at the `,`, resync `[CurlyR]` consumes the
+  ///     first `}` (so the placeholder — and the Class symbol name/selection
+  ///     — swallows `{ .a { color: red; }`), then `_parseBody` sees the last
+  ///     `}` instead of `{`: `css-lcurlyexpected` there and resync
+  ///     `[CurlyR, SemiColon]` consumes it. One Class symbol, no body / no
+  ///     colors / no child rule symbols.
+  ///   * `@at-root (with: rule) and (without: media) { ... }`:
+  ///     the query parses cleanly, `and` is a trailing ElementName selector,
+  ///     the second `(` ends the selector list and `_parseBody` reports
+  ///     `css-lcurlyexpected` at it, resyncing `[CurlyR, SemiColon]` to
+  ///     consume the `.a` body's `;` (the rule set ends there). The two
+  ///     trailing `}` tokens are left to the Stylesheet
+  ///     (`css-ruleorselectorexpected` at the first, the second consumed
+  ///     silently in recovery).
+  ///
+  /// Runs for every SCSS `@at-root` (top level, rule body or at-rule body).
+  /// The port keeps the enclosing `CssAtRule` for hover/symbols/navigation and
+  /// attaches the upstream selection-visible nodes via
+  /// [_attachAtRootSelectorNodes].
+  CssAtRule _parseScssAtRoot() {
+    final CssToken at = _advance();
+    final String name = at.text.substring(1);
+    final CssAtRule atRule = CssAtRule(
+      start: at.start,
+      end: at.end,
+      name: name,
+      lowerName: name.toLowerCase(),
+      kind: _classifyAtRule(name.toLowerCase()),
+    );
+    // Upstream collects the RuleSet's own marker before its selector
+    // children's markers; remember where this node's errors begin so the
+    // body error can be inserted ahead of the placeholder's markers.
+    final int atRootErrorBase = _errors.length;
+    int placeholderEnd = at.end;
+    CssIdentifier? queryIdentifier;
+    if (_current.type == CssTokenType.parenL) {
+      _advance(); // `(`
+      placeholderEnd = _lastEnd;
+      final String? keyword = _current.type == CssTokenType.ident
+          ? _current.text.toLowerCase()
+          : null;
+      if (keyword == 'with' || keyword == 'without') {
+        _advance();
+        placeholderEnd = _lastEnd;
+        if (_current.type != CssTokenType.colon) {
+          // Upstream `finish(node, ColonExpected)` (no resync): the
+          // placeholder ends after the keyword.
+          _emitError(CssErrorCode.colonExpected, _current);
+          placeholderEnd = _lastEnd;
+        } else {
+          _advance(); // `:`
+          placeholderEnd = _lastEnd;
+          final CssIdentifier? identifier = _parseScssAtRootQueryIdent();
+          if (identifier == null) {
+            _emitError(CssErrorCode.identifierExpected, _current);
+            placeholderEnd = _lastEnd;
+          } else {
+            queryIdentifier = identifier;
+            placeholderEnd = identifier.end;
+            if (_current.type == CssTokenType.parenR) {
+              placeholderEnd = _advance().end;
+            } else {
+              // Upstream `finish(node, RightParenthesisExpected, [CurlyR])`:
+              // report at the offending token and consume through the first
+              // `}` (or EOF). The placeholder end follows `prevToken`.
+              _emitError(CssErrorCode.rightParenthesisExpected, _current);
+              while (!_atEnd) {
+                final CssToken token = _advance();
+                if (token.type == CssTokenType.curlyR) break;
+              }
+              placeholderEnd =
+                  _prevToken != null && _prevToken!.end > placeholderEnd
+                  ? _prevToken!.end
+                  : placeholderEnd;
+            }
+          }
+        }
+      } else {
+        // Upstream `finish(node, IdentifierExpected)` (no resync): the
+        // `(` stays in the placeholder; the selector loop then continues at
+        // the current token.
+        _emitError(CssErrorCode.identifierExpected, _current);
+        placeholderEnd = _lastEnd;
+      }
+    }
+    final CssNode placeholder = CssNode(
+      CssNodeType.preludeTerm,
+      atRule.start,
+      placeholderEnd,
+    );
+    if (queryIdentifier != null) placeholder.addChild(queryIdentifier);
+
+    // Trailing selectors after the placeholder: upstream continues the same
+    // `_parseSelector` loop; the port's regular selector list parser models
+    // the trailing simple selectors / comma-separated selectors. It runs
+    // non-speculatively so its error markers and recovery match upstream.
+    List<CssSelector> parsedSelectors = <CssSelector>[];
+    if (_isSelectorStartHere()) {
+      final CssSelectorList? trailing = _parseSelectorList(nested: false);
+      if (trailing != null) parsedSelectors = trailing.selectors;
+      if (_selectorListErrored) {
+        // Upstream `_parseRuleset`: `finish(node, SelectorExpected)` returns
+        // immediately after the failed selector; `prevToken` is the
+        // consumed comma.
+        atRule.end = _lastEnd > atRule.start ? _lastEnd : atRule.end;
+        _attachAtRootSelectorNodes(
+          atRule,
+          placeholder,
+          parsedSelectors,
+          placeholderEnd,
+        );
+        return atRule;
+      }
+    }
+    _attachAtRootSelectorNodes(
+      atRule,
+      placeholder,
+      parsedSelectors,
+      placeholderEnd,
+    );
+
+    if (_current.type == CssTokenType.curlyL) {
+      final CssDeclarations block = _parseDeclarations();
+      atRule.hasBlock = true;
+      atRule.addChild(block);
+      atRule.block = block;
+      atRule.end = block.end;
+      return atRule;
+    }
+    // Upstream `_parseBody` -> `finish(node, LeftCurlyExpected,
+    // [CurlyR, SemiColon])`: report at the current token, then consume the
+    // first `}` or `;` (resync tokens are consumed, stop tokens would not
+    // be; upstream passes both as resync tokens). At EOF nothing is consumed
+    // and the node ends at `prevToken`. The RuleSet marker is collected
+    // before its selector children's markers (e.g. the placeholder's
+    // `css-rparentexpected`), hence the insertion at [atRootErrorBase].
+    _emitErrorAt(CssErrorCode.leftCurlyExpected, _current, atRootErrorBase);
+    while (!_atEnd &&
+        _current.type != CssTokenType.curlyR &&
+        _current.type != CssTokenType.semicolon) {
+      _advance();
+    }
+    if (!_atEnd) _advance();
+    atRule.end = _lastEnd > atRule.start ? _lastEnd : atRule.end;
+    return atRule;
+  }
+
+  /// The query identifier of `@at-root (with|without: <ident>)`: the
+  /// upstream SCSS `_parseIdent` run (contiguous `Ident` / `#{...}`
+  /// interpolation pieces). Whitespace before the first piece is allowed; a
+  /// following whitespace token ends the identifier.
+  CssIdentifier? _parseScssAtRootQueryIdent() {
+    if (_current.type != CssTokenType.ident &&
+        !_isInterpolationStart() &&
+        !(_current.type == CssTokenType.delimiter &&
+            _current.text == '-' &&
+            _isInterpolationStartAt(_index + 1))) {
+      return null;
+    }
+    final int start = _current.start;
+    final List<CssNode> interpolations = <CssNode>[];
+    bool hasContent = false;
+    while (!_atEnd) {
+      if (_isInterpolationStart()) {
+        if (hasContent && _current.leadingWhitespace) break;
+        interpolations.add(_parseScssInterpolation());
+        hasContent = true;
+        continue;
+      }
+      if (_current.type == CssTokenType.ident) {
+        if (hasContent && _current.leadingWhitespace) break;
+        _advance();
+        hasContent = true;
+        continue;
+      }
+      if (_current.type == CssTokenType.delimiter &&
+          _current.text == '-' &&
+          !_current.leadingWhitespace &&
+          _isInterpolationStartAt(_index + 1)) {
+        _advance();
+        hasContent = true;
+        continue;
+      }
+      break;
+    }
+    if (!hasContent) return null;
+    final int end = _lastEnd;
+    final CssIdentifier identifier = CssIdentifier(
+      start,
+      end,
+      text.substring(start, end),
+    );
+    for (final CssNode interpolation in interpolations) {
+      identifier.addChild(interpolation);
+    }
+    return identifier;
+  }
+
+  /// Attaches the selection-visible nodes for an SCSS `@at-root` rule:
+  /// `nodelist > compoundSelector` per upstream `Selector` (placeholder +
+  /// trailing simple selectors, comma-separated selectors as siblings), or a
+  /// single `compoundSelector` wrapper when only the placeholder parsed.
+  /// Hover/completion/symbol collectors keep reading the enclosing `CssAtRule`.
+  void _attachAtRootSelectorNodes(
+    CssAtRule atRule,
+    CssNode placeholder,
+    List<CssSelector> parsedSelectors,
+    int placeholderEnd,
+  ) {
+    if (parsedSelectors.isNotEmpty) {
+      final CssNode selectorList = CssNode(
+        CssNodeType.nodelist,
+        atRule.start,
+        parsedSelectors.last.end,
+      );
+      for (int i = 0; i < parsedSelectors.length; i++) {
+        final CssSelector parsedSelector = parsedSelectors[i];
+        final int end = i == 0 && placeholderEnd > parsedSelector.end
+            ? placeholderEnd
+            : parsedSelector.end;
+        final CssNode selector = CssNode(
+          CssNodeType.compoundSelector,
+          i == 0 ? atRule.start : parsedSelector.start,
+          end,
+        );
+        if (i == 0) selector.addChild(placeholder);
+        for (final CssNode child in parsedSelector.children) {
+          selector.addChild(child);
+        }
+        selectorList.addChild(selector);
+      }
+      atRule.addChild(selectorList);
+      return;
+    }
+    final CssNode wrapper = CssNode(
+      CssNodeType.compoundSelector,
+      atRule.start,
+      placeholderEnd,
+    );
+    wrapper.addChild(placeholder);
+    atRule.addChild(wrapper);
   }
 
   /// Adds upstream-shaped selection nodes for SCSS `@at-root`:

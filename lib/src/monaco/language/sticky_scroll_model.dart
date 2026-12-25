@@ -41,14 +41,17 @@
 //    score) first, equal priorities non-builtin before builtin, then later
 //    registration first (the two registries share one registration clock).
 //    Upstream `LanguageFilter.isBuiltin` (`languageSelector.ts:20-24`) is
-//    modelled by `LanguageSelector.isBuiltin` and the registration-level
-//    `LanguageFeatureRegistry.register(isBuiltin:)` flag; the effective flag
-//    is carried on `OutlineProviderEntry.isBuiltin` so the merged list keeps
-//    the builtin de-prioritisation step. The outline provider consumes that
-//    list, so group order, `root/provider_<index>` ids, retry detection and
-//    the selection tie-break follow the same ordering as upstream. The group
-//    index counts every matching provider, so empty/failing providers leave
-//    gaps in the ids like upstream.
+//    modelled by `LanguageSelector.isBuiltin` (for an array selector the
+//    `some` over its filters, `languageFeatureRegistry.ts:234-244`) and the
+//    registration-level `LanguageFeatureRegistry.register(isBuiltin:)` flag;
+//    the effective flag is carried on `OutlineProviderEntry.isBuiltin` so the
+//    merged list keeps the builtin de-prioritisation step. Matching accepts
+//    `LanguageSelector.any` arrays through the registry's any-filter match.
+//    The outline provider consumes that list, so group order,
+//    `root/provider_<index>` ids, retry detection and the selection tie-break
+//    follow the same ordering as upstream. The group index counts every
+//    matching provider, so empty/failing providers leave gaps in the ids like
+//    upstream.
 //  * `DocumentSymbolProvider.displayName?: string` is not declared by the
 //    port's provider interfaces; `DocumentSymbolService
 //    .orderedOutlineProviders` reads a provider's `displayName` getter

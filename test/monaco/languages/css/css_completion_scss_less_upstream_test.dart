@@ -53,9 +53,9 @@
 //     calls that throw `func.getIdentifier is not a function`; wave151 makes
 //     `CssCompletion.complete` throw `CssCompletionException` with the same
 //     message at exactly those argument offsets (the port now matches the
-//     upstream crash; non-throwing completion *inside* complete `@content`
-//     arguments — interpolation variables / `var()` custom properties — stays
-//     the documented "arguments are not completed" deviation).
+//     upstream crash). Wave154 ports the non-throwing completion *inside*
+//     complete `@content` arguments (interpolation variables / `var()`
+//     custom properties) — see `css_scss_less_wave154_completion_test.dart`.
 //   * wave133: LESS `@{...}` in declaration values (`width: foo-@{x|}`,
 //     `width: @{x|}`): the expression ends before the interpolation and the
 //     declaration-block missing-semicolon resync skips it up to the next
@@ -1554,10 +1554,11 @@ void main() {
       // `@content(1, |2)` at the space after the comma has no node, `rgb`
       // internals reach the Function handler and produce no items for a
       // non-`var` name, empty args have no FunctionArgument node). Offsets in
-      // the `#{...}` / `var(--x)` argument that upstream answers with
-      // interpolation variables / custom-property proposals still yield an
-      // empty list: completing inside complete `@content` arguments remains
-      // the documented "arguments are not completed" deviation.
+      // the `#{...}` / `var(--x)` arguments here still yield an empty list
+      // for independent reasons (wave154 closed the general inside-argument
+      // deviation: `var(--x)` has no declared custom property to propose, the
+      // `#{` opener sits at offset `interpolation.start + 1`, and the other
+      // non-`var` calls retain the Function handler's empty result).
       for (final String marked in <String>[
         '@mixin foo { @content(|); }',
         '@mixin foo { @content()|; }',

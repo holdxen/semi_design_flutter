@@ -134,6 +134,8 @@ const VALIDATION_CASES = [
   ['scss_valid_warn_debug_error', 'scss', '@warn "x";\n@debug 1;\n@error "x";', true],
   ['scss_valid_content', 'scss', '@mixin m { @content; }\na { @include m; }', true],
   ['scss_valid_at_root', 'scss', 'a { @at-root .b { color: red; } }', true],
+  ['scss_atroot_invalid_multi_without', 'scss', '@at-root (without: media, supports) { .a { color: red; } }\n', true],
+  ['scss_atroot_invalid_multi_and', 'scss', '@at-root (with: rule) and (without: media) { .a { color: red; } }\n', true],
   ['scss_valid_comment_only', 'scss', '// just a comment', true],
   ['scss_valid_nested_property_variable', 'scss', '$c: red; a { color: $c; }', true],
 
@@ -1221,6 +1223,12 @@ const reference = {
       + 'SemiColon]` resyncs and `@else` chains, unary `not` value terms, LESS backtick escaped JavaScript '
       + '(`EscapedJavaScript`/`BadEscapedJavaScript`) and `@content(...)` argument markers (the terminator is '
       + 'left to the enclosing loop). It added 126 fixtures; covered:true grew from 488 to 614.',
+      'wave154 adds the two invalid multi-condition `@at-root` header recovery cascades: '
+      + '`@at-root (without: media, supports)` reports `css-lcurlyexpected` at the final `}` then '
+      + '`css-rparentexpected` at the `,` (the RuleSet marker is collected before its placeholder child), '
+      + 'and `@at-root (with: rule) and (without: media)` reports the Stylesheet '
+      + '`css-ruleorselectorexpected` at the first stray `}` before the RuleSet `css-lcurlyexpected` at the '
+      + 'second `(` (body resync consumes the `.a` `;`); 616/616 cases covered:true.',
       'The upstream SCSS/LESS parsers share the CSS data/lint tables. README/plan: `CSSValidation.doValidation` receives the already-parsed stylesheet; `getSCSSLanguageService`/`getLESSLanguageService` differ only by parser + completion/navigation.',
     ],
   },

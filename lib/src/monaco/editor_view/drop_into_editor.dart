@@ -2997,6 +2997,10 @@ class DropIntoEditorController {
               hostResolver: snippetVariableResolver,
               readClipboardText: readClipboardText,
             ),
+            // Plain multi-edit / workspace-edit / drop-paste path: literal
+            // upstream `createEditsAndSnippetsFromEdits` (no per-edit
+            // insertion-line whitespace; wave154).
+            perEditLineLeadingWhitespace: false,
           );
           if (session == null) {
             throw StateError('snippet edits could not be applied');

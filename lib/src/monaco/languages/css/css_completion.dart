@@ -158,21 +158,25 @@
 //     content blocks (`CssMixinContentDeclaration`): `using` parameters are
 //     `FunctionParameter` symbols in the block `Declarations` scope (no
 //     `argument from` detail), nested content blocks chain scopes, and a bare
-//     block completes as declarations. `@content(...)` call arguments are not
-//     completed: a zero-argument list (`@content(|)`, `@content()|`,
-//     `@content( | )`), an empty positional slot and an empty `$` / `#{...}`
-//     argument all yield no items (no upstream throw). A complete argument
-//     (variable / literal / expression / named argument / function call at
-//     its first character) crashes upstream (`func.getIdentifier is not a
-//     function`, because `MixinContentReference` has no `getIdentifier`);
-//     wave151 reproduces that in the port: [CssCompletion.complete] throws
+//     block completes as declarations. `@content(...)` call arguments: a
+//     zero-argument list (`@content(|)`, `@content()|`, `@content( | )`), an
+//     empty positional slot and an empty `$` / `#{...}` argument all yield no
+//     items (no upstream throw). A complete argument (variable / literal /
+//     expression / named argument / function call at its first character)
+//     crashes upstream (`func.getIdentifier is not a function`, because
+//     `MixinContentReference` has no `getIdentifier`); wave151 reproduces
+//     that in the port: [CssCompletion.complete] throws
 //     [CssCompletionException] with the same message at the argument's
 //     inclusive `[start, end]` offsets. Offsets outside arguments and inside
 //     nested `Function` / `Interpolation` nodes (after their first character)
-//     return normally like upstream. Completing *inside* a complete argument
-//     still yields no items — interpolation variables / `var()` custom
-//     properties upstream proposes there remain the documented "arguments are
-//     not completed" deviation.
+//     return normally like upstream. Wave154 closes the non-throwing
+//     inside-argument completion: completion visits the argument subtree
+//     kept in `CssAtRule.colorOnlyChildren` (`_nodePath`), so `#{...}`
+//     interpolation offsets at/after `interpolation.start + 2` propose the
+//     in-scope variables (`getCompletionsForInterpolation`), the first
+//     argument of a nested `var()` proposes the declared custom properties
+//     (`getCompletionsForFunctionArgument`), and non-`var` functions still
+//     propose nothing — exactly upstream `doComplete`'s node walk.
 //   * CSS/SCSS/LESS `@import "path"` string literals and `@import url(...)`
 //     URI literals (`getCompletionForImportPath` /
 //     `getCompletionForUriLiteralValue`): both handlers only forward to
@@ -226,8 +230,11 @@
 //     navigation (wave143, `css_navigation.dart` /
 //     `upstream_scss_less_navigation_reference.json`: 37 fixtures / 3,446
 //     positions, all covered after wave147) are ported; symbols/folding
-//     (wave151: 52 covered symbol cases + 30 folding cases, no deviations)
-//     are ported;
+//     (wave154: 56 covered symbol cases + 30 folding cases, no deviations)
+//     and colors/selection (wave154: 219 color + 64 selection cases) are
+//     ported; wave154 also closes the `@at-root` comma selector-list symbol
+//     split and the invalid multi-condition `@at-root` header recovery
+//     cascade (placeholder `[CurlyR]` / body `[CurlyR, SemiColon]` resyncs);
 //   * the SCSS/LESS parser is completion-oriented, not a full port. Wave137
 //     ported the value-term grammar, `!important` / `!default` / `!global`,
 //     SCSS module members, maps and named lines, and the
@@ -259,6 +266,11 @@
 //     not a function')` at the argument's inclusive range (the two captured
 //     crashed calls stay in `scssCompletionThrows`; a wave151 parity group in
 //     the SCSS/LESS completion tests covers more argument shapes/offsets).
+//     Wave154 ports the non-throwing inside-argument completion by visiting
+//     those captured argument subtrees in `_nodePath`: interpolation
+//     variables at `#{...}` offsets past the opener, and `var()` custom
+//     properties in the first argument of a content-argument `var()` (see
+//     `css_scss_less_wave154_completion_test.dart`).
 //     CSS/SCSS/LESS `@import` path completion is participant-only
 //     upstream (empty list); no file system/import addon completion exists in
 //     the port either. Malformed control-flow prelude recovery and control
@@ -399,7 +411,10 @@ import 'css_text_document.dart';
 /// list without throwing. Inside a `@content(...)` argument, upstream returns
 /// early when a nested `Function` (offset past its name) or `Interpolation`
 /// (offset past its `#`) handles the cursor first; this port mirrors those
-/// conditions too (see `_throwIfScssContentArgumentCrashes`).
+/// conditions too (see `_throwIfScssContentArgumentCrashes`), and wave154
+/// makes those non-throwing early-return offsets propose what upstream
+/// proposes (interpolation variables / `var()` custom properties) by
+/// visiting the captured argument subtree in `_nodePath`.
 class CssCompletionException implements Exception {
   const CssCompletionException(this.message);
 
@@ -1244,6 +1259,35 @@ class _CssCompletionRun {
       _getCompletionsForSupports(node);
       return;
     }
+    if (node is CssAtRule &&
+        parsed.language == CssLanguage.scss &&
+        node.lowerName == 'at-root') {
+      // Upstream's SCSS `@at-root` is a RuleSet, not an at-rule: when it is
+      // the Stylesheet's last child before the offset,
+      // `getCompletionsForStylesheet` → `getCompletionsForRuleSet` applies.
+      // With a closed body and the cursor after it, the top-level list is
+      // proposed (including the at-root's own selector classes); without
+      // declarations (invalid multi-condition headers swallow/never parse a
+      // body) or before the `{`, selector completion is proposed; inside the
+      // body, declarations completion.
+      final CssDeclarations? block = node.block;
+      if (block != null) {
+        final bool isAfter = block.closed && offset >= block.end;
+        if (isAfter) {
+          _getCompletionForTopLevel();
+          return;
+        }
+        final bool isInSelectors = offset <= block.start;
+        if (isInSelectors) {
+          _getCompletionsForSelector(null, isNestedOverride: false);
+          return;
+        }
+        _getCompletionsForDeclarations(block);
+        return;
+      }
+      _getCompletionsForSelector(null, isNestedOverride: false);
+      return;
+    }
     // Other at-rules (media/keyframes/font-face/...) contribute nothing here
     // (upstream returns an empty list after an at-rule statement/block).
   }
@@ -1751,6 +1795,17 @@ class _CssCompletionRun {
           node.kind == CssTermKind.identifier &&
           node.value.startsWith('--')) {
         name = node.value;
+      } else if (node.type == CssNodeType.tagSelector ||
+          node.type == CssNodeType.identifier) {
+        // Upstream `VariableCollector` collects every `Identifier` whose
+        // `isCustomProperty` flag is set, i.e. every identifier token that
+        // starts with `--` — not only declared property names / value terms.
+        // SCSS parses a top-level `--a: red;` as a RuleSet whose selector is
+        // an ElementName/Identifier (`--a`), and `. --a` / `--a:hover`
+        // selectors carry the same flag; those are "referenced-only"
+        // custom properties proposed by `var()` alongside declarations.
+        final String nodeText = parsed.text.substring(node.start, node.end);
+        if (nodeText.startsWith('--')) name = nodeText;
       }
       if (name != null && (offset < node.start || node.end < offset)) {
         allReferencedVariables.add(name);
@@ -2814,6 +2869,17 @@ class _CssCompletionRun {
         }
         for (final CssNode child in node.children) {
           visit(child);
+        }
+        // SCSS `@content(...)` arguments are kept out of `children` so
+        // selection ranges / document colors keep the captured shape, but
+        // upstream's completion node path does reach the argument subtree
+        // (`Expression` / `FunctionArgument` / `Function` / `Interpolation`):
+        // after the crash check, the non-throwing offsets propose
+        // interpolation variables / `var()` custom properties there.
+        if (node is CssAtRule && node.lowerName == 'content') {
+          for (final CssNode child in node.colorOnlyChildren) {
+            visit(child);
+          }
         }
       }
     }

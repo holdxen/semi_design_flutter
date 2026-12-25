@@ -115,37 +115,101 @@ class CancellationTokenSource {
 /// Selects the languages a provider applies to.
 ///
 /// Upstream `LanguageSelector` is `string | LanguageFilter |
-/// ReadonlyArray<...>` (`languageSelector.ts:27`). The port's selector is the
-/// single-filter subset (`language` or `pattern`) plus the filter's
-/// [isBuiltin] flag (`languageSelector.ts:20-24`: "This provider comes from a
-/// builtin extension"). It defaults to `false`, matching upstream
-/// `isBuiltinSelector` returning false for string selectors and filters that
-/// omit the flag (`languageFeatureRegistry.ts:234-244`).
+/// ReadonlyArray<...>` (`languageSelector.ts:27`). The port models the
+/// string and filter arms with the single-filter constructors
+/// [LanguageSelector.language] (the filter's `language` field, which is also
+/// the `string` shorthand) and [LanguageSelector.pattern] (the filter's
+/// `pattern` field), and the array arm with [LanguageSelector.any], which
+/// wraps several selectors into one composite selector. The remaining filter
+/// fields (`scheme`, `notebookType`, `hasAccessToAllModels`, `exclusive`) are
+/// not modelled.
+///
+/// [isBuiltin] is the filter's `isBuiltin` flag (`languageSelector.ts:21-24`:
+/// "This provider comes from a builtin extension"). It defaults to `false`,
+/// matching an omitted flag (and an upstream string selector, which
+/// `isBuiltinSelector` always treats as non-builtin,
+/// `languageFeatureRegistry.ts:234-244`). An array selector is builtin when
+/// `some` element is builtin (`isBuiltinSelector`'s array arm); an empty
+/// array is therefore not builtin.
 class LanguageSelector {
   const LanguageSelector.language(
     String this.languageId, {
-    this.isBuiltin = false,
-  }) : pattern = null;
-  const LanguageSelector.pattern(
-    RegExp this.pattern, {
-    this.isBuiltin = false,
-  }) : languageId = null;
+    bool isBuiltin = false,
+  }) : pattern = null,
+       selectors = null,
+       _explicitBuiltin = isBuiltin;
 
+  const LanguageSelector.pattern(RegExp this.pattern, {bool isBuiltin = false})
+    : languageId = null,
+      selectors = null,
+      _explicitBuiltin = isBuiltin;
+
+  /// Upstream's array arm: `ReadonlyArray<string | LanguageFilter>`
+  /// (`languageSelector.ts:27`). Each element is a complete selector (the
+  /// string/filter arms are modelled by the single-filter constructors).
+  ///
+  /// Matching is `some` over the elements: the selector matches a language id
+  /// when any filter matches it, and an empty array matches none. The
+  /// effective builtin flag is `some` over the elements' [isBuiltin] flags
+  /// (upstream `isBuiltinSelector(array)` is `selector.some(isBuiltinSelector)`,
+  /// `languageFeatureRegistry.ts:238-240`).
+  ///
+  /// Upstream `score(array)` takes the maximum individual score; the port's
+  /// selection is boolean plus a registration-level priority, so the
+  /// registration's [LanguageFeatureRegistry.register] `priority` applies
+  /// whenever any filter matches.
+  ///
+  /// The list is stored as given (the constructor is `const`), so callers
+  /// should treat it as a read-only `ReadonlyArray` like upstream.
+  const LanguageSelector.any(List<LanguageSelector> this.selectors)
+    : languageId = null,
+      pattern = null,
+      _explicitBuiltin = false;
+
+  /// The single-filter fields: exactly one of these is non-null for the
+  /// single-filter constructors, and both are null for [LanguageSelector.any].
   final String? languageId;
   final RegExp? pattern;
 
-  /// Upstream `LanguageFilter.isBuiltin`. Builtin providers are de-prioritised
-  /// against non-builtin providers of the same priority, before registration
-  /// time breaks the tie (`languageFeatureRegistry.ts:206-232`).
+  /// The array elements for [LanguageSelector.any]; null for a single filter.
+  final List<LanguageSelector>? selectors;
+
+  final bool _explicitBuiltin;
+
+  /// Whether this selector is the array form ([LanguageSelector.any]).
+  bool get isArray => selectors != null;
+
+  /// Effective builtin flag, mirroring upstream `isBuiltinSelector`
+  /// (`languageFeatureRegistry.ts:234-244`): a single filter is builtin when
+  /// its `isBuiltin` flag is set (the string arm is never builtin; the port's
+  /// string arm is [LanguageSelector.language] with the default `false`), and
+  /// an array is builtin when `some` element is builtin. Builtin providers are
+  /// de-prioritised against non-builtin providers of the same priority, before
+  /// registration time breaks the tie (`languageFeatureRegistry.ts:206-232`).
   ///
   /// A host can also pass the flag at registration time through
   /// [LanguageFeatureRegistry.register]'s `isBuiltin` parameter, mirroring the
   /// extension host folding `extension.isBuiltin` into every selector filter
-  /// (`extHostTypeConverters.ts:190-206`). The two flags are OR'ed for the
+  /// (`extHostTypeConverters.ts:188-206`). The two flags are OR'ed for the
   /// registration.
-  final bool isBuiltin;
+  bool get isBuiltin {
+    if (_explicitBuiltin) return true;
+    final List<LanguageSelector>? selectors = this.selectors;
+    if (selectors == null) return false;
+    return selectors.any((LanguageSelector selector) => selector.isBuiltin);
+  }
 
+  /// Whether this selector applies to [id].
+  ///
+  /// A single filter matches by exact language id or pattern; an array
+  /// selector matches when any element matches (`score(array)` is the maximum
+  /// of the individual scores, so it is positive iff some filter is positive);
+  /// an empty array matches nothing.
   bool matches(String id) {
+    final List<LanguageSelector>? selectors = this.selectors;
+    if (selectors != null) {
+      return selectors.any((LanguageSelector selector) => selector.matches(id));
+    }
     if (languageId != null) return languageId == id;
     return pattern?.hasMatch(id) ?? false;
   }
@@ -166,10 +230,12 @@ class _RegisteredProvider<T> {
   final int priority;
   final int order;
 
-  /// Effective builtin flag: [LanguageSelector.isBuiltin] OR the
-  /// registration-level `register(isBuiltin:)` flag. Upstream derives it from
-  /// the selector alone (`isBuiltinSelector`), because the extension host has
-  /// already merged the extension's `isBuiltin` into every filter.
+  /// Effective builtin flag: [LanguageSelector.isBuiltin] (some over the
+  /// filters of an array selector) OR the registration-level
+  /// `register(isBuiltin:)` flag. Upstream derives it from the selector alone
+  /// (`isBuiltinSelector`, `languageFeatureRegistry.ts:234-244`), because the
+  /// extension host has already merged the extension's `isBuiltin` into every
+  /// filter.
   final bool isBuiltin;
 
   /// Registration metadata label (upstream
@@ -210,7 +276,8 @@ class LanguageFeatureEntry<T> {
   /// Registration sequence (`Entry._time`); higher means registered later.
   final int registrationOrder;
 
-  /// Whether the registration is builtin: [LanguageSelector.isBuiltin] or
+  /// Whether the registration is builtin: [LanguageSelector.isBuiltin] (any
+  /// filter of an array selector) or
   /// `LanguageFeatureRegistry.register(isBuiltin: true)`. Consumers that merge
   /// several registries into one upstream-ordered list (for example
   /// `DocumentSymbolService.orderedOutlineProviders`) must apply the same
@@ -277,7 +344,12 @@ class LanguageFeatureRegistry<T> {
     }
   }
 
-  /// Registers [provider] for [selector]. Higher [priority] wins/comes first.
+  /// Registers [provider] for [selector]. [selector] may be a single
+  /// [LanguageSelector.language]/[LanguageSelector.pattern] filter or an
+  /// array selector ([LanguageSelector.any]) whose filters are matched with
+  /// `any` (`some`); an array is one registration (one entry in the registry),
+  /// so the provider is listed once even when several of its filters match
+  /// the requested language. Higher [priority] wins/comes first.
   /// Equal priorities are ordered non-builtin-before-builtin, then
   /// later-registration-first, by every selection ([providersFor],
   /// [highestPriorityGroupFor], [topPriorityProvidersFor]), mirroring upstream
@@ -287,9 +359,10 @@ class LanguageFeatureRegistry<T> {
   /// [isBuiltin] is the registration-level counterpart of upstream
   /// `LanguageFilter.isBuiltin` (`languageSelector.ts:20-24`) / the extension
   /// host's `isBuiltin: extension.isBuiltin` when it serializes selectors
-  /// (`extHostTypeConverters.ts:190-206`). It is OR'ed with
-  /// [LanguageSelector.isBuiltin], so either the selector or the registration
-  /// can mark a provider as builtin. Defaults to `false`.
+  /// (`extHostTypeConverters.ts:188-206`). It is OR'ed with
+  /// [LanguageSelector.isBuiltin], so either the selector (for an array, any
+  /// of its filters) or the registration can mark a provider as builtin.
+  /// Defaults to `false`.
   ///
   /// [label] is optional registration metadata. Upstream's registry has no
   /// such parameter (the document-symbol label lives on the provider as
@@ -394,8 +467,9 @@ class LanguageFeatureRegistry<T> {
   /// de-prioritises builtin selectors (non-builtin before builtin), then
   /// `_time` descending (later registration first). The port's explicit
   /// [priority] models upstream's selector `score`; the builtin step reads the
-  /// effective builtin flag ([LanguageSelector.isBuiltin] or
-  /// `register(isBuiltin:)`).
+  /// effective builtin flag ([LanguageSelector.isBuiltin], for an array the
+  /// `some` over its filters, or `register(isBuiltin:)`). Matching accepts
+  /// array selectors through [LanguageSelector.matches]'s `any`.
   List<_RegisteredProvider<T>> _matchingSorted(String languageId) {
     final List<_RegisteredProvider<T>> matched = <_RegisteredProvider<T>>[
       for (final _RegisteredProvider<T> entry in _entries)

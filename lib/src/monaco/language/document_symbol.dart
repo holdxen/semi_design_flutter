@@ -454,7 +454,10 @@ String? documentSymbolProviderLabel({
 /// descending, builtin de-prioritised, time descending). [isBuiltin] mirrors
 /// upstream `LanguageFilter.isBuiltin` (`languageSelector.ts:20-24`) and the
 /// registration/selector `isBuiltin` flag in
-/// [LanguageFeatureRegistry.register].
+/// [LanguageFeatureRegistry.register]: a single filter's flag, or the `some`
+/// over the filters of a [LanguageSelector.any] array selector, OR the
+/// registration-level flag. Matching likewise accepts array selectors (any
+/// filter matches the model's language id).
 class OutlineProviderEntry {
   const OutlineProviderEntry({
     required this.provider,
@@ -559,9 +562,12 @@ class DocumentSymbolService {
   /// provider's structural `displayName` and is kept verbatim; an empty label
   /// falls through to [labelResolver]/`displayName`, like upstream's `||`.
   ///
-  /// [isBuiltin] matches [LanguageFeatureRegistry.register]'s parameter and is
-  /// OR'ed with [LanguageSelector.isBuiltin]; builtin providers lose
-  /// equal-priority ordering to non-builtin ones in
+  /// [selector] accepts a single filter or a [LanguageSelector.any] array
+  /// selector; the provider matches a language when any filter matches and is
+  /// listed once per registration. [isBuiltin] matches
+  /// [LanguageFeatureRegistry.register]'s parameter and is OR'ed with
+  /// [LanguageSelector.isBuiltin] (for an array, any filter's flag); builtin
+  /// providers lose equal-priority ordering to non-builtin ones in
   /// [orderedOutlineProviders].
   MonacoDisposable registerDocumentSymbolProvider(
     DocumentSymbolProvider provider, {
@@ -577,8 +583,9 @@ class DocumentSymbolService {
     isBuiltin: isBuiltin,
   );
 
-  /// Registers a legacy flat [SymbolInformationProvider]; [label] has the same
-  /// semantics as [registerDocumentSymbolProvider].
+  /// Registers a legacy flat [SymbolInformationProvider]; [selector], [label]
+  /// and [isBuiltin] have the same semantics as
+  /// [registerDocumentSymbolProvider], including array selectors.
   ///
   /// Upstream has no legacy registry (the extension host normalises flat
   /// `SymbolInformation[]` into `DocumentSymbol[]` before registration), so
@@ -600,6 +607,10 @@ class DocumentSymbolService {
 
   /// The single ordered outline provider list upstream's
   /// `OutlineModel.create` reads from `documentSymbolProvider.ordered(model)`.
+  /// A provider registered with a [LanguageSelector.any] array selector is
+  /// included when any of its filters matches [languageId] (once), and its
+  /// [OutlineProviderEntry.isBuiltin] is the selector's `some` flag OR the
+  /// registration flag.
   ///
   /// Both port registries are merged by priority descending; for equal
   /// priorities, non-builtin providers precede builtin ones and then later

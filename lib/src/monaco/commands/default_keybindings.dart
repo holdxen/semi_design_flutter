@@ -1091,13 +1091,13 @@ List<KeybindingRule> defaultMonacoKeybindings({
   addWhen(
     _c(EditorKey.escape),
     'closeReferenceSearch',
-    'referenceSearchVisible',
+    'referenceSearchVisible && !config.editor.stablePeek',
     weight: 1400,
   );
   addWhen(
     _c(EditorKey.escape, shift: true),
     'closeReferenceSearch',
-    'referenceSearchVisible',
+    'referenceSearchVisible && !config.editor.stablePeek',
     weight: 1400,
   );
   addWhen(

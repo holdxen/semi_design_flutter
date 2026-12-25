@@ -57,9 +57,14 @@
 //     `Variable` + bracket `Node`). Empty parameter/argument lists keep the
 //     upstream -1/-1 `Nodelist` placeholder so `findChildAtOffset` shadows the
 //     preceding children exactly like upstream. The reference now records all
-//     62 selection and 217 color fixtures as covered parity (wave153 adds
+//     64 selection and 219 color fixtures as covered parity (wave153 adds
 //     SCSS `@at-root` interpolation / selector lists, LESS selector-level
-//     guards, SCSS module preludes and `@include module.mixin`).
+//     guards, SCSS module preludes and `@include module.mixin`; wave154 adds
+//     the two invalid multi-condition `@at-root` recovery cascades — the
+//     placeholder `[CurlyR]` resync swallows the body through the first `}`
+//     and the `and` form's body `[CurlyR, SemiColon]` resync leaves the two
+//     `}` tokens to Stylesheet recovery, whose consumed range extends the
+//     Stylesheet end).
 //
 // Shared limits: operator nodes inside pseudo arguments (`:nth-child(2n + 1)`)
 // are not modeled; `@supports` uses equal-range prelude/feature nodes in place

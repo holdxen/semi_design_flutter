@@ -400,6 +400,30 @@ $nested: (
 `,
   },
   {
+    name: 'scss_at_root_comma_symbols',
+    language: 'scss',
+    text: `@at-root .a, .b { color: red; }
+`,
+  },
+  {
+    name: 'scss_at_root_comma_symbols_with_children',
+    language: 'scss',
+    text: `@at-root .a, .b { .c { color: red; } $v: 1; }
+`,
+  },
+  {
+    name: 'scss_at_root_invalid_multi_without',
+    language: 'scss',
+    text: `@at-root (without: media, supports) { .a { color: red; } }
+`,
+  },
+  {
+    name: 'scss_at_root_invalid_multi_and',
+    language: 'scss',
+    text: `@at-root (with: rule) and (without: media) { .a { color: red; } }
+`,
+  },
+  {
     name: 'scss_non_symbol_at_rules',
     language: 'scss',
     text: `@supports (display: grid) {
@@ -1329,6 +1353,7 @@ const reference = {
       'covered:true fixtures are exact-parity expectations for the Dart port; covered:false fixtures would record known parser-level deviations with a note (the Dart test asserts the port still differs). Wave151 promoted the last three symbol deviations to covered:true, so every captured symbol and folding case is exact parity now.',
       'wave140 implements the SCSS/LESS document-symbols + folding-range surface over the existing css_scss_less_parser AST, including keyframe percentage selectors (50% / 0%, 100%, comma lists) for SCSS/LESS symbols and the // #region / // #endregion folding markers. LESS @page :first and a $variable inside a LESS mixin body now match upstream via the variable/mixin symbol collectors; they are covered parity cases.',
       'wave151 closes the wave140 keyframes parser-level deviations by porting upstream cssParser._parseKeyframe/SCSSParser._parseKeyframeIdent/LESSParser._parseKeyframeIdent: SCSS identifiers include interpolation pieces (`@keyframes #{$name}`, `spin-#{$name}`, `#{$a}-#{$b}`) as one symbol name/selection range; a missing identifier reports css-identifierexpected at the first token after the at-keyword and resyncs [CurlyR] token-by-token consuming the first `}`, so `@keyframes;` spans the following ruleset and `@keyframes { ... }` ends at the first keyframe selector `}` (leaving the outer `}` to stylesheet recovery); a parsed identifier must be followed by `{` or css-lcurlyexpected is reported and [CurlyR, SemiColon] resynced. The capture now covers those shapes plus additional SCSS/LESS/CSS recovery variants; all symbol and folding cases are covered:true.',
+      'wave154 adds the SCSS `@at-root` comma selector-list symbols (`@at-root .a, .b` -> Class symbols `@at-root .a` and `.b`, ranges from each selector start to the rule end; nested symbols attach to the last selector like upstream `collectDocumentSymbols`) and the two invalid multi-condition `@at-root` recovery symbol cases: `@at-root (without: media, supports)` emits one Class named through the placeholder-resynced `}` (`@at-root (without: media, supports) { .a { color: red; }`), and `@at-root (with: rule) and (without: media)` emits `@at-root (with: rule) and` ending at the resynced `;`. All symbol and folding cases remain covered:true.',
     ],
   },
   symbolCases: captureSymbols(),

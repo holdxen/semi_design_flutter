@@ -128,12 +128,55 @@ void main() {
       monacoStandaloneOptionSpecByKey['suggest.fitWidthToDetails']!.status,
       MonacoOptionStatus.implemented,
     );
-    // 180 editor + 7 model + 2 standalone = 189 registry specs.
+    // wave154: `editor.stablePeek` is a configuration-schema key, not one of
+    // the 180 `EditorOption` keys and not a standalone construction option.
+    final List<Map<String, Object?>> configEntries = <Map<String, Object?>>[
+      for (final Object? entry
+          in reference['configSchemaOptions']! as List<Object?>)
+        entry! as Map<String, Object?>,
+    ];
+    expect(
+      configEntries.map((Map<String, Object?> e) => e['key']).toList(),
+      <String>['stablePeek'],
+    );
+    expect(monacoConfigOptionSpecs, hasLength(1));
+    final MonacoOptionSpec spec = monacoConfigOptionSpecs.single;
+    expect(spec.key, 'stablePeek');
+    expect(configEntries.single['type'], 'boolean');
+    expect(spec.type, 'boolean');
+    expect(configEntries.single['default'], isFalse);
+    expect(spec.defaultValue, isFalse);
+    expect(configEntries.single['status'], 'implemented');
+    expect(spec.status, MonacoOptionStatus.implemented);
+    expect(spec.note, configEntries.single['note']);
+    expect(monacoConfigOptionSpecByKey['stablePeek'], same(spec));
+    // Folded into the shared key lookup, but absent from the three other
+    // groups so a regeneration cannot move it into the 180-key defaults.
+    expect(monacoOptionSpecByKey['stablePeek'], same(spec));
+    expect(
+      monacoOptionSpecs.any((MonacoOptionSpec s) => s.key == 'stablePeek'),
+      isFalse,
+    );
+    expect(
+      monacoModelOptionSpecs.any((MonacoOptionSpec s) => s.key == 'stablePeek'),
+      isFalse,
+    );
+    expect(
+      monacoStandaloneOptionSpecs.any(
+        (MonacoOptionSpec s) => s.key == 'stablePeek',
+      ),
+      isFalse,
+    );
+    expect(configEntries, hasLength(monacoConfigOptionSpecs.length));
+
+    // 180 editor + 7 model + 2 standalone + 1 config-schema = 190 registry
+    // specs.
     expect(
       monacoOptionSpecs.length +
           monacoModelOptionSpecs.length +
-          monacoStandaloneOptionSpecs.length,
-      189,
+          monacoStandaloneOptionSpecs.length +
+          monacoConfigOptionSpecs.length,
+      190,
     );
   });
 
@@ -153,9 +196,17 @@ void main() {
       expect(spec.status.name, entry['status'], reason: key);
       expect(spec.note, entry['note'] ?? '', reason: key);
     }
+    for (final Object? raw
+        in reference['configSchemaOptions']! as List<Object?>) {
+      final Map<String, Object?> entry = raw! as Map<String, Object?>;
+      final String key = entry['key']! as String;
+      final MonacoOptionSpec spec = monacoConfigOptionSpecByKey[key]!;
+      expect(spec.status.name, entry['status'], reason: key);
+      expect(spec.note, entry['note'] ?? '', reason: key);
+    }
   });
 
-  test('status totals reconcile across the 189 registry specs', () {
+  test('status totals reconcile across the 190 registry specs', () {
     int count(Iterable<MonacoOptionSpec> specs, MonacoOptionStatus status) =>
         specs.where((MonacoOptionSpec spec) => spec.status == status).length;
     int implemented(Iterable<MonacoOptionSpec> specs) =>
@@ -177,14 +228,19 @@ void main() {
     expect(implemented(monacoStandaloneOptionSpecs), 1);
     expect(partial(monacoStandaloneOptionSpecs), 1);
     expect(exceptions(monacoStandaloneOptionSpecs), 0);
+    // 1 config-schema option: 1 implemented / 0 partial / 0 exceptions.
+    expect(implemented(monacoConfigOptionSpecs), 1);
+    expect(partial(monacoConfigOptionSpecs), 0);
+    expect(exceptions(monacoConfigOptionSpecs), 0);
 
     final List<MonacoOptionSpec> all = <MonacoOptionSpec>[
       ...monacoOptionSpecs,
       ...monacoModelOptionSpecs,
       ...monacoStandaloneOptionSpecs,
+      ...monacoConfigOptionSpecs,
     ];
-    expect(all, hasLength(189));
-    expect(implemented(all), 87);
+    expect(all, hasLength(190));
+    expect(implemented(all), 88);
     expect(partial(all), 19);
     expect(exceptions(all), 83);
   });

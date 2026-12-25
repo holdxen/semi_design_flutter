@@ -387,5 +387,68 @@ void main() {
       expect(resolver.resolve('SELECTION'), 'foo');
       expect(resolver.resolve('TM_SELECTED_TEXT'), 'foo');
     });
+
+    test(
+      'applyTextInput captureOvertyping: false lets a programmatic edit opt '
+      'out without snapshotting or clearing the capturer',
+      () {
+        // Port seam: upstream only keyboard `_type` fires `onWillType`
+        // (`codeEditorWidget.ts:1188-1198`); `applyTextInput` is the platform
+        // text-input seam and defaults to capturing like a keyboard type.
+        // Programmatic callers that opt out — `SnippetSession.start` /
+        // `chooseOption` / `_applyTransforms` and the controller's
+        // `insertSnippet` / `_insertDroppedText` — pass
+        // `captureOvertyping: false` so they neither snapshot nor clear the
+        // overtyped selection.
+        final MonacoEditorController fresh = MonacoEditorController(
+          text: 'foo bar',
+        );
+        addTearDown(fresh.dispose);
+        fresh.setSelections(<Selection>[Selection(1, 1, 1, 4)]);
+        expect(
+          fresh.applyTextInput(
+            'X bar',
+            selectionAnchorOffset: 1,
+            selectionExtentOffset: 1,
+            captureOvertyping: false,
+          ),
+          isTrue,
+        );
+        expect(fresh.value, 'X bar');
+        expect(fresh.snippetOvertypingCapturer.hasCapturedInfo, isFalse);
+
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'foo bar',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[Selection(1, 1, 1, 4)]);
+        controller.applyTextInput(
+          'X bar',
+          selectionAnchorOffset: 1,
+          selectionExtentOffset: 1,
+        );
+        expect(
+          controller.snippetOvertypingCapturer.getLastOvertypedInfo(0)?.value,
+          'foo',
+        );
+        // A later programmatic edit over `bar` with the opt-out neither
+        // snapshots `bar` nor clears the existing `foo` snapshot.
+        controller.setSelections(<Selection>[Selection(1, 5, 1, 8)]);
+        expect(
+          controller.applyTextInput(
+            'X qux',
+            selectionAnchorOffset: 5,
+            selectionExtentOffset: 5,
+            captureOvertyping: false,
+          ),
+          isTrue,
+        );
+        expect(controller.value, 'X qux');
+        expect(
+          controller.snippetOvertypingCapturer.getLastOvertypedInfo(0)?.value,
+          'foo',
+        );
+      },
+    );
   });
 }

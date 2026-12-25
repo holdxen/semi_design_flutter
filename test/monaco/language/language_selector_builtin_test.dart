@@ -13,12 +13,15 @@
 //      builtin);
 //   3. `_time` descending (later registration first).
 //
-// The port's `LanguageSelector` is the single-filter subset (`language` or
-// `pattern`) plus `isBuiltin` (default `false`, matching an omitted flag or a
-// string selector upstream). `LanguageFeatureRegistry.register(isBuiltin:)`
-// is the registration-level counterpart of the extension host folding
-// `extension.isBuiltin` into every filter (`extHostTypeConverters.ts:190-206`);
-// the two flags are OR'ed for one registration.
+// The port's `LanguageSelector` models the string/filter arms with
+// `LanguageSelector.language`/`.pattern` (plus `isBuiltin`, default `false`,
+// matching an omitted flag or a string selector upstream) and the array arm
+// with `LanguageSelector.any` (`isBuiltin` = `some` over its filters). See
+// `language_selector_array_test.dart` for the array-form cases.
+// `LanguageFeatureRegistry.register(isBuiltin:)` is the registration-level
+// counterpart of the extension host folding `extension.isBuiltin` into every
+// filter (`extHostTypeConverters.ts:188-206`); the two flags are OR'ed for
+// one registration.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 

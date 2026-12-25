@@ -1857,11 +1857,22 @@ abstract interface class MonacoEditorController {
   /// Port deviation: the capture runs for every changed `applyTextInput`
   /// (keyboard typing and IME composition alike; the widget's plain-text
   /// suggestion accept reuses that call), not only `codeEditorWidget._type`
-  /// keyboard input. The widget's snippet-accept paths pass this capturer as
-  /// the explicit `overtypingCapturer` (`semi_code_editor.dart`
-  /// `_acceptSuggestion`), and its suggest lifecycle calls [lock]/[unlock]
-  /// (`_requestSuggestions` / `_hideSuggest`); manual `insertSnippet` and
-  /// drop/paste do not pass it, matching upstream.
+  /// keyboard input, unless the caller passes `captureOvertyping: false`.
+  /// The snippet-layer programmatic paths already opt out
+  /// (`SnippetSession.start` / `chooseOption` / `_applyTransforms`, and the
+  /// controller's `insertSnippet` / `_insertDroppedText`); the widget's
+  /// plain-text suggestion accept is covered by the suggest-session lock held
+  /// across `_acceptSuggestion`. Remaining programmatic callers that do not
+  /// pass the flag are outside the snippet layer: find replace
+  /// (`find/find_controller.dart`), diff revert
+  /// (`diff/editor/diff_revert.dart`) and drag/drop text insertion
+  /// (`editor_view/monaco_editor_view.dart`); upstream fires `onWillType` only
+  /// for keyboard `_type`, so they should pass the opt-out. The widget's
+  /// snippet-accept paths pass this capturer as the explicit
+  /// `overtypingCapturer` (`semi_code_editor.dart` `_acceptSuggestion`), and
+  /// its suggest lifecycle calls [lock]/[unlock] (`_requestSuggestions` /
+  /// `_hideSuggest`); manual `insertSnippet` and drop/paste do not pass it,
+  /// matching upstream.
   SnippetOvertypingCapturer get snippetOvertypingCapturer;
 
   /// Cancels and disposes the snippet session started by [insertSnippet], like
@@ -3781,9 +3792,13 @@ class _MonacoEditorController implements MonacoEditorController {
     // the selections it is about to replace before the edit runs. The capturer
     // skips this while locked (suggestion session open) and clears its
     // snapshot when no selection is non-empty, like upstream. Programmatic
-    // snippet insertion (`SnippetSession.start`) passes `captureOvertyping:
-    // false` because upstream's `snippetController.insert` is not a keyboard
-    // `_type` and therefore never fires `onWillType`.
+    // callers pass `captureOvertyping: false` because upstream's
+    // `snippetController.insert`/`executeEdits` is not a keyboard `_type` and
+    // therefore never fires `onWillType`: the snippet session's own
+    // `applyTextInput` calls, the controller's `insertSnippet` and
+    // `_insertDroppedText`. Callers outside this layer that do not opt out
+    // (find replace, diff revert, drag/drop text insertion) still capture;
+    // see [snippetOvertypingCapturer].
     if (newText != oldValue && captureOvertyping) {
       _snippetOvertypingCapturer.onWillType(_document, _cursors.selections);
     }
