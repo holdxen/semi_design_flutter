@@ -1,5 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
@@ -47,6 +50,29 @@ Future<void> _settleOpen(WidgetTester tester) async {
 
 SemiTooltipPopup _popup(WidgetTester tester) =>
     tester.widget<SemiTooltipPopup>(find.byType(SemiTooltipPopup));
+
+/// Every semantics node the platform may offer as a focus target. A non-null
+/// `isFocused` tristate is the post-3.36 spelling of the old `isFocusable`
+/// flag (see the DataGrid semantics tests).
+List<SemanticsNode> _focusableSemantics(WidgetTester tester) {
+  final owner = tester.binding.renderViews
+      .map((view) => view.owner?.semanticsOwner)
+      .firstWhere((candidate) => candidate != null)!;
+  final root = owner.rootSemanticsNode!;
+  final found = <SemanticsNode>[];
+  void visit(SemanticsNode node) {
+    final flags = node.getSemanticsData().flagsCollection;
+    if (flags.isFocused != ui.Tristate.none) found.add(node);
+    for (final child in node.debugListChildrenInOrder(
+      DebugSemanticsDumpOrder.traversalOrder,
+    )) {
+      visit(child);
+    }
+  }
+
+  visit(root);
+  return found;
+}
 
 void main() {
   testWidgets('click shows the popup and clickToHide hides it', (tester) async {
@@ -1090,5 +1116,219 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a hover tooltip adds no focus stop around a focusable child', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final start = FocusNode(debugLabel: 'before-tooltip');
+    addTearDown(start.dispose);
+    final after = FocusNode(debugLabel: 'after-tooltip');
+    addTearDown(after.dispose);
+    var toggles = 0;
+
+    await tester.pumpWidget(
+      SemiApp(
+        home: Center(
+          child: FocusTraversalGroup(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Not part of traversal: only seeds primary focus so one Tab
+                // lands on the first stop after it.
+                Focus(
+                  focusNode: start,
+                  skipTraversal: true,
+                  includeSemantics: false,
+                  child: const SizedBox(width: 20, height: 20),
+                ),
+                SemiTooltip(
+                  motion: false,
+                  content: const Text('Tip'),
+                  child: SemiCheckbox(label: 'A', onChanged: (_) => toggles++),
+                ),
+                Focus(
+                  focusNode: after,
+                  includeSemantics: false,
+                  child: const SizedBox(width: 20, height: 20),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    // The first frame hosts the child in the focus tree; the probe moves the
+    // Tooltip wrapper out of traversal/per-focusable semantics.
+    await tester.pump();
+    await tester.pump();
+
+    final focusableNodes = _focusableSemantics(tester);
+    expect(focusableNodes, hasLength(1));
+    expect(focusableNodes.single.label, 'A');
+
+    start.requestFocus();
+    await tester.pump();
+    final checkboxFocus = Focus.of(tester.element(find.text('A')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, same(checkboxFocus));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(toggles, 1);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, same(after));
+    semantics.dispose();
+  });
+
+  testWidgets('a focus trigger stays Tab-reachable and follows focus', (
+    tester,
+  ) async {
+    final start = FocusNode(debugLabel: 'before-focus-trigger');
+    addTearDown(start.dispose);
+    final after = FocusNode(debugLabel: 'after-focus-trigger');
+    addTearDown(after.dispose);
+
+    await tester.pumpWidget(
+      SemiApp(
+        home: Center(
+          child: FocusTraversalGroup(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Focus(
+                  focusNode: start,
+                  skipTraversal: true,
+                  includeSemantics: false,
+                  child: const SizedBox(width: 20, height: 20),
+                ),
+                const SemiTooltip(
+                  trigger: SemiTooltipTrigger.focus,
+                  motion: false,
+                  content: Text('Hint'),
+                  child: Text('Target'),
+                ),
+                Focus(
+                  focusNode: after,
+                  includeSemantics: false,
+                  child: const SizedBox(width: 20, height: 20),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    start.requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(
+      FocusManager.instance.primaryFocus,
+      same(Focus.of(tester.element(find.text('Target')))),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump();
+    expect(find.text('Hint'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, same(after));
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump();
+    expect(find.text('Hint'), findsNothing);
+  });
+
+  testWidgets('a focus trigger does not double-focus its focusable child', (
+    tester,
+  ) async {
+    final start = FocusNode(debugLabel: 'before-focusable-focus-trigger');
+    addTearDown(start.dispose);
+    final child = FocusNode(debugLabel: 'focusable-trigger-child');
+    addTearDown(child.dispose);
+    final after = FocusNode(debugLabel: 'after-focusable-focus-trigger');
+    addTearDown(after.dispose);
+
+    await tester.pumpWidget(
+      SemiApp(
+        home: Center(
+          child: FocusTraversalGroup(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Focus(
+                  focusNode: start,
+                  skipTraversal: true,
+                  includeSemantics: false,
+                  child: const SizedBox(width: 20, height: 20),
+                ),
+                SemiTooltip(
+                  trigger: SemiTooltipTrigger.focus,
+                  motion: false,
+                  content: const Text('Hint'),
+                  child: Focus(
+                    focusNode: child,
+                    child: const SizedBox(width: 20, height: 20),
+                  ),
+                ),
+                Focus(
+                  focusNode: after,
+                  includeSemantics: false,
+                  child: const SizedBox(width: 20, height: 20),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    start.requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, same(child));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump();
+    expect(find.text('Hint'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, same(after));
+  });
+
+  testWidgets('hover tooltip still follows descendant focus', (tester) async {
+    final childFocus = FocusNode(debugLabel: 'hover-target');
+    addTearDown(childFocus.dispose);
+    await tester.pumpWidget(
+      _app(
+        SemiTooltip(
+          motion: false,
+          content: const Text('Hint'),
+          child: Focus(focusNode: childFocus, child: _trigger()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    childFocus.requestFocus();
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump();
+    expect(find.text('Hint'), findsOneWidget);
+
+    childFocus.unfocus();
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump();
+    expect(find.text('Hint'), findsNothing);
   });
 }

@@ -1750,8 +1750,7 @@ class _UploadPictureAddState extends State<_UploadPictureAdd> {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
-    if (key != LogicalKeyboardKey.enter &&
-        key != LogicalKeyboardKey.space) {
+    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.space) {
       return KeyEventResult.ignored;
     }
     if (event is KeyDownEvent) {

@@ -1290,6 +1290,20 @@ void main() {
       expect(log, [12.0, 14.0, 16.0, 14.0, 12.0]);
     });
 
+    testWidgets('step 0 leaves arrow stepping as a no-op (raw step)', (
+      tester,
+    ) async {
+      final log = <Object?>[];
+      await tester.pumpWidget(
+        host(boxed(SemiSlider(defaultValue: 50, step: 0, onChanged: log.add))),
+      );
+      await focusHandle(tester, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+      await tester.pump();
+      expect(log, isEmpty);
+    });
+
     testWidgets('RTL inverts arrows and Page keys, not Home/End', (
       tester,
     ) async {
@@ -2072,7 +2086,7 @@ void main() {
         ),
       );
       for (final i in [0, 1]) {
-        final semantics = tester.widget<Semantics>(
+        final node = tester.getSemantics(
           find.descendant(
             of: handle(i),
             matching: find.byWidgetPredicate(
@@ -2080,10 +2094,10 @@ void main() {
             ),
           ),
         );
-        expect(semantics.properties.label, 'level');
-        expect(semantics.properties.hint, 'must be higher');
+        expect(node.label, 'level');
+        expect(node.hint, 'must be higher');
         expect(
-          semantics.properties.validationResult,
+          node.getSemanticsData().validationResult,
           ui.SemanticsValidationResult.invalid,
         );
       }
@@ -2098,7 +2112,7 @@ void main() {
           ),
         ),
       );
-      final success = tester.widget<Semantics>(
+      final success = tester.getSemantics(
         find.descendant(
           of: handle(0),
           matching: find.byWidgetPredicate(
@@ -2107,7 +2121,7 @@ void main() {
         ),
       );
       expect(
-        success.properties.validationResult,
+        success.getSemanticsData().validationResult,
         ui.SemanticsValidationResult.valid,
       );
     });

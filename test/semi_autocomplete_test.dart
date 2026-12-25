@@ -1,9 +1,11 @@
 // Behavior matrix for SemiAutoComplete plus coverage for the 31 generated
 // theme fields (28 FIELDS + 3 MOTION) and the 15 HARDCODES provenance anchors
 // living in the widget's `_AutoCompleteMetrics`.
+import 'dart:ui' as ui;
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +46,19 @@ Future<void> _settle(WidgetTester tester) async {
     await tester.pump();
   }
 }
+
+/// Tooltips are motion-optional widgets: after their entry is inserted the
+/// semantics tree only contains it once the popup is not at opacity 0. Pump a
+/// few timed frames so semantics tests settle with both motion settings.
+Future<void> _settleSemantics(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await _settle(tester);
+}
+
+SemanticsData _inputSemantics(WidgetTester tester, [int index = 0]) =>
+    tester.getSemantics(find.byType(EditableText).at(index)).getSemanticsData();
 
 SemiResolvedAutoCompleteThemeData _resolve([SemiThemeData? theme]) =>
     const SemiAutoCompleteThemeData().resolve(
@@ -650,33 +665,37 @@ void main() {
     // non-empty input that matches an option's rendered text highlights that
     // row regardless of `defaultActiveFirstOption`, so pasting a full value
     // and pressing Enter selects the match (reopenFocus.test.js).
-    testWidgets('typing a full value highlights its row (defaultActiveFirstOption=false)', (
-      tester,
-    ) async {
-      final log = <String>[];
-      await tester.pumpWidget(
-        _app(
-          SemiAutoComplete(
-            data: const [
-              SemiAutoCompleteOption(value: 'Alpha'),
-              SemiAutoCompleteOption(value: 'Beta'),
-              SemiAutoCompleteOption(value: 'Gamma'),
-            ],
-            onSelect: (o) => log.add('select:${o.value}'),
+    testWidgets(
+      'typing a full value highlights its row (defaultActiveFirstOption=false)',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(
+          _app(
+            SemiAutoComplete(
+              data: const [
+                SemiAutoCompleteOption(value: 'Alpha'),
+                SemiAutoCompleteOption(value: 'Beta'),
+                SemiAutoCompleteOption(value: 'Gamma'),
+              ],
+              onSelect: (o) => log.add('select:${o.value}'),
+            ),
           ),
-        ),
-      );
-      await tester.tap(find.byType(EditableText));
-      await _settle(tester);
-      await tester.enterText(find.byType(EditableText), 'Beta');
-      await _settle(tester);
-      expect(optionBg(tester, 'Beta'), resolved.colorAutoCompleteOptionBgHover);
-      expect(optionBg(tester, 'Alpha'), const Color(0x00000000));
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await _settle(tester);
-      expect(log, ['select:Beta']);
-      expect(find.byType(SemiTooltipPopup), findsNothing);
-    });
+        );
+        await tester.tap(find.byType(EditableText));
+        await _settle(tester);
+        await tester.enterText(find.byType(EditableText), 'Beta');
+        await _settle(tester);
+        expect(
+          optionBg(tester, 'Beta'),
+          resolved.colorAutoCompleteOptionBgHover,
+        );
+        expect(optionBg(tester, 'Alpha'), const Color(0x00000000));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _settle(tester);
+        expect(log, ['select:Beta']);
+        expect(find.byType(SemiTooltipPopup), findsNothing);
+      },
+    );
 
     testWidgets('reopening the panel keeps the matching row highlighted', (
       tester,
@@ -1213,6 +1232,198 @@ void main() {
       );
       await _settle(tester);
       expect(spanStyle(tester, 'A').color, patched);
+    });
+  });
+
+  group('combobox semantics (upstream #3555)', () {
+    testWidgets(
+      'input exposes expanded/controls and the active option is focused',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        await tester.pumpWidget(
+          _app(
+            SemiAutoComplete(
+              motion: false,
+              data: const [
+                SemiAutoCompleteOption(value: 'A'),
+                SemiAutoCompleteOption(value: 'B'),
+              ],
+            ),
+          ),
+        );
+        await _settle(tester);
+
+        var input = _inputSemantics(tester);
+        expect(input.identifier, isNotEmpty);
+        expect(input.flagsCollection.isTextField, isTrue);
+        expect(input.flagsCollection.isExpanded, ui.Tristate.isFalse);
+        expect(input.controlsNodes, isNull);
+
+        await tester.tap(find.byType(EditableText));
+        await _settleSemantics(tester);
+        input = _inputSemantics(tester);
+        expect(input.flagsCollection.isExpanded, ui.Tristate.isTrue);
+        expect(input.controlsNodes, isNotNull);
+        expect(input.controlsNodes, hasLength(1));
+        final listId = input.controlsNodes!.single;
+        expect(listId, isNot(input.identifier));
+
+        final listNode = tester.getSemantics(
+          find.bySemanticsIdentifier(listId),
+        );
+        expect(listNode.role, SemanticsRole.list);
+        expect(listNode.identifier, listId);
+        expect(listNode.getSemanticsData().role, SemanticsRole.list);
+        // No row is highlighted before ArrowDown: controlsNodes has only the
+        // listbox (asserted above), not an active-option identifier.
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await _settle(tester);
+        input = _inputSemantics(tester);
+        expect(input.controlsNodes, hasLength(2));
+        expect(input.controlsNodes, contains(listId));
+        final firstActiveId = input.controlsNodes!.firstWhere(
+          (id) => id != listId,
+        );
+        final firstActive = tester.getSemantics(
+          find.bySemanticsIdentifier(firstActiveId),
+        );
+        expect(
+          firstActive.getSemanticsData().flagsCollection.isFocused,
+          ui.Tristate.isTrue,
+        );
+
+        // Moving the highlight moves the active option relationship too;
+        // the previously active row is no longer focused.
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await _settle(tester);
+        input = _inputSemantics(tester);
+        final secondActiveId = input.controlsNodes!.firstWhere(
+          (id) => id != listId,
+        );
+        expect(secondActiveId, isNot(firstActiveId));
+        final oldRow = tester.getSemantics(
+          find.bySemanticsIdentifier(firstActiveId),
+        );
+        expect(
+          oldRow.getSemanticsData().flagsCollection.isFocused,
+          ui.Tristate.none,
+        );
+        final newRow = tester.getSemantics(
+          find.bySemanticsIdentifier(secondActiveId),
+        );
+        expect(
+          newRow.getSemanticsData().flagsCollection.isFocused,
+          ui.Tristate.isTrue,
+        );
+
+        // Closing must drop both the listbox and active-option relationships.
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _settleSemantics(tester);
+        input = _inputSemantics(tester);
+        expect(input.flagsCollection.isExpanded, ui.Tristate.isFalse);
+        expect(input.controlsNodes, isNull);
+        expect(find.bySemanticsIdentifier(listId), findsNothing);
+        expect(find.bySemanticsIdentifier(firstActiveId), findsNothing);
+        expect(find.bySemanticsIdentifier(secondActiveId), findsNothing);
+        handle.dispose();
+      },
+    );
+
+    testWidgets('loading and empty data drop stale controls', (tester) async {
+      final handle = tester.ensureSemantics();
+      final state = ValueNotifier<(bool, List<SemiAutoCompleteOption>)>((
+        false,
+        const [
+          SemiAutoCompleteOption(value: 'A'),
+          SemiAutoCompleteOption(value: 'B'),
+        ],
+      ));
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder(
+            valueListenable: state,
+            builder: (context, value, _) => SemiAutoComplete(
+              motion: false,
+              loading: value.$1,
+              data: value.$2,
+            ),
+          ),
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.byType(EditableText));
+      await _settleSemantics(tester);
+      final openInput = _inputSemantics(tester);
+      expect(openInput.flagsCollection.isExpanded, ui.Tristate.isTrue);
+      final listId = openInput.controlsNodes!.single;
+      expect(find.bySemanticsIdentifier(listId), findsOneWidget);
+
+      state.value = (true, state.value.$2);
+      await _settleSemantics(tester);
+      var input = _inputSemantics(tester);
+      expect(input.flagsCollection.isExpanded, ui.Tristate.isTrue);
+      expect(input.controlsNodes, isNull);
+      expect(find.bySemanticsIdentifier(listId), findsNothing);
+
+      state.value = (false, state.value.$2);
+      await _settleSemantics(tester);
+      input = _inputSemantics(tester);
+      expect(input.controlsNodes, isNotNull);
+      expect(find.bySemanticsIdentifier(listId), findsOneWidget);
+
+      state.value = (false, const <SemiAutoCompleteOption>[]);
+      await _settleSemantics(tester);
+      input = _inputSemantics(tester);
+      expect(input.controlsNodes, isNull);
+      expect(find.bySemanticsIdentifier(listId), findsNothing);
+
+      state.value = (false, const [SemiAutoCompleteOption(value: 'C')]);
+      await _settleSemantics(tester);
+      input = _inputSemantics(tester);
+      expect(input.controlsNodes, isNotNull);
+      expect(input.controlsNodes!.single, listId);
+      handle.dispose();
+    });
+
+    testWidgets('semantics identifiers are unique per AutoComplete instance', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _app(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              SemiAutoComplete(
+                motion: false,
+                defaultOpen: true,
+                data: [SemiAutoCompleteOption(value: 'A')],
+              ),
+              SemiAutoComplete(
+                motion: false,
+                defaultOpen: true,
+                data: [SemiAutoCompleteOption(value: 'B')],
+              ),
+            ],
+          ),
+        ),
+      );
+      await _settleSemantics(tester);
+      final first = _inputSemantics(tester, 0);
+      final second = _inputSemantics(tester, 1);
+      expect(first.identifier, isNotEmpty);
+      expect(second.identifier, isNotEmpty);
+      expect(first.identifier, isNot(second.identifier));
+      expect(first.controlsNodes, isNotNull);
+      expect(second.controlsNodes, isNotNull);
+      final firstListId = first.controlsNodes!.single;
+      final secondListId = second.controlsNodes!.single;
+      expect(firstListId, isNot(secondListId));
+      expect(find.bySemanticsIdentifier(firstListId), findsOneWidget);
+      expect(find.bySemanticsIdentifier(secondListId), findsOneWidget);
+      handle.dispose();
     });
   });
 }

@@ -1078,6 +1078,12 @@ class SemiNotification {
     // 回退默认值——怪癖不照抄，见 docs 差异清单）。
     final noticeId = id ?? _newId();
     final existing = _host?.find(noticeId) ?? _pending[noticeId];
+    // 同帧 close→re-add 时旧实例已是 removing（find() 看不见它），但复用
+    // State 的 didUpdateWidget 仍要靠 updateSeq 变化识别「新的一代」并清
+    // 掉本地 _closing；因此序号跨 leaving 条目单调递增。
+    var lastSeq = existing?.updateSeq ?? -1;
+    final hostSeq = _host?.lastUpdateSeq(noticeId) ?? -1;
+    if (hostSeq > lastSeq) lastSeq = hostSeq;
     // 主题解析锚点（SemiModal 先例）：context 非空捕获调用点局部主题快照，
     // 缺省沿用原快照/随宿主 ambient。
     final themeData = context != null
@@ -1090,7 +1096,7 @@ class SemiNotification {
       duration: duration ?? existing?.duration ?? _defaultDuration,
       position: position ?? existing?.position ?? _defaultPosition,
       // 上游 `appliedUpdates`：update() 触发一次 `restartCloseTimer`。
-      updateSeq: (existing?.updateSeq ?? -1) + 1,
+      updateSeq: lastSeq + 1,
       removing: false,
       showClose: showClose ?? existing?.showClose ?? true,
       motion: motion ?? existing?.motion ?? true,
@@ -1190,6 +1196,16 @@ class _NotificationHostState extends State<_NotificationHost> {
       if (entry.id == id && !entry.removing) return entry;
     }
     return null;
+  }
+
+  /// 同 id 条目（含 leaving）的最大 updateSeq——新代通知的序号必须越过
+  /// 旧代，否则同帧 close→re-add 时复用的 Notice State 认不出换代。
+  int lastUpdateSeq(String id) {
+    var seq = -1;
+    for (final entry in _entries) {
+      if (entry.id == id && entry.updateSeq > seq) seq = entry.updateSeq;
+    }
+    return seq;
   }
 
   void upsert(_NoticeEntry entry) {

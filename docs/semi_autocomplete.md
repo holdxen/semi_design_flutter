@@ -77,6 +77,17 @@ SemiAutoComplete(
 
 **清除链路**：`showClear` 点击 → `onChanged('')` + `onSearch('')` + `onClear()`，并按"输入变化"规则展开面板。
 
+## 语义（v2.106.0 对齐）
+
+对应上游 `353ef297a`（combobox ARIA 关系）与 `6c40022ab` 的 loading/empty 细节。Flutter 把关系写入 `Semantics` 而不是 DOM 属性：
+
+- 输入沿用 `SemiInput` 的 `textField` 语义节点，外层 `Semantics` 合并 `identifier`、`expanded: _open` 与 `controlsNodes`。输入 identifier 形如 `semi-autocomplete-<State 序号>-input`，每个 State 独立计数，多个 AutoComplete 同树不冲突。
+- 选项列表节点有 `role: SemanticsRole.list` + `identifier: ...-listbox`；每行选项有稳定 `identifier: ...-option-<visibleIndex>`、原有 `selected`，当前键盘/悬停高亮的行 `focused: true`（其余行不设 `focused`，避免把每行都标成 focusable）。
+- `controlsNodes` 只在面板**确实展示选项**时存在：包含 listbox identifier，并在有高亮行时再加上该 option identifier。`_open == false`、`loading == true`、`visibleOptions.isEmpty` 时 `controlsNodes == null`（不留下指向已消失节点的旧关系）；关闭后 listbox/option identifier 也从语义树移除。
+- **SDK 限制（不假装修复）**：当前实际 SDK（Flutter 3.47.7 stable；pubspec 下限 3.41）的 `SemanticsRole.comboBox` 枚举存在，但 `_DebugSemanticsRoleChecks` 把 `SemanticsRole.comboBox => _unimplemented`，在 widget test/debug 中设置就会抛 `Missing checks for role SemanticsRole.comboBox`（已用最小测试复现）。因此这里**不设置** `role: comboBox`，用已有 `textField` 语义 + `expanded` + `controlsNodes`/`identifier` 表达 combobox 状态；等 Flutter 实现该 role 的检查后再补。`aria-autocomplete="list"` / `aria-activedescendant` 在 Flutter 无 1:1 API，高亮行用 `focused` + `controlsNodes` 关系近似。读屏仍需真机手测。
+
+语义回归在 `test/semi_autocomplete_test.dart` 的 `combobox semantics` 组：closed→open 的 expanded 与 controls、ArrowDown 高亮后 active option focused 与高亮切换、Escape 关闭后清空关系、loading/empty 清空关系并在恢复后重建、双实例 identifier 不冲突。
+
 **键盘**（外层 `Focus(canRequestFocus: false, skipTraversal: true)` 包住 `SemiInput`，Enter 走 `SemiInput.onEnterPress` 单通道，不拦截左右方向键）：
 
 - **ArrowDown/ArrowUp**：面板未开 → 开面板；已开 → 焦点索引在**启用项**间循环移动（到顶回底、到底回顶，跳过 disabled），鼠标 hover 同步该索引（上游 hover 即 `-focused` 态，无独立 hover 样式），并 `Scrollable.ensureVisible` 滚动到位；事件消费。
@@ -170,6 +181,7 @@ SemiAutoComplete(
 - **受控解析匹配**：`value` 匹配 `o.value.toString()`（上游 `handleValueChange` 匹配 `renderSelectedItem(option)`，默认渲染器下两者一致）。
 - **焦点索引按输入匹配**：上游 `_modifyFocusIndex(searchValue)`（foundation.ts:263-290）在整个「打开面板 / 面板开着期间输入变化 / 数据更新」三条链路上都先拿当前输入文本与 `renderSelectedItem(option)` 比对——命中即高亮该行（与 `defaultActiveFirstOption` 无关）；未命中才回落 `defaultActiveFirstOption` 的首个启用项。移植曾只在 `_resetFocusIndex` 里实现「首个启用项」，导致「粘贴完整值后 Enter」选中空（`reopenFocus.test.js` 的上游回归场景），已修正为 `_modifyFocusIndex(searchValue)`。
 - **点击输入框 toggle**：清除按钮点击不参与 toggle（留待清除链路），拖出输入框释放不 toggle；上游整框 click 直接 toggle。
+- **combobox 语义**：自动生成的语义关系见「语义（v2.106.0 对齐）」；仍不接受外部传入 `aria-*` 透传字段。`SemanticsRole.comboBox` 在当前 SDK 的 debug 检查中未实现，故只能依赖 `textField` + `expanded` + `controlsNodes`，与上游 ARIA 不是逐属性等价。
 - **Enter 后保持焦点**：`done` 动作默认失焦（EditableText），处理器重新请求焦点对齐上游 Enter 语义。
 - **面板宽度**：`dropdownMatchSelectWidth` 只实现 `minWidth` = 实测输入宽（上游 `style.width` 覆盖分支未移植）；面板在 Overlay 中按内容收缩 + minWidth 铺满（选项行通栏）。
 - **底座 outside barrier 扩展到 custom 触发**：`semi_tooltip.dart` 的 `_needsOutsideBarrier` 原本不含 `custom`，为交付"点击外部关面板"契约补上（仅多一层指针观察 Listener，不拦截事件；custom 的可见性仍完全由调用方驱动，外部点击只回调 `onVisibleChange(false)`）。

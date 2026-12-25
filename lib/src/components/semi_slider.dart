@@ -384,10 +384,6 @@ class _SemiSliderState extends State<SemiSlider> {
     return result;
   }
 
-  /// Snapping step; a non-positive step disables snapping instead of
-  /// producing `Infinity`/`NaN` (Dart has no JS `truthy` step guard).
-  double get _step => widget.step > 0 ? widget.step : 1;
-
   /// ★ Step snap from the frozen min (foundation.ts:352-355, v2.106.0):
   /// `min + round((v - min) / step) * step`, clamped to the frozen max.
   /// Only `step > 0` snaps (step 1 included; there is no step-1 special
@@ -666,7 +662,7 @@ class _SemiSliderState extends State<SemiSlider> {
     } else {
       // ★ RTL (horizontal only) inverts the arrows and PageUp/PageDown.
       final bool increase;
-      double amount = _step;
+      double amount = widget.step;
       if (key == LogicalKeyboardKey.arrowUp ||
           key == LogicalKeyboardKey.arrowRight) {
         increase = !_isRtl;
@@ -675,10 +671,10 @@ class _SemiSliderState extends State<SemiSlider> {
         increase = _isRtl;
       } else if (key == LogicalKeyboardKey.pageUp) {
         increase = !_isRtl;
-        amount = 10 * _step;
+        amount = 10 * widget.step;
       } else {
         increase = _isRtl;
-        amount = 10 * _step;
+        amount = 10 * widget.step;
       }
       raw = _stepValue(index, increase ? amount : -amount);
     }

@@ -565,9 +565,7 @@ void main() {
       await pumpClosed(tester);
     });
 
-    testWidgets('离场动画期立即停用 Esc 并归还焦点；重开后恢复（引擎路）', (
-      tester,
-    ) async {
+    testWidgets('离场动画期立即停用 Esc 并归还焦点；重开后恢复（引擎路）', (tester) async {
       await pumpHost(tester);
       final pageFocus = FocusNode(debugLabel: 'modal-page-focus');
       addTearDown(pageFocus.dispose);
@@ -639,9 +637,7 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('离场动画期立即停用 Esc 并归还焦点；重开后恢复（区域路）', (
-      tester,
-    ) async {
+    testWidgets('离场动画期立即停用 Esc 并归还焦点；重开后恢复（区域路）', (tester) async {
       await pumpHost(tester);
       final pageFocus = FocusNode(debugLabel: 'modal-region-page-focus');
       addTearDown(pageFocus.dispose);

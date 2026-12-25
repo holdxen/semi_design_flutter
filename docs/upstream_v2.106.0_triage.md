@@ -6,13 +6,29 @@
 >
 > 上游最新：`v2.106.0` / `e87b11535de2bd3b91d671456c322e1739e23e5f`（2026-12-22）
 >
-> 方法：对 `v2.105.2..v2.106.0` 的 145 个提交逐项核对 runtime 行为 diff（`packages/semi-ui`、`semi-foundation`、`semi-animation`），再对照 Flutter 当前实现和 `docs/semi_*.md` 的既有偏差记录。**本分诊只读，未改业务代码、未提交**；少量行为用 `/tmp` 临时 widget/probe 测试确认，未入库。无障碍语义项仍需真机读屏/手动 Tab 验证。
+> 方法：对 `v2.105.2..v2.106.0` 的 145 个提交逐项核对 runtime 行为 diff（`packages/semi-ui`、`semi-foundation`、`semi-animation`），再对照 Flutter 当前实现和 `docs/semi_*.md` 的既有偏差记录。首轮分诊为只读核对（少量行为用 `/tmp` 临时 widget/probe 测试确认）；随后按本表实施了 P1/P2，结果见下方「实施结果」。无障碍语义项仍建议真机读屏/手动 Tab 复核。**P1/P2 表中的 Flutter 行号/现状是分诊当时（改动前）的代码，改动后位置请以各组件 docs 为准。**
 
 ## 结论
 
 - **2.106.0 是 patch 版本，没有新增组件**；公开 API 变化只有 `Slider` 新增 `aria-describedby`/`aria-errormessage`/`aria-invalid` 三个属性、`Avatar.onError` 的事件参数类型和 `Notification.useNotification` 的 tuple 类型，其余以修 bug 为主。
 - 逐项筛完：**值得跟进的是 12 个 P1 + 5 个 P2**，集中在已移植组件的正确性与无障碍。缺失组件（AIChat*、Calendar、Chat、Sidebar、Table、VideoPlayer、MarkdownRender）和纯 JS 构建链的修复不用管。
 - 建议顺序：先做「小改且能写死回归测试」的 P1（Slider、TimePicker、Navigation、Notification、Modal），再做无障碍 P1（Upload、Tooltip、Avatar、Slider-Form、AutoComplete），最后 P2 与 locale 重生成。
+
+## 实施结果（2026-12-25）
+
+本表 **12 个 P1 + 5 个 P2 已全部落地**（含对应回归测试与组件 docs）。
+全量根级测试 `flutter test test/*.dart`：**3529 passed，0 failed**（[2026-12-25 日志](porting_audit/runs/2026-12-25-semi-v2.106.0-tests.log)）；变更 Dart 文件 `dart analyze` 仅剩原有 1 条 info（`semi_time_picker.dart` `use_null_aware_elements`），无 error；未动 `test/monaco`（未改 Monaco 相关源码）。
+
+实施中相对本表结论的调整与限制：
+
+- **#12 AutoComplete**：实际 Flutter 3.47.7 的 `SemanticsRole.comboBox` 枚举存在，但 `_DebugSemanticsRoleChecks` 把该 role 标为 `_unimplemented`，widget test/debug 设置即抛错。因此改为 `textField` 语义 + `expanded` + `controlsNodes`/`identifier` + 高亮 option `focused`；`docs/semi_autocomplete.md` 已如实记录，等 Flutter 实现 role 检查后再补 `role: comboBox`。读屏仍需真机手测。
+- **#10 Tooltip**：按 Flutter 根因实现为 hover/custom 不进入 traversal；click/contextMenu/focus 仅当子树没有可遍历焦点时才由 wrapper 充当 Tab 目标（post-frame 探测 `traversalDescendants`）。弹层内容外只接冒泡 Esc 的 `Focus` 也退出 traversal/语义。已跑 28 个含 Tooltip/AutoComplete 的测试文件（1146 passed）。仍需真机 Tab 验证。
+- **#17 locale**：重生成后除本表 43 个已有值和 3 个 `imageCrop` 外，还补齐了 55 个 locale 的 `selectTime`（基线生成器已映射 `DatePicker.selectTime`，但旧生成文件只有 zh/en 两份，属于生成产物落后于生成器）。生成器更新 `UPSTREAM_TAG` 为 `v2.106.0`、缓存按 tag 分目录，并允许 `Pagination.page` 显式空串保留，tr_TR 不再 fallback 成英文 “Page”。`ru_RU` 的唯一 AIChatInput 模板修改仍不涉及（组件未移植）。
+- **#9 Upload**：只补了 focus、Enter/Space 激活与 button 语义，**未新增可见焦点环样式**（上游只加 tabIndex/aria-disabled）；已在 `docs/semi_upload.md` 记录。若后续做键盘可见焦点规范，可再统一加。
+- **#14 Avatar**：`onImageError` 现在是 `bool Function(Object? error)`（`SemiAvatarImageErrorCallback`），旧无参回调是编译期破坏性改动；仓库内唯一调用点与文档已更新，保留“返回 false 保留图片位”的契约。
+- **#8 Modal**：引擎路与区域路都按 per-install `visible` 信号在 hide 开始即停用 Esc/焦点并归还；重开重新进入焦点。SideSheet 的同一既有症状未改（非本次 v2.106 SideSheet 范围，且无多层弹层的前置焦点簿记，需另开）。
+- **#16 Toast**：除 closed/prune guard 外，离场中同 id 复出改为复用同一 `_ToastItem` 与原槽位，通过 animation generation 防止旧 leave 的 dismissed 回调裁剪复出项；测试覆盖恢复进场、其他 pending leave 不受影响、每代 close 只通知一次。
+- **#13 InputNumber**：`_pow10` 改用 double base（旧 `pow(10,300)` 在 Dart 会因 int 溢出得 0），`_jsRound` 改为 JS 口径，并移植 MAX_SAFE 守卫与 `plus` 字符串指数回移。上述极值回归已通过。
 
 ## P1：建议更新
 

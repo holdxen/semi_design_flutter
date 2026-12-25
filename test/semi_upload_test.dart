@@ -1850,17 +1850,17 @@ void main() {
       await pressCtrlV(tester);
       expect(reads, hasLength(2));
 
-      reads[0].complete(
-        const [SemiUploadFile(uid: 'stale', name: 'stale.png', size: 10)],
-      );
+      reads[0].complete(const [
+        SemiUploadFile(uid: 'stale', name: 'stale.png', size: 10),
+      ]);
       await settle(tester);
       expect(changes, isEmpty);
       expect(requests, 0);
       expect(find.text('stale.png'), findsNothing);
 
-      reads[1].complete(
-        const [SemiUploadFile(uid: 'latest', name: 'latest.png', size: 10)],
-      );
+      reads[1].complete(const [
+        SemiUploadFile(uid: 'latest', name: 'latest.png', size: 10),
+      ]);
       await settle(tester);
       expect(changes, isNotEmpty);
       expect(

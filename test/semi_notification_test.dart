@@ -595,6 +595,52 @@ void main() {
       await pumpLeave(tester);
     });
 
+    testWidgets('同帧 close→re-add 也重置本地关闭 guard（updateSeq 跨代）', (tester) async {
+      await pumpHost(tester);
+      var clicks = 0;
+      var closed = 0;
+      SemiNotification.info(
+        id: 'same-frame-reset',
+        title: 'Frame 1',
+        duration: Duration.zero,
+        onCloseClick: (_) => clicks++,
+        onClose: () => closed++,
+      );
+      await pumpOpen(tester);
+      await settleEnter(tester);
+      final firstState = tester.state(find.byType(SemiNotificationNotice));
+
+      // 点 close 后不 pump（宿主已把旧条目标为 removing，但 State 还没重建），
+      // 立即同 id 再入：此时旧条目不在 find() 的存活集合里，updateSeq 仍须
+      // 越过旧一代，didUpdateWidget 才能识别新代并清 _closing。
+      await tester.tap(find.byType(SemiButton));
+      expect(clicks, 1);
+      expect(closed, 1);
+      SemiNotification.info(
+        id: 'same-frame-reset',
+        title: 'Frame 2',
+        duration: Duration.zero,
+        onCloseClick: (_) => clicks++,
+        onClose: () => closed++,
+      );
+      await pumpOpen(tester);
+      await settleEnter(tester);
+      expect(find.text('Frame 2'), findsOneWidget);
+      expect(
+        identical(
+          tester.state(find.byType(SemiNotificationNotice)),
+          firstState,
+        ),
+        isTrue,
+      );
+
+      await tester.tap(find.byType(SemiButton));
+      await tester.pump();
+      expect(clicks, 2);
+      expect(closed, 2);
+      await pumpLeave(tester);
+    });
+
     testWidgets('close(id) 静默移除（无 onClose/onCloseClick）', (tester) async {
       await pumpHost(tester);
       var closed = 0;

@@ -22,7 +22,7 @@ validateStatus `SemiInputStatus`（缺省 normal）：只影响每个手柄的 `
 
 ### 步进吸附（★从 min 起算，v2.106.0）
 
-拖拽/点击换算值先 `min + ((v - min) / step).round() * step`，再 `min(frozenMax, …)`（foundation.ts:352-355）——网格以 **frozen min** 为原点：min=5 step=10 时落点是 5/15/25…（指针值约 16 → 15）；取整越过 max 时落回 max。`step > 0` 才吸附，**step=1 也吸附**（2.106.0 删除了旧的 `step != 1` 特例）；`step <= 0` 不吸附、原值 clamp。键盘不做吸附（±step 后 clamp，并过新的 `outPutValue` 取整/上限——min=0.25 step=0.1 ArrowUp → 0.35）。
+拖拽/点击换算值先 `min + ((v - min) / step).round() * step`，再 `min(frozenMax, …)`（foundation.ts:352-355）——网格以 **frozen min** 为原点：min=5 step=10 时落点是 5/15/25…（指针值约 16 → 15）；取整越过 max 时落回 max。`step > 0` 才吸附，**step=1 也吸附**（2.106.0 删除了旧的 `step != 1` 特例）；`step <= 0` 不吸附、原值 clamp。键盘不做吸附（用原始 `step`，±step 后 clamp，并过新的 `outPutValue` 取整/上限——min=0.25 step=0.1 ArrowUp → 0.35；step=0 按键不改变值）。
 
 ### 拖拽
 

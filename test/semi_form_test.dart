@@ -723,7 +723,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('请选择等级'), findsOneWidget);
-        final semantics = tester.widget<Semantics>(
+        final semantics = tester.getSemantics(
           find.descendant(
             of: find.byKey(SemiSlider.handleKey(0)),
             matching: find.byWidgetPredicate(
@@ -732,12 +732,12 @@ void main() {
           ),
         );
         expect(
-          semantics.properties.validationResult,
+          semantics.getSemanticsData().validationResult,
           SemanticsValidationResult.invalid,
         );
-        expect(semantics.properties.label, '等级');
-        expect(semantics.properties.hint, contains('请选择等级'));
-        expect(semantics.properties.hint, contains('等级范围 0 到 100'));
+        expect(semantics.label, '等级');
+        expect(semantics.hint, contains('请选择等级'));
+        expect(semantics.hint, contains('等级范围 0 到 100'));
       },
     );
 

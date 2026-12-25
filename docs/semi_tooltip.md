@@ -141,10 +141,20 @@ bottomLeft   bottom   bottomRight  （下方三位置，translateY=0）
 | true | false | 是 | 否 |
 | true | true | 否（消费） | 是 |
 
+## 焦点与 Tab（v2.106.0 对齐）
+
+Tooltip 的 wrapper `FocusNode` 只负责监听/冒泡键盘事件；它不应给触发物再加一个可遍历焦点：
+
+- `hover` / `custom`：wrapper `skipTraversal: true`、`includeSemantics: false`，不产生 Tab 停点或 focusable 语义节点。悬停目标本身已聚焦（例如 SemiCheckbox、SemiCopyable 的复制按钮）时，仍经子树的 `onFocusChange` 显示/隐藏；Escape 也沿 Focus 祖先链冒泡。
+- `click` / `contextMenu` / `focus`：子树没有可遍历焦点时，wrapper 自己充当 Tab 目标（保留上游 Tooltip clone child 加 `tabIndex=0` 的意图；`focus` 可用 Tab 进入、点击触发物会 `requestFocus`，Esc 可消费）。子项已是焦点控件（如 `Focus` / 按钮 / Checkbox）时，`post-frame` 探测到 `_focusNode.traversalDescendants` 非空，wrapper 退出 traversal 与 focusable 语义树，避免出现第二个 Tab 停点。
+- 弹层内容外的监听 `Focus`（只用于接收内容内焦点冒泡的 Escape）已 `canRequestFocus: false, skipTraversal: true, includeSemantics: false`。
+- 这是对 Flutter 根因的对应修复（上游 `b341d96db` 用 Checkbox `tabIndex=-1` 避开 Tooltip clone 的双焦点）。与上游“任何 Tooltip child 都补 `tabIndex=0`”相比，Flutter 侧 hover/custom 不额外制造 Tab 停点；click/contextMenu/focus 只在子项自身不可聚焦时充当停点。回归见 `test/semi_tooltip_test.dart`（`SemiTooltip(child: SemiCheckbox)` 只有一个 focusable 语义节点；一次 Tab 落到 Checkbox、Space 切换一次，下一次 Tab 直接离开；focus trigger 经 Tab 显示/隐藏；hover 仍跟随子项 focus）。
+
 ## 差异清单
 
 - **受控语义**：`visible` 非空即完全受控——交互事件只回调 `onVisibleChange`，不自行改显隐（web 为半受控，事件直接改内部状态）。
 - **hover 显示只认真实指针移动**：Flutter 的 `MouseRegion.onEnter` 会在布局变化时为静止光标合成触发（web mouseenter 不会——如收起侧边栏后按钮在光标下换新），故显示挂 `Listener.onPointerHover`（只随真实移动），`MouseRegion` 仅管 `onExit` 隐藏，对齐 web 语义。
+- **焦点停点差异**：见「焦点与 Tab」；hover/custom 不因 Tooltip 产生 Tab 停点或 focusable 语义，wrapper 较上游 `tabIndex` clone 行为更收敛。
 - **zIndex**：参数保留但不生效；弹层插入 `Overlay` 顶层同层、按插入序叠放（web 也无全局 z-index 互斥）。
 - **滚动跟随**：位置跟随由 `CompositedTransformFollower` 承担，翻转判定不随滚动重算（web 滚动时重算 `calcPosition`）。
 - **未移植**：`getPopupContainer`（固定 ambient Overlay）、`keepDOM`、`wrapWhenSpecial`（disabled/loading 包裹）、`guardFocus`、`returnFocusOnClose`、`preventScroll`、`disableFocusListener`、`disableArrowKeyDown`、自定义箭头节点（`showArrow` 仅支持 bool）、`spacing: {x, y}` 扩展（仅标量）、`margin`（固定 0）、`role`/`wrapperClassName`/`stopPropagation` 等。

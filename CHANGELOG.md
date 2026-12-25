@@ -1,5 +1,20 @@
 ## 未发布
 
+### Semi 组件：对齐上游 v2.106.0（2026-12-25）
+
+按 [上游 v2.106.0 更新分诊](docs/upstream_v2.106.0_triage.md) 落地 12 个 P1 + 5 个 P2，均为已移植组件行为修复：
+
+- **Slider**：步进吸附改为从 `min` 起算（`step=1` 也吸附），输出取整保留 `min` 的小数精度并对取整结果 clamp 到 `max`；新增 `validateStatus` / `semanticsLabel` / `semanticsHint` 并透传到每个手柄，`SemiFormSlider` 接入校验状态与错误/帮助提示语义。
+- **TimePicker**：运行时改 `format`/`use12Hours` 后按已解析值重新格式化（不再用新 format 重解析 String seed 导致清空）；`disabled` 后面板点击/选列（含 inline）不再改值。
+- **Navigation**：数字 `itemKey` 的 Sub 标题匹配字符串 `selectedKeys`；`selectedKeys`/`openKeys` 按内容判变化，items 新 List 重建时仅新解析出的 selected key 才自动展开祖先（不再把用户手动收起的子菜单重新打开）。
+- **Notification / Modal**：离场期忽略 Notification 关闭钮的重复点击；Modal 从 `visible=false` 起立即停用 Esc/焦点并归还焦点，引擎路与区域路一致，重开恢复。
+- **Upload**：图片墙 add 卡可 Tab 聚焦、Enter/Space 激活、具备 button 语义且 disabled 不可用；粘贴读取按代次失效，禁用/关闭后的迟到成功与错误均丢弃。
+- **Tooltip / AutoComplete / Avatar**：Tooltip 不再给触发物额外增加 Tab 停点（hover/custom wrapper 不进入 traversal）；AutoComplete 输入/列表/option 增加 `expanded`、`controlsNodes`、`identifier`、active option `focused` 语义（`SemanticsRole.comboBox` 在当前 Flutter debug 检查未实现，暂不设置）；Avatar `onImageError` 每 src 版本只报一次并接收 error 对象（回调签名改为 `bool Function(Object? error)`）。
+- **InputNumber / Toast**：移植 v2.106.0 的指数小数/MAX_SAFE 算术与回退（修复 `1e-300` 步进 NaN、`1e307` 变 Infinity 等）；Toast 离场后不再起旧计时器、离场中同 id 复出保留原槽位并重新进场。
+- **Locale**：从 `@douyinfe/semi-ui@2.106.0` 重新生成 57 个语言包（ar/hi_IN/ko_KR/tr_TR 43 个已有文案更新、3 个 `imageCrop` 补齐、tr `Pagination.page` 显式空串，并补齐 55 个 locale 的 `selectTime`）；生成器缓存按 tag 隔离。
+
+回归：`flutter test test/*.dart` 3529 passed（[日志](docs/porting_audit/runs/2026-12-25-semi-v2.106.0-tests.log)）。
+
 ### Monaco editor module
 
 - 按维护者决定移除 `EditableDiffEditor` 及其导出、example `editableDiff` 页与相关测试。上游只有 `DiffEditorWidget`（可编辑性由 `readOnly` / `originalEditable` 选项控制），不存在独立的 editable diff 组件；该名字是移植侧自造的。

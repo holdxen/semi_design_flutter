@@ -680,7 +680,9 @@ class _SemiAutoCompleteState extends State<SemiAutoComplete> {
             expanded: _open,
             controlsNodes: _controlsNodeIdentifiers,
             child: SemiInput(
-              value: widget.value != null ? _resolveDisplay(widget.value!) : null,
+              value: widget.value != null
+                  ? _resolveDisplay(widget.value!)
+                  : null,
               controller: _controller,
               focusNode: _focusNode,
               size: widget.size,
