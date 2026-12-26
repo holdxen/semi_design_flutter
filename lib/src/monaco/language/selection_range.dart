@@ -132,6 +132,8 @@ class SelectionRangeService {
       WordSelectionRangeProvider(
         selectSubwords: options.selectSubwords,
         wordPattern: controller.languageConfiguration?.wordPattern,
+        wordPatternFlags:
+            controller.languageConfiguration?.wordPatternFlags ?? '',
       ),
     ];
     if (providers.length == 1) {

@@ -460,17 +460,30 @@ class MonacoOnEnterRule {
     required this.action,
     this.afterText,
     this.previousLineText,
+    this.beforeTextFlags = '',
+    this.afterTextFlags = '',
+    this.previousLineTextFlags = '',
   });
 
   /// Regex source matched against the text before the cursor.
   final String beforeText;
 
+  /// JavaScript `RegExp.prototype.flags` string for [beforeText] (upstream
+  /// `OnEnterRule.beforeText` is a `RegExp`).
+  final String beforeTextFlags;
+
   /// Regex source matched against the text after the cursor. `null` means
   /// "always matches" (upstream's optional `afterText`).
   final String? afterText;
 
+  /// JavaScript `RegExp.prototype.flags` string for [afterText].
+  final String afterTextFlags;
+
   /// Regex source matched against the previous line's content.
   final String? previousLineText;
+
+  /// JavaScript `RegExp.prototype.flags` string for [previousLineText].
+  final String previousLineTextFlags;
 
   /// Action executed when the rule matches.
   final MonacoEnterAction action;
@@ -485,8 +498,11 @@ class MonacoOnEnterRule {
 /// the conditional `notIn`/`beforeText` data), `surroundingPairs`,
 /// `wordPattern`, `indentationRules`, `onEnterRules`, `folding` (mapped to the
 /// port's `foldingRules`) and `autoCloseBefore`. Regexes are source strings,
-/// as everywhere else in the port (Dart has no first-class regex literal);
-/// `folding.markers` also keep their JS `flags` via [FoldingMarkers].
+/// as everywhere else in the port (Dart has no first-class regex literal), and
+/// their JS `flags` are carried next to the source: [wordPatternFlags],
+/// [MonacoOnEnterRule]'s `*Flags`, [IndentationRules]'s `*Flags`,
+/// [CharacterPair.beforeTextFlags] and [FoldingMarkers]'s
+/// `startFlags`/`endFlags`.
 ///
 /// Upstream's TypeScript `LanguageConfiguration` is generally obtained by
 /// `JSON.parse`-ing a `language-configuration.json` (through the extension
@@ -498,10 +514,10 @@ class MonacoOnEnterRule {
 ///
 /// Port limitations (documented on the fields below): `colorizedBracketPairs`
 /// and the deprecated `__electricCharacterSupport` have no port model and are
-/// ignored; `lineComment.noIndent`, regex flags for the fields without a flag
-/// slot (`wordPattern`, `indentationRules`, `onEnterRules`, `beforeText`) and
-/// `autoClosingPairs[].notIn`/`beforeText` consumption are not wired into the
-/// editing controllers yet (`folding.markers` flags are preserved).
+/// ignored, and `lineComment.noIndent` is not modelled. `notIn`/`beforeText`
+/// are consumed by the auto-closing helpers (`auto_closing.dart`,
+/// `auto_closing_token_type.dart`, controller `canAutoClosePair`/
+/// `_findAutoClosingPairOpen`).
 ///
 /// Null list fields mean "not declared": the registry composition
 /// (`combineLanguageConfigurations`) then falls back to a lower-priority
@@ -514,6 +530,7 @@ class MonacoLanguageConfiguration {
     this.autoClosingPairs,
     this.surroundingPairs,
     this.wordPattern,
+    this.wordPatternFlags = '',
     this.indentationRules,
     this.onEnterRules,
     this.folding,
@@ -624,9 +641,12 @@ class MonacoLanguageConfiguration {
     }
 
     String? wordPattern;
+    String wordPatternFlags = '';
     final Object? rawWordPattern = json['wordPattern'];
     if (rawWordPattern != null) {
-      wordPattern = _configRegexSource(rawWordPattern, 'wordPattern');
+      final _ConfigRegex pattern = _configRegex(rawWordPattern, 'wordPattern');
+      wordPattern = pattern.pattern;
+      wordPatternFlags = pattern.flags;
     }
 
     IndentationRules? indentationRules;
@@ -636,27 +656,35 @@ class MonacoLanguageConfiguration {
         rawIndentationRules,
         'indentationRules',
       );
+      final _ConfigRegex increaseIndent = _configRegex(
+        map['increaseIndentPattern'],
+        'indentationRules.increaseIndentPattern',
+      );
+      final _ConfigRegex decreaseIndent = _configRegex(
+        map['decreaseIndentPattern'],
+        'indentationRules.decreaseIndentPattern',
+      );
+      final _ConfigRegex? indentNextLine = map['indentNextLinePattern'] == null
+          ? null
+          : _configRegex(
+              map['indentNextLinePattern'],
+              'indentationRules.indentNextLinePattern',
+            );
+      final _ConfigRegex? unIndentedLine = map['unIndentedLinePattern'] == null
+          ? null
+          : _configRegex(
+              map['unIndentedLinePattern'],
+              'indentationRules.unIndentedLinePattern',
+            );
       indentationRules = IndentationRules(
-        increaseIndentPattern: _configRegexSource(
-          map['increaseIndentPattern'],
-          'indentationRules.increaseIndentPattern',
-        ),
-        decreaseIndentPattern: _configRegexSource(
-          map['decreaseIndentPattern'],
-          'indentationRules.decreaseIndentPattern',
-        ),
-        indentNextLinePattern: map['indentNextLinePattern'] == null
-            ? null
-            : _configRegexSource(
-                map['indentNextLinePattern'],
-                'indentationRules.indentNextLinePattern',
-              ),
-        unIndentedLinePattern: map['unIndentedLinePattern'] == null
-            ? null
-            : _configRegexSource(
-                map['unIndentedLinePattern'],
-                'indentationRules.unIndentedLinePattern',
-              ),
+        increaseIndentPattern: increaseIndent.pattern,
+        increaseIndentFlags: increaseIndent.flags,
+        decreaseIndentPattern: decreaseIndent.pattern,
+        decreaseIndentFlags: decreaseIndent.flags,
+        indentNextLinePattern: indentNextLine?.pattern,
+        indentNextLineFlags: indentNextLine?.flags ?? '',
+        unIndentedLinePattern: unIndentedLine?.pattern,
+        unIndentedLineFlags: unIndentedLine?.flags ?? '',
       );
     }
 
@@ -726,6 +754,7 @@ class MonacoLanguageConfiguration {
       autoClosingPairs: autoClosingPairs,
       surroundingPairs: surroundingPairs,
       wordPattern: wordPattern,
+      wordPatternFlags: wordPatternFlags,
       indentationRules: indentationRules,
       onEnterRules: onEnterRules,
       folding: folding,
@@ -755,6 +784,10 @@ class MonacoLanguageConfiguration {
   /// Upstream `LanguageConfiguration.wordPattern`: regex source used for
   /// word-based commands, smart select, linked editing and in-place replace.
   final String? wordPattern;
+
+  /// JavaScript `RegExp.prototype.flags` string for [wordPattern] (upstream
+  /// `LanguageConfiguration.wordPattern` is a `RegExp`).
+  final String wordPatternFlags;
 
   /// Upstream `LanguageConfiguration.indentationRules`.
   final IndentationRules? indentationRules;
@@ -787,6 +820,7 @@ class MonacoLanguageConfiguration {
     autoClosingPairs: autoClosingPairs,
     surroundingPairs: surroundingPairs,
     wordPattern: wordPattern,
+    wordPatternFlags: wordPatternFlags,
     indentationRules: indentationRules,
     onEnterRules: onEnterRules == null
         ? null
@@ -794,8 +828,11 @@ class MonacoLanguageConfiguration {
             for (final MonacoOnEnterRule rule in onEnterRules!)
               OnEnterRule(
                 afterPattern: rule.beforeText,
+                afterPatternFlags: rule.beforeTextFlags,
                 beforePattern: rule.afterText ?? '',
+                beforePatternFlags: rule.afterTextFlags,
                 previousLineText: rule.previousLineText,
+                previousLineFlags: rule.previousLineTextFlags,
                 appendText: rule.action.appendText,
                 removeText: rule.action.removeText,
                 action: _onEnterActionFor(rule.action.indentAction),
@@ -842,8 +879,9 @@ typedef _ConfigRegex = ({String pattern, String flags});
 
 /// Parses an upstream `RegExp | { pattern: string; flags?: string }` JSON
 /// value. Invalid shapes throw [FormatException]; flag validity is checked by
-/// the folding scanner when the regex is compiled (the port accepts arbitrary
-/// regex sources and only consumes flags where it models them).
+/// consumers when the regex is compiled (the port accepts arbitrary regex
+/// sources without compiling them at parse time, and invalid flags/sources
+/// make the configured pattern "never match" in the editing helpers).
 _ConfigRegex _configRegex(Object? value, String path) {
   if (value is String) return (pattern: value, flags: '');
   if (value is Map) {
@@ -861,15 +899,6 @@ _ConfigRegex _configRegex(Object? value, String path) {
     '${value.runtimeType}',
   );
 }
-
-/// Parses an upstream regex value into the port's regex-source string.
-///
-/// This is used for the fields whose port model has no flag slot
-/// (`wordPattern`, `indentationRules`, `onEnterRules`, `beforeText`): a valid
-/// `flags` string is accepted but not preserved. `folding.markers` uses
-/// [_configRegex] directly so `startFlags`/`endFlags` reach the scanner.
-String _configRegexSource(Object? value, String path) =>
-    _configRegex(value, path).pattern;
 
 CharacterPair _configCharacterPair(Object? value, String path) {
   if (value is List) {
@@ -909,14 +938,15 @@ CharacterPair _configAutoClosingPair(Object? value, String path) {
       ];
     }
     final Object? rawBeforeText = value['beforeText'];
-    final String? beforeText = rawBeforeText == null
+    final _ConfigRegex? beforeText = rawBeforeText == null
         ? null
-        : _configRegexSource(rawBeforeText, '$path.beforeText');
+        : _configRegex(rawBeforeText, '$path.beforeText');
     return CharacterPair(
       open,
       close,
       notIn: notIn,
-      beforeText: beforeText,
+      beforeText: beforeText?.pattern,
+      beforeTextFlags: beforeText?.flags ?? '',
     );
   }
   return _configCharacterPair(value, path);
@@ -924,17 +954,23 @@ CharacterPair _configAutoClosingPair(Object? value, String path) {
 
 MonacoOnEnterRule _configOnEnterRule(Object? value, String path) {
   final Map<Object?, Object?> map = _configMap(value, path);
+  final _ConfigRegex beforeText = _configRegex(
+    map['beforeText'],
+    '$path.beforeText',
+  );
+  final _ConfigRegex? afterText = map['afterText'] == null
+      ? null
+      : _configRegex(map['afterText'], '$path.afterText');
+  final _ConfigRegex? previousLineText = map['previousLineText'] == null
+      ? null
+      : _configRegex(map['previousLineText'], '$path.previousLineText');
   return MonacoOnEnterRule(
-    beforeText: _configRegexSource(map['beforeText'], '$path.beforeText'),
-    afterText: map['afterText'] == null
-        ? null
-        : _configRegexSource(map['afterText'], '$path.afterText'),
-    previousLineText: map['previousLineText'] == null
-        ? null
-        : _configRegexSource(
-            map['previousLineText'],
-            '$path.previousLineText',
-          ),
+    beforeText: beforeText.pattern,
+    beforeTextFlags: beforeText.flags,
+    afterText: afterText?.pattern,
+    afterTextFlags: afterText?.flags ?? '',
+    previousLineText: previousLineText?.pattern,
+    previousLineTextFlags: previousLineText?.flags ?? '',
     action: _configEnterAction(map['action'], '$path.action'),
   );
 }
@@ -1821,14 +1857,18 @@ class MonacoLanguageRegistry {
   /// singleton; the port keeps that effective global default while accepting
   /// an explicit registry through the constructor for isolated tests/hosts.
   ///
-  /// Port limitations (tracked gaps): `lineComment.noIndent`, regex flags,
-  /// `colorizedBracketPairs` and `__electricCharacterSupport` are not modeled;
-  /// `autoCloseBefore` and `autoClosingPairs[].notIn`/`beforeText` are stored
-  /// and composed but the auto-closing helper does not consume them yet. The
-  /// registration goes through the registry directly (upstream calls
-  /// `ILanguageConfigurationService.register`, which delegates to the same
-  /// registry); controllers still subscribe to the registry rather than the
-  /// wave125 service layer.
+  /// Port limitations (tracked gaps): `lineComment.noIndent`,
+  /// `colorizedBracketPairs` and `__electricCharacterSupport` are not modeled.
+  /// Regex `{pattern, flags}` objects are preserved for `wordPattern`,
+  /// `indentationRules`, `onEnterRules`, `folding.markers` and
+  /// `autoClosingPairs[].beforeText`, and the editing consumers compile them
+  /// with those flags (`i`/`m`/`s`/`u`/`v`; sticky `y` where a single test is
+  /// used; `g`/`d` have no per-call effect). `autoCloseBefore`,
+  /// `autoClosingPairs[].notIn` and `beforeText` are consumed by the
+  /// auto-closing helpers. The registration goes through the registry directly
+  /// (upstream calls `ILanguageConfigurationService.register`, which delegates
+  /// to the same registry); controllers still subscribe to the registry rather
+  /// than the wave125 service layer.
   MonacoSubscription setLanguageConfiguration(
     String languageId,
     Object configuration,

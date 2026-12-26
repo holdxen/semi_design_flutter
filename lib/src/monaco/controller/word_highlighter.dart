@@ -275,6 +275,8 @@ class WordHighlighter {
         _controller.model,
         selection.getPosition(),
         wordPattern: _controller.languageConfiguration?.wordPattern,
+        wordPatternFlags:
+            _controller.languageConfiguration?.wordPatternFlags ?? '',
       );
       if (word != null) {
         final String lineContent = _controller.model.getLineContent(
@@ -407,6 +409,7 @@ class WordHighlighter {
       model,
       Position(selection.startLineNumber, selection.startColumn),
       wordPattern: configuration?.wordPattern,
+      wordPatternFlags: configuration?.wordPatternFlags ?? '',
     );
     // The selection must be inside the word (or surround one word at most).
     final bool valid =

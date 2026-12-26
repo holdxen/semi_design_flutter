@@ -22,6 +22,15 @@ import '../codicon/codicon_widget.dart';
 /// Hidden=2, Visible=3.
 enum ScrollbarVisibility { auto, hidden, visible }
 
+/// 1:1: `editor.scrollbar.verticalScrollbarSize` default (`editorOptions.ts`):
+/// the cross-axis thickness of a vertical scrollbar track.
+const double kDefaultVerticalScrollbarSize = 14;
+
+/// 1:1: `editor.scrollbar.horizontalScrollbarSize` default
+/// (`editorOptions.ts`): the cross-axis thickness of a horizontal scrollbar
+/// track.
+const double kDefaultHorizontalScrollbarSize = 12;
+
 /// Parses the `editor.scrollbar.vertical` / `.horizontal` value.
 ///
 /// Upstream accepts the strings `'auto' | 'visible' | 'hidden'`
@@ -78,6 +87,7 @@ class EditorScrollbar extends StatefulWidget {
     required this.thumbColor,
     required this.thumbHoverColor,
     this.thumbActiveColor,
+    this.arrowColor,
     required this.onScrollTo,
     this.thickness = 14,
     this.sliderThickness,
@@ -119,6 +129,17 @@ class EditorScrollbar extends StatefulWidget {
 
   /// Thumb color while dragging; falls back to [thumbHoverColor].
   final Color? thumbActiveColor;
+
+  /// Colour of the two end-arrow glyphs when [hasArrows] is on.
+  ///
+  /// 1:1: `ScrollbarArrow`'s `.scra` codicon has no colour rule of its own
+  /// (`base/browser/ui/scrollbar/media/scrollbars.css` only sets the cursor and
+  /// font size); it inherits the editor's text colour from
+  /// `.monaco-editor { color: var(--vscode-editor-foreground) }`
+  /// (`codeEditor/editor.css`). The thumb's `scrollbarSlider.*` colours
+  /// therefore never apply to the arrows. Falls back to [thumbColor] when
+  /// `null` (direct constructions that predate the separate colour).
+  final Color? arrowColor;
 
   /// Called with the absolute offset the editor should scroll to.
   final ValueChanged<double> onScrollTo;
@@ -444,7 +465,7 @@ class _EditorScrollbarState extends State<EditorScrollbar> {
       child: CodiconIcon.byName(
         name,
         size: arrowImgSize,
-        color: widget.thumbColor,
+        color: widget.arrowColor ?? widget.thumbColor,
       ),
     );
     if (_horizontal) {

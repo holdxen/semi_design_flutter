@@ -117,42 +117,63 @@ class ReindentEdit {
 /// (`_matchesPattern` in the controller and `_matches` in
 /// `move_lines_indent.dart`). Upstream patterns are JavaScript regexes; this
 /// keeps a malformed language configuration from crashing an editing command.
+///
+/// Each pattern is compiled with its JavaScript flags
+/// (`IndentationRules.*Flags`) through the shared [compileLanguageRegex]
+/// mapping; sticky `y` requires the match at index 0.
 class IndentRulesSupport {
   IndentRulesSupport(IndentationRules rules)
-    : _increaseIndentPattern = _compileOrNull(rules.increaseIndentPattern),
-      _decreaseIndentPattern = _compileOrNull(rules.decreaseIndentPattern),
-      _indentNextLinePattern = _compileOrNull(rules.indentNextLinePattern),
-      _unIndentedLinePattern = _compileOrNull(rules.unIndentedLinePattern);
+    : _increaseIndentPattern = _compileOrNull(
+        rules.increaseIndentPattern,
+        rules.increaseIndentFlags,
+      ),
+      _decreaseIndentPattern = _compileOrNull(
+        rules.decreaseIndentPattern,
+        rules.decreaseIndentFlags,
+      ),
+      _indentNextLinePattern = _compileOrNull(
+        rules.indentNextLinePattern,
+        rules.indentNextLineFlags,
+      ),
+      _unIndentedLinePattern = _compileOrNull(
+        rules.unIndentedLinePattern,
+        rules.unIndentedLineFlags,
+      );
 
-  static RegExp? _compileOrNull(String? pattern) {
+  static ({RegExp regex, bool sticky})? _compileOrNull(
+    String? pattern,
+    String flags,
+  ) {
     if (pattern == null || pattern.isEmpty) return null;
-    try {
-      return RegExp(pattern);
-    } on FormatException {
-      return null;
-    }
+    final RegExp? regex = compileLanguageRegex(pattern, flags);
+    if (regex == null) return null;
+    return (regex: regex, sticky: flags.contains('y'));
   }
 
-  final RegExp? _increaseIndentPattern;
-  final RegExp? _decreaseIndentPattern;
-  final RegExp? _indentNextLinePattern;
-  final RegExp? _unIndentedLinePattern;
+  final ({RegExp regex, bool sticky})? _increaseIndentPattern;
+  final ({RegExp regex, bool sticky})? _decreaseIndentPattern;
+  final ({RegExp regex, bool sticky})? _indentNextLinePattern;
+  final ({RegExp regex, bool sticky})? _unIndentedLinePattern;
+
+  static bool _hasMatch(({RegExp regex, bool sticky})? pattern, String text) {
+    if (pattern == null) return false;
+    final RegExpMatch? match = pattern.regex.firstMatch(text);
+    if (match == null) return false;
+    return !pattern.sticky || match.start == 0;
+  }
 
   /// 1:1: `shouldIncrease(text)`.
-  bool shouldIncrease(String text) =>
-      _increaseIndentPattern?.hasMatch(text) ?? false;
+  bool shouldIncrease(String text) => _hasMatch(_increaseIndentPattern, text);
 
   /// 1:1: `shouldDecrease(text)`.
-  bool shouldDecrease(String text) =>
-      _decreaseIndentPattern?.hasMatch(text) ?? false;
+  bool shouldDecrease(String text) => _hasMatch(_decreaseIndentPattern, text);
 
   /// 1:1: `shouldIndentNextLine(text)`.
   bool shouldIndentNextLine(String text) =>
-      _indentNextLinePattern?.hasMatch(text) ?? false;
+      _hasMatch(_indentNextLinePattern, text);
 
   /// 1:1: `shouldIgnore(text)` — the line matches `unIndentedLinePattern`.
-  bool shouldIgnore(String text) =>
-      _unIndentedLinePattern?.hasMatch(text) ?? false;
+  bool shouldIgnore(String text) => _hasMatch(_unIndentedLinePattern, text);
 
   /// 1:1: `getIndentMetadata(text)`.
   int getIndentMetadata(String text) {

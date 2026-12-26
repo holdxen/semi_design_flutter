@@ -350,6 +350,8 @@ class SnippetContextVariableResolver
           ctx.model,
           selection.getPosition(),
           wordPattern: ctx.controller.languageConfiguration?.wordPattern,
+          wordPatternFlags:
+              ctx.controller.languageConfiguration?.wordPatternFlags ?? '',
         );
         return word?.word;
       case 'TM_LINE_INDEX':
@@ -7092,20 +7094,16 @@ class _MonacoEditorController implements MonacoEditorController {
     return content.substring(0, end);
   }
 
-  bool _matchesPattern(String? pattern, String text) {
+  bool _matchesPattern(String? pattern, String text, [String flags = '']) {
     if (pattern == null || pattern.isEmpty) return false;
-    try {
-      return RegExp(pattern).hasMatch(text);
-    } on FormatException {
-      return false;
-    }
+    return languageRegexHasMatch(pattern, text, flags);
   }
 
   /// OnEnterRule patterns are optional upstream; an unset/empty pattern
   /// matches everything (the old `new RegExp('')` behavior).
-  bool _matchesRulePattern(String? pattern, String text) {
+  bool _matchesRulePattern(String? pattern, String text, [String flags = '']) {
     if (pattern == null || pattern.isEmpty) return true;
-    return _matchesPattern(pattern, text);
+    return _matchesPattern(pattern, text, flags);
   }
 
   String _unshiftIndent(String indentation) {
@@ -7154,10 +7152,15 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     final String textAround = beforeLine + afterLine;
     final String textAroundWithCharacter = beforeLine + inserted + afterLine;
-    if (_matchesPattern(rules.decreaseIndentPattern, textAround) ||
+    if (_matchesPattern(
+          rules.decreaseIndentPattern,
+          textAround,
+          rules.decreaseIndentFlags,
+        ) ||
         !_matchesPattern(
           rules.decreaseIndentPattern,
           textAroundWithCharacter,
+          rules.decreaseIndentFlags,
         )) {
       return null;
     }
@@ -7189,10 +7192,18 @@ class _MonacoEditorController implements MonacoEditorController {
       if (content.trim().isEmpty) continue;
       final String leading = _leadingWhitespace(content);
       if (rules != null) {
-        if (_matchesPattern(rules.increaseIndentPattern, content)) {
+        if (_matchesPattern(
+          rules.increaseIndentPattern,
+          content,
+          rules.increaseIndentFlags,
+        )) {
           return (indent: leading + indentUnit, actionIndent: true);
         }
-        if (_matchesPattern(rules.decreaseIndentPattern, content)) {
+        if (_matchesPattern(
+          rules.decreaseIndentPattern,
+          content,
+          rules.decreaseIndentFlags,
+        )) {
           return (indent: leading, actionIndent: false);
         }
         return (indent: leading, actionIndent: false);
@@ -7227,10 +7238,18 @@ class _MonacoEditorController implements MonacoEditorController {
       if (content.trim().isEmpty) continue;
       final String leading = _leadingWhitespace(content);
       if (rules != null) {
-        if (_matchesPattern(rules.increaseIndentPattern, content)) {
+        if (_matchesPattern(
+          rules.increaseIndentPattern,
+          content,
+          rules.increaseIndentFlags,
+        )) {
           return leading + indentUnit;
         }
-        if (_matchesPattern(rules.decreaseIndentPattern, content)) {
+        if (_matchesPattern(
+          rules.decreaseIndentPattern,
+          content,
+          rules.decreaseIndentFlags,
+        )) {
           return _unshiftIndent(leading);
         }
       }
@@ -7299,11 +7318,14 @@ class _MonacoEditorController implements MonacoEditorController {
       primary.endColumn,
     );
     final String? wordPattern = languageConfiguration?.wordPattern;
+    final String wordPatternFlags =
+        languageConfiguration?.wordPatternFlags ?? '';
     final InplaceReplaceSupportResult? result = navigateValueSetAtPosition(
       model: _document,
       range: selectionRange,
       up: up,
       wordPattern: wordPattern,
+      wordPatternFlags: wordPatternFlags,
     );
     if (result == null || result.value.isEmpty) return false;
 
@@ -7538,10 +7560,26 @@ class _MonacoEditorController implements MonacoEditorController {
       if (advancedOrFull) {
         for (final OnEnterRule rule
             in config?.onEnterRules ?? const <OnEnterRule>[]) {
-          if (!_matchesRulePattern(rule.afterPattern, before)) continue;
-          if (!_matchesRulePattern(rule.beforePattern, after)) continue;
+          if (!_matchesRulePattern(
+            rule.afterPattern,
+            before,
+            rule.afterPatternFlags,
+          )) {
+            continue;
+          }
+          if (!_matchesRulePattern(
+            rule.beforePattern,
+            after,
+            rule.beforePatternFlags,
+          )) {
+            continue;
+          }
           if (rule.previousLineText != null &&
-              !_matchesRulePattern(rule.previousLineText, previousLineText)) {
+              !_matchesRulePattern(
+                rule.previousLineText,
+                previousLineText,
+                rule.previousLineFlags,
+              )) {
             continue;
           }
           action = rule.action;
@@ -7636,14 +7674,26 @@ class _MonacoEditorController implements MonacoEditorController {
       } else if (autoIndent == MonacoAutoIndent.full) {
         final IndentationRules? rules = config?.indentationRules;
         if (rules != null &&
-            _matchesPattern(rules.increaseIndentPattern, before)) {
+            _matchesPattern(
+              rules.increaseIndentPattern,
+              before,
+              rules.increaseIndentFlags,
+            )) {
           nextIndent = currentIndent + indentUnit;
         } else if (rules != null &&
             after.trim().isNotEmpty &&
-            _matchesPattern(rules.decreaseIndentPattern, after)) {
+            _matchesPattern(
+              rules.decreaseIndentPattern,
+              after,
+              rules.decreaseIndentFlags,
+            )) {
           nextIndent = currentIndent;
         } else if (rules != null &&
-            _matchesPattern(rules.increaseIndentPattern, lineContent)) {
+            _matchesPattern(
+              rules.increaseIndentPattern,
+              lineContent,
+              rules.increaseIndentFlags,
+            )) {
           nextIndent = currentIndent + indentUnit;
         }
         inserted = eol + nextIndent;

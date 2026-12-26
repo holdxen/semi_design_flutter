@@ -148,10 +148,17 @@ ReferenceLocation _ref(String uri, int line, int column, int endColumn) =>
     ReferenceLocation(uri: uri, range: Range(line, column, line, endColumn));
 
 /// Attaches [document] as the resolved preview for every reference in [model].
-void _attachPreview(ReferencesModel model, Document document) {
+void _attachPreview(
+  ReferencesModel model,
+  Document document, {
+  String? languageId,
+}) {
   for (final FileReferences group in model.groups) {
     for (final OneReference child in group.children) {
-      group.setPreview(child.uri, FilePreview(document));
+      group.setPreview(
+        child.uri,
+        FilePreview(document, languageId: languageId),
+      );
     }
   }
 }
@@ -511,6 +518,120 @@ void main() {
       expect(
         _run(tester, reference, '"key"').style?.backgroundColor,
         _matchHighlight,
+      );
+    },
+  );
+
+  testWidgets(
+    'the resolved FilePreview.languageId carries the target document language '
+    'and takes precedence over the resolver and the current language',
+    (WidgetTester tester) async {
+      final _GrammarFixture fixture = _jsonFixture();
+      final Document document = Document.create(
+        '{"key": "value", "num": 12, "flag": true}',
+      );
+      ReferencesModel newModel(String? languageId) {
+        final ReferencesModel model = ReferencesModel(<ReferenceLocation>[
+          _ref('file:///a.json', 1, 2, 7),
+        ], 'References');
+        addTearDown(model.dispose);
+        _attachPreview(model, document, languageId: languageId);
+        return model;
+      }
+
+      Future<OneReference> mount(
+        ReferencesModel model, {
+        String? previewLanguageId,
+        ReferencePeekPreviewLanguageResolver? resolver,
+      }) async {
+        final OneReference reference = model.references.single;
+        final ReferencePeekController controller = ReferencePeekController(
+          model: model,
+          selected: reference,
+        );
+        addTearDown(controller.dispose);
+        await _pump(
+          tester,
+          controller,
+          previewHighlighter: fixture.highlighter(),
+          previewLanguageId: previewLanguageId,
+          previewLanguageResolver: resolver,
+        );
+        return reference;
+      }
+
+      // Target language attached to the FilePreview (`FilePreview.languageId`
+      // / `ReferencePreview.languageId`, port additions mirroring upstream's
+      // `model.getLanguageId()` on the previewed `ITextModel`).
+      final ReferencesModel plaintext = newModel('plaintext');
+      OneReference reference = await mount(
+        plaintext,
+        previewLanguageId: 'json',
+      );
+      expect(
+        _runs(tester, reference).where((TextSpan r) => r.style?.color != null),
+        isEmpty,
+        reason: 'the target document is plaintext: no token colours',
+      );
+      // Without a target language the renderer falls back to the current
+      // editor language (the pre-existing resolver-less behaviour).
+      final ReferencesModel unknown = newModel(null);
+      reference = await mount(unknown, previewLanguageId: 'json');
+      expect(_run(tester, reference, '"value"').style?.color, _stringToken);
+
+      // FilePreview.languageId wins over previewLanguageResolver, in both
+      // directions: a markdown target stays plain even if the resolver claims
+      // json, and a json target is coloured even if the resolver claims
+      // markdown.
+      final ReferencesModel markdown = newModel('markdown');
+      reference = await mount(
+        markdown,
+        previewLanguageId: 'json',
+        resolver: (OneReference _) => 'json',
+      );
+      expect(
+        _runs(tester, reference).where((TextSpan r) => r.style?.color != null),
+        isEmpty,
+      );
+      final ReferencesModel typedJson = newModel('json');
+      reference = await mount(
+        typedJson,
+        previewLanguageId: 'json',
+        resolver: (OneReference _) => 'markdown',
+      );
+      expect(_run(tester, reference, '"value"').style?.color, _stringToken);
+
+      // An empty FilePreview.languageId is "unknown": it falls through to the
+      // resolver, and when that is unknown too, to the current language.
+      final ReferencesModel empty = newModel('');
+      reference = await mount(
+        empty,
+        previewLanguageId: 'json',
+        resolver: (OneReference _) => 'markdown',
+      );
+      expect(
+        _runs(tester, reference).where((TextSpan r) => r.style?.color != null),
+        isEmpty,
+      );
+      final ReferencesModel emptyAgain = newModel('');
+      reference = await mount(
+        emptyAgain,
+        previewLanguageId: 'json',
+        resolver: (OneReference _) => '',
+      );
+      expect(_run(tester, reference, '"value"').style?.color, _stringToken);
+
+      // A highlighter without a declared grammar language (`previewLanguageId`
+      // null) is applied to any non-plaintext target: the FilePreview language
+      // is what keeps plaintext previews plain.
+      final ReferencesModel noDeclaredGrammar = newModel('json');
+      reference = await mount(noDeclaredGrammar);
+      expect(_run(tester, reference, '"value"').style?.color, _stringToken);
+      final ReferencesModel noDeclaredGrammarPlain = newModel('plaintext');
+      reference = await mount(noDeclaredGrammarPlain);
+      expect(
+        _runs(tester, reference).where((TextSpan r) => r.style?.color != null),
+        isEmpty,
       );
     },
   );

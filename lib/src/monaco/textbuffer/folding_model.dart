@@ -526,6 +526,7 @@ class FoldingModel {
     final List<String> ids = _document.deltaDecorations(
       const <String>[],
       specs,
+      ownerId,
     );
     _decorationIds = List<String>.unmodifiable(ids);
 
@@ -538,6 +539,78 @@ class FoldingModel {
       final FoldingRegionKind? kind = region.kind;
       if (kind != null) _kinds[ids[i]] = kind;
     }
+  }
+
+  /// Upstream `FoldingModel.updatePost` (`foldingModel.ts:138-159`): installs
+  /// [regions] as the model's complete region set, without merging them
+  /// against the current ranges.
+  ///
+  /// This is the fresh-install half of `FoldingModel.update`; [setRegions]
+  /// runs the merge and calls the same private install, while callers that
+  /// already merged (the explicit host list after `sanitizeFoldingRanges`,
+  /// [addManualRanges], `removeManualRanges`) install the result here.
+  ///
+  /// Inputs are normalized defensively: a stale range is clamped to the
+  /// document (a decoration range must stay legal), non-foldable entries and
+  /// duplicate start lines are dropped (outer first, like `sanitizeRanges`).
+  /// A same-level crossing is kept: `sanitizeRanges` can produce one and only
+  /// [setRegions]' merge rejects crossings.
+  void updatePost(Iterable<FoldingRegion> regions) {
+    final int lineCount = _document.getLineCount();
+    final List<FoldingRegion> normalized = <FoldingRegion>[];
+    for (final FoldingRegion region in regions) {
+      final FoldingRegion? clamped = _clampIncomingRegion(region, lineCount);
+      if (clamped != null && clamped.isFoldable) normalized.add(clamped);
+    }
+    normalized.sort((FoldingRegion a, FoldingRegion b) {
+      final int byStart = a.startLine.compareTo(b.startLine);
+      if (byStart != 0) return byStart;
+      return b.endLine.compareTo(a.endLine);
+    });
+    final List<FoldingRegion> out = <FoldingRegion>[];
+    int prevStartLine = 0;
+    for (final FoldingRegion region in normalized) {
+      if (region.startLine <= prevStartLine) continue;
+      out.add(region);
+      prevStartLine = region.startLine;
+    }
+    _installRegions(out);
+  }
+
+  /// Adds user-defined (manual) fold ranges on top of the current regions:
+  /// upstream `FoldRangeFromSelectionAction` (`folding.ts:1124-1168`) and the
+  /// host explicit list's manual ranges.
+  ///
+  /// The new ranges are list B of `sanitizeAndMerge` (the current regions are
+  /// list A), so a user-defined range wins an equal start and a provider
+  /// range it crosses past, while a manual range contained in a provider
+  /// range keeps both. Entries outside the document or not foldable are
+  /// dropped by the merge. The installed ranges are always
+  /// [FoldingRegionSource.userDefined].
+  void addManualRanges(Iterable<FoldingRegion> manualRanges) {
+    final int lineCount = _document.getLineCount();
+    final List<FoldingRegion> manual = <FoldingRegion>[];
+    for (final FoldingRegion region in manualRanges) {
+      if (!region.isFoldable) continue;
+      if (region.startLine < 1 || region.endLine > lineCount) continue;
+      manual.add(
+        region.source == FoldingRegionSource.userDefined
+            ? region
+            : region.copyWith(source: FoldingRegionSource.userDefined),
+      );
+    }
+    if (manual.isEmpty) return;
+    manual.sort((FoldingRegion a, FoldingRegion b) {
+      final int byStart = a.startLine.compareTo(b.startLine);
+      if (byStart != 0) return byStart;
+      return b.endLine.compareTo(a.endLine);
+    });
+    final List<FoldingRegion> merged = sanitizeAndMergeFoldingRegions(
+      regions(),
+      manual,
+      maxLineNumber: lineCount,
+    );
+    _installRegions(merged);
   }
 
   /// Collapse-state memento for persistence: upstream `getMemento`

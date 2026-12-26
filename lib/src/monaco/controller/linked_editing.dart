@@ -655,6 +655,13 @@ class LinkedEditingSession {
     final LanguageConfiguration? configuration =
         _controller.languageConfiguration;
     final String? pattern = configuration?.wordPattern;
+    // `ensureValidWordDefinition` keeps every flag of a global wordPattern and
+    // rebuilds a non-global one with `g` + `i`/`m`/`u` only; invalid flags
+    // behave like an absent configured pattern (upstream `_parseRegex` drops
+    // the regex and the default word definition applies).
+    final String? flags = wordPatternRegexFlags(
+      configuration?.wordPatternFlags ?? '',
+    );
     // Upstream `ResolvedLanguageConfiguration`
     // (`languageConfigurationRegistry.ts:382`): `wordDefinition =
     // underlyingConfig.wordPattern || DEFAULT_WORD_REGEXP`; `getWordDefinition`
@@ -662,11 +669,11 @@ class LinkedEditingSession {
     // explicit pattern — or with no configuration registered at all —
     // therefore validates against the default word definition, not against
     // "no restriction".
-    if (pattern == null || pattern.isEmpty) {
+    if (pattern == null || pattern.isEmpty || flags == null) {
       return compileLinkedEditingWordPattern(defaultWordPattern) ??
           RegExp(defaultWordPattern);
     }
-    return compileLinkedEditingWordPattern(pattern);
+    return compileLinkedEditingWordPattern(pattern, flags: flags);
   }
 
   void _scheduleUpdate() {

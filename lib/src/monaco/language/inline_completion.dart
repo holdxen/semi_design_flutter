@@ -14,6 +14,8 @@ import '../textbuffer/piece_tree_types.dart' show EndOfLinePreference;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'document_highlight.dart' show defaultWordPattern;
+import 'language_configuration.dart'
+    show compileLanguageRegex, wordPatternRegexFlags;
 import 'language_features.dart';
 
 /// The exclusive end index into an inline suggestion's ghost text that one
@@ -30,11 +32,22 @@ import 'language_features.dart';
 ///
 /// [wordPattern] is the language configuration's `wordPattern` (upstream reads
 /// `getLanguageConfiguration(langId).wordDefinition`); upstream's default word
-/// definition is used when the language declares none.
-int inlineCompletionNextWordEnd(String text, {String? wordPattern}) {
-  final RegExp wordRegExp = _wordRegExpFor(wordPattern);
+/// definition is used when the language declares none. [wordPatternFlags] is
+/// the configured regex's JavaScript flag string; upstream
+/// `InlineCompletionsModel.acceptNextWord` rebuilds the regex from
+/// `wordDefinition` (an `ensureValidWordDefinition` result) with the `g` flag
+/// removed.
+int inlineCompletionNextWordEnd(
+  String text, {
+  String? wordPattern,
+  String wordPatternFlags = '',
+}) {
+  final ({RegExp pattern, bool sticky}) wordDefinition = _wordDefinitionFor(
+    wordPattern,
+    wordPatternFlags,
+  );
 
-  final RegExpMatch? m1 = wordRegExp.firstMatch(text);
+  final RegExpMatch? m1 = _firstMatch(wordDefinition, text);
   int acceptUntilIndexExclusive;
   if (m1 != null) {
     if (m1.start == 0) {
@@ -53,17 +66,38 @@ int inlineCompletionNextWordEnd(String text, {String? wordPattern}) {
   return acceptUntilIndexExclusive;
 }
 
-/// The word definition [inlineCompletionNextWordEnd] matches with.
-RegExp _wordRegExpFor(String? wordPattern) {
-  try {
-    return RegExp(
-      wordPattern == null || wordPattern.isEmpty
-          ? defaultWordPattern
-          : wordPattern,
-    );
-  } on FormatException {
-    return RegExp(defaultWordPattern);
+/// The word definition [inlineCompletionNextWordEnd] matches with: upstream
+/// `config.wordDefinition` (`getWordDefinition()` ->
+/// `ensureValidWordDefinition`) with `g` removed
+/// (`inlineCompletionsModel.ts:1024`), falling back to the port's default word
+/// definition for an absent or invalid configured pattern.
+({RegExp pattern, bool sticky}) _wordDefinitionFor(
+  String? wordPattern,
+  String flags,
+) {
+  if (wordPattern != null && wordPattern.isNotEmpty) {
+    // `ensureValidWordDefinition`: non-global patterns keep only i/m/u; then
+    // `acceptNextWord` removes the `g` flag.
+    final String? normalized = wordPatternRegexFlags(flags);
+    if (normalized != null) {
+      final String effective = normalized.replaceAll('g', '');
+      final RegExp? custom = compileLanguageRegex(wordPattern, effective);
+      if (custom != null) {
+        return (pattern: custom, sticky: effective.contains('y'));
+      }
+    }
   }
+  return (pattern: RegExp(defaultWordPattern), sticky: false);
+}
+
+RegExpMatch? _firstMatch(
+  ({RegExp pattern, bool sticky}) wordDefinition,
+  String text,
+) {
+  final RegExpMatch? match = wordDefinition.pattern.firstMatch(text);
+  if (match == null) return null;
+  if (wordDefinition.sticky && match.start != 0) return null;
+  return match;
 }
 
 /// 1:1: `singleTextRemoveCommonPrefix` (`model/singleTextEditHelpers.ts`):

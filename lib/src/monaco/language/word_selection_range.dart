@@ -57,7 +57,11 @@ int _codeUnitAtOrNone(String word, int index) =>
 /// 1:1: `export class WordSelectionRangeProvider implements
 /// SelectionRangeProvider`.
 class WordSelectionRangeProvider implements SelectionRangeProvider {
-  WordSelectionRangeProvider({this.selectSubwords = true, this.wordPattern});
+  WordSelectionRangeProvider({
+    this.selectSubwords = true,
+    this.wordPattern,
+    this.wordPatternFlags = '',
+  });
 
   /// Upstream constructor argument `selectSubwords = true`, wired from the
   /// `smartSelect.selectSubwords` option.
@@ -65,6 +69,18 @@ class WordSelectionRangeProvider implements SelectionRangeProvider {
 
   /// The language's `wordPattern`, or `null` for the default word definition.
   final String? wordPattern;
+
+  /// JavaScript `RegExp.prototype.flags` for [wordPattern]. Ignored when no
+  /// language pattern is declared (the upstream default word definition is
+  /// case-sensitive and has no flags beyond `g`).
+  final String wordPatternFlags;
+
+  /// Flags passed to [getWordAtPosition]: none for the default word
+  /// definition, the configured pattern's flags otherwise.
+  String get _resolvedWordPatternFlags {
+    final String? pattern = wordPattern;
+    return pattern == null || pattern.isEmpty ? '' : wordPatternFlags;
+  }
 
   /// 1:1: `provideSelectionRanges(model, positions)`.
   @override
@@ -98,6 +114,7 @@ class WordSelectionRangeProvider implements SelectionRangeProvider {
       model,
       pos,
       wordPattern: _resolvedWordPattern(wordPattern),
+      wordPatternFlags: _resolvedWordPatternFlags,
     );
     if (obj == null) {
       return;
@@ -161,6 +178,7 @@ class WordSelectionRangeProvider implements SelectionRangeProvider {
       model,
       pos,
       wordPattern: _resolvedWordPattern(wordPattern),
+      wordPatternFlags: _resolvedWordPatternFlags,
     );
     if (word != null) {
       bucket.add(

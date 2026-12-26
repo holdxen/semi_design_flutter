@@ -131,7 +131,11 @@ import '../lines_diff_computer.dart' show MovedText;
 import 'diff_view_model.dart';
 import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
-import '../../editor_view/editor_scrollbar.dart' show ScrollbarVisibility;
+import '../../editor_view/editor_scrollbar.dart'
+    show
+        ScrollbarVisibility,
+        kDefaultVerticalScrollbarSize,
+        kDefaultHorizontalScrollbarSize;
 import '../../editor_view/lib_text_metrics.dart';
 import '../../editor_view/semi_code_view.dart' show SemiCodeTheme;
 import '../../editor_view/syntax_highlighter.dart';
@@ -165,10 +169,19 @@ class SemiDiffEditor extends StatefulWidget {
     this.showScrollbars = true,
     this.verticalScrollbarVisibility = ScrollbarVisibility.auto,
     this.horizontalScrollbarVisibility = ScrollbarVisibility.auto,
+    this.verticalScrollbarSize = kDefaultVerticalScrollbarSize,
+    this.verticalSliderSize,
+    this.horizontalScrollbarSize = kDefaultHorizontalScrollbarSize,
+    this.horizontalSliderSize,
     this.verticalHasArrows = false,
     this.horizontalHasArrows = false,
     this.arrowSize = 11,
     this.scrollByPage = false,
+    this.handleMouseWheel = true,
+    this.alwaysConsumeMouseWheel = true,
+    this.mouseWheelScrollSensitivity = 1,
+    this.fastScrollSensitivity = 5,
+    this.scrollPredominantAxis = true,
     this.showOverviewRuler = true,
     this.renderOverviewRuler,
     this.showEmptyDecorations = true,
@@ -252,6 +265,22 @@ class SemiDiffEditor extends StatefulWidget {
   final ScrollbarVisibility verticalScrollbarVisibility;
   final ScrollbarVisibility horizontalScrollbarVisibility;
 
+  /// 1:1: `editor.scrollbar.verticalScrollbarSize` (default 14), inherited by
+  /// the diff panes' overlay scrollbars (upstream sub-editors use the parent
+  /// editor options).
+  final double verticalScrollbarSize;
+
+  /// 1:1: `editor.scrollbar.verticalSliderSize`; defaults to
+  /// [verticalScrollbarSize] (upstream validator falls back to the track size).
+  final double? verticalSliderSize;
+
+  /// 1:1: `editor.scrollbar.horizontalScrollbarSize` (default 12).
+  final double horizontalScrollbarSize;
+
+  /// 1:1: `editor.scrollbar.horizontalSliderSize`; defaults to
+  /// [horizontalScrollbarSize].
+  final double? horizontalSliderSize;
+
   /// 1:1: `editor.scrollbar.verticalHasArrows` / `horizontalHasArrows`.
   final bool verticalHasArrows;
   final bool horizontalHasArrows;
@@ -261,6 +290,24 @@ class SemiDiffEditor extends StatefulWidget {
 
   /// 1:1: `editor.scrollbar.scrollByPage`.
   final bool scrollByPage;
+
+  /// 1:1: `editor.scrollbar.handleMouseWheel` (default `true`).
+  final bool handleMouseWheel;
+
+  /// 1:1: `editor.scrollbar.alwaysConsumeMouseWheel` (default `true`). When
+  /// false, a wheel that does not change the scroll offset is not consumed and
+  /// an enclosing scrollable can take it.
+  final bool alwaysConsumeMouseWheel;
+
+  /// 1:1: `editor.mouseWheelScrollSensitivity` (default `1`).
+  final double mouseWheelScrollSensitivity;
+
+  /// 1:1: `editor.fastScrollSensitivity` (default `5`), the multiplier used
+  /// while Alt is held.
+  final double fastScrollSensitivity;
+
+  /// 1:1: `editor.scrollPredominantAxis` (default `true`).
+  final bool scrollPredominantAxis;
 
   /// Port-compatibility alias of [renderOverviewRuler].
   ///
@@ -3083,10 +3130,19 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           applyScrollMetrics: !isOriginal,
           verticalScrollbarVisibility: widget.verticalScrollbarVisibility,
           horizontalScrollbarVisibility: widget.horizontalScrollbarVisibility,
+          verticalScrollbarSize: widget.verticalScrollbarSize,
+          verticalSliderSize: widget.verticalSliderSize,
+          horizontalScrollbarSize: widget.horizontalScrollbarSize,
+          horizontalSliderSize: widget.horizontalSliderSize,
           verticalHasArrows: widget.verticalHasArrows,
           horizontalHasArrows: widget.horizontalHasArrows,
           arrowSize: widget.arrowSize,
           scrollByPage: widget.scrollByPage,
+          handleMouseWheel: widget.handleMouseWheel,
+          alwaysConsumeMouseWheel: widget.alwaysConsumeMouseWheel,
+          mouseWheelScrollSensitivity: widget.mouseWheelScrollSensitivity,
+          fastScrollSensitivity: widget.fastScrollSensitivity,
+          scrollPredominantAxis: widget.scrollPredominantAxis,
           renderIndicators: _render.renderIndicators,
           persistentCollapseControl: widget.persistentCollapseControl,
           onExpand: _expand,
@@ -3358,10 +3414,19 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         showScrollbars: widget.showScrollbars,
         verticalScrollbarVisibility: widget.verticalScrollbarVisibility,
         horizontalScrollbarVisibility: widget.horizontalScrollbarVisibility,
+        verticalScrollbarSize: widget.verticalScrollbarSize,
+        verticalSliderSize: widget.verticalSliderSize,
+        horizontalScrollbarSize: widget.horizontalScrollbarSize,
+        horizontalSliderSize: widget.horizontalSliderSize,
         verticalHasArrows: widget.verticalHasArrows,
         horizontalHasArrows: widget.horizontalHasArrows,
         arrowSize: widget.arrowSize,
         scrollByPage: widget.scrollByPage,
+        handleMouseWheel: widget.handleMouseWheel,
+        alwaysConsumeMouseWheel: widget.alwaysConsumeMouseWheel,
+        mouseWheelScrollSensitivity: widget.mouseWheelScrollSensitivity,
+        fastScrollSensitivity: widget.fastScrollSensitivity,
+        scrollPredominantAxis: widget.scrollPredominantAxis,
         renderIndicators: _render.renderIndicators,
         persistentCollapseControl: widget.persistentCollapseControl,
         onExpand: _expand,
@@ -3455,10 +3520,19 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         showScrollbars: widget.showScrollbars,
         verticalScrollbarVisibility: widget.verticalScrollbarVisibility,
         horizontalScrollbarVisibility: widget.horizontalScrollbarVisibility,
+        verticalScrollbarSize: widget.verticalScrollbarSize,
+        verticalSliderSize: widget.verticalSliderSize,
+        horizontalScrollbarSize: widget.horizontalScrollbarSize,
+        horizontalSliderSize: widget.horizontalSliderSize,
         verticalHasArrows: widget.verticalHasArrows,
         horizontalHasArrows: widget.horizontalHasArrows,
         arrowSize: widget.arrowSize,
         scrollByPage: widget.scrollByPage,
+        handleMouseWheel: widget.handleMouseWheel,
+        alwaysConsumeMouseWheel: widget.alwaysConsumeMouseWheel,
+        mouseWheelScrollSensitivity: widget.mouseWheelScrollSensitivity,
+        fastScrollSensitivity: widget.fastScrollSensitivity,
+        scrollPredominantAxis: widget.scrollPredominantAxis,
         renderIndicators: _render.renderIndicators,
         persistentCollapseControl: widget.persistentCollapseControl,
         highlighter: widget.modifiedHighlighter ?? widget.originalHighlighter,

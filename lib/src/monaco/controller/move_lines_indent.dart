@@ -417,9 +417,25 @@ class MoveLinesIndentSupport {
     if (autoIndent.index >= MonacoAutoIndent.advanced.index) {
       for (final OnEnterRule rule
           in configuration?.onEnterRules ?? const <OnEnterRule>[]) {
-        if (!matchesRulePattern(rule.afterPattern, beforeEnterText)) continue;
-        if (!matchesRulePattern(rule.beforePattern, afterEnterText)) continue;
-        if (!matchesRulePattern(rule.previousLineText, previousLineText)) {
+        if (!matchesRulePattern(
+          rule.afterPattern,
+          beforeEnterText,
+          rule.afterPatternFlags,
+        )) {
+          continue;
+        }
+        if (!matchesRulePattern(
+          rule.beforePattern,
+          afterEnterText,
+          rule.beforePatternFlags,
+        )) {
+          continue;
+        }
+        if (!matchesRulePattern(
+          rule.previousLineText,
+          previousLineText,
+          rule.previousLineFlags,
+        )) {
           continue;
         }
         return (
@@ -527,17 +543,29 @@ class MoveLinesIndentSupport {
   // `supports/indentRules.ts`
   // -------------------------------------------------------------------------
 
-  bool _shouldIncrease(String text) =>
-      _matches(_rules?.increaseIndentPattern, text);
+  bool _shouldIncrease(String text) => _matches(
+    _rules?.increaseIndentPattern,
+    text,
+    _rules?.increaseIndentFlags ?? '',
+  );
 
-  bool _shouldDecrease(String text) =>
-      _matches(_rules?.decreaseIndentPattern, text);
+  bool _shouldDecrease(String text) => _matches(
+    _rules?.decreaseIndentPattern,
+    text,
+    _rules?.decreaseIndentFlags ?? '',
+  );
 
-  bool _shouldIndentNextLine(String text) =>
-      _matches(_rules?.indentNextLinePattern, text);
+  bool _shouldIndentNextLine(String text) => _matches(
+    _rules?.indentNextLinePattern,
+    text,
+    _rules?.indentNextLineFlags ?? '',
+  );
 
-  bool _shouldIgnore(String text) =>
-      _matches(_rules?.unIndentedLinePattern, text);
+  bool _shouldIgnore(String text) => _matches(
+    _rules?.unIndentedLinePattern,
+    text,
+    _rules?.unIndentedLineFlags ?? '',
+  );
 
   int _getIndentMetadata(String text) {
     int ret = 0;
@@ -727,20 +755,16 @@ class MoveLinesIndentSupport {
   // Low-level string / indentation helpers
   // -------------------------------------------------------------------------
 
-  bool _matches(String? pattern, String text) {
+  bool _matches(String? pattern, String text, [String flags = '']) {
     if (pattern == null || pattern.isEmpty) return false;
-    try {
-      return RegExp(pattern).hasMatch(text);
-    } on FormatException {
-      return false;
-    }
+    return languageRegexHasMatch(pattern, text, flags);
   }
 
   /// OnEnterRule patterns are optional upstream; an unset/empty pattern
   /// matches everything.
-  bool matchesRulePattern(String? pattern, String text) {
+  bool matchesRulePattern(String? pattern, String text, [String flags = '']) {
     if (pattern == null || pattern.isEmpty) return true;
-    return _matches(pattern, text);
+    return _matches(pattern, text, flags);
   }
 
   static int _lastNonWhitespaceIndex(String value) {
@@ -827,4 +851,3 @@ class MoveLinesIndentSupport {
     return insertSpaces ? ' ' * desiredTabStop : '\t' * indentCount;
   }
 }
-

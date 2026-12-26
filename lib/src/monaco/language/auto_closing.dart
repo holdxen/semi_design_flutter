@@ -42,18 +42,16 @@ const String kAutoCloseBeforeWhitespace = ' \n\t';
 /// 1:1: `isQuote` (`cursorCommon.ts:433-435`): `'`, `"` or `` ` ``.
 bool isQuote(String ch) => ch == "'" || ch == '"' || ch == '`';
 
-final Map<String, RegExp?> _beforeTextPatterns = <String, RegExp?>{};
+final Map<(String, String), RegExp?> _beforeTextPatterns =
+    <(String, String), RegExp?>{};
 
-RegExp? _beforeTextPattern(String source) {
-  return _beforeTextPatterns.putIfAbsent(source, () {
-    try {
-      return RegExp(source);
-    } on FormatException {
-      // The standalone config parser stores regex sources without compiling
-      // them; treat an invalid source as "does not match", the controller's
-      // `_matchesPattern` convention for language-configuration regexes.
-      return null;
-    }
+RegExp? _beforeTextPattern(String source, String flags) {
+  return _beforeTextPatterns.putIfAbsent((source, flags), () {
+    // The standalone config parser stores regex sources without compiling
+    // them; [compileLanguageRegex] returns null for an invalid source or flag
+    // string, which is treated as "does not match" like the controller's
+    // `_matchesPattern` convention for language-configuration regexes.
+    return compileLanguageRegex(source, flags);
   });
 }
 
@@ -63,15 +61,18 @@ RegExp? _beforeTextPattern(String source) {
 /// (`cursorTypeEditOperations.ts:384-390`) passes the line before the caret
 /// plus the typed character. A pair without `beforeText` always matches.
 ///
-/// Upstream regex flags are not preserved by the port's [CharacterPair] (see
-/// `standalone/monaco.dart` `_configRegexSource`), so only the source pattern
-/// is matched here.
+/// The pattern is compiled with [CharacterPair.beforeTextFlags]: `i`, `m`, `s`
+/// and `u`/`v` map onto Dart's options, `g`/`d` are accepted and ignored for a
+/// single test, and sticky `y` requires the match at index 0 (upstream resets
+/// `lastIndex = 0` before `.test`, `languageConfiguration.ts:331-332`).
 bool matchesBeforeText(CharacterPair pair, String text) {
   final String? beforeText = pair.beforeText;
   if (beforeText == null) return true;
-  final RegExp? pattern = _beforeTextPattern(beforeText);
+  final RegExp? pattern = _beforeTextPattern(beforeText, pair.beforeTextFlags);
   if (pattern == null) return false;
-  return pattern.hasMatch(text);
+  final RegExpMatch? match = pattern.firstMatch(text);
+  if (match == null) return false;
+  return !pair.beforeTextFlags.contains('y') || match.start == 0;
 }
 
 /// 1:1: `StandardAutoClosingPairConditional.findNeutralCharacter`

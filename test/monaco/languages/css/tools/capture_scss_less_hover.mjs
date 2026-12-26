@@ -28,7 +28,9 @@
 //                          normally a Selector); CSSHover handles and breaks
 //                          on those first, so selector printing always wins
 //                          (wave151 proven by a full-position sweep of the
-//                          pseudo probes and all 303 captured cases after wave153 added 19 @at-root / selector-level guard probes).
+//                          pseudo probes and all 835 captured cases after
+//                          wave158 added the invalid multi-condition @at-root
+//                          and malformed query sweeps).
 //     SCSS/LESS differ only through the parser AST built by `SCSSParser` /
 //     `LESSParser`: nesting selectors (`&`), placeholders (`%ph`),
 //     interpolation (`#{...}`, `@{...}`), `@at-root` rules, `@extend`
@@ -121,6 +123,19 @@ function at(text, context, needle = '', contextOccurrence = 1, delta = 0) {
   const line = before.split('\n').length;
   const column = offset - before.lastIndexOf('\n');
   return [line, column];
+}
+
+/** Probes at every offset `0..text.length` inclusive, named `p0`..`pN`. The
+ * whole document is the context and its suffix from the offset is the needle
+ * (unique for a single-line document ending in one newline); the last probe
+ * is the position after the trailing newline. */
+function everyOffsetProbes(text) {
+  const probes = [];
+  for (let offset = 0; offset < text.length; offset++) {
+    probes.push([`p${offset}`, text, text.slice(offset), 1, 0]);
+  }
+  probes.push([`p${text.length}`, text, '', 1, text.length]);
+  return probes;
 }
 
 // ---------------------------------------------------------------------------
@@ -632,6 +647,41 @@ fixture('wave153_less_guard_selector_conditions', 'less',
     ['decl', 'color: red;', 'color'],
   ]);
 
+// Wave158: invalid multi-condition `@at-root` headers (upstream error
+// recovery: the placeholder swallows trailing text on the comma form, and
+// the body resync ends the RuleSet selector early on the `and` form) plus
+// the malformed query shapes recovered by the same
+// `_parseSelectorPlaceholder` grammar. Every offset of every document is
+// captured (`p0`..`pN`, inclusive), including the null positions after the
+// recovered selector and the EOF position after the trailing newline.
+const wave158AtRootDocs = {
+  invalid_multi_comma:
+    '@at-root (without: media, supports) { .a { color: red; } }\n',
+  invalid_multi_and:
+    '@at-root (with: rule) and (without: media) { .a { color: red; } }\n',
+  query_missing_keyword:
+    '@at-root (media: all) { .a { color: red; } }\n',
+  query_missing_colon:
+    '@at-root (without media) { .a { color: red; } }\n',
+  query_missing_ident:
+    '@at-root (without:) { .a { color: red; } }\n',
+  query_unbalanced_paren:
+    '@at-root (without: media { .a { color: red; } }\n',
+  query_extra_close:
+    '@at-root (with: rule)) { .a { color: red; } }\n',
+  query_missing_paren:
+    '@at-root without: media { .a { color: red; } }\n',
+  query_colon_only:
+    '@at-root (: media) { .a { color: red; } }\n',
+  query_empty_parens:
+    '@at-root () { .a { color: red; } }\n',
+  query_trailing_comma:
+    '@at-root (with: rule) .b, { color: red; }\n',
+};
+for (const [name, text] of Object.entries(wave158AtRootDocs)) {
+  fixture(`wave158_at_root_${name}`, 'scss', text, everyOffsetProbes(text));
+}
+
 // ---------------------------------------------------------------------------
 // Capture.
 // ---------------------------------------------------------------------------
@@ -684,8 +734,9 @@ const reference = {
       'Captured from the shared CSSHover: SCSS/LESS differ only by parser AST (nesting selectors, placeholders, interpolation, @at-root, @extend, detached rulesets, mixins/functions/control statements, nested properties, LESS guards).',
       'wave142 covered cases: declaration/property hover (incl. SCSS nested properties whose upstream full name concatenates the parent declaration), selector printing (nesting & suffixes, placeholders, interpolation, attribute selectors, LESS :extend), SCSS @at-root selector printing (queries, trailing selectors, bare blocks, nested parent chains), @extend target hovers, @supports condition declaration hovers, at-rule data hovers, and the shared media/nested-parent selector expansion.',
       'wave147 closed the last four parser-shape deviations (multiple selector interpolations `.#{$a}-#{$b}`, `$a[#{$k}="x"]` attribute selectors, `&-#{$x}` suffix interpolation): every captured case now matches upstream, so there are no covered:false hover cases.',
-      'wave151 verified the upstream `NodeType.PseudoSelector` data branch is dead code in 6.2.14: `_tryParsePseudoIdentifier` is only called from `_parsePseudo`, reached through `_parseSimpleSelectorBody` -> `_parseSimpleSelector`; SCSS `@extend` attaches that SimpleSelector directly to ExtendsReference and every other path wraps it in a Selector. `getNodePath` is top-down and CSSHover handles/breaks on Selector/SimpleSelector before the pseudo branch, so pseudo-class/element positions hover as selector printing (MarkedString[] html + specificity, selector range), never as pseudo data markdown with the pseudo node range. All 284 captured cases and a full position sweep of CSS/SCSS/LESS pseudo probes (`a:hover`, `a::before`, `&:hover`, `@extend .b.c:hover`) put a Selector/SimpleSelector before every PseudoSelector in the node path. The port therefore takes the same selector branch; no reachable hover behavior differs and the branch is intentionally not ported.',
+      'wave151 verified the upstream `NodeType.PseudoSelector` data branch is dead code in 6.2.14: `_tryParsePseudoIdentifier` is only called from `_parsePseudo`, reached through `_parseSimpleSelectorBody` -> `_parseSimpleSelector`; SCSS `@extend` attaches that SimpleSelector directly to ExtendsReference and every other path wraps it in a Selector. `getNodePath` is top-down and CSSHover handles/breaks on Selector/SimpleSelector before the pseudo branch, so pseudo-class/element positions hover as selector printing (MarkedString[] html + specificity, selector range), never as pseudo data markdown with the pseudo node range. All 835 captured cases and a full position sweep of CSS/SCSS/LESS pseudo probes (`a:hover`, `a::before`, `&:hover`, `@extend .b.c:hover`) put a Selector/SimpleSelector before every PseudoSelector in the node path. The port therefore takes the same selector branch; no reachable hover behavior differs and the branch is intentionally not ported.',
       'wave153 adds 19 probes: `@at-root` interpolation / query+trailing pseudo, combinator and descendant selectors / comma-separated selectors with per-selector hover ranges and null gaps, and selector-level LESS guards with comma / `and` / `not` conditions (selector printing wins at every guard position).',
+      'wave158 adds 532 probes (every offset of 11 single-line SCSS documents, `p0`..`pN` inclusive): the two invalid multi-condition `@at-root` headers from wave154 (`(with: rule) and (without: media)` and `(without: media, supports)`) and nine malformed query shapes recovered by the same placeholder grammar (missing/unknown keyword, missing colon, missing identifier, unbalanced paren, extra `)`, missing paren, colon-only, empty parens, trailing comma). Upstream hover is the recovered `Selector` range only: `<@at-root>` / (0,0,0) for a swallowed comma query at 0..56, `<@at-root> … <and>` / (0,0,1) at 0..25, and `null` after the selector even though the accepted rule set continues through the swallowed body. All 532 cases are covered parity after wave158.',
       'CSS sanity cases mirror the shared hover path (plus nested media/supports parent expansion and @supports condition declarations); the full 34-case CSS hover oracle remains in upstream_css_reference.json.',
     ],
   },

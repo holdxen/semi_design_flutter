@@ -52,11 +52,13 @@ WorkspaceSymbol symbol(
   int sc = 1,
   int el = 1,
   int ec = 4,
+  bool hasRange = true,
 }) => WorkspaceSymbol(
   name: name,
   kind: kind,
   containerName: containerName,
   location: MonacoLocation(uri: uri, range: Range(sl, sc, el, ec)),
+  hasRange: hasRange,
 );
 
 WorkspaceSymbolItem item(
@@ -129,7 +131,15 @@ void main() {
     });
 
     test('a resolving provider sorts before a non-resolving one', () {
-      final WorkspaceSymbol value = symbol('Foo', kind: 'class');
+      // `search.ts:121-129`: the resolve comparison is the `else if` arm of the
+      // range check, so it only runs when a location has no range. An LSP
+      // 3.17 uri-only symbol (`hasRange: false`) has no `location.range`
+      // upstream; a range-carrying symbol uses the range branch instead.
+      final WorkspaceSymbol value = symbol(
+        'Foo',
+        kind: 'class',
+        hasRange: false,
+      );
       expect(
         compareWorkspaceSymbolItems(
           item(value, provider: _ResolvingSymbols(const <WorkspaceSymbol>[])),
@@ -143,6 +153,96 @@ void main() {
           item(value, provider: _ResolvingSymbols(const <WorkspaceSymbol>[])),
         ),
         greaterThan(0),
+      );
+    });
+
+    test('the resolve tie-break is only reached when a range is missing', () {
+      // `search.ts:121-129` is `if (a.range && b.range) { ... } else if
+      // (a.resolve && !b.resolve) ...`. Two intersecting ranges compare equal
+      // and fall through to containerName — the resolve capability does NOT
+      // break that tie.
+      final WorkspaceSymbol intersecting = symbol(
+        'Foo',
+        kind: 'class',
+        sl: 1,
+        sc: 1,
+        el: 5,
+        ec: 1,
+      );
+      expect(
+        compareWorkspaceSymbolItems(
+          item(
+            intersecting,
+            provider: _ResolvingSymbols(const <WorkspaceSymbol>[]),
+          ),
+          item(intersecting),
+        ),
+        0,
+      );
+      // A disjoint range still decides before the resolve capability.
+      expect(
+        compareWorkspaceSymbolItems(
+          item(
+            symbol('Foo', kind: 'class', sl: 1, sc: 1, el: 1, ec: 4),
+            provider: _ResolvingSymbols(const <WorkspaceSymbol>[]),
+          ),
+          item(symbol('Foo', kind: 'class', sl: 3, sc: 1, el: 3, ec: 4)),
+        ),
+        lessThan(0),
+      );
+      // ...and when both range-carrying locations intersect, containerName is
+      // the next tie-breaker (no resolve comparison in between).
+      expect(
+        compareWorkspaceSymbolItems(
+          item(symbol('Foo', kind: 'class', containerName: 'A')),
+          item(
+            symbol('Foo', kind: 'class', containerName: 'B'),
+            provider: _ResolvingSymbols(const <WorkspaceSymbol>[]),
+          ),
+        ),
+        lessThan(0),
+      );
+      // An LSP 3.17 uri-only location (`hasRange: false`, no `location.range`
+      // upstream) skips the range branch and uses the resolve tie-break.
+      final WorkspaceSymbol uriOnly = symbol(
+        'Foo',
+        kind: 'class',
+        hasRange: false,
+      );
+      expect(
+        compareWorkspaceSymbolItems(
+          item(uriOnly, provider: _ResolvingSymbols(const <WorkspaceSymbol>[])),
+          item(uriOnly),
+        ),
+        lessThan(0),
+      );
+      // One side without a range is enough to reach the resolve `else if`,
+      // even when the other side's synthetic range would intersect.
+      expect(
+        compareWorkspaceSymbolItems(
+          item(uriOnly),
+          item(
+            symbol('Foo', kind: 'class'),
+            provider: _ResolvingSymbols(const <WorkspaceSymbol>[]),
+          ),
+        ),
+        greaterThan(0),
+      );
+    });
+
+    test('intersecting ranges with resolve and non-resolve providers are '
+        'grouped together (resolve does not separate equal items)', () {
+      final WorkspaceSymbol value = symbol('Foo', kind: 'class');
+      final List<WorkspaceSymbolItem> items = <WorkspaceSymbolItem>[
+        item(value),
+        item(value, provider: _ResolvingSymbols(const <WorkspaceSymbol>[])),
+      ];
+      // Upstream `groupBy(all, compareItems)` uses `compareItems === 0`, so
+      // both items land in one group and only the first is kept.
+      expect(groupAndDedupeWorkspaceSymbols(items), hasLength(1));
+      expect(
+        groupAndDedupeWorkspaceSymbols(items).single.provider,
+        items[0].provider,
       );
     });
 

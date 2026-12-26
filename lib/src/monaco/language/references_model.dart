@@ -22,8 +22,19 @@
 //  * `getPreview()` needs a resolved text model upstream; this port exposes
 //    [FileReferences.setPreview] so the host can attach a [FilePreview] once it
 //    has resolved the resource, and `resolve()` accepts a document resolver.
+//  * Upstream's [FilePreview] reads the target document's language from the
+//    resolved `ITextModel` (`model.getLanguageId()`), which drives the
+//    preview editor's tokenization (`referencesWidget.ts` `_preview
+//    .setModel(model.textEditorModel)`). The port's [Document] is a bare text
+//    buffer with no language, so [FilePreview.languageId] carries the target
+//    language when the host knows it; [FileReferences.resolve] accepts the
+//    optional [ReferencePreviewLanguageResolver] hook to fill it in for every
+//    resolved resource and [ReferencePreview.languageId] forwards it to the
+//    rendering layer.
 //  * `Event<T>` becomes a listener registration returning a disposable
 //    ([MonacoDisposable], the same shape as `LanguageFeatureRegistry.onDidChange`).
+import 'dart:async' show FutureOr;
+
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
@@ -67,15 +78,41 @@ class ReferencePreview {
     required this.value,
     required this.highlightStart,
     required this.highlightEnd,
+    this.languageId,
   });
 
   final String value;
   final int highlightStart;
   final int highlightEnd;
 
+  /// The language id of the previewed target document when the [FilePreview]
+  /// carries one (upstream reads it from `model.textEditorModel.getLanguageId()`
+  /// when the preview editor shows the target model). The text-buffer
+  /// [Document] has no language, so this is null unless the host supplied it
+  /// through [FilePreview.languageId] / [FileReferences.resolve]'s language
+  /// hook. Null/empty means "unknown" — the renderer falls back to the current
+  /// editor language.
+  ///
+  /// Port addition: upstream's `preview()` returns `{ value, highlight }` only.
+  final String? languageId;
+
   @override
   String toString() => 'ReferencePreview($value)';
 }
+
+/// Resolves the language id of a reference group's target resource.
+///
+/// The port counterpart of reading `model.getLanguageId()` off the resolved
+/// `ITextEditorModel` in upstream `ReferencesWidget._revealReference`: the
+/// [Document] returned by [FileReferences.resolve]'s document resolver is a
+/// text buffer without a language, so the host may supply the target language
+/// through this hook. Called once per resolved resource (the [uri] argument is
+/// the group's uri). A throw or null result leaves the language unknown: the
+/// preview text is still attached and the renderer falls back to the current
+/// editor language.
+typedef ReferencePreviewLanguageResolver = FutureOr<String?> Function(
+  String uri,
+);
 
 /// Trims the leading whitespace of a preview prefix (`replace(/^\s+/, '')`).
 String _trimLeadingWhitespace(String value) {
@@ -107,7 +144,15 @@ String _trimTrailingWhitespace(String value) {
 ///
 /// The word start mirrors `model.getWordUntilPosition({line, column: startColumn
 /// - n})`: when there is no word at that position the start is that column.
-ReferencePreview previewReference(Document model, Range range, {int n = 8}) {
+///
+/// [languageId] is copied to [ReferencePreview.languageId] (port addition; see
+/// [FilePreview.languageId]).
+ReferencePreview previewReference(
+  Document model,
+  Range range, {
+  int n = 8,
+  String? languageId,
+}) {
   final int startLineNumber = range.startLineNumber;
   final int startColumn = range.startColumn;
   final int endLineNumber = range.endLineNumber;
@@ -150,6 +195,7 @@ ReferencePreview previewReference(Document model, Range range, {int n = 8}) {
     value: before + inside + after,
     highlightStart: before.length,
     highlightEnd: before.length + inside.length,
+    languageId: languageId,
   );
 }
 
@@ -206,16 +252,33 @@ class FileReferences {
 
   /// Upstream `resolve(ITextModelResolverService)`: resolves one preview per
   /// distinct child uri and ignores resources that fail to resolve.
+  ///
+  /// [resolveLanguage] is the port's hook for the target model's language
+  /// (upstream reads `model.getLanguageId()` from the `ITextEditorModel` that
+  /// `createModelReference` returned; the port's [Document] has none). It is
+  /// called once per successfully resolved resource and stored on the
+  /// [FilePreview] / [ReferencePreview]. A null, empty or throwing language
+  /// hook does not drop the resolved preview: the language simply stays
+  /// unknown and the renderer falls back to the current editor language.
   Future<FileReferences> resolve(
-    Future<Document?> Function(String uri) resolveDocument,
-  ) async {
+    Future<Document?> Function(String uri) resolveDocument, {
+    ReferencePreviewLanguageResolver? resolveLanguage,
+  }) async {
     if (_previews.isNotEmpty) return this;
     for (final OneReference child in children) {
       if (_previews.containsKey(child.uri)) continue;
       try {
         final Document? document = await resolveDocument(child.uri);
         if (document != null) {
-          _previews[child.uri] = FilePreview(document);
+          String? languageId;
+          if (resolveLanguage != null) {
+            try {
+              languageId = await resolveLanguage(child.uri);
+            } catch (_) {
+              languageId = null;
+            }
+          }
+          _previews[child.uri] = FilePreview(document, languageId: languageId);
         }
       } catch (_) {
         // Upstream reports the error through onUnexpectedError and keeps going.
@@ -242,15 +305,27 @@ class FileReferences {
 }
 
 /// Upstream `FilePreview`: renders one line around a reference from a model.
+///
+/// Upstream holds an `IReference<ITextEditorModel>` and reads the target
+/// model's language (`getLanguageId()`) when the preview editor shows it. The
+/// port's [Document] is a bare text buffer, so [languageId] carries that
+/// target language when the host knows it (see [FileReferences.resolve]'s
+/// `resolveLanguage` hook and [ReferencePreview.languageId]); `null` means
+/// unknown and the preview renderer uses the current editor language.
 class FilePreview {
-  FilePreview(this.model);
+  FilePreview(this.model, {this.languageId});
 
   final Document model;
 
-  /// Upstream `preview(range, n = 8)`.
+  /// The target document's language id when known; null when the host did not
+  /// supply one. Port addition (see the class doc).
+  final String? languageId;
+
+  /// Upstream `preview(range, n = 8)`; the returned [ReferencePreview] also
+  /// carries [languageId] (port addition).
   ReferencePreview? preview(Range range, {int n = 8}) {
     if (model.getLineCount() < 1) return null;
-    return previewReference(model, range, n: n);
+    return previewReference(model, range, n: n, languageId: languageId);
   }
 }
 

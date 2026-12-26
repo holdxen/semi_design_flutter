@@ -180,13 +180,15 @@ class BasicInplaceReplace {
 ///     `Document.getValueInRange` does not, so the selection extension and the
 ///     selection end are clamped to the line here before reading text;
 ///   * `wordPattern` comes from `LanguageConfiguration.wordPattern` in both
-///     implementations; Dart's `getWordAtPosition` uses the same inclusive
-///     trailing-edge rule as upstream `getWordAtText`.
+///     implementations (with the language configuration's `wordPatternFlags`);
+///     Dart's `getWordAtPosition` uses the same inclusive trailing-edge rule
+///     as upstream `getWordAtText`.
 InplaceReplaceSupportResult? navigateValueSetAtPosition({
   required Document model,
   required Range range,
   required bool up,
   String? wordPattern,
+  String wordPatternFlags = '',
 }) {
   if (model.getLineCount() <= 0) return null;
   final int lineNumber = range.startLineNumber.clamp(1, model.getLineCount());
@@ -212,6 +214,7 @@ InplaceReplaceSupportResult? navigateValueSetAtPosition({
     model,
     selectionRange.getStartPosition(),
     wordPattern: wordPattern,
+    wordPatternFlags: wordPatternFlags,
   );
   if (word == null) return null;
   final Range wordRange = Range(

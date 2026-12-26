@@ -241,6 +241,46 @@ void registerWheelScroll(
   });
 }
 
+/// Whether [event] would change [scroll]'s offset, without mutating it.
+///
+/// Mirrors the delta transformation of [applyWheelScroll] (upstream computes
+/// `consumeMouseWheel = didScroll` by comparing the future scroll position).
+/// Used when `alwaysConsumeMouseWheel` is false, so a wheel that changes
+/// nothing is left for an enclosing scrollable to handle.
+bool wheelWouldScroll(
+  EditorScrollState scroll,
+  PointerScrollEvent event, {
+  required bool shiftPressed,
+  bool altPressed = false,
+  double sensitivity = 1,
+  double fastSensitivity = 5,
+  bool predominantAxis = true,
+}) {
+  double dxValue = event.scrollDelta.dx;
+  double dyValue = event.scrollDelta.dy;
+  if (shiftPressed && dxValue == 0) {
+    dxValue = dyValue;
+    dyValue = 0;
+  }
+  if (predominantAxis && !shiftPressed) {
+    if (dyValue.abs() >= dxValue.abs()) {
+      dxValue = 0;
+    } else {
+      dyValue = 0;
+    }
+  }
+  final double factor = sensitivity * (altPressed ? fastSensitivity : 1);
+  final double nextLeft = (scroll.scrollLeft + dxValue * factor).clamp(
+    0.0,
+    scroll.maxScrollLeft,
+  );
+  final double nextTop = (scroll.scrollTop + dyValue * factor).clamp(
+    0.0,
+    scroll.maxScrollTop,
+  );
+  return nextLeft != scroll.scrollLeft || nextTop != scroll.scrollTop;
+}
+
 /// Applies a wheel event's deltas to [scroll].
 ///
 /// Shared by the content area and the line-number gutter: a wheel over the gutter has to

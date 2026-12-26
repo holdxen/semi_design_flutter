@@ -43,10 +43,11 @@
 // by default), at upstream's fixed priority 100, so a live controller,
 // linked editing and smart select observe it through their normal paths.
 //
-// Port limitations pinned below (documented on the adapter): `lineComment.noIndent`,
-// regex flags, `colorizedBracketPairs` / `__electricCharacterSupport` and
-// consumption of `autoCloseBefore` / `autoClosingPairs[].notIn`/`beforeText`
-// are not modelled/consumed yet, though the data-shaped fields are preserved.
+// Port limitations pinned below (documented on the adapter): `lineComment.noIndent`
+// and `colorizedBracketPairs` / `__electricCharacterSupport` are not modelled.
+// Regex `{pattern, flags}` objects are preserved for every regex field (wave158;
+// see `language_configuration_regex_flags_test.dart`), and the auto-closing
+// helpers consume `autoCloseBefore` / `autoClosingPairs[].notIn`/`beforeText`.
 
 import 'dart:convert' show jsonDecode;
 
@@ -754,9 +755,10 @@ void main() {
       expect(_opens(parsed.surroundingPairs!), <String>['{', '<']);
       expect(_closes(parsed.surroundingPairs!), <String>['}', '>']);
 
-      // `{pattern, flags}` objects are unwrapped to the source string for the
-      // regex fields whose port model has no flag slot; folding markers keep
-      // their flags (covered by the dedicated test below).
+      // `{pattern, flags}` objects keep their source and flags on every regex
+      // field (wave158). This fixture uses `flags: ""` for wordPattern and
+      // plain strings elsewhere, so all flag strings default to `''`; the
+      // dedicated flag tests cover non-empty flags.
       expect(parsed.wordPattern, '[a-zA-Z_][a-zA-Z0-9_]*');
       expect(parsed.indentationRules!.increaseIndentPattern, r'^.*\{$');
       expect(parsed.indentationRules!.decreaseIndentPattern, r'^\s*\}');

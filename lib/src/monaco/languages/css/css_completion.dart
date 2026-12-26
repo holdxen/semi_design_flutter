@@ -786,6 +786,40 @@ CssNode? _nonNodelistParent(CssNode node) {
   return parent;
 }
 
+/// Upstream `_tryParseCustomPropertyDeclaration` parses a custom-property
+/// value as an `Expression` (`node.setValue`) only when the expression is
+/// followed by `;` or EOF. With a closing `}` instead (no semicolon) it falls
+/// back to `_parseCustomPropertyValue`, attaching a plain `Node` child (not a
+/// `value`): the completion node path has no `Expression` node there, the
+/// declaration does not match `findParent(NodeType.Declaration)` and the
+/// symbol's value is `''` (`getValue()` is undefined).
+///
+/// The port parser has no separate `CustomPropertyDeclaration` node, so the
+/// fallback is recognised from the AST: custom-property declaration with a
+/// parsed value, no recorded semicolon, and a `}` as the next non-whitespace
+/// character after the value/priority (EOF means the expression parse
+/// succeeded).
+bool _isCustomPropertyValueFallback(CssDeclaration declaration, String text) {
+  if (!declaration.property.name.startsWith('--')) return false;
+  final CssValueExpression? value = declaration.value;
+  if (value == null) return false;
+  if (declaration.semicolonOffset != null) return false;
+  final CssPriority? priority = declaration.priority;
+  int index = priority != null && priority.end > value.end
+      ? priority.end
+      : value.end;
+  while (index < text.length) {
+    final int c = text.codeUnitAt(index);
+    if (c == 0x20 || c == 0x09 || c == 0x0a || c == 0x0d || c == 0x0c) {
+      index++;
+      continue;
+    }
+    // Upstream `peekOne(stopTokens, SemiColon, EOF)` failed: the block closes.
+    return c == 0x7d /* } */;
+  }
+  return false;
+}
+
 class _CssScopeBuilder {
   _CssScopeBuilder(this.global, this.text);
 
@@ -906,7 +940,9 @@ class _CssScopeBuilder {
         final CssDeclaration declaration = node as CssDeclaration;
         if (declaration.property.name.startsWith('--')) {
           final CssValueExpression? valueNode = declaration.value;
-          final String value = valueNode == null
+          final String value =
+              valueNode == null ||
+                  _isCustomPropertyValueFallback(declaration, text)
               ? ''
               : text.substring(valueNode.start, valueNode.end);
           // Upstream `addCSSVariable` adds to the global scope unconditionally.
@@ -1014,6 +1050,11 @@ class _CssCompletionRun {
       // declaration values (`@media (width: 10|)` must propose the top-level
       // list, not width units).
       if (_isInAtRulePrelude(node)) continue;
+      // Upstream fallback custom-property values are plain `Node`s, not
+      // `Expression`s: none of the expression/term/function handlers fire on
+      // their contents; the walk falls through to the declaration value
+      // completion.
+      if (_isInsideFallbackCustomPropertyValue(node)) continue;
       bool handled = true;
       switch (node.type) {
         case CssNodeType.property:
@@ -1455,13 +1496,36 @@ class _CssCompletionRun {
       // `var()` calls, so this yields no items.
       return;
     }
-    final CssDeclaration? declaration =
-        parent is CssDeclaration ? parent : null;
+    CssDeclaration? declaration;
+    if (parent is CssDeclaration) {
+      final CssDeclaration parentDeclaration = parent;
+      if (!parentDeclaration.property.name.startsWith('--')) {
+        declaration = parentDeclaration;
+      } else {
+        // Upstream `expression.findParent(nodes.NodeType.Declaration)` matches
+        // the exact `Declaration` node type, which a
+        // `CustomPropertyDeclaration` is not. Walk past it for an enclosing
+        // real declaration (SCSS nested properties, e.g.
+        // `.x { font: { --a: red; } }` finds `font`).
+        CssNode? current = parentDeclaration.parent;
+        while (current != null) {
+          if (current is CssDeclaration &&
+              !current.property.name.startsWith('--')) {
+            declaration = current;
+            break;
+          }
+          current = current.parent;
+        }
+      }
+    }
     if (declaration == null) {
-      // Upstream: expression outside a Declaration → `getTermProposals(
-      // undefined, null, result)`. For SCSS/LESS this proposes the language's
-      // built-in functions and in-scope `@function` declarations; plain CSS
-      // adds nothing.
+      // Upstream: expression outside a Declaration (including a custom
+      // property's own `Expression`, since `CustomPropertyDeclaration` is not
+      // a `Declaration` node type) → `getTermProposals(undefined, null,
+      // result)`. For SCSS/LESS this proposes the language's built-in
+      // functions and in-scope `@function` declarations; plain CSS adds
+      // nothing (and the walk then falls through to the declaration value
+      // completion when the offset equals the expression start).
       if (_isScssOrLess) _getTermProposals(null, null);
       return;
     }
@@ -1676,7 +1740,14 @@ class _CssCompletionRun {
   void _getCompletionsForDeclarationValue(CssDeclaration declaration) {
     final String propertyName = declaration.property.name;
     final CssDataEntry? entry = _propertyByName(propertyName);
-    CssNode? existingNode = declaration.value;
+    // Upstream fallback custom-property declarations have no `value`
+    // (`getValue()` is undefined), so the replace range falls back to the
+    // current word and `collectValues` is not seeded from the declaration's
+    // own text.
+    CssNode? existingNode =
+        _isCustomPropertyValueFallback(declaration, parsed.text)
+        ? null
+        : declaration.value;
     while (existingNode != null && existingNode.children.isNotEmpty) {
       final CssNode? child = _findChildAtOffset(existingNode, offset);
       if (child == null) break;
@@ -1745,6 +1816,23 @@ class _CssCompletionRun {
     // color/selector functions where applicable, and user function symbols).
     _getVariableProposals(existingNode);
     _getTermProposals(entry, existingNode);
+  }
+
+  /// Whether [node] lies inside the value expression of a custom-property
+  /// declaration that upstream parses with the plain-`Node` fallback
+  /// (`_isCustomPropertyValueFallback`). Such nodes must not dispatch the
+  /// expression handlers: upstream only reaches the `Declarations` handler.
+  bool _isInsideFallbackCustomPropertyValue(CssNode node) {
+    CssNode? current = node;
+    while (current != null) {
+      if (current is CssValueExpression) {
+        final CssNode? parent = current.parent;
+        return parent is CssDeclaration &&
+            _isCustomPropertyValueFallback(parent, parsed.text);
+      }
+      current = current.parent;
+    }
+    return false;
   }
 
   // -------------------------------------------------------------------------
@@ -1858,7 +1946,8 @@ class _CssCompletionRun {
       final String name = node.property.name;
       if (!name.startsWith('--') || !names.add(name)) return;
       final CssValueExpression? valueNode = node.value;
-      final String value = valueNode == null
+      final String value =
+          valueNode == null || _isCustomPropertyValueFallback(node, parsed.text)
           ? ''
           : parsed.text.substring(valueNode.start, valueNode.end);
       symbols.add(_CssVariableSymbol(name, value));
@@ -2734,6 +2823,10 @@ class _CssCompletionRun {
       if (node is CssDeclaration &&
           !identical(node, declaration) &&
           node.property.name == propertyName) {
+        // Upstream's fallback custom-property declaration has no `value`
+        // (`getValue()` undefined), so its text never contributes to
+        // `collectValues` of another declaration with the same name.
+        if (_isCustomPropertyValueFallback(node, parsed.text)) return;
         final CssValueExpression? value = node.value;
         if (value != null) {
           value.walk((CssNode valueNode) {

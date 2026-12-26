@@ -1582,6 +1582,14 @@ class _ModalContentState extends State<_ModalContent> {
   Offset? _dragOriginTopLeft;
   Size? _dragBoxSize;
 
+  /// 起手瞬间的累计平移量。`_dragOriginTopLeft` 记录起手时的**屏幕**左上角
+  /// （含平移），`_handleDragUpdate` 求出的 `Offset(left, top) - origin` 是相对
+  /// 起手屏幕位置的偏移；再加回 `_dragBaseOffset` 才是相对自然位置的绝对平移。
+  /// 夹取作用于「屏幕位置」（`desired = origin + 指针位移`），因此边界不会随
+  /// 已有平移量漂移（此前把 `origin` 剥成自然位置、又把 `_dragBaseOffset` 叠在
+  /// `next` 上，导致夹取后的绝对位置被平移两次，越拖越远）。
+  Offset _dragBaseOffset = Offset.zero;
+
   /// 写入位移：视觉平移由承载层监听 [dragOffset] 完成，
   /// 本 State 只在手势计算里保留一份当前值。
   void _updateDragOffset(Offset next) {
@@ -1657,10 +1665,12 @@ class _ModalContentState extends State<_ModalContent> {
 
   void _handleDragStart(DragStartDetails details) {
     _dragStartOffset = details.globalPosition;
+    _dragBaseOffset = _dragOffset;
     final box = _boxKey.currentContext?.findRenderObject();
     if (box is RenderBox && box.hasSize) {
-      // 自然位置 = 当前屏幕位置减去当前平移量（不依赖帧是否已提交）。
-      _dragOriginTopLeft = box.localToGlobal(Offset.zero) - _dragOffset;
+      // 起手时的屏幕左上角（含当前平移）——夹取直接作用于屏幕坐标，
+      // 边界不随已有平移量漂移。
+      _dragOriginTopLeft = box.localToGlobal(Offset.zero);
       _dragBoxSize = box.size;
     } else {
       _dragOriginTopLeft = null;
@@ -1672,6 +1682,7 @@ class _ModalContentState extends State<_ModalContent> {
     _dragStartOffset = null;
     _dragOriginTopLeft = null;
     _dragBoxSize = null;
+    _dragBaseOffset = Offset.zero;
   }
 
   void _handleDragUpdate(DragUpdateDetails details) {
@@ -1684,11 +1695,11 @@ class _ModalContentState extends State<_ModalContent> {
         _updateDragOffset(_dragOffset + details.delta);
         return;
       }
-      _dragOriginTopLeft = box.localToGlobal(Offset.zero) - _dragOffset;
+      _dragOriginTopLeft = box.localToGlobal(Offset.zero);
       _dragBoxSize = box.size;
       return;
     }
-    // 以「开始时的自然位置 + 指针总位移」求目标左上角（绝对、无累积）。
+    // 以「起手时的屏幕位置 + 指针总位移」求目标屏幕左上角（绝对、无累积）。
     final desired = origin + (details.globalPosition - start);
     double left = desired.dx;
     double top = desired.dy;
@@ -1727,7 +1738,10 @@ class _ModalContentState extends State<_ModalContent> {
     if (startAdjust != Offset.zero) {
       _dragStartOffset = start + startAdjust;
     }
-    final next = Offset(left, top) - origin;
+    // `Offset(left, top) - origin` 是相对「起手屏幕位置」的偏移；加回起手时的
+    // 累计平移量 `_dragBaseOffset` 得到相对自然位置的绝对平移。夹取作用于屏幕
+    // 位置（`desired`），故边界恒定、不随已有平移量漂移。
+    final next = Offset(left, top) - origin + _dragBaseOffset;
     _updateDragOffset(next);
   }
 

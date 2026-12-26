@@ -626,8 +626,10 @@ class MonacoEditorView extends StatefulWidget {
 
   /// Upstream scrollbar layout defaults (`scrollbar.verticalScrollbarSize`
   /// 14, `scrollbar.horizontalScrollbarSize` 12).
-  static const double _verticalScrollbarThickness = 14;
-  static const double _horizontalScrollbarThickness = 12;
+  static const double _verticalScrollbarThickness =
+      kDefaultVerticalScrollbarSize;
+  static const double _horizontalScrollbarThickness =
+      kDefaultHorizontalScrollbarSize;
 
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
@@ -1062,6 +1064,16 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   /// The vertical layout built on the last frame (tests / diagnostics).
   ViewLayout? _lastLayout;
+
+  /// Whether the last built layout rendered every view line, i.e.
+  /// `layout.firstVisibleLine == 1` and `layout.lastVisibleLine >= rowCount`.
+  ///
+  /// 1:1: `ViewLines._updateLineWidths`: when `rendStartLineNumber === 1 &&
+  /// rendEndLineNumber === viewModel.getLineCount()` the rendered rows cover
+  /// the whole document, so the tracked maximum row width is discarded and
+  /// recomputed from the current rows (it may shrink). Otherwise the maximum
+  /// only grows until a flush.
+  bool _lastLayoutAllLinesVisible = false;
 
   /// Hit regions of the content widgets drawn this frame, in the view's local
   /// (viewport) coordinates, with the widget's `suppressMouseDown` flag.
@@ -1857,9 +1869,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// it materialises, and the tracked maximum only grows while scrolling. Lines
   /// scrolled out of view are not measured, so overwriting the maximum on every
   /// report would shrink the horizontal extent (and clamp `scrollLeft`) as soon
-  /// as the long row scrolls away. The tracked value is reset when the document
-  /// content changes (upstream clears `_maxLineWidth` on `onFlushed` and
-  /// recomputes it as rows are measured).
+  /// as the long row scrolls away. Upstream resets it in three places: on
+  /// `ViewFlushedEvent` (`_onDocumentContentChanged` below, for a whole-model
+  /// flush), on configuration changes that alter the layout/font/wrapping
+  /// (`didUpdateWidget`), and on every render whose rendered range covers all
+  /// lines (build recomputes the tracked maximum from the current rows, and
+  /// `_onContentWidthMeasured` accepts a smaller report in that state).
+  /// Ordinary content edits in a long document do not reset it.
   double _measuredContentWidth = 0;
 
   /// Width-relevant content comparison for inlay hints. [EditorInlayHint] has
@@ -1883,17 +1899,32 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   }
 
   void _onContentWidthMeasured(double width) {
-    if (width <= _measuredContentWidth + 0.5) return;
+    // 1:1: `ViewLines._updateLineWidths` resets the tracked maximum when the
+    // rendered rows cover the whole document, so an all-lines-visible report
+    // may shrink it. Otherwise only growth is kept: the widest row may be
+    // scrolled out of view, and overwriting the maximum with the visible rows
+    // would shrink the horizontal extent (and clamp `scrollLeft`).
+    final bool mayShrink = _lastLayoutAllLinesVisible;
+    if (width <= _measuredContentWidth + 0.5 &&
+        !(mayShrink && width < _measuredContentWidth - 0.5)) {
+      return;
+    }
     _measuredContentWidth = width;
     if (mounted) setState(() {});
     widget.onContentWidthChanged?.call(width);
   }
 
-  /// A document content change invalidates the tracked widest row, so the next
-  /// measurement can shrink the horizontal extent again.
+  /// 1:1: `ViewLines.onFlushed` (`viewLines.ts:255-258`): upstream clears
+  /// `_maxLineWidth` on a `ViewFlushedEvent`, emitted for a whole-model flush
+  /// (`RawContentChangedType.Flush`, e.g. `TextModel.setValue`) and for
+  /// configuration changes that rewrap. Ordinary content edits (`LineChanged`,
+  /// `LinesInserted`, `LinesDeleted`) do **not** clear it: the maximum stays
+  /// until the next flush or an all-lines-visible render (tracked in
+  /// [_lastLayoutAllLinesVisible]).
   void _onDocumentContentChanged(DocumentContentChangedEvent event) {
-    if (_measuredContentWidth == 0) return;
-    _measuredContentWidth = 0;
+    if (event.isFlush) {
+      _measuredContentWidth = 0;
+    }
     if (mounted) setState(() {});
   }
 
@@ -3304,33 +3335,15 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     required bool shift,
     required bool alt,
   }) {
-    double dxValue = event.scrollDelta.dx;
-    double dyValue = event.scrollDelta.dy;
-    if (shift && dxValue == 0) {
-      dxValue = dyValue;
-      dyValue = 0;
-    }
-    if (widget.scrollPredominantAxis && !shift) {
-      // Same tie-break as `applyWheelScroll` / upstream: `|dy| >= |dx|` wins
-      // the vertical axis.
-      if (dyValue.abs() >= dxValue.abs()) {
-        dxValue = 0;
-      } else {
-        dyValue = 0;
-      }
-    }
-    final double factor =
-        widget.mouseWheelScrollSensitivity *
-        (alt ? widget.fastScrollSensitivity : 1);
-    final double nextLeft = (_scroll.scrollLeft + dxValue * factor).clamp(
-      0.0,
-      _scroll.maxScrollLeft,
+    return wheelWouldScroll(
+      _scroll,
+      event,
+      shiftPressed: shift,
+      altPressed: alt,
+      sensitivity: widget.mouseWheelScrollSensitivity,
+      fastSensitivity: widget.fastScrollSensitivity,
+      predominantAxis: widget.scrollPredominantAxis,
     );
-    final double nextTop = (_scroll.scrollTop + dyValue * factor).clamp(
-      0.0,
-      _scroll.maxScrollTop,
-    );
-    return nextLeft != _scroll.scrollLeft || nextTop != _scroll.scrollTop;
   }
 
   void _applyZoomWheel(double dy) {
@@ -3426,8 +3439,18 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       builder: (BuildContext context, BoxConstraints c) {
         final double width = c.maxWidth.isFinite ? c.maxWidth : 0;
         final double height = c.maxHeight.isFinite ? c.maxHeight : 0;
+        // 1:1: `ViewLines.onConfigurationChanged` (`viewLines.ts:217-219`)
+        // clears `_maxLineWidth` when `layoutInfo` changed. The port's
+        // layout-affecting props are compared in `didUpdateWidget`; the
+        // viewport box size only arrives here through the `LayoutBuilder`.
+        final bool viewportSizeChanged =
+            (width != _lastViewportWidth || height != _lastViewportHeight) &&
+            (_lastViewportWidth > 0 || _lastViewportHeight > 0);
         _lastViewportHeight = height;
         _lastViewportWidth = width;
+        if (viewportSizeChanged) {
+          _measuredContentWidth = 0;
+        }
         // Model-injected hints widen the row past its column count exactly like
         // the overlay hints did, so the geometry must come from the shaped row.
         if (widget.inlayHints.isNotEmpty ||
@@ -3478,6 +3501,28 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               widget.document.getLineContent(entry.key).contains('\t')) {
             _needsExactColumns = true;
           }
+        }
+        // 1:1: `ViewLines._updateLineWidths` (`viewLines.ts:564-567`) resets
+        // the tracked maximum when the rendered range covers every line and
+        // recomputes it from the current rows; otherwise
+        // `ViewLines._ensureMaxLineWidth` only grows it. Both paths store the
+        // actual measured width of the rendered rows, not a character-grid
+        // estimate. The viewport's report is grid-estimated, so fold the exact
+        // shaped width of the materialised rows into the tracked maximum too.
+        // While not all lines are visible, skip absorbing shaped widths on a
+        // freshly reset frame (`_measuredContentWidth == 0`):
+        // `_rowRenderObjects` still holds the previous configuration's rows
+        // until this frame lays out, and absorbing them would keep the old
+        // (wider) configuration alive.
+        final bool allLinesVisible =
+            rowCount > 0 &&
+            layout.firstVisibleLine <= 1 &&
+            layout.lastVisibleLine >= rowCount;
+        if (allLinesVisible) {
+          _measuredContentWidth = shapedContentWidth;
+        } else if (_measuredContentWidth > 0 &&
+            shapedContentWidth > _measuredContentWidth) {
+          _measuredContentWidth = shapedContentWidth;
         }
         // 1:1: ViewLayout's content width: widest row + the columns allowed past
         // the last character + the vertical scrollbar width.
@@ -3554,6 +3599,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           });
         }
         _lastLayout = layout;
+        _lastLayoutAllLinesVisible = allLinesVisible;
 
         // Layers read the same `ViewLayout` as the rows: `lineTop` includes
         // padding, custom row heights and view zones, and `lineHeightFor` gives
@@ -4269,6 +4315,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         widget.colors.scrollbarSliderHover ??
         widget.colors.foreground.withValues(alpha: 0.62);
     final Color thumbActive = widget.colors.scrollbarSliderActive ?? thumbHover;
+    // 1:1: the end arrows are `ScrollbarArrow` `.scra` codicons and, unlike the
+    // slider (`scrollbarSlider.*`), have no colour rule of their own: they
+    // inherit `.monaco-editor { color: var(--vscode-editor-foreground) }`
+    // (`codeEditor/editor.css`), which is this palette's [foreground]. There is
+    // no `editor.scrollbar` arrow-colour option or dedicated theme key upstream.
+    final Color arrow = widget.colors.foreground;
     // Upstream `mouseTarget.ts` maps a scrollbar press to the line under the
     // pointer's *vertical* offset (`getLineNumberAtVerticalOffset`), so both
     // bars report a content-space y: the vertical bar spans the viewport from
@@ -4310,6 +4362,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                   thumbColor: thumb,
                   thumbHoverColor: thumbHover,
                   thumbActiveColor: thumbActive,
+                  arrowColor: arrow,
                   thickness: verticalThickness,
                   sliderThickness: widget.verticalSliderSize,
                   hasArrows: widget.verticalHasArrows,
@@ -4357,6 +4410,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                   thumbColor: thumb,
                   thumbHoverColor: thumbHover,
                   thumbActiveColor: thumbActive,
+                  arrowColor: arrow,
                   thickness: horizontalThickness,
                   sliderThickness: widget.horizontalSliderSize,
                   hasArrows: widget.horizontalHasArrows,

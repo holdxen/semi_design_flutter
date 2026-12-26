@@ -74,7 +74,7 @@ class LinkedEditingRanges {
 /// so the session degrades to "no word restriction" instead of breaking.
 /// `\p{...}`/`\P{...}` require Unicode mode in Dart, so a pattern using them is
 /// retried with `unicode: true` (matching JS `/u`).
-RegExp? compileLinkedEditingWordPattern(String? pattern) {
+RegExp? compileLinkedEditingWordPattern(String? pattern, {String flags = ''}) {
   if (pattern == null) return null;
   String source = pattern.trim();
   if (source.isEmpty) return null;
@@ -83,6 +83,7 @@ RegExp? compileLinkedEditingWordPattern(String? pattern) {
   bool multiLine = false;
   bool dotAll = false;
   bool unicode = false;
+  bool parsedLiteral = false;
 
   // A JS regex literal is `/body/flags` with flags drawn from the JS flag set
   // (an empty flag list is valid: `/^abc$/`). Require at least one character
@@ -91,14 +92,27 @@ RegExp? compileLinkedEditingWordPattern(String? pattern) {
   if (source.length >= 3 && source.startsWith('/')) {
     final int lastSlash = source.lastIndexOf('/');
     if (lastSlash > 0) {
-      final String flags = source.substring(lastSlash + 1);
-      if (RegExp(r'^[dgimsuvy]*$').hasMatch(flags)) {
+      final String literalFlags = source.substring(lastSlash + 1);
+      if (RegExp(r'^[dgimsuvy]*$').hasMatch(literalFlags)) {
         source = source.substring(1, lastSlash);
-        caseSensitive = !flags.contains('i');
-        multiLine = flags.contains('m');
-        dotAll = flags.contains('s');
-        unicode = flags.contains('u') || flags.contains('v');
+        parsedLiteral = true;
+        caseSensitive = !literalFlags.contains('i');
+        multiLine = literalFlags.contains('m');
+        dotAll = literalFlags.contains('s');
+        unicode = literalFlags.contains('u') || literalFlags.contains('v');
       }
+    }
+  }
+  if (!parsedLiteral && flags.isNotEmpty) {
+    // Language-configuration word patterns are raw sources whose JavaScript
+    // flags are carried separately (`LanguageConfiguration.wordPatternFlags`).
+    // Only `i`/`m`/`s`/`u`/`v` change a first-match check; `g`/`y`/`d` are
+    // accepted and ignored like the literal parsing above.
+    if (RegExp(r'^[dgimsuvy]*$').hasMatch(flags)) {
+      caseSensitive = !flags.contains('i');
+      multiLine = flags.contains('m');
+      dotAll = flags.contains('s');
+      unicode = flags.contains('u') || flags.contains('v');
     }
   }
 

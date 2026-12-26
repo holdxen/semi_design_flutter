@@ -26,7 +26,12 @@
 //   * SCSS `@at-root` prelude selectors and `@extend` targets are printed from
 //     synthetic selector parses (`cssAtRootSelectorMarkup`,
 //     `cssSelectorTextToMarkup`) because the port keeps them as at-rule /
-//     `ExtendsReference` spans;
+//     `ExtendsReference` spans. Wave158 drives a single at-root selector's
+//     hover from the parser's attached selector wrapper
+//     (`cssAtRootWrapperMarkup`), which reproduces upstream's placeholder
+//     rules for invalid query recovery: a placeholder that swallowed text
+//     prints as `<@at-root>` and the hover range is the recovered `Selector`
+//     only;
 //   * specificity follows upstream's `calculateScore` for the constructs this
 //     parser represents (id/class/attribute/tag/pseudo class/pseudo element and
 //     `:where`); the functional-pseudo argument selector list scoring
@@ -941,6 +946,140 @@ CssSelectorMarkup? cssAtRootSelectorMarkup(
     html: html,
     specificity: _specificityMarkedString(parsed, scoring),
   );
+}
+
+/// Upstream `selectorToMarkedString` for an SCSS `@at-root` rule driven by the
+/// selector wrapper the parser attached (`_attachAtRootSelectorNodes`).
+///
+/// The wrapper's children mirror upstream's `Selector > SimpleSelector`
+/// children: a `preludeTerm` placeholder (the `@at-root` keyword, a valid
+/// `(with|without: ...)` query, or the recovery run a failed query swallowed)
+/// followed by the trailing selector parts. Printing the placeholder with the
+/// upstream rules matters for the invalid multi-condition headers:
+///
+///   * placeholder text exactly `@at-root` matches `SelectorPlaceholder`
+///     (`child.matches('@at-root')` in `toElement`), so it prints as an empty
+///     `<element>` (and a bare `@at-root` block yields no marked strings);
+///   * any other placeholder text (a query, or a swallowed recovery run) does
+///     not match and falls through to the `ElementNameSelector` case:
+///     `toElement` names the element from `unescape(child.getText())`, which
+///     scans an unquoted string and therefore stops at whitespace, `(` or
+///     `)`. `@at-root (without: media, supports) { .a { color: red; }` and
+///     `@at-root (without: media { ... }` both print `<@at-root>` with zero
+///     specificity, never the swallowed `.a` markup;
+///   * the specificity is scored over the placeholder (an upstream
+///     `SelectorPlaceholder`, zero) plus the trailing selector parts only
+///     (e.g. the trailing `and` ElementNameSelector of the `and` form gives
+///     `(0, 0, 1)`).
+///
+/// Returns `null` for the bare `@at-root` selector, whose marked-string list
+/// upstream leaves empty.
+CssSelectorMarkup? cssAtRootWrapperMarkup(
+  CssParseResult parsed,
+  CssAtRule atRule,
+  CssNode wrapper, {
+  String? mediaText,
+}) {
+  final List<CssNode> parts = wrapper.children;
+  if (parts.isEmpty) return null;
+  final CssNode placeholder = parts.first;
+  final String placeholderText = _nodeText(parsed, placeholder);
+  // Upstream `SelectorPlaceholder.matches('@at-root')` compares the printed
+  // node text exactly; a query or swallowed recovery run never matches.
+  if (placeholderText == '@at-root' && parts.length == 1) return null;
+  final _RootElement root = _RootElement();
+  final _SelectorElementBuilder builder = _SelectorElementBuilder(root);
+  final _ParentContext? parentContext = _enclosingContext(
+    parsed,
+    atRule.parent,
+  );
+  if (parentContext != null) _adoptContext(parsed, parentContext, builder);
+  _Element? firstElement;
+  if (placeholderText == '@at-root') {
+    firstElement = _processPart(
+      parsed,
+      CssNode(CssNodeType.prelude, placeholder.start, placeholder.end),
+      builder,
+      firstElement,
+    );
+  } else {
+    // Upstream `unescape(child.getText())` scans an unquoted CSS string;
+    // `_unquotedString` stops at whitespace, quotes, `(` and `)` (and scans a
+    // backslash escape). A placeholder starting with `@at-root` therefore
+    // names the element `@at-root`, not the swallowed text.
+    final String name = _unquotedStringPrefix(placeholderText);
+    firstElement = _processPart(
+      parsed,
+      CssNode(
+        CssNodeType.tagSelector,
+        placeholder.start,
+        placeholder.start + name.length,
+      ),
+      builder,
+      firstElement,
+    );
+  }
+  for (int i = 1; i < parts.length; i++) {
+    firstElement = _processPart(parsed, parts[i], builder, firstElement);
+  }
+  final List<String> lines = <String>[];
+  for (final _Element child in root.children) {
+    _printElement(child, 0, lines);
+  }
+  if (lines.isEmpty) return null;
+  final String body = lines.join('\n');
+  final String html = mediaText == null ? body : '$mediaText\n … $body';
+  // Upstream scores the selector: the placeholder (a SelectorPlaceholder
+  // node, or an ElementNameSelector for a non-matching placeholder — both
+  // score zero in `calculateScore` because the type stays SelectorPlaceholder
+  // in the AST) plus the trailing selector parts.
+  final CssSelector scoring = CssSelector(wrapper.start, wrapper.end);
+  scoring.addChild(
+    CssNode(CssNodeType.prelude, placeholder.start, placeholder.end),
+  );
+  for (int i = 1; i < parts.length; i++) {
+    // Score copies: `CssNode.addChild` re-parents its argument, and the
+    // wrapper parts are live AST nodes other hover calls walk via `parent`.
+    scoring.addChild(_cloneNodeForScoring(parts[i]));
+  }
+  return CssSelectorMarkup(
+    html: html,
+    specificity: _specificityMarkedString(parsed, scoring),
+  );
+}
+
+CssNode _cloneNodeForScoring(CssNode node) {
+  final CssNode copy = CssNode(node.type, node.start, node.end);
+  for (final CssNode child in node.children) {
+    copy.addChild(_cloneNodeForScoring(child));
+  }
+  return copy;
+}
+
+/// Upstream `unescape`'s `Scanner.scanUnquotedString` prefix: stops at
+/// whitespace, quotes, parentheses, backslash and line breaks (`_unquotedChar`
+/// in `cssScanner.js`). The single escape is not decoded for the at-root
+/// placeholder names (`@at-root ...`), where the scan always stops at
+/// whitespace, a parenthesis or the end of the swallowed text.
+String _unquotedStringPrefix(String content) {
+  for (int i = 0; i < content.length; i++) {
+    final int c = content.codeUnitAt(i);
+    if (c == 0x20 ||
+        c == 0x09 ||
+        c == 0x0a ||
+        c == 0x0d ||
+        c == 0x0c ||
+        c == 0x28 || // (
+        c == 0x29 || // )
+        c == 0x22 || // "
+        c == 0x27 || // '
+        c == 0x5c) {
+      // backslash
+      final String prefix = content.substring(0, i);
+      return prefix.isEmpty ? content : prefix;
+    }
+  }
+  return content;
 }
 
 /// Prints a standalone simple-selector text at [absoluteStart] in [parsed]

@@ -305,6 +305,7 @@ class _CursorSnapshot {
     required this.indentationRules,
     required this.onEnterRules,
     required this.wordPattern,
+    required this.wordPatternFlags,
     required this.foldingRules,
     required this.autoCloseBefore,
     required this.shouldAutoCloseBefore,
@@ -354,6 +355,7 @@ class _CursorSnapshot {
         languageConfiguration.onEnterRules,
       ),
       wordPattern: languageConfiguration.wordPattern,
+      wordPatternFlags: languageConfiguration.wordPatternFlags,
       foldingRules: languageConfiguration.foldingRules,
       autoCloseBefore: languageConfiguration.autoCloseBefore,
       shouldAutoCloseBefore: CursorShouldAutoCloseBefore(
@@ -386,6 +388,7 @@ class _CursorSnapshot {
   final IndentationRules? indentationRules;
   final List<OnEnterRule> onEnterRules;
   final String? wordPattern;
+  final String wordPatternFlags;
   final FoldingRules? foldingRules;
   final String? autoCloseBefore;
   final CursorShouldAutoCloseBefore shouldAutoCloseBefore;
@@ -639,6 +642,9 @@ class CursorConfiguration {
 
   /// Upstream `LanguageConfiguration.wordPattern` from the resolved config.
   String? get wordPattern => _snapshot.wordPattern;
+
+  /// JavaScript `RegExp.prototype.flags` for [wordPattern].
+  String get wordPatternFlags => _snapshot.wordPatternFlags;
 
   /// Upstream `LanguageConfiguration.foldingRules` from the resolved config.
   FoldingRules? get foldingRules => _snapshot.foldingRules;

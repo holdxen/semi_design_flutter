@@ -6,8 +6,11 @@
 // Providers/grammars are a later layer; a language is configured here by id.
 //
 // Dart differences: TypeScript string unions become plain nullable fields and
-// `RegExp` is carried as source text (`indentationRules` patterns) so a config
-// can be declared const and compiled lazily by the consumer.
+// every TypeScript `RegExp` value (`wordPattern`, `indentationRules`,
+// `onEnterRules`, `autoClosingPairs[].beforeText`, `folding.markers`) is
+// carried as source text plus the JavaScript flag string (`...Flags`) so a
+// config can be declared const and compiled lazily by the consumer with the
+// shared [compileLanguageRegex] / [languageRegexHasMatch] helpers.
 
 import 'language_features.dart' show MonacoDisposable;
 
@@ -31,6 +34,7 @@ class CharacterPair {
     this.close, {
     this.notIn,
     this.beforeText,
+    this.beforeTextFlags = '',
   });
 
   final String open;
@@ -51,9 +55,17 @@ class CharacterPair {
   /// Upstream `IAutoClosingPairConditional.beforeText`
   /// (`normal/languages/languageConfiguration.ts:197-198`): regex source that
   /// must match the text before the cursor for this auto-closing pair to
-  /// apply. `null` when the configuration did not declare it; not consulted by
-  /// the port's auto-closing helpers yet (same token-gate gap as [notIn]).
+  /// apply. `null` when the configuration did not declare it. Consulted by
+  /// `matchesBeforeText` in `auto_closing.dart` for both the
+  /// `_findAutoClosingPairOpen` candidate scan and `shouldAutoClosePair`.
   final String? beforeText;
+
+  /// JavaScript `RegExp.prototype.flags` string for [beforeText] (default
+  /// `''`, a non-stateful case-sensitive regex). `matchesBeforeText` in
+  /// `auto_closing.dart` compiles the source with these flags (`i`/`m`/`s`/`u`/
+  /// `v`; sticky `y` requires the match at index 0; `g`/`d` have no effect on
+  /// a single test).
+  final String beforeTextFlags;
 }
 
 class IndentationRules {
@@ -62,6 +74,10 @@ class IndentationRules {
     required this.decreaseIndentPattern,
     this.indentNextLinePattern,
     this.unIndentedLinePattern,
+    this.increaseIndentFlags = '',
+    this.decreaseIndentFlags = '',
+    this.indentNextLineFlags = '',
+    this.unIndentedLineFlags = '',
   });
 
   final String increaseIndentPattern;
@@ -74,6 +90,16 @@ class IndentationRules {
   /// Upstream `IndentationRule.unIndentedLinePattern`: matching lines keep
   /// their indentation and are skipped when looking for the inherited indent.
   final String? unIndentedLinePattern;
+
+  /// JavaScript `RegExp.prototype.flags` strings for the four patterns
+  /// (upstream `IndentationRule` fields are `RegExp`s). Read by the
+  /// indentation consumers: `IndentRulesSupport`,
+  /// `MoveLinesIndentSupport._should*` and the controller's
+  /// `_matchesPattern` calls.
+  final String increaseIndentFlags;
+  final String decreaseIndentFlags;
+  final String indentNextLineFlags;
+  final String unIndentedLineFlags;
 }
 
 class OnEnterRule {
@@ -84,6 +110,9 @@ class OnEnterRule {
     this.previousLineText,
     this.appendText,
     this.removeText,
+    this.afterPatternFlags = '',
+    this.beforePatternFlags = '',
+    this.previousLineFlags = '',
   });
 
   /// Regex matched against the text on the current line before the caret
@@ -97,6 +126,14 @@ class OnEnterRule {
   /// Upstream `OnEnterRule.previousLineText`: regex matched against the
   /// previous line's content.
   final String? previousLineText;
+
+  /// JavaScript `RegExp.prototype.flags` strings for [afterPattern]
+  /// (upstream `beforeText`), [beforePattern] (upstream `afterText`) and
+  /// [previousLineText]. Read by `MoveLinesIndentSupport.onEnterSupport` and
+  /// the controller's `_getEnterAction`.
+  final String afterPatternFlags;
+  final String beforePatternFlags;
+  final String previousLineFlags;
 
   /// Upstream `EnterAction.appendText`: text appended after the new line's
   /// indentation.
@@ -201,6 +238,7 @@ class LanguageConfiguration {
     this.indentationRules,
     List<OnEnterRule>? onEnterRules,
     this.wordPattern,
+    this.wordPatternFlags = '',
     this.foldingRules,
     this.autoCloseBefore,
   })  : _configuredBrackets = brackets,
@@ -274,6 +312,15 @@ class LanguageConfiguration {
       surroundingPairs ?? effectiveAutoClosingPairs;
   final IndentationRules? indentationRules;
   final String? wordPattern;
+
+  /// JavaScript `RegExp.prototype.flags` string for [wordPattern] (default
+  /// `''`). Follows the same conventions as `FoldingMarkers.startFlags`:
+  /// `i`/`m`/`s`/`u`/`v` map onto Dart's `RegExp` options, `g`/`d` are
+  /// accepted and only affect stateful iteration / match indices, and `y` is
+  /// sticky. Word-definition consumers additionally apply upstream
+  /// `ensureValidWordDefinition` (a non-global pattern is recompiled with `g`
+  /// plus `i`/`m`/`u`, dropping `s`/`d`/`v`/`y`).
+  final String wordPatternFlags;
 
   /// Upstream `LanguageConfiguration.autoCloseBefore`
   /// (`languageConfiguration.ts:97-104`): the characters that must follow the
@@ -524,6 +571,7 @@ LanguageConfiguration _combineLanguageConfigurations(
   CommentRule? comments;
   List<CharacterPair>? brackets;
   String? wordPattern;
+  String wordPatternFlags = '';
   IndentationRules? indentationRules;
   List<OnEnterRule>? onEnterRules;
   List<CharacterPair>? autoClosingPairs;
@@ -533,7 +581,13 @@ LanguageConfiguration _combineLanguageConfigurations(
   for (final LanguageConfiguration configuration in configurations) {
     comments = configuration.comments ?? comments;
     brackets = configuration._configuredBrackets ?? brackets;
-    wordPattern = configuration.wordPattern ?? wordPattern;
+    // Upstream replaces the whole `wordPattern` regex (`entry.wordPattern ||
+    // result.wordPattern`), so the flags travel with the winning source; a
+    // higher entry declaring a flag-less pattern must not inherit lower flags.
+    if (configuration.wordPattern != null) {
+      wordPattern = configuration.wordPattern;
+      wordPatternFlags = configuration.wordPatternFlags;
+    }
     indentationRules = configuration.indentationRules ?? indentationRules;
     onEnterRules = configuration._configuredOnEnterRules ?? onEnterRules;
     autoClosingPairs =
@@ -550,6 +604,7 @@ LanguageConfiguration _combineLanguageConfigurations(
     indentationRules: indentationRules,
     onEnterRules: onEnterRules,
     wordPattern: wordPattern,
+    wordPatternFlags: wordPatternFlags,
     foldingRules: foldingRules,
     autoCloseBefore: autoCloseBefore,
   );
@@ -1034,4 +1089,150 @@ String _canonicalMarkerFlags(String flags) {
     if (flags.contains(flag)) canonical.write(flag);
   }
   return canonical.toString();
+}
+
+/// JS `RegExp.prototype.flags` canonical order (`dgimsuvy`).
+const String jsRegExpFlagOrder = 'dgimsuvy';
+
+/// Validates a JavaScript `RegExp` flag string and returns it in canonical
+/// `.flags` order (e.g. `ig` becomes `gi`).
+///
+/// Unknown flags, duplicated flags and the illegal `u`+`v` combination throw
+/// [FormatException], mirroring the `SyntaxError` thrown by
+/// `new RegExp(source, flags)` upstream (`languageConfigurationExtensionPoint.ts`
+/// `_parseRegex` catches it and drops the pattern).
+String canonicalJsRegExpFlags(String flags, [String name = 'flags']) {
+  for (int i = 0; i < flags.length; i++) {
+    final String flag = flags[i];
+    if (!jsRegExpFlagOrder.contains(flag)) {
+      throw FormatException('$name: invalid regular expression flag "$flag"');
+    }
+    if (flags.indexOf(flag) != i) {
+      throw FormatException('$name: duplicate regular expression flag "$flag"');
+    }
+  }
+  if (flags.contains('u') && flags.contains('v')) {
+    throw FormatException('$name: the u and v flags cannot be combined');
+  }
+  final StringBuffer canonical = StringBuffer();
+  for (int i = 0; i < jsRegExpFlagOrder.length; i++) {
+    final String flag = jsRegExpFlagOrder[i];
+    if (flags.contains(flag)) canonical.write(flag);
+  }
+  return canonical.toString();
+}
+
+/// Compiles a language-configuration regex [source] with its JavaScript
+/// [flags], mapping the Dart-compatible subset onto `RegExp` options.
+///
+/// `i`, `m`, `s` and `u`/`v` map onto Dart's `caseSensitive`, `multiLine`,
+/// `dotAll` and `unicode`; `g` and `d` only affect iteration state / match
+/// indices and have no effect on a single match. `y` is sticky and is applied
+/// by [languageRegexFirstMatch] / [languageRegexAllMatches] (Dart's `RegExp`
+/// has no sticky mode).
+///
+/// Invalid flag strings or sources return `null` instead of throwing: the
+/// standalone JSON parser stores regex sources without compiling them and the
+/// editing commands treat an invalid configured pattern as "does not match"
+/// (upstream `_parseRegex` drops the regex on a compile failure).
+RegExp? compileLanguageRegex(String source, [String flags = '']) {
+  final String canonical;
+  try {
+    canonical = canonicalJsRegExpFlags(flags);
+  } on FormatException {
+    return null;
+  }
+  try {
+    return RegExp(
+      source,
+      caseSensitive: !canonical.contains('i'),
+      multiLine: canonical.contains('m'),
+      dotAll: canonical.contains('s'),
+      unicode: canonical.contains('u') || canonical.contains('v'),
+    );
+  } on FormatException {
+    return null;
+  }
+}
+
+/// JS `pattern.lastIndex = 0; pattern.exec(text)` for a language-configuration
+/// regex: the first match of [source] under [flags], or `null` when there is
+/// no match or the pattern/flags are invalid.
+///
+/// Sticky `y` requires the match to begin at index 0 (upstream resets
+/// `lastIndex` to 0 before every such test, e.g. `onEnter.ts:71` and
+/// `StandardAutoClosingPairConditional.shouldAutoCloseBefore`).
+RegExpMatch? languageRegexFirstMatch(
+  String source,
+  String text, [
+  String flags = '',
+]) {
+  final RegExp? pattern = compileLanguageRegex(source, flags);
+  if (pattern == null) return null;
+  final RegExpMatch? match = pattern.firstMatch(text);
+  if (match == null) return null;
+  if (flags.contains('y') && match.start != 0) return null;
+  return match;
+}
+
+/// JS `pattern.lastIndex = 0; pattern.test(text)` semantics (with sticky `y`
+/// requiring a match at index 0) for a language-configuration regex.
+bool languageRegexHasMatch(String source, String text, [String flags = '']) =>
+    languageRegexFirstMatch(source, text, flags) != null;
+
+/// JS global/sticky `exec` iteration for a language-configuration regex:
+/// [source] under [flags], returning every match in order (empty when the
+/// pattern/flags are invalid).
+///
+/// Non-sticky patterns use Dart's stateless `allMatches` (`g`/`d` have no
+/// effect). For sticky `y`, matches must start at 0 and then at the previous
+/// match's end, mirroring a `/.../gy` regex whose `lastIndex` starts at 0.
+Iterable<RegExpMatch> languageRegexAllMatches(
+  String source,
+  String text, [
+  String flags = '',
+]) {
+  final RegExp? pattern = compileLanguageRegex(source, flags);
+  if (pattern == null) return const <RegExpMatch>[];
+  if (!flags.contains('y')) return pattern.allMatches(text);
+  return _stickyAllMatches(pattern, text);
+}
+
+Iterable<RegExpMatch> _stickyAllMatches(RegExp pattern, String text) sync* {
+  int start = 0;
+  while (start <= text.length) {
+    final Match? match = pattern.matchAsPrefix(text, start);
+    if (match == null) return;
+    yield match as RegExpMatch;
+    if (match.end == match.start) {
+      if (start >= text.length) return;
+      start += 1;
+    } else {
+      start = match.end;
+    }
+  }
+}
+
+/// Upstream `ensureValidWordDefinition` (`common/core/wordHelper.ts:55-77`)
+/// flag handling for a word definition.
+///
+/// If the configured `wordPattern` is `global` (`g` flag), every flag is kept;
+/// otherwise upstream recompiles the source with `g` plus only `i`, `m` and
+/// `u` — `s`, `d`, `v` and `y` are dropped. Dart's matching helpers are
+/// implicitly global, so only the flag filtering is observable here.
+///
+/// Returns `null` when [flags] is not a valid JavaScript flag string.
+String? wordPatternRegexFlags(String flags) {
+  final String canonical;
+  try {
+    canonical = canonicalJsRegExpFlags(flags, 'wordPatternFlags');
+  } on FormatException {
+    return null;
+  }
+  if (canonical.contains('g')) return canonical;
+  final StringBuffer effective = StringBuffer();
+  for (final String flag in const <String>['i', 'm', 'u']) {
+    if (canonical.contains(flag)) effective.write(flag);
+  }
+  return effective.toString();
 }

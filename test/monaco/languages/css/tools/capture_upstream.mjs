@@ -1065,6 +1065,32 @@ const SCSS_COMPLETION_CASES = [
   cursorCase('scss_line_comment_block_prefix_after', 'a {\n  // comment\n  col|\n}'),
   cursorCase('scss_line_comment_value_before', 'a { color: | // c\n}'),
   cursorCase('scss_line_comment_inside', 'a { color: red; // |\n}'),
+  // wave158: SCSS custom-property declaration values. Upstream parses a
+  // `--name: value` declaration as `CustomPropertyDeclaration` (not a
+  // `Declaration`), so an `Expression` child's `findParent(NodeType.Declaration)`
+  // finds nothing and `getCompletionsForExpression` returns only
+  // `getTermProposals(undefined, null)` — the 42 built-in functions, with no
+  // `--a` variable, no value collection and no property list. The expression
+  // path only exists when the value is terminated by `;` or EOF; a custom
+  // property closed by the block's `}` (no semicolon) takes the
+  // `_parseCustomPropertyValue` plain-`Node` fallback instead, where the
+  // declaration-value completion runs: `--a` is proposed as `kind: 6`
+  // (Variable) with `documentation: ''` and the current-word replace range,
+  // other same-name declarations' identifiers are collected by the `else`
+  // branch's `collectValues`, and the same 42 built-ins are appended.
+  cursorCase('scss_custom_property_declaration_value', '.x { --a: |red; }'),
+  cursorCase('scss_custom_property_declaration_value_hex', '.x { --a: #|fff; }'),
+  cursorCase('scss_custom_property_declaration_value_expression', '.x { --a: 1 |+ 2; }'),
+  cursorCase('scss_custom_property_declaration_value_eof', '.x { --a: |red'),
+  cursorCase('scss_custom_property_declaration_value_no_semicolon', '.x { --a: |red }'),
+  cursorCase(
+    'scss_custom_property_declaration_value_fallback_collects_other',
+    '.x { --a: |red }\n.y { --a: blue; }'
+  ),
+  cursorCase(
+    'scss_custom_property_declaration_value_nested',
+    '.x { font: { --a: |red; } }'
+  ),
 ];
 
 // Upstream completion calls that throw instead of returning a list. They are
@@ -1804,6 +1830,7 @@ const reference = {
       'Hover contents are either {kind,value} markdown objects or MarkedString arrays ({language,value} entries and plain strings) exactly as upstream returns them.',
       'Navigation cases capture findDefinition, findDocumentHighlights (with upstream DocumentHighlightKind numbers), findReferences, prepareRename and doRename for the literal replacement RENAME_TO at every 1-based column of every line of each fixture.',
       'Navigation references are the highlight ranges (upstream derives them from findDocumentHighlights), so the declaring occurrence is always included.',
+      "wave158 adds 7 SCSS custom-property declaration value cases: `--name: value;` is a `CustomPropertyDeclaration` (not `Declaration`), so an `Expression` value takes `getCompletionsForExpression` -> `expression.findParent(NodeType.Declaration) === null` -> `getTermProposals(undefined, null)` only (42 built-in functions; no `--a` variable, value collection or property list) for every offset inside the expression, including `#fff`, `10px` and `1 + 2`; the `;`/EOF termination is what keeps the value an `Expression`. Without a semicolon before the block `}`, `_parseCustomPropertyDeclaration` falls back to `_parseCustomPropertyValue` (plain `Node` child, no `value`, symbol value `''`): the declaration-value completion runs instead — `--a` as `kind: 6` Variable with `documentation: ''` and the current-word range, other same-name declarations collected (`blue`, and a fallback declaration contributes nothing), 42 built-ins; `.x { font: { --a: red; } }` walks past the custom property to the enclosing `font` `Declaration` (78 items). One adjacent parser-shape quirk remains uncovered: the empty custom property `.x { --a: ; }` (port declaration ends at `:`, no recorded semicolon; offsets 8/11/12/13 differ).",
       'Navigation fixtures intentionally exclude constructs the Dart port approximates (custom-property sets, grid-line names, unicode ranges); those deviations are documented in lib/src/monaco/languages/css/css_navigation.dart.',
     ],
   },

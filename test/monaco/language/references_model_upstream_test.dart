@@ -364,7 +364,135 @@ void main() {
       final ReferencePreview? rendered = preview.preview(Range(1, 5, 1, 5));
       expect(rendered!.value, isNotEmpty);
     });
+
+    test('languageId defaults to null and is forwarded to the preview', () {
+      // Upstream's `FilePreview` reads the language from the target
+      // `ITextEditorModel` (`model.getLanguageId()`); the port's [Document]
+      // has no language, so `FilePreview.languageId` is the carrier and
+      // `preview(range)` forwards it on [ReferencePreview.languageId].
+      final Document document = Document.create('let foo = bar;');
+      final ReferencePreview plain = FilePreview(document)
+          .preview(Range(1, 11, 1, 14))!;
+      expect(plain.languageId, isNull);
+
+      final ReferencePreview typed = FilePreview(
+        document,
+        languageId: 'dart',
+      ).preview(Range(1, 11, 1, 14))!;
+      expect(typed.languageId, 'dart');
+      // The language carrier does not change the rendered value or highlight.
+      expect(typed.value, plain.value);
+      expect(typed.highlightStart, plain.highlightStart);
+      expect(typed.highlightEnd, plain.highlightEnd);
+    });
   });
+
+  group(
+    'FileReferences.resolve language hook (port file preview languageId)',
+    () {
+      test(
+        'propagates the resolved target language to FilePreview and preview',
+        () async {
+          final ReferencesModel m = ReferencesModel(<ReferenceLocation>[
+            ref('file:///src/a.dart', 1, 1, 1, 4),
+          ], '');
+          addTearDown(m.dispose);
+          final FileReferences group = m.groups.single;
+          final List<String> languageQueries = <String>[];
+          await group.resolve(
+            (String uri) async => Document.create('let foo = bar;'),
+            resolveLanguage: (String uri) {
+              languageQueries.add(uri);
+              return 'dart';
+            },
+          );
+          expect(languageQueries, <String>['file:///src/a.dart']);
+          final FilePreview preview = group.getPreview(m.references.single)!;
+          expect(preview.languageId, 'dart');
+          final OneReference reference = m.references.single;
+          expect(preview.preview(reference.range)!.languageId, 'dart');
+        },
+      );
+
+      test('an async language resolver is awaited once per resource', () async {
+        final ReferencesModel m = ReferencesModel(<ReferenceLocation>[
+          ref('file:///src/a.json', 1, 1, 1, 4),
+          ref('file:///src/a.json', 2, 1, 2, 4),
+        ], '');
+        addTearDown(m.dispose);
+        final FileReferences group = m.groups.single;
+        int languageCalls = 0;
+        await group.resolve(
+          (String uri) async => Document.create('{\n  "a": 1\n}'),
+          resolveLanguage: (String uri) async {
+            languageCalls++;
+            return 'json';
+          },
+        );
+        expect(languageCalls, 1);
+        expect(group.getPreview(m.references.first)!.languageId, 'json');
+        expect(group.getPreview(m.references.last)!.languageId, 'json');
+      });
+
+      test('no language hook leaves the target language unknown', () async {
+        final ReferencesModel m = ReferencesModel(<ReferenceLocation>[
+          ref('file:///src/a.dart', 1, 1, 1, 4),
+        ], '');
+        addTearDown(m.dispose);
+        final FileReferences group = m.groups.single;
+        await group.resolve(
+          (String uri) async => Document.create('let foo = bar;'),
+        );
+        expect(group.getPreview(m.references.single)!.languageId, isNull);
+      });
+
+      test('a null/throwing language hook keeps the preview and leaves the language unknown', () async {
+        for (final bool throws in <bool>[false, true]) {
+          final ReferencesModel m = ReferencesModel(<ReferenceLocation>[
+            ref('file:///src/a.dart', 1, 1, 1, 4),
+          ], '');
+          addTearDown(m.dispose);
+          final FileReferences group = m.groups.single;
+          await group.resolve(
+            (String uri) async => Document.create('let foo = bar;'),
+            resolveLanguage: (String uri) {
+              if (throws) throw StateError('language lookup failed');
+              return null;
+            },
+          );
+          final FilePreview preview = group.getPreview(m.references.single)!;
+          expect(preview.model.getValue(), 'let foo = bar;');
+          expect(preview.languageId, isNull);
+          expect(m.references.single.ariaMessage, startsWith('let foo = bar;'));
+        }
+      });
+
+      test(
+        'a failed document resolution skips the language hook and keeps going',
+        () async {
+          final ReferencesModel m = ReferencesModel(<ReferenceLocation>[
+            ref('file:///src/a.dart', 1, 1, 1, 4),
+            ref('file:///src/b.dart', 1, 1, 1, 4),
+          ], '');
+          addTearDown(m.dispose);
+          final List<String> languageQueries = <String>[];
+          for (final FileReferences group in m.groups) {
+            await group.resolve(
+              (String uri) async =>
+                  uri.endsWith('a.dart') ? null : Document.create('let b = 1;'),
+              resolveLanguage: (String uri) {
+                languageQueries.add(uri);
+                return 'dart';
+              },
+            );
+          }
+          expect(languageQueries, <String>['file:///src/b.dart']);
+          expect(m.groups[0].getPreview(m.references[0]), isNull);
+          expect(m.groups[1].getPreview(m.references[1])!.languageId, 'dart');
+        },
+      );
+    },
+  );
 
   group('onDidChangeReferenceRange', () {
     test('setRange updates the range and fires the event', () {

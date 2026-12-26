@@ -148,7 +148,12 @@ import '../standalone/monaco.dart' show Monaco;
 import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
-import '../textbuffer/folding_model.dart' show FoldingRegionKind;
+import '../textbuffer/folding_model.dart'
+    show
+        FoldingLineMemento,
+        FoldingModel,
+        FoldingRegionKind,
+        sanitizeAndMergeFoldingRegions;
 import '../textbuffer/model_types.dart'
     show firstNonWhitespaceIndex, getLeadingWhitespace;
 import '../textbuffer/piece_tree_types.dart' show FindMatch;
@@ -414,6 +419,7 @@ class MonacoEditorViewState {
     required this.scrollLeft,
     this.collapsedFoldStartLines = const <int>[],
     this.foldedImports = false,
+    this.foldingMemento,
   });
 
   /// Cursor states, primary first. Empty means "leave the cursor alone".
@@ -433,12 +439,25 @@ class MonacoEditorViewState {
   /// at save time, so a restore does not re-fold them.
   final bool foldedImports;
 
+  /// Upstream `FoldingController.saveViewState` -> `FoldingModel.getMemento()`
+  /// (`folding.ts:191-203`, `foldingModel.ts:238-258`): the collapse memento
+  /// (span, source, collapsed flag and line-content checksum) of every
+  /// collapsed or non-provider (manual/recovered) range.
+  ///
+  /// [SemiCodeEditorHandle.restoreViewState] applies it through
+  /// `FoldingModel.applyMemento` (`folding.ts:207-223`), so a restored fold
+  /// survives the next provider refresh, does not fold unrelated text (the
+  /// checksum) and keeps manual ranges user-defined. Null for a state saved
+  /// without a bound folding model (or before this field existed); the
+  /// summary [collapsedFoldStartLines] is still populated for compatibility.
+  final List<FoldingLineMemento>? foldingMemento;
+
   @override
   String toString() =>
       'MonacoEditorViewState(selections: $selections, '
       'scrollTop: $scrollTop, scrollLeft: $scrollLeft, '
       'collapsedFoldStartLines: $collapsedFoldStartLines, '
-      'foldedImports: $foldedImports)';
+      'foldedImports: $foldedImports, foldingMemento: $foldingMemento)';
 }
 
 /// Imperative view-level handle for a [SemiCodeEditor].
@@ -1614,6 +1633,21 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// before inner) like upstream's `FoldingRegions`.
   List<FoldingRegion> get foldingRegionsForTest;
 
+  /// The production `FoldingModel` bound to the current document (upstream
+  /// `FoldingController.foldingModel`): the owner of the tracked fold
+  /// decorations and collapse state that [foldingRegionsForTest] projects.
+  FoldingModel get foldingModelForTest;
+
+  /// The sorted, foldable normal folding regions the sticky-scroll projection
+  /// reads (`_sortedFoldRegions`), derived from `foldingRegionsForTest`.
+  List<FoldingRegion> get sortedFoldRegionsForTest;
+
+  /// Upstream `stickyScrollWidget._renderFoldingIconForLine`'s fold lookup
+  /// (`_stickyFoldRegionAt`): the foldable region whose head is [line] in the
+  /// live projection, or null. Cached by the fold-region revision, so a
+  /// stale cache shows the previous state/collapse flag here.
+  FoldingRegion? stickyFoldRegionAtForTest(int line);
+
   /// The last computed (provider / indentation) folding ranges applied for
   /// the current document. They are already sanitized/capped with the live
   /// `editor.foldingMaximumRegions` (the collector applies the limit while
@@ -2037,6 +2071,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   @override
   List<FoldingRegion> get foldingRegionsForTest =>
       List<FoldingRegion>.unmodifiable(_foldingRegions);
+
+  @override
+  FoldingModel get foldingModelForTest => _foldingModel;
+
+  @override
+  List<FoldingRegion> get sortedFoldRegionsForTest =>
+      List<FoldingRegion>.unmodifiable(_sortedFoldRegions);
+
+  @override
+  FoldingRegion? stickyFoldRegionAtForTest(int line) =>
+      _stickyFoldRegionAt(line);
 
   @override
   List<MonacoFoldingRange> get lastComputedFoldingRangesForTest =>
@@ -2665,6 +2710,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _mediaQueryHighContrast = false;
   bool _mediaQueryAccessibleNavigation = false;
 
+  /// The folding model bound to the current document: upstream
+  /// `FoldingController.foldingModel`, recreated on a model switch. It owns
+  /// the tracked fold decorations and the per-decoration collapsed / source
+  /// / kind state; [_foldingRegions] is its [FoldingModel.regions] projection.
+  FoldingModel? _ownedFoldingModel;
+  Document? _ownedFoldingModelDocument;
+
+  /// Projection of `_foldingModel.regions()`: the live fold ranges the view,
+  /// commands and sticky scroll read. Every model mutation refreshes it
+  /// through [_setFoldingRegions] / [_syncFoldingRegionsFromModel].
   List<FoldingRegion> _foldingRegionsValue = const <FoldingRegion>[];
 
   /// Every replacement of the fold range set bumps this revision, so the
@@ -2786,11 +2841,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// visible, `always` shows everything and `never` shows no icons.
   bool _foldControlsHovered = false;
 
-  /// Collapsed start lines restored through
-  /// [SemiCodeEditorHandle.restoreViewState] while the computed fold ranges are
-  /// still being produced (upstream `FoldingController.restoreViewState` applies
-  /// the memento to the folding model, which exists before the ranges arrive).
-  /// Consumed by the next computed apply.
+  /// Legacy fallback for [SemiCodeEditorHandle.restoreViewState] states that
+  /// carry only [MonacoEditorViewState.collapsedFoldStartLines] (no
+  /// `foldingMemento`): collapsed start lines remembered while the computed
+  /// fold ranges are still being produced, consumed by the next computed
+  /// apply. Memento-bearing states apply straight to the folding model instead
+  /// (upstream `FoldingController.restoreViewState` -> `applyMemento`).
   Set<int>? _pendingFoldingRestore;
 
   /// Upstream `FoldingController._currentModelHasFoldedImports`: whether the
@@ -3189,6 +3245,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       scrollLeft: _scroll.scrollLeft,
       collapsedFoldStartLines: List<int>.unmodifiable(collapsed),
       foldedImports: _currentModelHasFoldedImports,
+      foldingMemento: _foldingModel.getMemento(),
     );
   }
 
@@ -3201,26 +3258,42 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // `foldedImports` (`folding.ts:216`): a model whose imports were folded by
     // the option keeps that flag so the restore does not re-fold them.
     _currentModelHasFoldedImports = state.foldedImports;
-    // Folds: mark the matching regions collapsed, mirroring `_toggleFold`.
-    final Set<int> collapsed = state.collapsedFoldStartLines.toSet();
-    if (collapsed.isNotEmpty &&
-        _foldingFromComputed &&
-        _foldingRegions.isEmpty) {
-      // The provider ranges are computed asynchronously; remember the memento
-      // so the refresh can apply it (upstream applies it to the folding model,
-      // which exists before the ranges do).
-      _pendingFoldingRestore = collapsed;
-    }
-    final List<FoldingRegion> next = <FoldingRegion>[
-      for (final FoldingRegion fold in _foldingRegions)
-        fold.copyWith(isCollapsed: collapsed.contains(fold.startLine)),
-    ];
-    if (!_sameFoldingRegions(next, _foldingRegions)) {
-      if (!_foldingFromComputed) _syncExplicitHostFoldingRegionsFull(next);
-      setState(() => _foldingRegions = next);
-      _viewModel.setCollapsedRegions(
-        next.where((FoldingRegion fold) => fold.isCollapsed),
-      );
+    // Folds: upstream `FoldingController.restoreViewState` calls
+    // `foldingModel.applyMemento(state.collapsedRegions)` (`folding.ts:207-223`).
+    // The folding model exists before the provider ranges arrive, so the
+    // memento entries install as collapsed ranges now and the next
+    // `setRegions` merge keeps them against the provider's answer.
+    final List<FoldingLineMemento>? memento = state.foldingMemento;
+    if (memento != null && memento.isNotEmpty) {
+      _pendingFoldingRestore = null;
+      _foldingModel.applyMemento(memento);
+      _setFoldingRegions(_foldingModel.regions());
+    } else {
+      // A state saved before `foldingMemento` existed (or a hand-built one):
+      // map its collapsed start lines onto the current regions. While the
+      // computed ranges are still empty the start lines wait for the next
+      // provider apply (`_pendingFoldingRestore`), like the former behaviour.
+      final Set<int> collapsed = state.collapsedFoldStartLines.toSet();
+      if (collapsed.isNotEmpty) {
+        if (_foldingFromComputed && _foldingRegions.isEmpty) {
+          _pendingFoldingRestore = collapsed;
+        } else {
+          final List<FoldingLineMemento> legacy = <FoldingLineMemento>[
+            for (final FoldingRegion region in _foldingRegions)
+              if (collapsed.contains(region.startLine))
+                FoldingLineMemento(
+                  startLine: region.startLine,
+                  endLine: region.endLine,
+                  isCollapsed: true,
+                  source: region.source,
+                ),
+          ];
+          if (legacy.isNotEmpty) {
+            _foldingModel.applyMemento(legacy);
+            _setFoldingRegions(_foldingModel.regions());
+          }
+        }
+      }
     }
     // Scroll last: fold changes rebuild the view model, so apply the offset
     // against the fresh layout.
@@ -3882,32 +3955,72 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final FoldingRegion? target = _foldRegionAt(line);
     if (target == null) return;
     final bool nextCollapsed = collapse ?? !target.isCollapsed;
-    final Set<int> starts = <int>{
-      if (nextCollapsed != target.isCollapsed) target.startLine,
+    final List<FoldingRegion> toToggle = <FoldingRegion>[
+      if (nextCollapsed != target.isCollapsed) target,
       if (recursive)
         for (final FoldingRegion inner in _foldRegionsInside(target))
-          if (nextCollapsed != inner.isCollapsed) inner.startLine,
-    };
-    if (starts.isEmpty) return;
-    _setFoldingRegions(<FoldingRegion>[
-      for (final FoldingRegion fold in _foldingRegions)
-        if (starts.contains(fold.startLine))
-          fold.copyWith(isCollapsed: nextCollapsed)
-        else
-          fold,
-    ]);
+          if (nextCollapsed != inner.isCollapsed) inner,
+    ];
+    if (toToggle.isEmpty) return;
+    // Upstream `FoldingController.fold`/`unfold` -> `FoldingModel
+    // .setCollapsed` for the target and (recursively) its nested regions.
+    for (final FoldingRegion region in toToggle) {
+      _foldingModel.setCollapsed(region.startLine, collapsed: nextCollapsed);
+    }
+    _syncFoldingRegionsFromModel();
+  }
+
+  /// The folding model bound to the current controller model.
+  ///
+  /// Upstream `FoldingController` owns one `FoldingModel` per text model and
+  /// rebuilds it in `onModelChanged`; the view does the same by comparing the
+  /// bound document.
+  FoldingModel get _foldingModel => _ensureFoldingModel();
+
+  FoldingModel _ensureFoldingModel() {
+    final Document document = _controller.model;
+    final FoldingModel? current = _ownedFoldingModel;
+    if (current != null && identical(_ownedFoldingModelDocument, document)) {
+      return current;
+    }
+    current?.dispose();
+    final FoldingModel next = FoldingModel(document);
+    _ownedFoldingModel = next;
+    _ownedFoldingModelDocument = document;
+    return next;
+  }
+
+  /// Drops the folding model bound to the previous document. The next
+  /// [_foldingModel] access binds a fresh one to the current document; the old
+  /// model's decorations belong to the model that was just detached.
+  void _disposeFoldingModel() {
+    _ownedFoldingModel?.dispose();
+    _ownedFoldingModel = null;
+    _ownedFoldingModelDocument = null;
+  }
+
+  /// Projects the model's current regions (after a model mutation / refresh)
+  /// into [_foldingRegions] and rebuilds the view + sticky state.
+  void _syncFoldingRegionsFromModel() {
+    final List<FoldingRegion> next = _foldingModel.regions();
+    if (_sameFoldingRegions(next, _foldingRegions)) return;
+    _setFoldingRegions(next);
   }
 
   /// Replaces the folding state and pushes the collapsed set into the view
-  /// projection. Shared by the commands and the gutter controls.
+  /// projection. Shared by the commands, the model refresh and the gutter
+  /// controls. [next] is the [FoldingModel.regions] projection or the result
+  /// of [FoldingModel.applyMemento] / [FoldingModel.setRegions].
   void _setFoldingRegions(List<FoldingRegion> next) {
     if (!_foldingFromComputed) _syncExplicitHostFoldingRegionsFull(next);
     setState(() => _foldingRegions = next);
-    _viewModel.setCollapsedRegions(
-      _options.folding
-          ? next.where((FoldingRegion fold) => fold.isCollapsed)
-          : const <FoldingRegion>[],
-    );
+    if (_hasViewModel) {
+      _viewModel.setCollapsedRegions(
+        _options.folding
+            ? next.where((FoldingRegion fold) => fold.isCollapsed)
+            : const <FoldingRegion>[],
+      );
+    }
     // The folding-model candidate provider reads the live range list, so a
     // fold change re-runs the sticky model chain (upstream
     // `FoldingController.getFoldingModel` feeds a fresh model to
@@ -4261,12 +4374,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   void _foldAll({required bool collapse}) {
     if (!_options.folding) return;
-    final List<FoldingRegion> next = <FoldingRegion>[
-      for (final FoldingRegion fold in _foldingRegions)
-        if (!fold.isFoldable) fold else fold.copyWith(isCollapsed: collapse),
-    ];
-    if (_sameFoldingRegions(next, _foldingRegions)) return;
-    _setFoldingRegions(next);
+    final List<FoldingRegion> before = _foldingRegions;
+    if (!before.any(
+      (FoldingRegion fold) => fold.isFoldable && fold.isCollapsed != collapse,
+    )) {
+      return;
+    }
+    // Upstream `foldAll`/`unfoldAll` -> `FoldingModel.collapseAll` /
+    // `expandAll`; the model's regions are then re-read into the projection.
+    if (collapse) {
+      _foldingModel.collapseAll();
+    } else {
+      _foldingModel.expandAll();
+    }
+    _setFoldingRegions(_foldingModel.regions());
   }
 
   // -------------------------------------------------------------------------
@@ -4303,6 +4424,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _foldingFromComputed = !explicit.isPresent;
     if (_foldingFromComputed) {
       _explicitFoldingRegionsFull = null;
+      _disposeFoldingModel();
       _foldingRegions = const <FoldingRegion>[];
     } else {
       _assignExplicitHostFoldingRegions(explicit.regions!);
@@ -4312,33 +4434,39 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Upstream `sanitizeRanges(rangeData, foldingRangesLimit)` +
   /// `FoldingRegions.sanitizeAndMerge` (`syntaxRangeProvider.ts:172-210`,
   /// `foldingRanges.ts:301-392`): a host-supplied `foldingRegions` /
-  /// `collapsedRegions` list stands in for the provider result, so its
-  /// non-manual ranges are sanitized and capped by the same collector:
+  /// `collapsedRegions` list stands in for the provider result. The non-manual
+  /// ranges are sanitized and capped by the same collector, the manual
+  /// (`isManual`) ranges are list B of the shared `sanitizeAndMerge` (they do
+  /// not consume the `editor.foldingMaximumRegions` budget).
   ///
-  ///  * sorted by start line (outer before inner for equal starts) and
-  ///    assigned their list rank;
-  ///  * `sanitizeFoldingRanges(..., limit: editor.foldingMaximumRegions,
-  ///    lineCount: model.getLineCount())` drops impossible ranges, dedupes
-  ///    equal starts, sanitizes crossings and applies the collector's
-  ///    nesting-level histogram limit;
-  ///  * the kept ranges map back to the original [FoldingRegion] objects
-  ///    (their `kind` / `isCollapsed` flags survive);
-  ///  * manual (`isManual`) ranges are not provider ranges: like upstream
-  ///    `FoldingModel.update` -> `sanitizeAndMerge`, they are merged after the
-  ///    provider ranges are capped and do not consume the
-  ///    `editor.foldingMaximumRegions` budget, winning at equal start lines and
-  ///    discarding provider ranges they cross past.
+  /// The merge itself is not re-implemented here: it is the pure
+  /// `sanitizeAndMergeFoldingRegions` the folding model uses, so the host
+  /// stand-in and a provider refresh follow the same rules.
   List<FoldingRegion> _limitHostFoldingRegions(List<FoldingRegion> regions) {
     if (regions.isEmpty) return regions;
-    final List<FoldingRegion> manual = <FoldingRegion>[];
-    final List<FoldingRegion> sorted = <FoldingRegion>[];
-    for (final FoldingRegion region in regions) {
-      if (region.isManual) {
-        manual.add(region);
-      } else {
-        sorted.add(region);
-      }
-    }
+    final List<FoldingRegion> providers = _limitHostProviderRanges(regions);
+    final List<FoldingRegion> manual = _hostManualRanges(regions);
+    if (manual.isEmpty) return providers;
+    return sanitizeAndMergeFoldingRegions(
+      providers,
+      manual,
+      maxLineNumber: _controller.model.getLineCount(),
+    );
+  }
+
+  /// The non-manual host ranges after `sanitizeFoldingRanges` + rank mapping:
+  /// sorted by start line (outer before inner for equal starts), assigned
+  /// their list rank, then sanitized/capped by `sanitizeFoldingRanges(...,
+  /// limit: editor.foldingMaximumRegions, lineCount: model.getLineCount())`
+  /// (`syntaxRangeProvider.ts:172-210`: drops impossible ranges, dedupes equal
+  /// starts, keeps same-level crossings and applies the collector's
+  /// nesting-level histogram limit). The kept ranks map back to the original
+  /// [FoldingRegion] objects, so `kind` / `isCollapsed` survive.
+  List<FoldingRegion> _limitHostProviderRanges(List<FoldingRegion> regions) {
+    final List<FoldingRegion> sorted = <FoldingRegion>[
+      for (final FoldingRegion region in regions)
+        if (!region.isManual) region,
+    ];
     sorted.sort((FoldingRegion a, FoldingRegion b) {
       final int byStart = a.startLine.compareTo(b.startLine);
       if (byStart != 0) return byStart;
@@ -4361,102 +4489,42 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final List<FoldingRegion> providers = <FoldingRegion>[
       for (final MonacoFoldingRange range in kept) sorted[range.rank],
     ];
-    if (manual.isEmpty) return providers;
+    return providers;
+  }
+
+  /// The manual (`isManual` / userDefined) ranges of the explicit host list,
+  /// start-sorted like `sanitizeAndMerge`'s list B.
+  List<FoldingRegion> _hostManualRanges(List<FoldingRegion> regions) {
+    final List<FoldingRegion> manual = <FoldingRegion>[
+      for (final FoldingRegion region in regions)
+        if (region.isManual) region,
+    ];
     manual.sort((FoldingRegion a, FoldingRegion b) {
       final int byStart = a.startLine.compareTo(b.startLine);
       if (byStart != 0) return byStart;
       return b.endLine.compareTo(a.endLine);
     });
-    return _mergeManualFoldingRegions(providers, manual);
-  }
-
-  /// Upstream `FoldingRegions.sanitizeAndMerge(rangesA, rangesB,
-  /// maxLineNumber)` (`foldingRanges.ts:301-392`) for the host-list stand-in:
-  /// [providers] is the sanitized/capped provider list and [manual] the
-  /// user-defined (`isManual`) ranges, both sorted by start line. The merge
-  /// walks the two lists in ascending start order:
-  ///
-  ///  * an equal start line keeps the manual range (user-defined wins);
-  ///  * a manual range that starts inside a provider range and extends past
-  ///    its end discards that provider range;
-  ///  * accepted ranges must be valid (`end > start`, `start > previous start`,
-  ///    `end <= lineCount`) and fully contained in the current enclosing range
-  ///    (`topStackedRange.end >= end`), which is how upstream rejects
-  ///    crossings/equal starts introduced by the merge.
-  ///
-  /// The provider list was already capped inside `sanitizeFoldingRanges`, so
-  /// manual ranges never consume the `editor.foldingMaximumRegions` budget.
-  List<FoldingRegion> _mergeManualFoldingRegions(
-    List<FoldingRegion> providers,
-    List<FoldingRegion> manual,
-  ) {
-    final int lineCount = _controller.model.getLineCount();
-    final List<FoldingRegion> accepted = <FoldingRegion>[];
-    final List<FoldingRegion> stacked = <FoldingRegion>[];
-    FoldingRegion? topStacked;
-    int prevLineNumber = 0;
-    int indexA = 0;
-    int indexB = 0;
-    FoldingRegion? nextA = providers.isEmpty ? null : providers[0];
-    FoldingRegion? nextB = manual.isEmpty ? null : manual[0];
-    void accept(FoldingRegion range) {
-      while (topStacked != null && topStacked!.endLine < range.startLine) {
-        topStacked = stacked.isEmpty ? null : stacked.removeLast();
-      }
-      if (range.endLine > range.startLine &&
-          range.startLine > prevLineNumber &&
-          range.endLine <= lineCount &&
-          (topStacked == null || topStacked!.endLine >= range.endLine)) {
-        accepted.add(range);
-        prevLineNumber = range.startLine;
-        if (topStacked != null) stacked.add(topStacked!);
-        topStacked = range;
-      }
-    }
-
-    while (nextA != null || nextB != null) {
-      FoldingRegion? useRange;
-      if (nextB != null &&
-          (nextA == null || nextA.startLine >= nextB.startLine)) {
-        if (nextA != null && nextA.startLine == nextB.startLine) {
-          useRange = nextB;
-          indexA++;
-          nextA = indexA < providers.length ? providers[indexA] : null;
-        } else {
-          useRange = nextB;
-        }
-        indexB++;
-        nextB = indexB < manual.length ? manual[indexB] : null;
-      } else {
-        // `nextA` is next: look ahead in the manual list for a range that
-        // starts inside it and ends past it (the user-defined range wins, so
-        // this provider range is skipped).
-        final FoldingRegion currentA = nextA!;
-        bool conflict = false;
-        int scanIndex = indexB;
-        FoldingRegion? prescanB = nextB;
-        while (prescanB != null && prescanB.startLine <= currentA.endLine) {
-          if (prescanB.endLine > currentA.endLine) {
-            conflict = true;
-            break;
-          }
-          scanIndex++;
-          prescanB = scanIndex < manual.length ? manual[scanIndex] : null;
-        }
-        if (!conflict) useRange = currentA;
-        indexA++;
-        nextA = indexA < providers.length ? providers[indexA] : null;
-      }
-      if (useRange != null) accept(useRange);
-    }
-    return accepted;
+    return manual;
   }
 
   /// Installs the full host list (so a later `foldingMaximumRegions` change
-  /// can re-truncate / restore it) and the truncated model the editor uses.
+  /// can re-truncate / restore it) and the live folding model the editor uses.
+  ///
+  /// The provider ranges are capped by `sanitizeFoldingRanges` and installed
+  /// fresh through [FoldingModel.updatePost] (a host list is a new provider
+  /// result, not a refresh to merge against the previous ranges; same-level
+  /// crossings from `sanitizeRanges` stay). Manual ranges are then added as
+  /// list B of `sanitizeAndMerge` through [FoldingModel.addManualRanges],
+  /// replacing the former hand-written merge: user-defined wins an equal start
+  /// and discards provider ranges it crosses, and does not consume the
+  /// `editor.foldingMaximumRegions` budget.
   void _assignExplicitHostFoldingRegions(List<FoldingRegion> full) {
     _explicitFoldingRegionsFull = full;
-    _foldingRegions = _limitHostFoldingRegions(full);
+    final List<FoldingRegion> providers = _limitHostProviderRanges(full);
+    final List<FoldingRegion> manual = _hostManualRanges(full);
+    _foldingModel.updatePost(providers);
+    if (manual.isNotEmpty) _foldingModel.addManualRanges(manual);
+    _setFoldingRegions(_foldingModel.regions());
   }
 
   /// Keeps [_explicitFoldingRegionsFull] in step with the live fold state
@@ -4492,6 +4560,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _explicitFoldingRegionsFull = merged;
   }
 
+  /// A content edit may move the folding model's tracked decorations while
+  /// the explicit host list (the host stand-in for a provider result) stays
+  /// at its own line numbers. Re-install the full host list so the model and
+  /// the projection stay on the host's lines, like the former static list
+  /// (the host supplies a new list on rebuild if it wants the folds to move).
+  void _resetExplicitHostFoldingModelAfterEdit() {
+    final List<FoldingRegion>? full = _explicitFoldingRegionsFull;
+    if (full == null) return;
+    if (_sameFoldingRegions(_foldingModel.regions(), _foldingRegions)) return;
+    _assignExplicitHostFoldingRegions(full);
+  }
+
   /// Upstream `FoldingController.onFoldingStrategyChanged`: the
   /// `editor.foldingStrategy` option re-selects `getRangeProvider`
   /// (`SyntaxRangeProvider` vs the `IndentRangeProvider` fallback) and
@@ -4511,14 +4591,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     // The host opted back into its own list (or removed the service): drop the
-    // computed ranges and return to the host model.
+    // computed ranges and re-install the host model (capped provider list +
+    // manual ranges through the folding model).
     _assignExplicitHostFoldingRegions(
       explicit.regions ?? const <FoldingRegion>[],
     );
-    _viewModel.setCollapsedRegions(
-      _foldingRegions.where((FoldingRegion region) => region.isCollapsed),
-    );
-    setState(() {});
   }
 
   /// Mirrors upstream `foldingRangeProvider.onDidChange`: a provider
@@ -4683,99 +4760,63 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///    (`provideFoldingRangesOrNull`) or `computeIndentRanges`, both called
   ///    with `editor.foldingMaximumRegions`; re-limiting here would be a
   ///    second, differently-selected truncation;
-  ///  * ranges the user created manually survive the refresh (a user-defined
-  ///    range wins over computed ranges it overlaps);
-  ///  * a collapsed computed range stays collapsed unless its span changed and
-  ///    a selection now starts inside its hidden area (upstream
-  ///    `sanitizeAndMerge`'s `startsInside(start + 1, end + 1)` rule).
+  ///  * the incoming list is fed to `FoldingModel.setRegions` with the
+  ///    selections' start lines, like upstream
+  ///    `foldingModel.update(foldingRanges, toSelectedLines(selections))`
+  ///    (`folding.ts:331-333`): the model merges the current collapsed/manual
+  ///    ranges (manual ranges stay user-defined and win overlaps, an omitted
+  ///    collapsed range is recovered, an unchanged span stays collapsed, and
+  ///    a selection inside a changed span's hidden area uncollapses it);
+  ///  * `foldingImportsByDefault` folds the incoming `imports`-typed ranges
+  ///    once per model before the merge, like upstream
+  ///    `foldingRanges.setCollapsedAllOfType(Imports.value, true)`
+  ///    (`folding.ts:323-329`);
+  ///  * the projection is then re-read from `FoldingModel.regions()`.
   void _applyComputedFoldingRanges(List<MonacoFoldingRange> ranges) {
-    final List<MonacoFoldingRange> provider = ranges;
-    final List<FoldingRegion> previous = _foldingRegions;
-    final List<FoldingRegion> manual = <FoldingRegion>[
-      for (final FoldingRegion region in previous)
-        if (region.isManual && region.isFoldable) region,
-    ];
-    final List<Selection> selections = _controller.selections;
-    final Set<int>? pendingRestore = _pendingFoldingRestore;
-    final List<FoldingRegion> next = <FoldingRegion>[];
-    for (final MonacoFoldingRange range in provider) {
-      // Upstream `sanitizeAndMerge`: the user's manual range wins.
-      if (manual.any(
-        (FoldingRegion fold) => _foldRangesOverlap(
-          fold,
-          FoldingRegion(startLine: range.startLine, endLine: range.endLine),
-        ),
-      )) {
-        continue;
-      }
-      bool collapsed = pendingRestore?.contains(range.startLine) ?? false;
-      if (!collapsed) {
-        for (final FoldingRegion before in previous) {
-          if (!before.isCollapsed || before.startLine != range.startLine) {
-            continue;
-          }
-          if (before.endLine == range.endLine ||
-              !_selectionStartsInside(
-                selections,
-                range.startLine + 1,
-                range.endLine + 1,
-              )) {
-            collapsed = true;
-          }
-          break;
-        }
-      }
-      next.add(
+    final List<FoldingRegion> incoming = <FoldingRegion>[
+      for (final MonacoFoldingRange range in ranges)
         FoldingRegion(
           startLine: range.startLine,
           endLine: range.endLine,
-          isCollapsed: collapsed,
           kind: foldingRegionKindOf(range.kind),
         ),
-      );
-    }
+    ];
     // Upstream `triggerFoldingModelChanged`:
     // `if (this._foldingImportsByDefault && !this._currentModelHasFoldedImports) {
     //   const hasChanges = foldingRanges.setCollapsedAllOfType(FoldingRangeKind.Imports.value, true); ... }`
     // The option folds the computed `imports` ranges once per folding model; a
     // user expanding them later keeps them open across provider refreshes.
     if (_options.foldingImportsByDefault && !_currentModelHasFoldedImports) {
-      bool hasImports = false;
-      for (int i = 0; i < next.length; i++) {
-        final FoldingRegion region = next[i];
-        if (region.kind != FoldingRegionKind.imports) continue;
-        hasImports = true;
-        if (!region.isCollapsed) {
-          next[i] = region.copyWith(isCollapsed: true);
+      bool hasChanges = false;
+      for (int i = 0; i < incoming.length; i++) {
+        final FoldingRegion region = incoming[i];
+        if (region.kind != FoldingRegionKind.imports || region.isCollapsed) {
+          continue;
+        }
+        incoming[i] = region.copyWith(isCollapsed: true);
+        hasChanges = true;
+      }
+      if (hasChanges) _currentModelHasFoldedImports = true;
+    }
+    // Legacy states saved without a memento remember only collapsed start
+    // lines; apply them to the incoming ranges before the merge (upstream
+    // applies a full memento to the folding model in restoreViewState).
+    final Set<int>? pendingRestore = _pendingFoldingRestore;
+    if (pendingRestore != null) {
+      for (int i = 0; i < incoming.length; i++) {
+        if (pendingRestore.contains(incoming[i].startLine)) {
+          incoming[i] = incoming[i].copyWith(isCollapsed: true);
         }
       }
-      if (hasImports) _currentModelHasFoldedImports = true;
+      _pendingFoldingRestore = null;
     }
-    _pendingFoldingRestore = null;
-    next.addAll(manual);
-    next.sort(
-      (FoldingRegion a, FoldingRegion b) => a.startLine.compareTo(b.startLine),
+    _foldingModel.setRegions(
+      incoming,
+      selectionStartLines: _controller.selections.map(
+        (Selection selection) => selection.startLineNumber,
+      ),
     );
-    if (_sameFoldingRegions(next, previous)) return;
-    _setFoldingRegions(next);
-  }
-
-  /// Whether two fold spans share a line (upstream `sanitizeAndMerge`'s
-  /// overlap test).
-  bool _foldRangesOverlap(FoldingRegion a, FoldingRegion b) =>
-      !(a.startLine > b.endLine || b.startLine > a.endLine);
-
-  /// Upstream `toSelectedLines(...).startsInside`.
-  bool _selectionStartsInside(
-    List<Selection> selections,
-    int startLine,
-    int endLine,
-  ) {
-    for (final Selection selection in selections) {
-      final int line = selection.startLineNumber;
-      if (line >= startLine && line <= endLine) return true;
-    }
-    return false;
+    _syncFoldingRegionsFromModel();
   }
 
   /// Collapses/expands the regions matching [filter] and not already in the
@@ -4793,13 +4834,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       starts.add(region.startLine);
     }
     if (starts.isEmpty) return;
-    _setFoldingRegions(<FoldingRegion>[
-      for (final FoldingRegion fold in _foldingRegions)
-        if (starts.contains(fold.startLine))
-          fold.copyWith(isCollapsed: collapse)
-        else
-          fold,
-    ]);
+    // Upstream `setCollapseStateForType` / `setCollapseStateForMatchingLines`:
+    // the model applies the collapse per region; the projection is re-read.
+    for (final int start in starts) {
+      _foldingModel.setCollapsed(start, collapsed: collapse);
+    }
+    _syncFoldingRegionsFromModel();
   }
 
   /// `editor.foldAllBlockComments`: fold ranges typed `comment`; when the
@@ -4847,13 +4887,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           region.startLine,
     };
     if (starts.isEmpty) return;
-    _setFoldingRegions(<FoldingRegion>[
-      for (final FoldingRegion fold in _foldingRegions)
-        if (starts.contains(fold.startLine))
-          fold.copyWith(isCollapsed: !fold.isCollapsed)
-        else
-          fold,
-    ]);
+    // Upstream `ToggleImportFoldAction` toggles every imports-typed range in
+    // the folding model; the projection is re-read afterwards.
+    for (final FoldingRegion region in _foldingRegions) {
+      if (starts.contains(region.startLine)) {
+        _foldingModel.toggle(region.startLine);
+      }
+    }
+    _syncFoldingRegionsFromModel();
   }
 
   /// `editor.foldAllExcept` / `editor.unfoldAllExcept`: set every region
@@ -4878,13 +4919,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       starts.add(region.startLine);
     }
     if (starts.isEmpty) return;
-    _setFoldingRegions(<FoldingRegion>[
-      for (final FoldingRegion fold in _foldingRegions)
-        if (starts.contains(fold.startLine))
-          fold.copyWith(isCollapsed: collapse)
-        else
-          fold,
-    ]);
+    for (final int start in starts) {
+      _foldingModel.setCollapsed(start, collapsed: collapse);
+    }
+    _syncFoldingRegionsFromModel();
   }
 
   /// `editor.foldLevel1..N`: collapse the regions whose nesting level equals
@@ -4915,13 +4953,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       starts.add(region.startLine);
     }
     if (starts.isEmpty) return;
-    _setFoldingRegions(<FoldingRegion>[
-      for (final FoldingRegion fold in _foldingRegions)
-        if (starts.contains(fold.startLine))
-          fold.copyWith(isCollapsed: true)
-        else
-          fold,
-    ]);
+    for (final int start in starts) {
+      _foldingModel.setCollapsed(start, collapsed: true);
+    }
+    _syncFoldingRegionsFromModel();
   }
 
   /// `editor.createFoldingRangeFromSelection`: adds a collapsed manual range
@@ -4952,69 +4987,62 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       for (final Selection selection in selections)
         Selection.collapsed(Position(selection.startLineNumber, 1)),
     ]);
-    // Upstream `FoldingRegions.sanitizeAndMerge`: merge the manual ranges into
-    // the computed set, discarding computed ranges they overlap.
-    final List<FoldingRegion> merged = <FoldingRegion>[
-      for (final FoldingRegion region in _foldingRegions)
-        if (!created.any(
-          (FoldingRegion manual) => _foldRangesOverlap(region, manual),
-        ))
-          region,
-      ...created,
-    ];
-    merged.sort(
-      (FoldingRegion a, FoldingRegion b) => a.startLine.compareTo(b.startLine),
-    );
-    _setFoldingRegions(merged);
+    // Upstream `FoldRangeFromSelectionAction`: `sanitizeAndMerge` the created
+    // user-defined ranges into the current regions (list B) and install the
+    // merged result. `FoldingModel.addManualRanges` owns that merge; the
+    // projection is then re-read from the model.
+    _foldingModel.addManualRanges(created);
+    _syncFoldingRegionsFromModel();
   }
 
-  /// `editor.removeManualFoldingRanges`: remove the manual ranges at/around the
-  /// selections (upstream `FoldingModel.removeManualRanges`).
+  /// `editor.removeManualFoldingRanges`: remove the non-provider ranges
+  /// at/around the selections through `FoldingModel.removeManualRanges`
+  /// (upstream `RemoveFoldRangeFromSelectionAction`, `folding.ts:1204-1209`).
   ///
-  /// A collapsed selection removes the innermost manual ancestor of its line;
-  /// when the line has no manual ancestor, every manual range is removed. A
-  /// non-empty selection removes manual ranges it intersects.
+  /// A collapsed selection removes the innermost non-provider ancestor of its
+  /// line; when the line has no such ancestor, every non-provider range is
+  /// removed. A non-empty selection removes non-provider ranges it intersects.
+  /// "Non-provider" includes user-defined manual ranges and recovered ranges.
   void _removeManualFoldingRanges() {
     if (!_options.folding) return;
-    final Set<int> removeStarts = <int>{};
-    bool removeAll = false;
-    for (final Selection selection in _controller.selections) {
-      final bool collapsed =
-          selection.startLineNumber == selection.endLineNumber &&
-          selection.startColumn == selection.endColumn;
-      if (collapsed) {
-        FoldingRegion? region = _foldRegionAt(selection.startLineNumber);
-        if (region == null) {
-          removeAll = true;
-          continue;
-        }
-        while (region != null && !region.isManual) {
-          region = _parentFoldRegion(region);
-        }
-        if (region == null) {
-          removeAll = true;
-        } else {
-          removeStarts.add(region.startLine);
-        }
-        continue;
-      }
-      for (final FoldingRegion region in _foldingRegions) {
-        if (!region.isManual) continue;
-        if (region.startLine > selection.endLineNumber ||
-            selection.startLineNumber > region.endLine) {
-          continue;
-        }
-        removeStarts.add(region.startLine);
-      }
+    final List<FoldingRegion> before = _foldingRegions;
+    _foldingModel.removeManualRanges(_controller.selections);
+    final List<FoldingRegion> next = _foldingModel.regions();
+    if (!_foldingFromComputed) {
+      _dropRemovedRangesFromExplicitFull(before, next);
     }
-    if (!removeAll && removeStarts.isEmpty) return;
-    _setFoldingRegions(<FoldingRegion>[
-      for (final FoldingRegion region in _foldingRegions)
-        if (removeAll
-            ? !region.isManual
-            : !removeStarts.contains(region.startLine))
+    if (_sameFoldingRegions(next, before)) return;
+    _setFoldingRegions(next);
+  }
+
+  /// Drops the ranges `removeManualRanges` removed from the explicit host
+  /// model too, so a later `foldingMaximumRegions` change re-installing the
+  /// full list does not resurrect them.
+  void _dropRemovedRangesFromExplicitFull(
+    List<FoldingRegion> before,
+    List<FoldingRegion> after,
+  ) {
+    final List<FoldingRegion>? full = _explicitFoldingRegionsFull;
+    if (full == null) return;
+    final List<FoldingRegion> removed = <FoldingRegion>[
+      for (final FoldingRegion region in before)
+        if (!after.any(
+          (FoldingRegion other) =>
+              other.startLine == region.startLine &&
+              other.endLine == region.endLine,
+        ))
           region,
-    ]);
+    ];
+    if (removed.isEmpty) return;
+    _explicitFoldingRegionsFull = <FoldingRegion>[
+      for (final FoldingRegion region in full)
+        if (!removed.any(
+          (FoldingRegion gone) =>
+              gone.startLine == region.startLine &&
+              gone.endLine == region.endLine,
+        ))
+          region,
+    ];
   }
 
   MonacoEditorOptions get _options => _controller.options;
@@ -5866,6 +5894,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // owns the inspector overlay, so a controller swap closes it on the
       // previous controller too.
       previousController?.hideInspectTokens();
+      // A controller swap is an `onDidChangeModel` for the folding
+      // contribution: drop the folding model bound to the previous document
+      // (after the old controller's listener is gone, before an owned
+      // controller/document is released).
+      _disposeFoldingModel();
       if (previousController != null) {
         for (final String id in _registeredViewCommandIds) {
           previousController.unregisterCommand(id);
@@ -5922,6 +5955,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _lastSelections = _controller.selections;
       _lastPrimary = _controller.primarySelection;
       _suggestInsertMode = _options.suggest.insertMode.name;
+      // Bind the fresh folding model to the new controller's document and
+      // rebuild the fold projection before `_rebuildViewModel` reads it.
+      if (_foldingFromComputed) {
+        _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
+        _currentModelHasFoldedImports = false;
+        _foldingRegions = const <FoldingRegion>[];
+      } else if (_widgetExplicitFoldingSource.isPresent) {
+        _assignExplicitHostFoldingRegions(
+          _explicitFoldingRegionsFull ??
+              _widgetExplicitFoldingSource.regions ??
+              const <FoldingRegion>[],
+        );
+      } else {
+        _foldingRegions = const <FoldingRegion>[];
+      }
       _rebuildViewModel();
       // Attach after the new view model exists (a reset may notify listeners
       // and the handler maps the marker position through `_viewModel`).
@@ -6211,10 +6259,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         }
         foldingStateChanged = true;
       }
-    } else if (!_foldingFromComputed || serviceChanged) {
+    } else if (!_foldingFromComputed || serviceChanged || controllerChanged) {
       // No explicit list: the computed source owns the ranges. A service swap
-      // (or a host dropping its explicit list) re-computes; an unrelated
-      // rebuild keeps the current computed set.
+      // (or a host dropping its explicit list / a controller swap to a new
+      // document) re-computes; an unrelated rebuild keeps the current computed
+      // set.
       _foldingFromComputed = true;
       _explicitFoldingRegionsFull = null;
       if (_foldingFromComputed) {
@@ -6709,6 +6758,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _foldingToken = null;
     _foldingRegistrySubscription?.call();
     _foldingRegistrySubscription = null;
+    // `FoldingController.dispose`: drop the folding model and its tracked
+    // decorations bound to this view's document.
+    _disposeFoldingModel();
+    _pendingFoldingRestore = null;
     // `SectionHeaderDetector.dispose`: stop the RunOnceScheduler and drop the
     // token listener; the displayed headers go with the widget.
     _stopMinimapSectionHeaderDetection();
@@ -7336,17 +7389,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (targetCollapsed || !recursive || toToggle.isEmpty) {
       toToggle.add(region);
     }
-    final Set<int> starts = <int>{
-      for (final FoldingRegion fold in toToggle) fold.startLine,
-    };
-    final List<FoldingRegion> next = <FoldingRegion>[
-      for (final FoldingRegion fold in _foldingRegions)
-        if (starts.contains(fold.startLine))
-          fold.copyWith(isCollapsed: !fold.isCollapsed)
-        else
-          fold,
-    ];
-    _setFoldingRegions(next);
+    // Upstream `FoldingModel.toggleCollapseState(toggledRegions)`: each
+    // collected region flips in the folding model; the projection is re-read.
+    for (final FoldingRegion fold in toToggle) {
+      _foldingModel.toggle(fold.startLine);
+    }
+    _syncFoldingRegionsFromModel();
   }
 
   /// `editor.unfoldOnClickAfterEndOfLine` reached from the view's click mapping.
@@ -7946,17 +7994,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _lastSelections = _controller.selections;
       _lastPrimary = _controller.primarySelection;
       _suggestBaseValue = _controller.value;
-      // `FoldingController.onModelChanged`: the computed fold model
-      // belongs to the previous document, so drop it before the projection is
-      // rebuilt (otherwise the old collapsed lines would hide new text).
+      // `FoldingController.onModelChanged`: the folding model belongs to the
+      // previous document, so dispose it and bind a fresh one to the new
+      // document before the projection is rebuilt (otherwise the old collapsed
+      // lines would hide new text).
       final bool computedFolding = _foldingFromComputed;
-      if (computedFolding) {
-        _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
-        _foldingRegions = const <FoldingRegion>[];
-      }
+      _disposeFoldingModel();
+      _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
       // `FoldingController.onModelChanged` rebuilds the folding model, which
       // also clears the once-per-model `foldingImportsByDefault` guard.
       _currentModelHasFoldedImports = false;
+      if (computedFolding) {
+        _foldingRegions = const <FoldingRegion>[];
+      } else {
+        // Rebuild the model from the host's folding list (its live collapse
+        // state lives on `_explicitFoldingRegionsFull`).
+        _assignExplicitHostFoldingRegions(
+          _explicitFoldingRegionsFull ??
+              _widgetExplicitFoldingSource.regions ??
+              const <FoldingRegion>[],
+        );
+      }
       _rebuildViewModel();
       _controller.attachMarkerService(_markerService);
       _attachCursorHistoryScroll();
@@ -8150,13 +8208,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
       if (!_foldingFromComputed && foldingLimitChanged) {
         // An explicit host list is the provider result for this editor, so
-        // `editor.foldingMaximumRegions` re-truncates it like the computed
-        // path; the full list is kept so raising the cap restores ranges.
+        // `editor.foldingMaximumRegions` rebuilds the folding model from it
+        // like the computed path; the full list is kept so raising the cap
+        // restores ranges with their live collapse state.
         final List<FoldingRegion>? full = _explicitFoldingRegionsFull;
         if (full != null) {
           final List<FoldingRegion> limited = _limitHostFoldingRegions(full);
           if (!_sameFoldingRegions(limited, _foldingRegions)) {
-            _setFoldingRegions(limited);
+            _assignExplicitHostFoldingRegions(full);
           }
         }
       }
@@ -8250,7 +8309,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _scheduleCodeLenses();
       _scheduleSemanticTokens();
       // `onDidChangeModelContent` -> `triggerFoldingModelChanged`.
-      if (_foldingFromComputed) _scheduleFoldingRanges();
+      if (_foldingFromComputed) {
+        _scheduleFoldingRanges();
+      } else if (!change.model) {
+        // The explicit host list is static between host rebuilds; a content
+        // edit may have moved the tracked model decorations, so re-install the
+        // host list to keep model and projection on the host's lines.
+        _resetExplicitHostFoldingModelAfterEdit();
+      }
       // `SectionHeaderDetector.onDidChangeModelContent` (`sectionHeaders.ts:82-84`):
       // `schedule()` uses the scheduler's 250 ms timeout and cancels a pending
       // run. A model switch also emits `content` in this port but handled by
@@ -20646,6 +20712,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         : inlineCompletionNextWordEnd(
             ghostTextVal,
             wordPattern: _controller.languageConfiguration?.wordPattern,
+            wordPatternFlags:
+                _controller.languageConfiguration?.wordPatternFlags ?? '',
           );
     if (acceptUntil >= ghostTextVal.length && ghost.parts.length == 1) {
       _acceptInlineCompletion();

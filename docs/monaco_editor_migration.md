@@ -1,6 +1,6 @@
 # Monaco 编辑器迁移指南（0.0.1 → 0.1.0）
 
-> 适用版本：`semi_design_flutter 0.1.0`（行为变更基线 2026-12-16；当前状态与计数于 2026-12-25 同步）。本版本将 Monaco 对拍从 M0 推进到 M8，迁移动作表保留当时口径。
+> 适用版本：`semi_design_flutter 0.1.0`（行为变更基线 2026-12-16；当前状态与计数于 2026-12-27 同步）。本版本将 Monaco 对拍从 M0 推进到 M8，迁移动作表保留当时口径。
 > 当前对拍状态见 `docs/monaco_parity/status.md`：独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry = 36 verified / 42 partial / 0 open；选项注册表 190 spec = 180 editor（82 implemented / 17 partial / 81 explicitException）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 88 / 19 / 83；公开 facade 覆盖 38 导出。
 > 实现状态与已知例外见 `docs/monaco_editor_api.md` §9 与 `docs/monaco_upstream_parity_plan.md` §8。
 
@@ -26,7 +26,9 @@
 | `MonacoModelService.removeModel` | 仅移除 map | 触发 `onWillDisposeModel` 并交由 `Monaco.disposeModel` 释放 model | 通过 facade 管理生命周期；直接使用 service 时需自行 dispose |
 | `Monaco.createWebWorker` / `colorizeElement` | 无 | 显式抛出 `UnsupportedError` | 改用 Dart isolate/自定义语言服务；DOM 着色改用 `tokenize`/`colorize` |
 | `SemiCodeEditor` 只读 | `options.readOnly` | 新增 `domReadOnly`/`readOnlyMessage`/`ariaLabel`；`domReadOnly` 断开输入桥，`readOnly` 仍为命令门 | 只读展示优先使用 `readOnly`；需保留命令但禁用 DOM 输入时用 `domReadOnly` |
-| 折叠 | 仅静态 `collapsedRegions` | 新增 `foldingRegions` + gutter 折叠按钮、`folding`/`showFoldingControls`/`foldingMaximumRegions` | 宿主需传入完整折叠区域列表以显示折叠控件；仅传 `collapsedRegions` 时仍可显示已折叠区域 |
+| 折叠 | 仅静态 `collapsedRegions` | 新增 `foldingRegions` + gutter 折叠按钮、`folding`/`showFoldingControls`/`foldingMaximumRegions`；wave158 起 Semi 自有 `FoldingModel` 绑定 controller model 管理生产折叠状态（宿主显式 `foldingRegions`/`collapsedRegions` 仍支持） | 宿主可继续传入完整折叠区域列表；仅传 `collapsedRegions` 时仍可显示已折叠区域；折叠视图状态见下方 `foldingMemento` 行 |
+| Diff 滚动条尺寸（wave158） | pane 滚动条厚度固定 10，箭头用 thumb 色 | `SemiDiffEditor`/`DiffEditorPane`/`DiffPane` typed `verticalScrollbarSize`（默认 14）/`verticalSliderSize`（`null`→track）/`horizontalScrollbarSize`（默认 12）/`horizontalSliderSize`（`null`→track）；`EditorScrollbar.arrowColor` 可选（默认 thumb 色），`MonacoEditorView` 两条 bar 与 diff panes 传 `colors.foreground` | 若宿主/测试假定固定 10px 宽度，改用默认 14/12 或显式传回 `verticalScrollbarSize: 10` / `horizontalScrollbarSize: 10`；`arrowColor` 是 `EditorScrollbar` 级参数，不是 `MonacoEditorView` prop |
+| 折叠视图状态（wave158） | `MonacoEditorViewState.collapsedFoldStartLines`（折叠起始行集合） | 新增 `foldingMemento`（`List<FoldingLineMemento>?`；`saveViewState` 用 `FoldingModel.getMemento()`，`restoreViewState` 用 `applyMemento` 并 reproject）；仅 `collapsedFoldStartLines` 的旧 state 仍回退兼容 | 保存/恢复视图状态优先使用 `foldingMemento`；旧 state 无须改动（fallback 保留） |
 
 ## 2. 选项迁移速查
 
@@ -69,12 +71,14 @@ controller.options = options;
 
 - `EditableDiffEditor` 已按维护者决定移除（上游无此组件）；上游的可编辑 diff 是 `DiffEditorWidget` + `readOnly: false` / `originalEditable: true`，移植侧目前只提供只读 `SemiDiffEditor`。维护约定：以后只更新维护 `SemiDiffEditor`；只有上游确有其他独立 diff 组件（`EmbeddedDiffEditorWidget` / `MultiDiffEditorWidget`）时才新增。
 - `hideUnchangedRegions` 仍通过折叠简化实现；编辑态 spacer 行、块内联控件尚未实现（§8 C 类）。
+- wave158：diff pane 滚动条厚度不再是固定 10——`SemiDiffEditor`/`DiffEditorPane`/`DiffPane` 新增 `verticalScrollbarSize`（默认 14）、`verticalSliderSize`（null→track）、`horizontalScrollbarSize`（默认 12）、`horizontalSliderSize`（null→track），箭头可选 `arrowColor`（默认 thumb 色）；新 `scrollbar` 测试见 `diff_scrollbar_size_test` 4 + `scrollbar_arrow_color_test` 2 + `monaco_editor_view_content_width_test` 6。
 - 如宿主自己绘制行内按钮，请勿假设按钮与源码首列重叠。
 
 ## 5. 公开 API / standalone facade
 
 - 38 导出的 Dart 映射见 `docs/monaco_editor_api.md` §7；事件返回 `MonacoSubscription`，`Monaco.dispose()` 清理全部资源。
 - `createDiffEditor` 返回 `MonacoDiffEditor`（持有 original/modified model 与两个 controller）；Widget 层用 `SemiDiffEditor(originalText: ..., modifiedText: ...)` 渲染同一份文本（可编辑 diff 组件已移除）。
+- wave158 新增/扩展公开 API：`kDefaultVerticalScrollbarSize`/`kDefaultHorizontalScrollbarSize`、diff pane 滚动条尺寸 props、`EditorScrollbar.arrowColor`、`FoldingModel.updatePost`/`addManualRanges`、`MonacoEditorViewState.foldingMemento`、`ReferencePreview.languageId`/`ReferencePreviewLanguageResolver`/`FileReferences.resolve(..., resolveLanguage:)`、`SymbolsQuickAccessProvider`（`editor_view/symbols_quick_access.dart`）。`SymbolsQuickAccessProvider` 尚未接 semi 宿主 `#` 模式/命令（见 `docs/monaco_editor_api.md` §6 与 `status.md`）。
 - `tokenize` 是轻量词法 token（keyword/identifier/number/string/delimiter/text），不是 TextMate scope；需要 TextMate 精确 token 请用 `SyntaxHighlighter`。
 - `createWebWorker`、`colorizeElement` 显式不支持；`remeasureFonts` 为空操作（Widget 重建时自行度量）。
 
@@ -89,13 +93,14 @@ python3 tool/monaco_parity/gaps_report.py
 flutter test benchmark/monaco_interaction_benchmark_test.dart --reporter expanded
 ```
 
-当前基线（2026-12-26，wave155 后）：`flutter test test/monaco` **22045 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-26-monaco-tests-after-wave155.log`）；options 190 spec = 88 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；旧 78 条 gap registry 36 verified / 42 partial / 0 open；LSP 312（wave155 无变更）；CSS 6729。
+当前基线（2026-12-27，wave158 后）：`flutter test test/monaco` **23031 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-27-monaco-tests-after-wave158.log`）；options 190 spec = 88 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；旧 78 条 gap registry 36 verified / 42 partial / 0 open；LSP 312（wave158 无变更）；CSS 7587（hover 918 / completion 5024）。
 2026-12-16 M9 快照（历史）：`flutter test` 全仓 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；analyze 0 errors / 0 warnings；options 180/180 默认值 0 diff；gaps 78 verified / 0 open。
 
 若需回滚：本版本无存储/序列化格式变更；controller、widget 与 options 均无外部持久化状态。主要风险来自上面表格中的行为/默认值差异，按版本回退代码即可。
 
 ## 7. 已知限制（发布说明须保留）
 
+- wave158 残余：`SymbolsQuickAccessProvider` 尚无 semi 宿主入口；diff 滚动条 `useShadows` 为 no-op（上游硬编码 false）、modified 右栏 `verticalHasArrows` 与 `.slider.active` 等偏差见 `status.md`；SCSS 空 custom property `.x { --a: ; }` completion 偏差见 `status.md`；折叠显式宿主 ranges 不跟随内容编辑、`setRegions` stale EOF clamp 等见 `status.md`。
 - 83 个选项为显式例外（当前注册表 190 spec = 180 editor：82 implemented / 17 partial / 81 explicitException + 7 model：4/1/2 + 2 standalone：1/1/0 + 1 config-schema：1/0/0 = 88/19/83，见 `docs/monaco_parity/options_matrix.md`）；真实设备 IME 矩阵、触摸长按/选区手柄、颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、可编辑 diff（`EditableDiffEditor` 已按维护者决定移除，现仅只读 `SemiDiffEditor`）、LSP adapter 未完成。
 - 默认键位仅核心子集，未与 379 条快照做全量 diff。
 - `createWebWorker`/`colorizeElement` 在 Flutter 侧不可用，调用会抛 `UnsupportedError`。

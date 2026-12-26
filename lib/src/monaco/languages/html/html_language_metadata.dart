@@ -122,10 +122,12 @@ const String htmlDecreaseIndentPattern =
 /// VS Code HTML `language-configuration.json` wrapped in this package's
 /// [LanguageConfiguration].
 ///
-/// Consumers of the on-enter and indentation patterns must compile them
-/// case-insensitively (upstream declares `flags: "i"`; this data type cannot
-/// carry flags). The second on-enter rule has no `afterText` upstream, which
-/// is represented as an empty [OnEnterRule.beforePattern] ("always matches").
+/// Upstream declares `{pattern, flags: "i"}` for the on-enter
+/// `beforeText`/`afterText` regexes; those flags are carried as
+/// [OnEnterRule.afterPatternFlags]/[OnEnterRule.beforePatternFlags] (wave158).
+/// The indentation patterns are plain strings upstream (no flags). The second
+/// on-enter rule has no `afterText` upstream, which is represented as an empty
+/// [OnEnterRule.beforePattern] ("always matches").
 const LanguageConfiguration htmlLanguageConfiguration = LanguageConfiguration(
   comments: CommentRule(
     blockComment: BlockCommentConfig(start: '<!--', end: '-->'),
@@ -158,11 +160,14 @@ const LanguageConfiguration htmlLanguageConfiguration = LanguageConfiguration(
   onEnterRules: <OnEnterRule>[
     OnEnterRule(
       afterPattern: htmlOnEnterBeforePattern,
+      afterPatternFlags: 'i',
       beforePattern: htmlOnEnterAfterEndTagPattern,
+      beforePatternFlags: 'i',
       action: OnEnterAction.indentOutdent,
     ),
     OnEnterRule(
       afterPattern: htmlOnEnterBeforePattern,
+      afterPatternFlags: 'i',
       beforePattern: '',
       action: OnEnterAction.indent,
     ),

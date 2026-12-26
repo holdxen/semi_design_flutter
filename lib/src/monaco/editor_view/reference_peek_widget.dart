@@ -350,9 +350,18 @@ String referencePeekReferenceLabel(OneReference reference) {
 /// `_preview.setModel(model.textEditorModel)`), so the grammar/tokenization
 /// comes from the *target* model's language — not from the requesting editor
 /// when the two differ. The port's [FilePreview.model] is a text-buffer
-/// [Document], which carries no language id, so the host supplies the target
-/// language when it knows it; otherwise the current editor language is used
+/// [Document], which carries no language id, so the target language travels on
+/// [FilePreview.languageId] / [ReferencePreview.languageId] when the host
+/// supplies it to `FileReferences.resolve(resolveLanguage: ...)`; a host that
+/// keeps the language elsewhere can still return it from this resolver.
+/// Otherwise the current editor language is used
 /// ([ReferencePeekWidget.previewLanguageId]).
+///
+/// Precedence when tokenizing: a non-empty [ReferencePreview.languageId] from
+/// the resolved preview (the target model's own language, upstream's source of
+/// truth) wins over this resolver, which wins over the current editor
+/// language. An empty target language is treated as unknown and falls through
+/// to the next candidate.
 typedef ReferencePeekPreviewLanguageResolver = String Function(
   OneReference reference,
 );
@@ -1500,11 +1509,12 @@ class ReferencePeekWidget extends StatefulWidget {
   /// The language id [previewHighlighter]'s grammar highlights.
   ///
   /// The preview's target language is read from the resolved target model
-  /// when the host knows it ([previewLanguageResolver]) and otherwise falls
-  /// back to this value; only previews of this language are tokenized. Other
-  /// languages, including `plaintext`/unknown ones, keep the plain label. When
-  /// null, the highlighter is applied to any preview whose resolved language is
-  /// not `plaintext`/empty.
+  /// when the host knows it ([ReferencePreview.languageId] from
+  /// [FilePreview.languageId], else [previewLanguageResolver]) and otherwise
+  /// falls back to this value; only previews of this language are tokenized.
+  /// Other languages, including `plaintext`/unknown ones, keep the plain label.
+  /// When null, the highlighter is applied to any preview whose resolved
+  /// language is not `plaintext`/empty.
   ///
   /// A `SyntaxHighlighter` is bound to one grammar, so one editor can colour
   /// previews of its own language; cross-language previews fall back plain.
@@ -1512,12 +1522,15 @@ class ReferencePeekWidget extends StatefulWidget {
 
   /// Resolves the previewed reference's target language, when the host knows it
   /// (upstream reads it from the target `ITextModel`; the port's
-  /// [FilePreview.model] is a language-less buffer [Document]).
+  /// [FilePreview.model] is a language-less buffer [Document], so the language
+  /// is preferably attached to the preview itself via [FilePreview.languageId]
+  /// / `FileReferences.resolve(resolveLanguage: ...)`).
   ///
-  /// When omitted, [previewLanguageId] (the current editor language) is used
-  /// for every preview. A resolver lets a host pass the target language so
-  /// only previews whose target language matches [previewLanguageId] are
-  /// coloured; a mismatching or unknown target language falls back to plain.
+  /// A resolver lets a host pass the target language for previews that carry
+  /// no [ReferencePreview.languageId]; when both are absent,
+  /// [previewLanguageId] (the current editor language) is used. Only previews
+  /// whose target language matches [previewLanguageId] are coloured; a
+  /// mismatching or unknown target language falls back to plain.
   final ReferencePeekPreviewLanguageResolver? previewLanguageResolver;
 
   /// When non-null the widget paints itself as a positioned overlay below the
@@ -1739,8 +1752,12 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
   ) {
     final SyntaxHighlighter? highlighter = widget.previewHighlighter;
     if (highlighter == null) return null;
+    final String? previewLanguage =
+        preview.languageId != null && preview.languageId!.isNotEmpty
+        ? preview.languageId
+        : widget.previewLanguageResolver?.call(reference);
     final String languageId = referencePeekPreviewLanguageId(
-      targetLanguage: widget.previewLanguageResolver?.call(reference),
+      targetLanguage: previewLanguage,
       currentLanguage: widget.previewLanguageId,
     );
     if (!referencePeekPreviewCanHighlight(

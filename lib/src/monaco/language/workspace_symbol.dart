@@ -406,6 +406,15 @@ class WorkspaceSymbolResolvingCachedProvider
 /// `compare(symbol.name)`, then the numeric kind, then the uri, then the range
 /// (treating intersecting ranges as equal), then the provider's resolve
 /// capability, then the container name.
+///
+/// The resolve tie-break is upstream's `else if`: it only applies when at
+/// least one of the two locations has no range (`a.symbol.location.range`
+/// truthiness in `search.ts:121-129`). When both range-carrying locations
+/// intersect, the comparison stays equal and falls through to the container
+/// name; it does not compare the provider resolve capability. The port's
+/// [MonacoLocation.range] is non-nullable, so "has a range" is
+/// [WorkspaceSymbol.hasRange] (an LSP 3.17 uri-only location sets it false and
+/// stores a synthetic `Range(1, 1, 1, 1)`).
 int compareWorkspaceSymbolItems(WorkspaceSymbolItem a, WorkspaceSymbolItem b) {
   int result = a.symbol.name.compareTo(b.symbol.name);
   if (result == 0) {
@@ -416,14 +425,16 @@ int compareWorkspaceSymbolItems(WorkspaceSymbolItem a, WorkspaceSymbolItem b) {
       b.symbol.location.uri ?? '',
     );
   }
-  if (result == 0) {
+  if (result == 0 && a.symbol.hasRange && b.symbol.hasRange) {
+    // Intersecting ranges compare equal and skip the resolve tie-break.
     final Range aRange = a.symbol.location.range;
     final Range bRange = b.symbol.location.range;
     if (!Range.areIntersecting(aRange, bRange)) {
       result = Range.compareRangesUsingStarts(aRange, bRange);
     }
-  }
-  if (result == 0) {
+  } else if (result == 0) {
+    // Upstream's `else if (a.provider.resolveWorkspaceSymbol && !b....)`:
+    // reached only when a location range is missing.
     if (a.canResolve && !b.canResolve) {
       result = -1;
     } else if (!a.canResolve && b.canResolve) {

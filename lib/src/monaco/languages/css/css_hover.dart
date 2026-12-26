@@ -38,11 +38,15 @@
 // renders a single markdown string for this package's `MonacoHover.contents`
 // (the existing hover provider interface only carries one string).
 //
-// Wave142 oracle: `reference/upstream_scss_less_hover_reference.json` (303
-// cases, all covered parity: 16 CSS sanity + 192 SCSS + 95 LESS; captured by
+// Wave142 oracle: `reference/upstream_scss_less_hover_reference.json` (835
+// cases, all covered parity: 16 CSS sanity + 724 SCSS + 95 LESS; captured by
 // `tools/capture_scss_less_hover.mjs` and asserted in
 // `css_scss_less_hover_upstream_test.dart`). Wave147 closed the last four
 // parser-shape deviations, so there are no `covered:false` hover cases.
+// Wave153 added 19 `@at-root` selector / LESS guard probes; wave158 added 532
+// full-position probes for the invalid multi-condition `@at-root` headers and
+// malformed query shapes (selector-wrapper-driven hover, see
+// `cssAtRootWrapperMarkup`).
 //
 // Upstream dead code (not a port gap): the `NodeType.PseudoSelector` data
 // branch in CSSHover.doHover is unreachable for CSS/SCSS/LESS in
@@ -55,7 +59,7 @@
 // `Selector` / `SimpleSelector` before reaching the pseudo branch, so a
 // cursor on `:hover` / `::before` always hovers as selector printing
 // (HTML skeleton + specificity, selector range), never as pseudo-class data
-// with the pseudo node range. All 303 reference cases (including
+// with the pseudo node range. All 835 reference cases (including
 // `scss_ampersand_forms__pseudo`, `scss_extend_targets__compound_pseudo`,
 // `less_nested_selectors__hover`) and a full position sweep of CSS/SCSS/LESS
 // pseudo-selector probes place a Selector or SimpleSelector before every
@@ -195,12 +199,16 @@ class CssHoverComputer {
       if (node is CssAtRule &&
           parsed.language == CssLanguage.scss &&
           node.lowerName == 'at-root') {
-        // Upstream's node path at offsets after the at-root selector (the
-        // body braces, spaces between the selector and `{`, closing braces)
-        // never hits the `Selector` node, so no hover is produced there. The
-        // port's tolerant at-rule branch would otherwise run for every offset
-        // inside the at-rule span.
-        if (offset > cssAtRootRangeEnd(parsed, node)) continue;
+        // Upstream models `@at-root` as a RuleSet whose selector is a
+        // `Selector` node (placeholder + trailing selectors). Its hover range
+        // is that Selector, and offsets after it (the body braces, spaces
+        // between the selector and `{`, closing braces) never hit a `Selector`
+        // / `SimpleSelector` node, so no hover is produced there. The port's
+        // tolerant at-rule branch would otherwise run for every offset inside
+        // the at-rule span. Wave158 drives the single-selector hover from the
+        // attached selector wrapper, whose range is the upstream Selector
+        // range even when a failed query swallowed trailing text or the body
+        // resync shortened the recovered selector (`and` form).
         final List<CssNode> atRootSelectors = _atRootSelectorWrappers(node);
         if (atRootSelectors.length > 1) {
           // Comma-separated at-root selectors (`@at-root .a, .b`): upstream
@@ -244,6 +252,36 @@ class CssHoverComputer {
           }
           continue;
         }
+        if (atRootSelectors.length == 1) {
+          final CssNode wrapper = atRootSelectors.single;
+          if (offset > wrapper.end) continue;
+          final CssSelectorMarkup? markup = cssAtRootWrapperMarkup(
+            parsed,
+            node,
+            wrapper,
+            mediaText: mediaText,
+          );
+          if (markup == null) {
+            // Upstream `selectorToMarkedString` returns `[]` for the bare
+            // `@at-root` selector; hover still returns an object with that
+            // empty contents list and the selector range.
+            hover = CssHover.markedStrings(
+              markedStrings: const <CssHoverMarkedString>[],
+              range: _rangeForOffsets(document, wrapper.start, wrapper.end),
+            );
+          } else {
+            hover = _markedStringsHover(
+              markup,
+              document,
+              wrapper.start,
+              wrapper.end,
+            );
+          }
+          continue;
+        }
+        // No selector wrapper was attached (defensive fallback): reconstruct
+        // the selector from the at-rule prelude text.
+        if (offset > cssAtRootRangeEnd(parsed, node)) continue;
         final CssSelectorMarkup? markup = cssAtRootSelectorMarkup(
           parsed,
           node,

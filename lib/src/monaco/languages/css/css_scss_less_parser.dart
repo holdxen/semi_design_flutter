@@ -270,8 +270,8 @@
 // mixin references and lookups — all 62 selection and 217 color fixtures are
 // now covered parity; wave153 adds the six exotic-form selection fixtures).
 // Wave142 ports SCSS/LESS hover over this AST
-// (`upstream_scss_less_hover_reference.json`: 303 cases, all covered parity
-// after wave147; wave151 verified the upstream PseudoSelector hover data
+// (`upstream_scss_less_hover_reference.json`: 835 cases, all covered parity
+// after wave158; wave151 verified the upstream PseudoSelector hover data
 // branch is unreachable dead code). Wave143 ports SCSS/LESS navigation over
 // this AST (`upstream_scss_less_navigation_reference.json`: 37 fixtures /
 // 3,446 positions, all covered parity after wave147 closed the LESS

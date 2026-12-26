@@ -62,9 +62,11 @@
 // suffixes, placeholders, interpolation, attribute selectors, LESS
 // `:extend`), SCSS `@at-root` selectors, `@extend` targets, `@supports`
 // condition declarations and keyframe-selector nulls; the oracle is
-// `reference/upstream_scss_less_hover_reference.json` (303 cases, all covered
-// parity after wave147; wave151 verified the upstream `PseudoSelector` hover
-// data branch is unreachable dead code), and the parser's at-rule
+// `reference/upstream_scss_less_hover_reference.json` (835 cases, all covered
+// parity after wave158; wave151 verified the upstream `PseudoSelector` hover
+// data branch is unreachable dead code; wave158 adds the invalid
+// multi-condition `@at-root` header / malformed query full-position sweeps),
+// and the parser's at-rule
 // prelude scan now skips `#{...}`/`@{...}` interpolation braces. Wave143 ports
 // SCSS/LESS navigation (`css_navigation.dart` / `css_navigation_ast.dart`)
 // over the same parser AST: variables, mixins, functions, parameters, named
@@ -318,8 +320,8 @@ class CssLanguageService {
   /// selector suffixes, placeholders, selector interpolation, attribute
   /// selectors, SCSS `@at-root` selectors, `@extend` targets, `@supports`
   /// condition declarations, LESS `:extend(...)`, and keyframe selectors
-  /// (null); see `css_hover.dart` for the coverage (303/303 reference cases
-  /// covered after wave147; wave151 verified the upstream `PseudoSelector`
+  /// (null); see `css_hover.dart` for the coverage (835/835 reference cases
+  /// covered after wave158; wave151 verified the upstream `PseudoSelector`
   /// hover data branch is unreachable dead code).
   CssHover? hover(
     String text,

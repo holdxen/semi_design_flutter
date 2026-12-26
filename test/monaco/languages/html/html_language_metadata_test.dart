@@ -129,17 +129,23 @@ void main() {
         configuration.onEnterRules[0].afterPattern,
         htmlOnEnterBeforePattern,
       );
+      // Upstream declares `{pattern, flags: "i"}` for the on-enter regexes
+      // (wave158 carries them on the port rule).
+      expect(configuration.onEnterRules[0].afterPatternFlags, 'i');
       expect(
         configuration.onEnterRules[0].beforePattern,
         htmlOnEnterAfterEndTagPattern,
       );
+      expect(configuration.onEnterRules[0].beforePatternFlags, 'i');
       expect(configuration.onEnterRules[1].action, OnEnterAction.indent);
       expect(
         configuration.onEnterRules[1].afterPattern,
         htmlOnEnterBeforePattern,
       );
+      expect(configuration.onEnterRules[1].afterPatternFlags, 'i');
       // Upstream rule 2 has no `afterText`: represented as "always matches".
       expect(configuration.onEnterRules[1].beforePattern, '');
+      expect(configuration.onEnterRules[1].beforePatternFlags, '');
     });
 
     test('beforeText pattern matches the upstream source exactly', () {
@@ -186,9 +192,10 @@ void main() {
 
     test('all patterns compile with Dart RegExp, case-insensitively like '
         'upstream flags: "i"', () {
-      // The on-enter and indentation patterns declare `flags: "i"` upstream;
-      // this data type cannot carry flags, so consumers compile them
-      // case-insensitively (documented on `htmlLanguageConfiguration`).
+      // Upstream declares `flags: "i"` for the on-enter `beforeText`/`afterText`
+      // regexes; wave158 carries them as
+      // `OnEnterRule.afterPatternFlags`/`beforePatternFlags` (asserted above).
+      // The indentation patterns are plain strings upstream (no flags).
       for (final String pattern in <String>[
         htmlOnEnterBeforePattern,
         htmlOnEnterAfterEndTagPattern,
@@ -217,6 +224,17 @@ void main() {
         onEnter.hasMatch('<br>'),
         isFalse,
         reason: 'empty elements are excluded by the upstream negative lookahead',
+      );
+      // The `i` flag is what makes the negative lookahead exclude the
+      // upper-case empty element; without it `<BR>` is treated as a start tag.
+      expect(
+        languageRegexHasMatch(htmlOnEnterBeforePattern, '<BR>', 'i'),
+        isFalse,
+      );
+      expect(languageRegexHasMatch(htmlOnEnterBeforePattern, '<BR>'), isTrue);
+      expect(
+        languageRegexHasMatch(htmlOnEnterAfterEndTagPattern, '</DIV>', 'i'),
+        isTrue,
       );
     });
   });

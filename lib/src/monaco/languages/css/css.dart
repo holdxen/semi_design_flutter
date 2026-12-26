@@ -93,9 +93,10 @@
 // SCSS module preludes / `@include module.mixin`).
 // Wave142 ports SCSS/LESS hover over the same parser AST (`css_hover.dart`,
 // `css_selector_printing.dart`; oracle
-// `upstream_scss_less_hover_reference.json`: 303 cases, all covered parity
-// after wave147; wave151 verified the upstream `PseudoSelector` hover data
-// branch is unreachable dead code). Wave143 ports SCSS/LESS navigation
+// `upstream_scss_less_hover_reference.json`: 835 cases, all covered parity
+// after wave158; wave151 verified the upstream `PseudoSelector` hover data
+// branch is unreachable dead code; wave158 drives invalid `@at-root` header
+// hovers from the recovered selector wrapper). Wave143 ports SCSS/LESS navigation
 // (`css_navigation.dart` / `css_navigation_ast.dart`; oracle
 // `upstream_scss_less_navigation_reference.json`: 37 fixtures / 3,446
 // positions, all covered parity after wave147 closed the LESS block-level

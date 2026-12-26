@@ -49,7 +49,8 @@
 //     the same gap as the real-inner-editor inline migration (where the zone's
 //     DOM node holds the selection).
 
-import 'package:flutter/gestures.dart' show PointerSignalEvent;
+import 'package:flutter/gestures.dart'
+    show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/services.dart' show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
@@ -100,10 +101,19 @@ class DiffPane extends StatefulWidget {
     required this.showScrollbars,
     this.verticalScrollbarVisibility = ScrollbarVisibility.auto,
     this.horizontalScrollbarVisibility = ScrollbarVisibility.auto,
+    this.verticalScrollbarSize = kDefaultVerticalScrollbarSize,
+    this.verticalSliderSize,
+    this.horizontalScrollbarSize = kDefaultHorizontalScrollbarSize,
+    this.horizontalSliderSize,
     this.verticalHasArrows = false,
     this.horizontalHasArrows = false,
     this.arrowSize = 11,
     this.scrollByPage = false,
+    this.handleMouseWheel = true,
+    this.alwaysConsumeMouseWheel = true,
+    this.mouseWheelScrollSensitivity = 1,
+    this.fastScrollSensitivity = 5,
+    this.scrollPredominantAxis = true,
     this.renderIndicators = true,
     this.persistentCollapseControl = false,
     this.breadcrumbsSource,
@@ -184,6 +194,22 @@ class DiffPane extends StatefulWidget {
   final ScrollbarVisibility verticalScrollbarVisibility;
   final ScrollbarVisibility horizontalScrollbarVisibility;
 
+  /// 1:1: `editor.scrollbar.verticalScrollbarSize` (default 14): the
+  /// cross-axis thickness of the pane's vertical scrollbar track.
+  final double verticalScrollbarSize;
+
+  /// 1:1: `editor.scrollbar.verticalSliderSize`; defaults to
+  /// [verticalScrollbarSize] (upstream's validator falls back to the track
+  /// size).
+  final double? verticalSliderSize;
+
+  /// 1:1: `editor.scrollbar.horizontalScrollbarSize` (default 12).
+  final double horizontalScrollbarSize;
+
+  /// 1:1: `editor.scrollbar.horizontalSliderSize`; defaults to
+  /// [horizontalScrollbarSize].
+  final double? horizontalSliderSize;
+
   /// 1:1: `editor.scrollbar.verticalHasArrows` / `horizontalHasArrows`.
   final bool verticalHasArrows;
   final bool horizontalHasArrows;
@@ -193,6 +219,25 @@ class DiffPane extends StatefulWidget {
 
   /// 1:1: `editor.scrollbar.scrollByPage`.
   final bool scrollByPage;
+
+  /// 1:1: `editor.scrollbar.handleMouseWheel` (default `true`): a wheel over
+  /// the pane scrolls it.
+  final bool handleMouseWheel;
+
+  /// 1:1: `editor.scrollbar.alwaysConsumeMouseWheel` (default `true`). When
+  /// false, a wheel that does not change the scroll offset is not consumed and
+  /// an enclosing scrollable can take it.
+  final bool alwaysConsumeMouseWheel;
+
+  /// 1:1: `editor.mouseWheelScrollSensitivity` (default `1`).
+  final double mouseWheelScrollSensitivity;
+
+  /// 1:1: `editor.fastScrollSensitivity` (default `5`), the multiplier used
+  /// while Alt is held.
+  final double fastScrollSensitivity;
+
+  /// 1:1: `editor.scrollPredominantAxis` (default `true`).
+  final bool scrollPredominantAxis;
 
   /// Upstream `diffEditor.renderIndicators`: draws the `+` / `−` markers in the
   /// gutter. `false` keeps the line backgrounds and inline highlights only.
@@ -237,10 +282,33 @@ class _DiffPaneState extends State<DiffPane> {
     final bool shift =
         pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
+    final bool alt =
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    if (!widget.handleMouseWheel) return;
+    if (event is PointerScrollEvent &&
+        !widget.alwaysConsumeMouseWheel &&
+        !wheelWouldScroll(
+          widget.scroll,
+          event,
+          shiftPressed: shift,
+          altPressed: alt,
+          sensitivity: widget.mouseWheelScrollSensitivity,
+          fastSensitivity: widget.fastScrollSensitivity,
+          predominantAxis: widget.scrollPredominantAxis,
+        )) {
+      // Upstream `consumeMouseWheel = didScroll`: a wheel that changes nothing
+      // is left to an enclosing scrollable.
+      return;
+    }
     registerWheelScroll(
       event,
       widget.scroll,
       shiftPressed: shift,
+      altPressed: alt,
+      sensitivity: widget.mouseWheelScrollSensitivity,
+      fastSensitivity: widget.fastScrollSensitivity,
+      predominantAxis: widget.scrollPredominantAxis,
       stepX: 0,
       stepY: 60,
     );
@@ -427,6 +495,12 @@ class _DiffPaneState extends State<DiffPane> {
                       // The pane owns the scrollbars so they can sit above the
                       // unchanged-region bands.
                       showScrollbars: false,
+                      handleMouseWheel: pane.handleMouseWheel,
+                      alwaysConsumeMouseWheel: pane.alwaysConsumeMouseWheel,
+                      mouseWheelScrollSensitivity:
+                          pane.mouseWheelScrollSensitivity,
+                      fastScrollSensitivity: pane.fastScrollSensitivity,
+                      scrollPredominantAxis: pane.scrollPredominantAxis,
                       // Input-like: a focused pane draws the same vertical caret
                       // an editable text field uses, and clicks/drags move the
                       // selection.
@@ -494,6 +568,22 @@ class _DiffPaneState extends State<DiffPane> {
                             verticalHasArrows: widget.verticalHasArrows,
                             horizontalHasArrows: widget.horizontalHasArrows,
                             arrowSize: widget.arrowSize,
+                            arrowScrollStep:
+                                50 * widget.mouseWheelScrollSensitivity,
+                            verticalThickness: widget.verticalScrollbarSize,
+                            verticalSliderThickness: widget.verticalSliderSize,
+                            horizontalThickness: widget.horizontalScrollbarSize,
+                            horizontalSliderThickness:
+                                widget.horizontalSliderSize,
+                            // Upstream `HorizontalScrollbar`'s
+                            // `oppositeScrollbarSize`: the horizontal track
+                            // yields the right-hand stripe to the vertical bar
+                            // unless `editor.scrollbar.vertical` is `hidden`,
+                            // independent of whether content currently
+                            // overflows vertically.
+                            reserveVerticalTrack:
+                                widget.verticalScrollbarVisibility !=
+                                ScrollbarVisibility.hidden,
                           );
                         },
                       );
@@ -549,8 +639,9 @@ class _DiffPaneState extends State<DiffPane> {
 
 /// Vertical + horizontal scrollbars for one pane.
 ///
-/// Mirrors `MonacoEditorView`'s internal wrapping (track-less thumbs, 10px thick,
-/// tied to the shared `EditorScrollState`) but is layered above the diff bands.
+/// Mirrors `MonacoEditorView`'s internal wrapping (track-less thumbs sized by
+/// `editor.scrollbar.*ScrollbarSize` / `*SliderSize`, tied to the shared
+/// `EditorScrollState`) but is layered above the diff bands.
 class _PaneScrollbars extends StatelessWidget {
   const _PaneScrollbars({
     required this.scroll,
@@ -564,9 +655,13 @@ class _PaneScrollbars extends StatelessWidget {
     required this.verticalHasArrows,
     required this.horizontalHasArrows,
     required this.arrowSize,
+    required this.arrowScrollStep,
+    required this.verticalThickness,
+    required this.verticalSliderThickness,
+    required this.horizontalThickness,
+    required this.horizontalSliderThickness,
+    required this.reserveVerticalTrack,
   });
-
-  static const double thickness = 10;
 
   final EditorScrollState scroll;
   final EditorLayerColors colors;
@@ -582,6 +677,22 @@ class _PaneScrollbars extends StatelessWidget {
   final bool verticalHasArrows;
   final bool horizontalHasArrows;
   final double arrowSize;
+  final double arrowScrollStep;
+
+  /// Track thickness (`editor.scrollbar.verticalScrollbarSize` /
+  /// `.horizontalScrollbarSize`).
+  final double verticalThickness;
+  final double horizontalThickness;
+
+  /// Slider cross-axis size (`editor.scrollbar.verticalSliderSize` /
+  /// `.horizontalSliderSize`); `null` falls back to the track thickness.
+  final double? verticalSliderThickness;
+  final double? horizontalSliderThickness;
+
+  /// Whether the horizontal track yields its right end to the vertical
+  /// scrollbar stripe (upstream `oppositeScrollbarSize`: 0 only when the
+  /// vertical visibility is `hidden`).
+  final bool reserveVerticalTrack;
 
   @override
   Widget build(BuildContext context) {
@@ -589,6 +700,10 @@ class _PaneScrollbars extends StatelessWidget {
     final bool showHorizontal = scroll.canScrollHorizontally;
     final Color thumb = colors.foreground.withValues(alpha: 0.32);
     final Color thumbHover = colors.foreground.withValues(alpha: 0.62);
+    // 1:1: `ScrollbarArrow` arrows are `.scra` codicons that inherit the
+    // editor's foreground (`--vscode-editor-foreground`), not the slider's
+    // `scrollbarSlider.*` colour (see `EditorScrollbar.arrowColor`).
+    final Color arrow = colors.foreground;
 
     return Stack(
       children: <Widget>[
@@ -600,7 +715,7 @@ class _PaneScrollbars extends StatelessWidget {
             // bottom-right corner belongs to the vertical bar.
             bottom: 0,
             right: 0,
-            width: thickness,
+            width: verticalThickness,
             child: EditorScrollbar(
               key: ValueKey<String>('diff-vertical-scrollbar-$side'),
               axis: Axis.vertical,
@@ -612,12 +727,15 @@ class _PaneScrollbars extends StatelessWidget {
               visible: verticalVisible,
               onInteractionChanged: onInteractionChanged,
               scrollByPage: scrollByPage,
+              thickness: verticalThickness,
+              sliderThickness: verticalSliderThickness,
               hasArrows: verticalHasArrows,
               arrowSize: arrowSize,
-              arrowScrollStep: 50,
+              arrowScrollStep: arrowScrollStep,
               pageSize: scroll.viewportHeight,
               thumbColor: thumb,
               thumbHoverColor: thumbHover,
+              arrowColor: arrow,
               onScrollTo: (double target) =>
                   scroll.setScrollPosition(top: target),
             ),
@@ -625,9 +743,9 @@ class _PaneScrollbars extends StatelessWidget {
         if (showHorizontal)
           Positioned(
             left: gutterWidth,
-            right: showVertical ? thickness : 0,
+            right: reserveVerticalTrack ? verticalThickness : 0,
             bottom: 0,
-            height: thickness,
+            height: horizontalThickness,
             child: EditorScrollbar(
               key: ValueKey<String>('diff-horizontal-scrollbar-$side'),
               axis: Axis.horizontal,
@@ -639,12 +757,15 @@ class _PaneScrollbars extends StatelessWidget {
               visible: horizontalVisible,
               onInteractionChanged: onInteractionChanged,
               scrollByPage: scrollByPage,
+              thickness: horizontalThickness,
+              sliderThickness: horizontalSliderThickness,
               hasArrows: horizontalHasArrows,
               arrowSize: arrowSize,
-              arrowScrollStep: 50,
+              arrowScrollStep: arrowScrollStep,
               pageSize: scroll.viewportWidth,
               thumbColor: thumb,
               thumbHoverColor: thumbHover,
+              arrowColor: arrow,
               onScrollTo: (double target) =>
                   scroll.setScrollPosition(left: target),
             ),

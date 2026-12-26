@@ -26,6 +26,8 @@ import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/text_model_search.dart';
 import '../textbuffer/word_character_classifier.dart' show usualWordSeparators;
+import 'language_configuration.dart'
+    show languageRegexAllMatches, wordPatternRegexFlags;
 import 'language_features.dart';
 
 /// Mirrors upstream `DocumentHighlightKind`.
@@ -129,23 +131,25 @@ WordAtPosition? getWordAtPosition(
   Document model,
   Position position, {
   String? wordPattern,
+  String wordPatternFlags = '',
 }) {
   final int lineCount = model.getLineCount();
   if (lineCount <= 0) return null;
   final int line = position.lineNumber.clamp(1, lineCount);
   final String text = model.getLineContent(line);
   final int column = position.column.clamp(1, text.length + 1);
-  final RegExp pattern;
-  try {
-    pattern = RegExp(
-      wordPattern == null || wordPattern.isEmpty
-          ? defaultWordPattern
-          : wordPattern,
-    );
-  } on FormatException {
-    return null;
-  }
-  for (final RegExpMatch match in pattern.allMatches(text)) {
+  final bool custom = wordPattern != null && wordPattern.isNotEmpty;
+  final String source = custom ? wordPattern : defaultWordPattern;
+  // Upstream `model.getWordAtPosition` resolves the word definition through
+  // `ensureValidWordDefinition`, which keeps all flags of a global regex and
+  // otherwise recompiles with `g` + `i`/`m`/`u` only.
+  final String? flags = custom ? wordPatternRegexFlags(wordPatternFlags) : '';
+  if (flags == null) return null;
+  for (final RegExpMatch match in languageRegexAllMatches(
+    source,
+    text,
+    flags,
+  )) {
     if (match.end == match.start) continue;
     final int startColumn = match.start + 1;
     final int endColumn = match.end + 1;
@@ -196,12 +200,14 @@ class DefaultTextualDocumentHighlightProvider
     Position position,
     CancellationToken token, {
     required String? wordPattern,
+    String wordPatternFlags = '',
   }) async {
     if (token.isCancelled) return const <DocumentHighlight>[];
     final WordAtPosition? word = getWordAtPosition(
       model,
       position,
       wordPattern: wordPattern,
+      wordPatternFlags: wordPatternFlags,
     );
     if (word == null) return const <DocumentHighlight>[];
     final List<FindMatch> matches = TextModelSearch.findMatches(
@@ -247,6 +253,7 @@ class DefaultTextualDocumentHighlightProvider
     List<Document> otherModels,
     CancellationToken token, {
     required String? wordPattern,
+    String wordPatternFlags = '',
   }) async {
     final Map<Document, List<DocumentHighlight>> result =
         <Document, List<DocumentHighlight>>{};
@@ -255,6 +262,7 @@ class DefaultTextualDocumentHighlightProvider
       primaryModel,
       position,
       wordPattern: wordPattern,
+      wordPatternFlags: wordPatternFlags,
     );
     if (word == null) return result;
     for (final Document model in <Document>[primaryModel, ...otherModels]) {
@@ -330,6 +338,8 @@ class DocumentHighlightService {
         position,
         token,
         wordPattern: controller.languageConfiguration?.wordPattern,
+        wordPatternFlags:
+            controller.languageConfiguration?.wordPatternFlags ?? '',
       );
     }
     return provider.provideDocumentHighlights(
@@ -480,6 +490,8 @@ class DocumentHighlightService {
         otherModels,
         token,
         wordPattern: controller.languageConfiguration?.wordPattern,
+        wordPatternFlags:
+            controller.languageConfiguration?.wordPatternFlags ?? '',
       );
     }
     return provider.provideMultiDocumentHighlights(
