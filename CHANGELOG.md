@@ -17,6 +17,8 @@
 
 ### Monaco editor module
 
+- **编辑器滚动条管理 parity（wave155）**：`EditorScrollbar` 补齐 `hidden`/`auto`/`visible` 自动显隐（悬停/区域内移动 reveal、滚动后 500ms 隐藏、拖动保持、`AnimatedOpacity` 100ms 淡入 / 800ms 淡出）、track 箭头（Codicon，50px 步进 + 200ms 后约 24fps 重复）、thumb 长度/行程/箭头 inset 拖动锚点、`scrollByPage` 翻页、Windows 正交偏移 140px 复位、context menu；`MonacoEditorView` 接入 `scrollbar.*` 全部子选项（visibility/size/sliderSize/hasArrows/arrowSize/scrollByPage/handleMouseWheel/alwaysConsumeMouseWheel/ignoreHorizontalScrollbarInContentHeight）、内容高度含横条、竖条宽度预留与滚轮消费语义，`SemiCodeEditor`/`SemiCodeView` 整编辑器悬停通知；diff pane（`DiffPane`/`DiffEditorPane`）接入可见性/箭头/scrollByPage 与 reveal，split diff 共享 `EditorScrollState` 的 content/viewport 尺寸改由 modified pane 独占（original 不再写），修完全新增时水平滚动条消失/无法拖动。新增 `scrollbar_visibility_test` 11、`scrollbar_arrows_test` 5、`scrollbar_content_height_test` 7、`scrollbar_wheel_options_test` 3、`diff_scrollbar_reveal_test` 5 并更新 `scrollbar_test`/`scrollbar_contextmenu_upstream_test`/`semi_code_view_test`；full `flutter test test/monaco` 22045 passed / 137 skipped。
+
 - 按维护者决定移除 `EditableDiffEditor` 及其导出、example `editableDiff` 页与相关测试。上游只有 `DiffEditorWidget`（可编辑性由 `readOnly` / `originalEditable` 选项控制），不存在独立的 editable diff 组件；该名字是移植侧自造的。
 - 维护约定：diff editor 以后只更新维护 `SemiDiffEditor`，不再新增独立 diff widget；只有上游确实存在其他独立组件（`EmbeddedDiffEditorWidget` / `MultiDiffEditorWidget`）时才按上游名字新增。将来若需要 editable diff，作为 `SemiDiffEditor` 的 `readOnly` / `originalEditable` 选项实现。
 - 影响：`MonacoDiffEditor.goToDiff` / `accessibleDiffViewerNext` 依赖宿主 widget 注册对应命令，内置实现随组件一起移除；`revealFirstDiff` 需通过 `modifiedHandle` 定位；`renderMarginRevertIcon` 选项目前无消费方（inert）。
@@ -35,7 +37,7 @@
 - 公开 API：`lib/monaco_editor.dart` 导出 controller/widgets/语言服务/diff/commands/keybindings/decoration/scroll/syntax/options registry；`Monaco` standalone facade 覆盖 38 个导出（模型/编辑器/diff/命令/键位/主题/markers/tokenize/colorize/openers/事件/销毁）；`MonacoEditorController.registerCommand`、`extraKeybindings`。
 - 示例：`codeEditor` 可编辑页、`codeEditorLanguage` 语言服务 demo、`diffEditor` 只读 diff。
 - 文档：计划 v4、API 规格、基线、parity status、发布检查清单、IME 手测清单。
-- 测试（2026-12-25，wave154 后验证）：`flutter test test/monaco` **22012 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-25-monaco-tests-after-wave154.log`）；`flutter analyze --no-fatal-warnings --no-fatal-infos lib/src/monaco test/monaco` exit 0（0 errors；12 warnings / 271 infos 为既有非致命告警）；`options_report` 180 editor key 默认值 0 diff，注册表 190 spec = 180 editor（82 implemented / 17 partial / 81 explicitException）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 88 implemented / 19 partial / 83 explicitException；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；benchmark 阈值断言与 `tool/monaco_ci.sh`。2026-12-16 M9 历史快照为 1123 passed / 118 skipped（非当前计数）。
+- 测试（2026-12-26，wave155 后验证）：`flutter test test/monaco` **22045 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-26-monaco-tests-after-wave155.log`）；`flutter analyze --no-fatal-warnings --no-fatal-infos lib/src/monaco test/monaco` exit 0（0 errors；12 warnings / 271 infos 为既有非致命告警）；`options_report` 180 editor key 默认值 0 diff，注册表 190 spec = 180 editor（82 implemented / 17 partial / 81 explicitException）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 88 implemented / 19 partial / 83 explicitException；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；benchmark 阈值断言与 `tool/monaco_ci.sh`。2026-12-16 M9 历史快照为 1123 passed / 118 skipped（非当前计数）。
 
 ### 已知限制
 
