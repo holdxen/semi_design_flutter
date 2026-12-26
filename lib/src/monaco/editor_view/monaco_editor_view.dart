@@ -22,7 +22,7 @@ import 'dart:math' as math;
 import 'dart:ui' show FlutterView;
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, listEquals;
+    show TargetPlatform, defaultTargetPlatform, listEquals, ValueListenable;
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
@@ -115,6 +115,7 @@ class MonacoEditorView extends StatefulWidget {
     required this.textStyle,
     required this.colors,
     this.scrollState,
+    this.applyScrollMetrics = true,
     this.selection,
     this.selections,
     this.cursorStyle = EditorCursorStyle.line,
@@ -124,9 +125,23 @@ class MonacoEditorView extends StatefulWidget {
     this.unfoldOnClickAfterEndOfLine = false,
     this.showIndentGuides = true,
     this.tabSize = 4,
+    this.scrollbarHoverListenable,
     this.showScrollbars = true,
+    this.verticalScrollbarVisibility = ScrollbarVisibility.auto,
+    this.horizontalScrollbarVisibility = ScrollbarVisibility.auto,
+    this.verticalScrollbarSize = _verticalScrollbarThickness,
+    this.verticalSliderSize,
+    this.horizontalScrollbarSize = _horizontalScrollbarThickness,
+    this.horizontalSliderSize,
+    this.verticalHasArrows = false,
+    this.horizontalHasArrows = false,
+    this.arrowSize = 11,
+    this.handleMouseWheel = true,
+    this.alwaysConsumeMouseWheel = true,
+    this.scrollByPage = false,
     this.scrollBeyondLastLine = true,
     this.scrollBeyondLastColumn = 4,
+    this.ignoreHorizontalScrollbarInContentHeight = false,
     this.bracketColorizer,
     this.bracketColorPalette = const <int>[],
     this.decorations = const <EditorDecoration>[],
@@ -193,6 +208,18 @@ class MonacoEditorView extends StatefulWidget {
   /// widget in that case).
   final EditorScrollState? scrollState;
 
+  /// Whether this view writes its content/viewport dimensions into the shared
+  /// [scrollState].
+  ///
+  /// The side-by-side diff layout shares one [EditorScrollState] between the
+  /// original and modified panes. If both wrote their own `contentWidth` /
+  /// `viewportWidth`, the shared extent became whichever pane happened to
+  /// build last: in a full addition the (tiny) original pane could overwrite
+  /// the modified pane's wide content, making the horizontal scrollbar
+  /// disappear mid-drag. The modified pane owns the shared dimensions (as
+  /// upstream, where the modified editor drives the diff scroll).
+  final bool applyScrollMetrics;
+
   /// Initial selection, taken once when the widget is created.
   ///
   /// Not a binding: after the first frame the view owns its selection, because a selection
@@ -232,6 +259,65 @@ class MonacoEditorView extends StatefulWidget {
   /// own scrollbars sets this false.
   final bool showScrollbars;
 
+  /// Whether the pointer is inside the *whole* editor, when that is larger
+  /// than this view's box.
+  ///
+  /// Upstream's `listenOnDomNode` for the scrollbar is the editor view DOM
+  /// node, which also contains the line-number gutter / glyph margin; in the
+  /// port those are siblings on `SemiCodeEditor` / `SemiCodeView`. The host
+  /// passes an bool notifier for its whole surface so hovering the gutter
+  /// reveals the auto scrollbars like upstream. This view's own content-area
+  /// hover is tracked independently.
+  final ValueListenable<bool>? scrollbarHoverListenable;
+
+  /// 1:1: `editor.scrollbar.vertical` (`ScrollbarVisibility`):
+  /// * `auto` — visible only while the pointer is over the editor or after a
+  ///   scroll, fading out 500ms after the pointer leaves / the scroll ends;
+  /// * `visible` — always shown while the content overflows;
+  /// * `hidden` — never shown (`isNeeded` still governs the other two).
+  final ScrollbarVisibility verticalScrollbarVisibility;
+
+  /// 1:1: `editor.scrollbar.horizontal` (`ScrollbarVisibility`).
+  final ScrollbarVisibility horizontalScrollbarVisibility;
+
+  /// 1:1: `editor.scrollbar.verticalScrollbarSize` (default 14): the
+  /// cross-axis size of the vertical scrollbar track.
+  final double verticalScrollbarSize;
+
+  /// 1:1: `editor.scrollbar.verticalSliderSize`; defaults to
+  /// [verticalScrollbarSize].
+  final double? verticalSliderSize;
+
+  /// 1:1: `editor.scrollbar.horizontalScrollbarSize` (default 12).
+  final double horizontalScrollbarSize;
+
+  /// 1:1: `editor.scrollbar.horizontalSliderSize`; defaults to
+  /// [horizontalScrollbarSize].
+  final double? horizontalSliderSize;
+
+  /// 1:1: `editor.scrollbar.verticalHasArrows` / `horizontalHasArrows`: render
+  /// the two end arrow buttons and reserve [arrowSize] at each track end.
+  final bool verticalHasArrows;
+  final bool horizontalHasArrows;
+
+  /// 1:1: `editor.scrollbar.arrowSize` (default 11).
+  final double arrowSize;
+
+  /// 1:1: `editor.scrollbar.handleMouseWheel` (default true): when false the
+  /// editor does not listen to wheel events.
+  final bool handleMouseWheel;
+
+  /// 1:1: `editor.scrollbar.alwaysConsumeMouseWheel` (default true). When
+  /// false a wheel event that would not change the scroll offset is not
+  /// claimed, so an enclosing scrollable can consume it
+  /// (`ScrollableElement._onMouseWheel`'s `consumeMouseWheel = didScroll`).
+  final bool alwaysConsumeMouseWheel;
+
+  /// 1:1: `editor.scrollbar.scrollByPage`. A track press scrolls one page
+  /// (the viewport extent) in the pressed direction instead of centring the
+  /// thumb under the pointer.
+  final bool scrollByPage;
+
   /// 1:1: `editor.scrollBeyondLastLine`.
   ///
   /// When true and the content is taller than the viewport, the scroll extent gets an extra
@@ -242,6 +328,15 @@ class MonacoEditorView extends StatefulWidget {
 
   /// 1:1: `editor.scrollBeyondLastColumn`.
   final int scrollBeyondLastColumn;
+
+  /// 1:1: `editor.scrollbar.ignoreHorizontalScrollbarInContentHeight`.
+  ///
+  /// When false (the upstream default), a visible horizontal scrollbar adds its
+  /// height to the scrollable content height when [scrollBeyondLastLine] is
+  /// off, so the last line can be scrolled clear of the bar. Upstream
+  /// `ViewLayout._getContentHeight` only applies this to the non-scroll-beyond
+  /// branch; setting this true opts out of the extra height.
+  final bool ignoreHorizontalScrollbarInContentHeight;
 
   /// 可选的括号着色器；非空且 [bracketColorPalette] 非空时启用括号对着色。
   final BracketColorizer? bracketColorizer;
@@ -529,6 +624,11 @@ class MonacoEditorView extends StatefulWidget {
   /// off to keep every content widget inside the editor's bounds.
   final bool allowOverflow;
 
+  /// Upstream scrollbar layout defaults (`scrollbar.verticalScrollbarSize`
+  /// 14, `scrollbar.horizontalScrollbarSize` 12).
+  static const double _verticalScrollbarThickness = 14;
+  static const double _horizontalScrollbarThickness = 12;
+
   @override
   State<MonacoEditorView> createState() => _MonacoEditorViewState();
 }
@@ -541,6 +641,118 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   FocusNode? _ownedFocus;
   FocusNode get _focus => widget.focusNode ?? (_ownedFocus ??= FocusNode());
+
+  // --- Scrollbar reveal state (`ScrollableElement`'s `_mouseIsOver` /
+  // `_isDragging` / `_revealOnScroll`; `ScrollbarVisibilityController`).
+
+  /// Whether the pointer is inside the scrollable (editor content) area.
+  bool _scrollbarPointerInside = false;
+
+  /// Combined pointer-over state: this view's content area or the host's
+  /// whole-editor notifier (gutter / glyph margin included, see
+  /// [MonacoEditorView.scrollbarHoverListenable]).
+  bool get _scrollbarPointerIsInside =>
+      _scrollbarPointerInside ||
+      (widget.scrollbarHoverListenable?.value ?? false);
+
+  /// Whether a scrollbar thumb drag is in flight.
+  bool _scrollbarDragging = false;
+
+  /// `_rawShouldBeVisible` of upstream's visibility controller: the scrollbars
+  /// were revealed by a pointer enter or a scroll.
+  bool _scrollbarsRevealed = false;
+
+  /// Upstream's `HIDE_TIMEOUT` (500ms) after a scroll-reveal with the pointer
+  /// outside the editor.
+  Timer? _scrollbarHideTimer;
+
+  /// 1:1: `ScrollbarVisibilityController._applyVisibilitySetting`. `isNeeded`
+  /// (content overflow) is applied separately, at the call site.
+  bool _scrollbarShouldBeVisible(ScrollbarVisibility visibility) {
+    switch (visibility) {
+      case ScrollbarVisibility.hidden:
+        return false;
+      case ScrollbarVisibility.visible:
+        return true;
+      case ScrollbarVisibility.auto:
+        return _scrollbarsRevealed;
+    }
+  }
+
+  /// 1:1: `ScrollableElement._onMouseOver`.
+  void _onScrollbarAreaEnter() {
+    if (_scrollbarPointerInside) return;
+    _scrollbarPointerInside = true;
+    _revealScrollbars();
+  }
+
+  /// 1:1: DOM `mouseover` fires on every pointer move over the editor (it
+  /// bubbles from child elements), not only when the pointer first enters the
+  /// region. Upstream's `_onMouseOver` therefore re-reveals on any movement;
+  /// without this an auto-hidden scrollbar stayed hidden while the pointer
+  /// moved inside the editor (it only came back after leaving the editor and
+  /// entering it again).
+  void _onScrollbarAreaHover() {
+    _scrollbarPointerInside = true;
+    _revealScrollbars();
+  }
+
+  /// 1:1: `ScrollableElement._onMouseLeave`.
+  void _onScrollbarAreaLeave() {
+    if (!_scrollbarPointerInside) return;
+    _scrollbarPointerInside = false;
+    _hideScrollbars();
+  }
+
+  /// 1:1: `ScrollableElement._reveal` (also called by `_onDidScroll` when
+  /// `_revealOnScroll` is on, which upstream enables by default).
+  void _revealScrollbars() {
+    _scrollbarHideTimer?.cancel();
+    if (!_scrollbarsRevealed && mounted) {
+      setState(() => _scrollbarsRevealed = true);
+    } else {
+      _scrollbarsRevealed = true;
+    }
+    _scheduleScrollbarHide();
+  }
+
+  /// The host's whole-editor hover flag changed (e.g. pointer entered the
+  /// line-number gutter, which is outside this view's box).
+  void _onScrollbarHoverListenableChanged() {
+    if (_scrollbarPointerIsInside) {
+      _revealScrollbars();
+    } else {
+      _hideScrollbars();
+    }
+  }
+
+  void _scheduleScrollbarHide() {
+    if (_scrollbarPointerIsInside || _scrollbarDragging) return;
+    _scrollbarHideTimer?.cancel();
+    _scrollbarHideTimer = Timer(
+      const Duration(milliseconds: 500),
+      _hideScrollbars,
+    );
+  }
+
+  /// 1:1: `ScrollableElement._hide`.
+  void _hideScrollbars() {
+    _scrollbarHideTimer?.cancel();
+    if (_scrollbarPointerIsInside || _scrollbarDragging) return;
+    if (_scrollbarsRevealed && mounted) {
+      setState(() => _scrollbarsRevealed = false);
+    }
+  }
+
+  /// 1:1: `_onDragStart` / `_onDragEnd`.
+  void _onScrollbarInteractionChanged(bool dragging) {
+    _scrollbarDragging = dragging;
+    if (dragging) {
+      _revealScrollbars();
+    } else {
+      _hideScrollbars();
+    }
+  }
 
   /// The vertical goal column for up/down, per 1:1: `CursorState`'s column memory.
   final CursorColumnMemory _columnMemory = CursorColumnMemory();
@@ -1055,6 +1267,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     TextDropRegistry.register(_dropSurface);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
     _scroll.addListener(_onScrollChanged);
+    widget.document.addContentListener(_onDocumentContentChanged);
+    widget.scrollbarHoverListenable?.addListener(
+      _onScrollbarHoverListenableChanged,
+    );
     widget.viewZoneController?.addListener(_onViewZonesChanged);
     final ContentWidgetRegistry? contentWidgetRegistry =
         widget.contentWidgetRegistry;
@@ -1217,6 +1433,35 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   @override
   void didUpdateWidget(MonacoEditorView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.document, widget.document)) {
+      oldWidget.document.removeContentListener(_onDocumentContentChanged);
+      widget.document.addContentListener(_onDocumentContentChanged);
+      _measuredContentWidth = 0;
+    }
+    // 1:1: `ViewLines.onConfigurationChanged` — upstream clears `_maxLineWidth`
+    // when the layout / wrapping configuration changes, so a width change from
+    // e.g. a zoom-level or tab-size change can shrink the tracked maximum again.
+    // (Without this the growth-only tracking would stay stuck at the old font's
+    // width.)
+    if (oldWidget.metrics != widget.metrics ||
+        oldWidget.textStyle != widget.textStyle ||
+        oldWidget.tabSize != widget.tabSize ||
+        !identical(oldWidget.viewModel, widget.viewModel) ||
+        !_sameWidthInlayHints(oldWidget.inlayHints, widget.inlayHints)) {
+      _measuredContentWidth = 0;
+    }
+    if (!identical(
+      oldWidget.scrollbarHoverListenable,
+      widget.scrollbarHoverListenable,
+    )) {
+      oldWidget.scrollbarHoverListenable?.removeListener(
+        _onScrollbarHoverListenableChanged,
+      );
+      widget.scrollbarHoverListenable?.addListener(
+        _onScrollbarHoverListenableChanged,
+      );
+      _onScrollbarHoverListenableChanged();
+    }
     if (!listEquals(oldWidget.extraKeybindings, widget.extraKeybindings)) {
       _keybindingResolver = _buildKeybindingResolver();
       _pendingChord = null;
@@ -1289,6 +1534,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   @override
   void dispose() {
+    widget.document.removeContentListener(_onDocumentContentChanged);
+    widget.scrollbarHoverListenable?.removeListener(
+      _onScrollbarHoverListenableChanged,
+    );
+    _scrollbarHideTimer?.cancel();
+    _scrollbarHideTimer = null;
     widget.controller?.removeListener(_onControllerChanged);
     widget.controller?.attachCursorHistoryScroll();
     widget.viewZoneController?.removeListener(_onViewZonesChanged);
@@ -1592,21 +1843,58 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   }
 
   void _onScrollChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // 1:1: `ScrollableElement._onDidScroll` — every scroll (wheel, keyboard,
+    // programmatic, clamping) reveals the scrollbars when `_revealOnScroll` is
+    // on (upstream default).
+    _revealScrollbars();
+    setState(() {});
   }
 
   /// The widest row seen so far, in content coordinates.
   ///
-  /// Starts at 0 and only grows during a build: the viewport measures what it
-  /// materialises, and lines scrolled out of view are not measured. Reporting resets it
-  /// only when the document shrinks, which keeps the scrollbar from jittering.
+  /// 1:1: upstream `ViewLines._ensureMaxLineWidth` — the viewport measures what
+  /// it materialises, and the tracked maximum only grows while scrolling. Lines
+  /// scrolled out of view are not measured, so overwriting the maximum on every
+  /// report would shrink the horizontal extent (and clamp `scrollLeft`) as soon
+  /// as the long row scrolls away. The tracked value is reset when the document
+  /// content changes (upstream clears `_maxLineWidth` on `onFlushed` and
+  /// recomputes it as rows are measured).
   double _measuredContentWidth = 0;
 
+  /// Width-relevant content comparison for inlay hints. [EditorInlayHint] has
+  /// no `==` and hosts build the list anew on every rebuild, so a plain
+  /// `listEquals` would reset the tracked width on every rebuild.
+  bool _sameWidthInlayHints(List<EditorInlayHint> a, List<EditorInlayHint> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      final EditorInlayHint x = a[i];
+      final EditorInlayHint y = b[i];
+      if (x.line != y.line ||
+          x.column != y.column ||
+          x.label != y.label ||
+          x.paddingLeft != y.paddingLeft ||
+          x.paddingRight != y.paddingRight) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   void _onContentWidthMeasured(double width) {
-    if ((width - _measuredContentWidth).abs() <= 0.5) return;
+    if (width <= _measuredContentWidth + 0.5) return;
     _measuredContentWidth = width;
     if (mounted) setState(() {});
     widget.onContentWidthChanged?.call(width);
+  }
+
+  /// A document content change invalidates the tracked widest row, so the next
+  /// measurement can shrink the horizontal extent again.
+  void _onDocumentContentChanged(DocumentContentChangedEvent event) {
+    if (_measuredContentWidth == 0) return;
+    _measuredContentWidth = 0;
+    if (mounted) setState(() {});
   }
 
   // ---------------------------------------------------------------------------
@@ -2985,6 +3273,16 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     }
     _zoomWheelAccumulator = 0;
     _lastZoomWheelTime = null;
+    if (!widget.handleMouseWheel) return;
+    if (event is PointerScrollEvent &&
+        !widget.alwaysConsumeMouseWheel &&
+        !_wheelWouldScroll(event, shift: shift, alt: alt)) {
+      // Upstream `consumeMouseWheel = didScroll`: when the wheel changes
+      // nothing, do not preventDefault/stopPropagation, so an enclosing
+      // scrollable can take the event. Not registering with the resolver
+      // leaves it to the outer listener.
+      return;
+    }
     registerWheelScroll(
       event,
       _scroll,
@@ -2996,6 +3294,43 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       stepX: widget.scrollBy.dx,
       stepY: widget.scrollBy.dy,
     );
+  }
+
+  /// Would the wheel event change the scroll offset? Mirrors
+  /// `applyWheelScroll`'s delta transformation without mutating the state
+  /// (upstream computes `didScroll` by comparing the future scroll position).
+  bool _wheelWouldScroll(
+    PointerScrollEvent event, {
+    required bool shift,
+    required bool alt,
+  }) {
+    double dxValue = event.scrollDelta.dx;
+    double dyValue = event.scrollDelta.dy;
+    if (shift && dxValue == 0) {
+      dxValue = dyValue;
+      dyValue = 0;
+    }
+    if (widget.scrollPredominantAxis && !shift) {
+      // Same tie-break as `applyWheelScroll` / upstream: `|dy| >= |dx|` wins
+      // the vertical axis.
+      if (dyValue.abs() >= dxValue.abs()) {
+        dxValue = 0;
+      } else {
+        dyValue = 0;
+      }
+    }
+    final double factor =
+        widget.mouseWheelScrollSensitivity *
+        (alt ? widget.fastScrollSensitivity : 1);
+    final double nextLeft = (_scroll.scrollLeft + dxValue * factor).clamp(
+      0.0,
+      _scroll.maxScrollLeft,
+    );
+    final double nextTop = (_scroll.scrollTop + dyValue * factor).clamp(
+      0.0,
+      _scroll.maxScrollTop,
+    );
+    return nextLeft != _scroll.scrollLeft || nextTop != _scroll.scrollTop;
   }
 
   void _applyZoomWheel(double dy) {
@@ -3115,14 +3450,6 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           viewportHeight: height,
         );
         final double contentHeight = layout.contentHeight;
-        // 1:1: Monaco `_getContentHeight` —— `scrollBeyondLastLine` 时补
-        // `viewportHeight - lineHeight` 的空白，使 `maxScrollTop == contentHeight - lineHeight`：
-        // 滚到底时**最后一行停在视口顶部、仍然可见**，其下方留白，而不是把文本全部滚没。
-        // 无条件补（不限于已溢出），这样原本不超过视口的短文本也能滚起来；但最后一行始终
-        // 不会消失（单行文本因已位于顶部，maxScrollTop 为 0）。
-        final double scrollHeight = widget.scrollBeyondLastLine
-            ? contentHeight + math.max(0, height - layout.defaultLineHeight)
-            : contentHeight;
         // Prefer the actual shaped width of materialised rows. This enables the
         // exact column path and keeps the horizontal scroll extent in step with
         // proportional fonts; rows that are not built yet still contribute the
@@ -3163,21 +3490,67 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         final double contentWidth =
             widestRow +
             widget.scrollBeyondLastColumn * widget.metrics.charWidth +
-            (widget.showScrollbars ? 14 : 0);
-        final bool clamped = _scroll.applyMetrics(
-          contentWidth: contentWidth,
-          contentHeight: scrollHeight,
-          viewportWidth: width,
-          viewportHeight: height,
-        );
+            (widget.showScrollbars ? widget.verticalScrollbarSize : 0);
+        // 1:1: `ViewLayout._getContentHeight` / `_getHorizontalScrollbarHeight`.
+        //
+        // * `scrollBeyondLastLine`: add `viewportHeight - lineHeight -
+        //   padding.bottom` so the last line can stop at the top of the viewport.
+        // * otherwise a needed horizontal scrollbar adds its own height to the
+        //   content height (unless `ignoreHorizontalScrollbarInContentHeight`),
+        //   so the last line can be scrolled clear of the bar instead of being
+        //   covered by it.
+        final double scrollHeight;
+        if (widget.scrollBeyondLastLine) {
+          scrollHeight =
+              contentHeight +
+              math.max(
+                0.0,
+                height - layout.defaultLineHeight - layout.paddingBottom,
+              );
+        } else if (!widget.ignoreHorizontalScrollbarInContentHeight &&
+            widget.showScrollbars &&
+            widget.horizontalScrollbarVisibility !=
+                ScrollbarVisibility.hidden &&
+            contentWidth > width) {
+          scrollHeight = contentHeight + widget.horizontalScrollbarSize;
+        } else {
+          scrollHeight = contentHeight;
+        }
+        // The modified pane owns the dimensions of a shared (diff) scroll
+        // state; see [MonacoEditorView.applyScrollMetrics].
+        final double previousContentWidth = _scroll.contentWidth;
+        final double previousContentHeight = _scroll.contentHeight;
+        final double previousViewportWidth = _scroll.viewportWidth;
+        final double previousViewportHeight = _scroll.viewportHeight;
+        final bool clamped =
+            widget.applyScrollMetrics &&
+            _scroll.applyMetrics(
+              contentWidth: contentWidth,
+              contentHeight: scrollHeight,
+              viewportWidth: width,
+              viewportHeight: height,
+            );
+        // Dimensions changing without an offset change does not notify
+        // `ChangeNotifier` listeners; a second pane sharing this state (diff)
+        // still needs to rebuild its scrollbar layer against the new extents.
+        final bool metricsChanged =
+            widget.applyScrollMetrics &&
+            (previousContentWidth != _scroll.contentWidth ||
+                previousContentHeight != _scroll.contentHeight ||
+                previousViewportWidth != _scroll.viewportWidth ||
+                previousViewportHeight != _scroll.viewportHeight);
         if (clamped) {
           layout = _buildLayout(
             rowCount: rowCount,
             scrollTop: _scroll.scrollTop,
             viewportHeight: height,
           );
+        }
+        if (clamped || metricsChanged) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _scroll.notifyAfterClamp();
+            if (!mounted) return;
+            if (clamped) _scroll.notifyAfterClamp();
+            if (metricsChanged) _scroll.notifyDimensionsChanged();
           });
         }
         _lastLayout = layout;
@@ -3877,10 +4250,16 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// shared [EditorScrollState] directly, so it stays in sync with the wheel, the keyboard
   /// and programmatic scrolling.
   Widget _wrapWithScrollbars(Widget child) {
-    const double verticalThickness = 14;
-    const double horizontalThickness = 12;
-    final bool showVertical = _scroll.canScrollVertically;
-    final bool showHorizontal = _scroll.canScrollHorizontally;
+    final double verticalThickness = widget.verticalScrollbarSize;
+    final double horizontalThickness = widget.horizontalScrollbarSize;
+    final bool needsVertical = _scroll.canScrollVertically;
+    final bool needsHorizontal = _scroll.canScrollHorizontally;
+    final bool verticalVisible = _scrollbarShouldBeVisible(
+      widget.verticalScrollbarVisibility,
+    );
+    final bool horizontalVisible = _scrollbarShouldBeVisible(
+      widget.horizontalScrollbarVisibility,
+    );
     // Adapt to the editor palette: a light theme gets a dark thumb, a dark theme a light
     // one. Matching `foreground` keeps the bars legible against the code background.
     final Color thumb =
@@ -3897,82 +4276,111 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     final ValueChanged<Offset>? onScrollbarContextMenu =
         widget.onScrollbarContextMenu;
 
-    return Listener(
-      // Catch the wheel even when the pointer is over a bar (the bar absorbs the hit test,
-      // so the content's own listener below it would not fire).
-      onPointerSignal: _handlePointerSignal,
-      child: Stack(
-        children: <Widget>[
-          Positioned.fill(child: child),
-          if (showVertical)
-            Positioned(
-              top: 0,
-              // Vertical always spans the full height; when both bars are
-              // shown the horizontal one yields its right end to it, so the
-              // bottom-right corner belongs to the vertical bar.
-              bottom: 0,
-              right: 0,
-              width: verticalThickness,
-              child: EditorScrollbar(
-                key: const ValueKey<String>('editor-vertical-scrollbar'),
-                axis: Axis.vertical,
-                scrollOffset: _scroll.scrollTop,
-                maxScrollOffset: _scroll.maxScrollTop,
-                thumbFraction: _scroll.contentHeight <= 0
-                    ? 1
-                    : _scroll.viewportHeight / _scroll.contentHeight,
-                visible: true,
-                thumbColor: thumb,
-                thumbHoverColor: thumbHover,
-                thumbActiveColor: thumbActive,
-                thickness: verticalThickness,
-                onScrollTo: (double target) =>
-                    _scroll.setScrollPosition(top: target),
-                onContextMenu: onScrollbarContextMenu == null
-                    ? null
-                    : (Offset local) => onScrollbarContextMenu(
-                        Offset(
-                          _scroll.viewportWidth - verticalThickness,
-                          local.dy,
+    return MouseRegion(
+      // 1:1: the editor's `listenOnDomNode` mouseover/mouseleave listeners in
+      // `ScrollableElement` drive the auto-reveal / hide of both scrollbars.
+      onEnter: (_) => _onScrollbarAreaEnter(),
+      onExit: (_) => _onScrollbarAreaLeave(),
+      onHover: (_) => _onScrollbarAreaHover(),
+      child: Listener(
+        // Catch the wheel even when the pointer is over a bar (the bar absorbs the hit test,
+        // so the content's own listener below it would not fire).
+        onPointerSignal: _handlePointerSignal,
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(child: child),
+            if (needsVertical)
+              Positioned(
+                top: 0,
+                // Vertical always spans the full height; when both bars are
+                // shown the horizontal one yields its right end to it, so the
+                // bottom-right corner belongs to the vertical bar.
+                bottom: 0,
+                right: 0,
+                width: verticalThickness,
+                child: EditorScrollbar(
+                  key: const ValueKey<String>('editor-vertical-scrollbar'),
+                  axis: Axis.vertical,
+                  scrollOffset: _scroll.scrollTop,
+                  maxScrollOffset: _scroll.maxScrollTop,
+                  thumbFraction: _scroll.contentHeight <= 0
+                      ? 1
+                      : _scroll.viewportHeight / _scroll.contentHeight,
+                  visible: verticalVisible,
+                  thumbColor: thumb,
+                  thumbHoverColor: thumbHover,
+                  thumbActiveColor: thumbActive,
+                  thickness: verticalThickness,
+                  sliderThickness: widget.verticalSliderSize,
+                  hasArrows: widget.verticalHasArrows,
+                  arrowSize: widget.arrowSize,
+                  arrowScrollStep: 50 * widget.mouseWheelScrollSensitivity,
+                  scrollByPage: widget.scrollByPage,
+                  pageSize: _scroll.viewportHeight,
+                  onScrollTo: (double target) =>
+                      _scroll.setScrollPosition(top: target),
+                  onInteractionChanged: _onScrollbarInteractionChanged,
+                  onContextMenu: onScrollbarContextMenu == null
+                      ? null
+                      : (Offset local) => onScrollbarContextMenu(
+                          Offset(
+                            _scroll.viewportWidth - verticalThickness,
+                            local.dy,
+                          ),
                         ),
-                      ),
-                markers: widget.rulerMarkers,
+                  markers: widget.rulerMarkers,
+                ),
               ),
-            ),
-          if (showHorizontal)
-            Positioned(
-              left: 0,
-              right: showVertical ? verticalThickness : 0,
-              bottom: 0,
-              height: horizontalThickness,
-              child: EditorScrollbar(
-                key: const ValueKey<String>('editor-horizontal-scrollbar'),
-                axis: Axis.horizontal,
-                scrollOffset: _scroll.scrollLeft,
-                maxScrollOffset: _scroll.maxScrollLeft,
-                thumbFraction: _scroll.contentWidth <= 0
-                    ? 1
-                    : _scroll.viewportWidth / _scroll.contentWidth,
-                visible: true,
-                thumbColor: thumb,
-                thumbHoverColor: thumbHover,
-                thumbActiveColor: thumbActive,
-                thickness: horizontalThickness,
-                onScrollTo: (double target) =>
-                    _scroll.setScrollPosition(left: target),
-                onContextMenu: onScrollbarContextMenu == null
-                    ? null
-                    : (Offset local) => onScrollbarContextMenu(
-                        Offset(
-                          local.dx,
-                          _scroll.viewportHeight -
-                              horizontalThickness +
-                              local.dy,
+            if (needsHorizontal)
+              Positioned(
+                left: 0,
+                // Upstream `HorizontalScrollbar` sets its
+                // `oppositeScrollbarSize` from the vertical scrollbar *setting*
+                // (0 only when the vertical scrollbar is Hidden), not from
+                // whether content currently overflows vertically: the horizontal
+                // track always yields the right-hand stripe to the vertical bar.
+                right: widget.verticalScrollbarVisibility ==
+                        ScrollbarVisibility.hidden
+                    ? 0
+                    : verticalThickness,
+                bottom: 0,
+                height: horizontalThickness,
+                child: EditorScrollbar(
+                  key: const ValueKey<String>('editor-horizontal-scrollbar'),
+                  axis: Axis.horizontal,
+                  scrollOffset: _scroll.scrollLeft,
+                  maxScrollOffset: _scroll.maxScrollLeft,
+                  thumbFraction: _scroll.contentWidth <= 0
+                      ? 1
+                      : _scroll.viewportWidth / _scroll.contentWidth,
+                  visible: horizontalVisible,
+                  thumbColor: thumb,
+                  thumbHoverColor: thumbHover,
+                  thumbActiveColor: thumbActive,
+                  thickness: horizontalThickness,
+                  sliderThickness: widget.horizontalSliderSize,
+                  hasArrows: widget.horizontalHasArrows,
+                  arrowSize: widget.arrowSize,
+                  arrowScrollStep: 50 * widget.mouseWheelScrollSensitivity,
+                  scrollByPage: widget.scrollByPage,
+                  pageSize: _scroll.viewportWidth,
+                  onScrollTo: (double target) =>
+                      _scroll.setScrollPosition(left: target),
+                  onInteractionChanged: _onScrollbarInteractionChanged,
+                  onContextMenu: onScrollbarContextMenu == null
+                      ? null
+                      : (Offset local) => onScrollbarContextMenu(
+                          Offset(
+                            local.dx,
+                            _scroll.viewportHeight -
+                                horizontalThickness +
+                                local.dy,
+                          ),
                         ),
-                      ),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

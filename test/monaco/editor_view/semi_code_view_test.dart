@@ -24,6 +24,13 @@ Widget _host(Widget child, {double width = 600, double height = 300}) {
   );
 }
 
+/// The editor's own cursor region. The scrollbar-reveal wrapper adds an outer
+/// `MouseRegion` with the default `MouseCursor.defer`, which defers to this one.
+final Finder _cursorRegion = find.byWidgetPredicate(
+  (Widget widget) =>
+      widget is MouseRegion && widget.cursor != MouseCursor.defer,
+);
+
 void main() {
   setUp(clearFontMeasurementCache);
   tearDown(clearFontMeasurementCache);
@@ -305,9 +312,7 @@ void main() {
     ) async {
       await tester.pumpWidget(_host(const SemiCodeView(text: 'abc')));
 
-      final MouseRegion region = tester.widget<MouseRegion>(
-        find.byType(MouseRegion).first,
-      );
+      final MouseRegion region = tester.widget<MouseRegion>(_cursorRegion);
       expect(
         region.cursor,
         SystemMouseCursors.text,
@@ -323,9 +328,7 @@ void main() {
           const SemiCodeView(text: 'abc', mouseStyle: EditorMouseStyle.pointer),
         ),
       );
-      final MouseRegion region = tester.widget<MouseRegion>(
-        find.byType(MouseRegion).first,
-      );
+      final MouseRegion region = tester.widget<MouseRegion>(_cursorRegion);
       expect(region.cursor, SystemMouseCursors.basic);
     });
 
@@ -337,9 +340,7 @@ void main() {
           const SemiCodeView(text: 'abc', mouseStyle: EditorMouseStyle.copy),
         ),
       );
-      final MouseRegion region = tester.widget<MouseRegion>(
-        find.byType(MouseRegion).first,
-      );
+      final MouseRegion region = tester.widget<MouseRegion>(_cursorRegion);
       expect(region.cursor, SystemMouseCursors.copy);
     });
 
@@ -348,9 +349,7 @@ void main() {
     ) async {
       await tester.pumpWidget(_host(const SemiCodeView(text: 'abc')));
 
-      final MouseRegion region = tester.widget<MouseRegion>(
-        find.byType(MouseRegion).first,
-      );
+      final MouseRegion region = tester.widget<MouseRegion>(_cursorRegion);
       expect(region.child, isNotNull);
 
       // The hit area is the widget's box, not just the text.

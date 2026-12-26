@@ -21,6 +21,7 @@ import 'editor_gutter.dart';
 import 'editor_line_metrics.dart';
 import 'editor_decoration.dart';
 import 'editor_scroll_state.dart';
+import 'editor_scrollbar.dart' show ScrollbarVisibility;
 import 'font_family.dart';
 import 'line_heights.dart';
 import 'upstream_theme_colors.dart';
@@ -65,7 +66,10 @@ class SemiCodeView extends StatefulWidget {
     this.showIndentGuides = true,
     this.showCurrentLine = true,
     this.showScrollbars = true,
+    this.verticalScrollbarVisibility = ScrollbarVisibility.auto,
+    this.horizontalScrollbarVisibility = ScrollbarVisibility.auto,
     this.scrollBeyondLastLine = true,
+    this.ignoreHorizontalScrollbarInContentHeight = false,
     this.bracketPairColorization = false,
     this.decorations = const <EditorDecoration>[],
     this.theme,
@@ -116,9 +120,19 @@ class SemiCodeView extends StatefulWidget {
   /// Whether the editor draws overlay scrollbars on its right and bottom edges.
   final bool showScrollbars;
 
+  /// 1:1: `editor.scrollbar.vertical` / `.horizontal` (`ScrollbarVisibility`).
+  final ScrollbarVisibility verticalScrollbarVisibility;
+  final ScrollbarVisibility horizontalScrollbarVisibility;
+
   /// 1:1: `editor.scrollBeyondLastLine`。允许滚动超过最后一行，把文本滚到视口之外，
   /// 末行可到达顶部并在下方留白（Monaco 默认开启）。
   final bool scrollBeyondLastLine;
+
+  /// 1:1: `editor.scrollbar.ignoreHorizontalScrollbarInContentHeight`.
+  ///
+  /// 默认 false：横向滚动条可见时会把自身高度计入内容高度（`scrollBeyondLastLine`
+  /// 关闭时），使最后一行可以滚到横条上方；设为 true 则不计入。
+  final bool ignoreHorizontalScrollbarInContentHeight;
 
   /// 1:1: `editor.bracketPairColorization.enabled`。按嵌套深度给括号对着色
   /// （rainbow brackets）。默认关闭；示例页可开启。
@@ -252,6 +266,11 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   EditorScrollState? _ownedScroll;
   EditorScrollState get _scroll =>
       widget.scrollState ?? (_ownedScroll ??= EditorScrollState());
+
+  /// Whole-editor pointer-over flag for the scrollbar auto-reveal: the
+  /// line-number gutter is a sibling of `MonacoEditorView` here, whereas
+  /// upstream's hover node includes it.
+  final ValueNotifier<bool> _scrollbarHover = ValueNotifier<bool>(false);
 
   /// 括号着色器；仅在 `bracketPairColorization` 开启时非空。
   BracketColorizer? _bracketColorizer;
@@ -405,6 +424,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     _viewModel.dispose();
     _controller.dispose();
     _ownedScroll?.dispose();
+    _scrollbarHover.dispose();
     super.dispose();
   }
 
@@ -735,7 +755,18 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       label:
           widget.semanticLabel ??
           '${_document.getLineCount()} lines of ${widget.languageId}',
-      child: Row(
+      child: MouseRegion(
+        // Whole-editor hover (gutter included) drives the scrollbar auto-reveal,
+        // matching upstream's `listenOnDomNode` = the view DOM node.
+        onEnter: (_) => _scrollbarHover.value = true,
+        onExit: (_) => _scrollbarHover.value = false,
+        // Upstream listens to DOM `mouseover`, which fires on every move
+        // (bubbling from child elements), not only on entering the editor
+        // region.
+        onHover: (_) {
+          if (!_scrollbarHover.value) _scrollbarHover.value = true;
+        },
+        child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (widget.showLineNumbers)
@@ -768,10 +799,15 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               textStyle: _textStyle,
               colors: _theme.colors,
               scrollState: _scroll,
+              scrollbarHoverListenable: _scrollbarHover,
               showCurrentLine: widget.showCurrentLine,
               showIndentGuides: widget.showIndentGuides,
               showScrollbars: widget.showScrollbars,
+              verticalScrollbarVisibility: widget.verticalScrollbarVisibility,
+              horizontalScrollbarVisibility: widget.horizontalScrollbarVisibility,
               scrollBeyondLastLine: widget.scrollBeyondLastLine,
+              ignoreHorizontalScrollbarInContentHeight:
+                  widget.ignoreHorizontalScrollbarInContentHeight,
               lineHeights: widget.lineHeights,
               viewZoneController: widget.viewZoneController,
               // Read-only: taking focus would register the platform text-input
@@ -799,6 +835,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

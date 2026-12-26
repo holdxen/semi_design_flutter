@@ -2050,10 +2050,12 @@ class MonacoEditorOptions {
       case 'renderLineHighlight':
         return renderLineHighlight.name;
       case 'scrollbar':
+        // `ScrollbarVisibility`: Auto=1, Hidden=2, Visible=3 (upstream
+        // `base/common/scrollable.ts`). `showScrollbars: false` is Hidden.
         return <String, Object?>{
           ...sub('scrollbar'),
-          'vertical': showScrollbars ? 1 : 0,
-          'horizontal': showScrollbars ? 1 : 0,
+          'vertical': showScrollbars ? 1 : 2,
+          'horizontal': showScrollbars ? 1 : 2,
         };
       case 'bracketPairColorization':
         return <String, Object?>{

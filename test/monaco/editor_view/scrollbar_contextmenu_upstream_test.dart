@@ -36,6 +36,7 @@
 // The port therefore has no scrollbar-specific menu items to check: the upstream
 // minimap settings menu is workbench-only and is suppressed for the standalone
 // editor this widget ports.
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,9 +103,21 @@ Future<void> _openWithKeyboard(WidgetTester tester) async {
   ], command: LogicalKeyboardKey.f10);
 }
 
+/// Hovers the editor with a mouse pointer so the `auto` scrollbars reveal
+/// (upstream `ScrollableElement._onMouseOver`). Without this the bar is
+/// `pointer-events: none` and a press would land on the text instead.
+Future<void> _hoverEditor(WidgetTester tester) async {
+  final TestPointer pointer = TestPointer(1, PointerDeviceKind.mouse);
+  await tester.sendEventToBinding(
+    pointer.hover(tester.getCenter(find.byType(SemiCodeEditor))),
+  );
+  await tester.pump();
+}
+
 /// Right-clicks the given bar near its leading edge, which maps to the first
 /// visible line without depending on the measured line height.
 Future<void> _rightClickNearTop(WidgetTester tester, Finder bar) async {
+  await _hoverEditor(tester);
   final Rect rect = tester.getRect(bar);
   await rightClickAt(tester, Offset(rect.center.dx, rect.top + 4));
 }
@@ -176,6 +189,7 @@ void main() {
 
     final Finder horizontalBar = find.byKey(_horizontalBarKey);
     expect(horizontalBar, findsOneWidget);
+    await _hoverEditor(tester);
     final Rect rect = tester.getRect(horizontalBar);
     await rightClickAt(tester, rect.center);
 

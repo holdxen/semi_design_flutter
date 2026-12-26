@@ -57,6 +57,8 @@ import '../../textbuffer/document.dart';
 import 'diff_breadcrumbs.dart';
 import 'diff_editor_pane.dart'
     show diffSignColumnWidth, diffSignFontSize, GutterPaintedText;
+import 'dart:async';
+
 import 'diff_collapsed_band.dart';
 import 'diff_view_model.dart';
 import '../../controller/editor_options.dart' show MonacoLineNumbers;
@@ -96,6 +98,12 @@ class DiffPane extends StatefulWidget {
     required this.showLineNumbers,
     required this.showIndentGuides,
     required this.showScrollbars,
+    this.verticalScrollbarVisibility = ScrollbarVisibility.auto,
+    this.horizontalScrollbarVisibility = ScrollbarVisibility.auto,
+    this.verticalHasArrows = false,
+    this.horizontalHasArrows = false,
+    this.arrowSize = 11,
+    this.scrollByPage = false,
     this.renderIndicators = true,
     this.persistentCollapseControl = false,
     this.breadcrumbsSource,
@@ -171,6 +179,21 @@ class DiffPane extends StatefulWidget {
   final bool showIndentGuides;
   final bool showScrollbars;
 
+  /// 1:1: `editor.scrollbar.vertical` / `.horizontal` (diff sub-editor
+  /// scrollbar visibility).
+  final ScrollbarVisibility verticalScrollbarVisibility;
+  final ScrollbarVisibility horizontalScrollbarVisibility;
+
+  /// 1:1: `editor.scrollbar.verticalHasArrows` / `horizontalHasArrows`.
+  final bool verticalHasArrows;
+  final bool horizontalHasArrows;
+
+  /// 1:1: `editor.scrollbar.arrowSize` (default 11).
+  final double arrowSize;
+
+  /// 1:1: `editor.scrollbar.scrollByPage`.
+  final bool scrollByPage;
+
   /// Upstream `diffEditor.renderIndicators`: draws the `+` / `−` markers in the
   /// gutter. `false` keeps the line backgrounds and inline highlights only.
   final bool renderIndicators;
@@ -223,13 +246,132 @@ class _DiffPaneState extends State<DiffPane> {
     );
   }
 
+  // --- Diff pane scrollbar reveal (`ScrollableElement` /
+  // `ScrollbarVisibilityController`, upstream default `auto`).
+
+  bool _scrollbarPointerInside = false;
+  bool _scrollbarDragging = false;
+  bool _scrollbarsRevealed = false;
+  Timer? _scrollbarHideTimer;
+
+  /// Offset changes + dimension changes of the shared scroll state.
+  late Listenable _scrollbarLayerListenable;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scroll.addListener(_revealScrollbarsOnScroll);
+    _scrollbarLayerListenable = Listenable.merge(<Listenable>[
+      widget.scroll,
+      widget.scroll.dimensionsListenable,
+    ]);
+  }
+
+  @override
+  void didUpdateWidget(DiffPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.scroll, widget.scroll)) {
+      oldWidget.scroll.removeListener(_revealScrollbarsOnScroll);
+      widget.scroll.addListener(_revealScrollbarsOnScroll);
+      _scrollbarLayerListenable = Listenable.merge(<Listenable>[
+        widget.scroll,
+        widget.scroll.dimensionsListenable,
+      ]);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.scroll.removeListener(_revealScrollbarsOnScroll);
+    _scrollbarHideTimer?.cancel();
+    super.dispose();
+  }
+
+  void _revealScrollbarsOnScroll() {
+    if (mounted) _revealScrollbars();
+  }
+
+  void _revealScrollbars() {
+    _scrollbarHideTimer?.cancel();
+    if (!_scrollbarsRevealed && mounted) {
+      setState(() => _scrollbarsRevealed = true);
+    } else {
+      _scrollbarsRevealed = true;
+    }
+    _scheduleScrollbarHide();
+  }
+
+  void _scheduleScrollbarHide() {
+    if (_scrollbarPointerInside || _scrollbarDragging) return;
+    _scrollbarHideTimer?.cancel();
+    _scrollbarHideTimer = Timer(
+      const Duration(milliseconds: 500),
+      _hideScrollbars,
+    );
+  }
+
+  void _hideScrollbars() {
+    _scrollbarHideTimer?.cancel();
+    if (_scrollbarPointerInside || _scrollbarDragging) return;
+    if (_scrollbarsRevealed && mounted) {
+      setState(() => _scrollbarsRevealed = false);
+    }
+  }
+
+  void _onScrollbarInteractionChanged(bool dragging) {
+    _scrollbarDragging = dragging;
+    if (dragging) {
+      _revealScrollbars();
+    } else {
+      _hideScrollbars();
+    }
+  }
+
+  void _onScrollbarAreaEnter() {
+    if (_scrollbarPointerInside) return;
+    _scrollbarPointerInside = true;
+    _revealScrollbars();
+  }
+
+  /// 1:1: DOM `mouseover` fires on every pointer move over the pane (and
+  /// bubbles up from child elements), not only when the pointer first enters
+  /// the region. Re-reveal on any movement so an auto-hidden scrollbar comes
+  /// back as soon as the pointer moves over the pane again.
+  void _onScrollbarAreaHover() {
+    _scrollbarPointerInside = true;
+    _revealScrollbars();
+  }
+
+  void _onScrollbarAreaLeave() {
+    if (!_scrollbarPointerInside) return;
+    _scrollbarPointerInside = false;
+    _hideScrollbars();
+  }
+
+  bool _scrollbarShouldBeVisible(ScrollbarVisibility visibility) {
+    switch (visibility) {
+      case ScrollbarVisibility.hidden:
+        return false;
+      case ScrollbarVisibility.visible:
+        return true;
+      case ScrollbarVisibility.auto:
+        return _scrollbarsRevealed;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final DiffPane pane = widget;
     final String side =
         pane.sideLabel ?? (pane.isOriginal ? 'original' : 'modified');
 
-    return Focus(
+    return MouseRegion(
+      // Pointer enter/leave over the whole pane reveals the auto scrollbars
+      // (upstream `ScrollableElement._onMouseOver` / `_onMouseLeave`).
+      onEnter: (_) => _onScrollbarAreaEnter(),
+      onExit: (_) => _onScrollbarAreaLeave(),
+      onHover: (_) => _onScrollbarAreaHover(),
+      child: Focus(
       // Not a traversal target itself: the `MonacoEditorView` focus node inside
       // is. `hasFocus` includes descendants, so this fires when the caret enters
       // or leaves the pane and the layer stack can hide/show the caret.
@@ -334,13 +476,24 @@ class _DiffPaneState extends State<DiffPane> {
                   child: LayoutBuilder(
                     builder: (BuildContext context, BoxConstraints c) {
                       return ListenableBuilder(
-                        listenable: pane.scroll,
+                        listenable: _scrollbarLayerListenable,
                         builder: (BuildContext context, Widget? child) {
                           return _PaneScrollbars(
                             scroll: pane.scroll,
                             colors: pane.colors,
                             gutterWidth: pane.gutterWidth,
                             side: side,
+                            verticalVisible: _scrollbarShouldBeVisible(
+                              widget.verticalScrollbarVisibility,
+                            ),
+                            horizontalVisible: _scrollbarShouldBeVisible(
+                              widget.horizontalScrollbarVisibility,
+                            ),
+                            onInteractionChanged: _onScrollbarInteractionChanged,
+                            scrollByPage: widget.scrollByPage,
+                            verticalHasArrows: widget.verticalHasArrows,
+                            horizontalHasArrows: widget.horizontalHasArrows,
+                            arrowSize: widget.arrowSize,
                           );
                         },
                       );
@@ -350,6 +503,7 @@ class _DiffPaneState extends State<DiffPane> {
               ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -403,6 +557,13 @@ class _PaneScrollbars extends StatelessWidget {
     required this.colors,
     required this.gutterWidth,
     required this.side,
+    required this.verticalVisible,
+    required this.horizontalVisible,
+    required this.onInteractionChanged,
+    required this.scrollByPage,
+    required this.verticalHasArrows,
+    required this.horizontalHasArrows,
+    required this.arrowSize,
   });
 
   static const double thickness = 10;
@@ -411,6 +572,16 @@ class _PaneScrollbars extends StatelessWidget {
   final EditorLayerColors colors;
   final double gutterWidth;
   final String side;
+
+  /// Effective per-axis visibility: `auto` shows while revealed by
+  /// hover/scroll; `visible` always; `hidden` never.
+  final bool verticalVisible;
+  final bool horizontalVisible;
+  final ValueChanged<bool> onInteractionChanged;
+  final bool scrollByPage;
+  final bool verticalHasArrows;
+  final bool horizontalHasArrows;
+  final double arrowSize;
 
   @override
   Widget build(BuildContext context) {
@@ -438,7 +609,13 @@ class _PaneScrollbars extends StatelessWidget {
               thumbFraction: scroll.contentHeight <= 0
                   ? 1
                   : scroll.viewportHeight / scroll.contentHeight,
-              visible: true,
+              visible: verticalVisible,
+              onInteractionChanged: onInteractionChanged,
+              scrollByPage: scrollByPage,
+              hasArrows: verticalHasArrows,
+              arrowSize: arrowSize,
+              arrowScrollStep: 50,
+              pageSize: scroll.viewportHeight,
               thumbColor: thumb,
               thumbHoverColor: thumbHover,
               onScrollTo: (double target) =>
@@ -459,7 +636,13 @@ class _PaneScrollbars extends StatelessWidget {
               thumbFraction: scroll.contentWidth <= 0
                   ? 1
                   : scroll.viewportWidth / scroll.contentWidth,
-              visible: true,
+              visible: horizontalVisible,
+              onInteractionChanged: onInteractionChanged,
+              scrollByPage: scrollByPage,
+              hasArrows: horizontalHasArrows,
+              arrowSize: arrowSize,
+              arrowScrollStep: 50,
+              pageSize: scroll.viewportWidth,
               thumbColor: thumb,
               thumbHoverColor: thumbHover,
               onScrollTo: (double target) =>

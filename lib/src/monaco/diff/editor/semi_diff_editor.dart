@@ -131,6 +131,7 @@ import '../lines_diff_computer.dart' show MovedText;
 import 'diff_view_model.dart';
 import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
+import '../../editor_view/editor_scrollbar.dart' show ScrollbarVisibility;
 import '../../editor_view/lib_text_metrics.dart';
 import '../../editor_view/semi_code_view.dart' show SemiCodeTheme;
 import '../../editor_view/syntax_highlighter.dart';
@@ -162,6 +163,12 @@ class SemiDiffEditor extends StatefulWidget {
     this.showLineNumbers = true,
     this.showIndentGuides = true,
     this.showScrollbars = true,
+    this.verticalScrollbarVisibility = ScrollbarVisibility.auto,
+    this.horizontalScrollbarVisibility = ScrollbarVisibility.auto,
+    this.verticalHasArrows = false,
+    this.horizontalHasArrows = false,
+    this.arrowSize = 11,
+    this.scrollByPage = false,
     this.showOverviewRuler = true,
     this.renderOverviewRuler,
     this.showEmptyDecorations = true,
@@ -239,6 +246,21 @@ class SemiDiffEditor extends StatefulWidget {
   final bool showLineNumbers;
   final bool showIndentGuides;
   final bool showScrollbars;
+
+  /// 1:1: `editor.scrollbar.vertical` / `.horizontal` for the diff panes
+  /// (upstream diff sub-editors inherit the editor scrollbar visibility).
+  final ScrollbarVisibility verticalScrollbarVisibility;
+  final ScrollbarVisibility horizontalScrollbarVisibility;
+
+  /// 1:1: `editor.scrollbar.verticalHasArrows` / `horizontalHasArrows`.
+  final bool verticalHasArrows;
+  final bool horizontalHasArrows;
+
+  /// 1:1: `editor.scrollbar.arrowSize` (default 11).
+  final double arrowSize;
+
+  /// 1:1: `editor.scrollbar.scrollByPage`.
+  final bool scrollByPage;
 
   /// Port-compatibility alias of [renderOverviewRuler].
   ///
@@ -3055,6 +3077,16 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
               (isOriginal ? originalGutterWidth : modifiedGutterWidth) > 0,
           showIndentGuides: widget.showIndentGuides,
           showScrollbars: widget.showScrollbars,
+          // Only the modified pane writes the shared scroll dimensions; the
+          // original pane's (possibly much narrower) build must not clobber
+          // them (e.g. a full addition, where the original is empty).
+          applyScrollMetrics: !isOriginal,
+          verticalScrollbarVisibility: widget.verticalScrollbarVisibility,
+          horizontalScrollbarVisibility: widget.horizontalScrollbarVisibility,
+          verticalHasArrows: widget.verticalHasArrows,
+          horizontalHasArrows: widget.horizontalHasArrows,
+          arrowSize: widget.arrowSize,
+          scrollByPage: widget.scrollByPage,
           renderIndicators: _render.renderIndicators,
           persistentCollapseControl: widget.persistentCollapseControl,
           onExpand: _expand,
@@ -3324,6 +3356,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         inlineOriginalFinalLineNumber: _model.originalSource.length,
         showIndentGuides: widget.showIndentGuides,
         showScrollbars: widget.showScrollbars,
+        verticalScrollbarVisibility: widget.verticalScrollbarVisibility,
+        horizontalScrollbarVisibility: widget.horizontalScrollbarVisibility,
+        verticalHasArrows: widget.verticalHasArrows,
+        horizontalHasArrows: widget.horizontalHasArrows,
+        arrowSize: widget.arrowSize,
+        scrollByPage: widget.scrollByPage,
         renderIndicators: _render.renderIndicators,
         persistentCollapseControl: widget.persistentCollapseControl,
         onExpand: _expand,
@@ -3415,6 +3453,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         cursorLine: _fallbackCursorLine,
         showIndentGuides: widget.showIndentGuides,
         showScrollbars: widget.showScrollbars,
+        verticalScrollbarVisibility: widget.verticalScrollbarVisibility,
+        horizontalScrollbarVisibility: widget.horizontalScrollbarVisibility,
+        verticalHasArrows: widget.verticalHasArrows,
+        horizontalHasArrows: widget.horizontalHasArrows,
+        arrowSize: widget.arrowSize,
+        scrollByPage: widget.scrollByPage,
         renderIndicators: _render.renderIndicators,
         persistentCollapseControl: widget.persistentCollapseControl,
         highlighter: widget.modifiedHighlighter ?? widget.originalHighlighter,

@@ -10,7 +10,8 @@
 // scroll view in Flutter would compete for the same offsets — the same reason
 // `EditorLinesViewport` deliberately has no scroll view inside it.
 
-import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:flutter/foundation.dart'
+    show ChangeNotifier, Listenable, ValueNotifier;
 import 'package:flutter/gestures.dart'
     show GestureBinding, PointerScrollEvent, PointerSignalEvent;
 
@@ -82,6 +83,31 @@ class EditorScrollState extends ChangeNotifier {
   /// listeners synchronously is illegal; the view schedules this for the next
   /// frame.
   void notifyAfterClamp() => notifyListeners();
+
+  /// Fires when [applyMetrics] changed an extent without a scroll offset
+  /// changing (no [notifyListeners] then).
+  ///
+  /// The side-by-side diff shares one [EditorScrollState] between two panes;
+  /// the pane that owns the dimensions changes them during layout, and the
+  /// other pane's scrollbar layer has to rebuild against the new extents even
+  /// though no scroll happened.
+  final ValueNotifier<int> _dimensionsRevision = ValueNotifier<int>(0);
+
+  /// Listenable for content/viewport dimension changes; notified by
+  /// [notifyDimensionsChanged] after the frame that applied them.
+  Listenable get dimensionsListenable => _dimensionsRevision;
+
+  /// Publishes a dimension change from [applyMetrics]. Called post-frame by
+  /// the view that applied the metrics.
+  void notifyDimensionsChanged() {
+    _dimensionsRevision.value++;
+  }
+
+  @override
+  void dispose() {
+    _dimensionsRevision.dispose();
+    super.dispose();
+  }
 
   /// 1:1: `ViewLayout.setScrollPosition` — clamps, then notifies.
   void setScrollPosition({double? top, double? left}) {
@@ -243,10 +269,12 @@ void applyWheelScroll(
     dyValue = 0;
   }
   if (predominantAxis && !shiftPressed) {
-    if (dxValue.abs() > dyValue.abs()) {
-      dyValue = 0;
-    } else if (dyValue.abs() > dxValue.abs()) {
+    // 1:1: `ScrollableElement._onMouseWheel` — `if (Math.abs(deltaY) >=
+    // Math.abs(deltaX)) deltaX = 0; else deltaY = 0;` (ties go to the vertical).
+    if (dyValue.abs() >= dxValue.abs()) {
       dxValue = 0;
+    } else {
+      dyValue = 0;
     }
   }
   final double factor = sensitivity * (altPressed ? fastSensitivity : 1);

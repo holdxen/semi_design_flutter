@@ -18,7 +18,8 @@ import 'package:flutter/gestures.dart'
         PointerHoverEvent,
         PointerSignalEvent,
         kSecondaryButton;
-import 'package:flutter/foundation.dart' show Listenable, listEquals, mapEquals;
+import 'package:flutter/foundation.dart'
+    show Listenable, listEquals, mapEquals, ValueNotifier;
 import 'package:flutter/material.dart'
     show
         Icons,
@@ -182,7 +183,8 @@ import 'inline_suggest_hints.dart'
         InlineHintPosition;
 import 'inlay_hints_layer.dart';
 import 'editor_inlay_hint.dart';
-import 'editor_scrollbar.dart' show EditorRulerMarker;
+import 'editor_scrollbar.dart'
+    show EditorRulerMarker, ScrollbarVisibility, scrollbarVisibilityFromOption;
 import 'editor_line_metrics.dart';
 import 'monaco_content_widget.dart';
 import 'monaco_builtin_themes.dart' show MonacoTheme, MonacoThemes;
@@ -1678,6 +1680,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       widget.rangeSemanticTokensService ?? _monaco.rangeSemanticTokens;
 
   MonacoEditorController? _ownedController;
+
+  /// Whole-editor pointer-over flag for the scrollbar auto-reveal.
+  ///
+  /// Upstream's scrollbar `listenOnDomNode` is the whole editor view DOM node,
+  /// gutter and glyph margin included; in the port those sit beside
+  /// `MonacoEditorView`, so the enclosing widget tracks hover and hands the
+  /// flag to the view via `scrollbarHoverListenable`.
+  final ValueNotifier<bool> _scrollbarHover = ValueNotifier<bool>(false);
 
   /// The service created for the internally owned controller. Upstream injects
   /// one `ILanguageConfigurationService` into the editor's model and
@@ -6764,6 +6774,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _disposeOwnedController();
     _ownedFocus?.dispose();
     _ownedScroll?.dispose();
+    _scrollbarHover.dispose();
     super.dispose();
   }
 
@@ -28991,6 +29002,96 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return value is Map ? value[key] : null;
   }
 
+  /// A nested value of `editor.scrollbar`, mirroring upstream's nested option
+  /// shape (`extraOptions['scrollbar']` override first, then the merged
+  /// `optionValue('scrollbar')` table).
+  Object? _scrollbarOption(String key) {
+    final Object? overrides = _options.extraOptions['scrollbar'];
+    if (overrides is Map && overrides.containsKey(key)) {
+      return overrides[key];
+    }
+    final Object? value = _options.optionValue('scrollbar');
+    return value is Map ? value[key] : null;
+  }
+
+  /// `editor.scrollbar.ignoreHorizontalScrollbarInContentHeight`
+  /// (default `false`, `editorOptions.ts` validator falls back on non-bool).
+  bool get _ignoreHorizontalScrollbarInContentHeight {
+    final Object? value = _scrollbarOption(
+      'ignoreHorizontalScrollbarInContentHeight',
+    );
+    return value is bool ? value : false;
+  }
+
+  /// `editor.scrollbar.vertical` / `.horizontal`: upstream
+  /// `_scrollbarVisibilityFromString` accepts `'auto' | 'visible' | 'hidden'`;
+  /// the registry defaults/typed `showScrollbars` arrive as the enum's numeric
+  /// form. `showScrollbars: false` hides both axes (the port's overall switch).
+  ScrollbarVisibility get _verticalScrollbarVisibility {
+    if (!_options.showScrollbars) return ScrollbarVisibility.hidden;
+    return scrollbarVisibilityFromOption(_scrollbarOption('vertical'));
+  }
+
+  ScrollbarVisibility get _horizontalScrollbarVisibility {
+    if (!_options.showScrollbars) return ScrollbarVisibility.hidden;
+    return scrollbarVisibilityFromOption(_scrollbarOption('horizontal'));
+  }
+
+  /// An `editor.scrollbar` numeric option, clamped the way upstream's
+  /// `EditorIntOption.clampedInt(input, default, 0, 1000)` does; non-numbers
+  /// fall back to [fallback].
+  double _scrollbarSize(String key, double fallback) {
+    final Object? value = _scrollbarOption(key);
+    if (value is num && value.isFinite) {
+      return value.clamp(0, 1000).toDouble();
+    }
+    return fallback;
+  }
+
+  double get _horizontalScrollbarSize =>
+      _scrollbarSize('horizontalScrollbarSize', 12);
+
+  /// Upstream validator: `clampedInt(input.horizontalSliderSize,
+  /// horizontalScrollbarSize, 0, 1000)` — absent → the scrollbar size.
+  double get _horizontalSliderSize =>
+      _scrollbarSize('horizontalSliderSize', _horizontalScrollbarSize);
+
+  double get _verticalScrollbarSize =>
+      _scrollbarSize('verticalScrollbarSize', 14);
+
+  double get _verticalSliderSize =>
+      _scrollbarSize('verticalSliderSize', _verticalScrollbarSize);
+
+  /// `editor.scrollbar.scrollByPage` (default false).
+  bool get _scrollbarScrollByPage {
+    final Object? value = _scrollbarOption('scrollByPage');
+    return value is bool ? value : false;
+  }
+
+  bool _scrollbarBool(String key) {
+    final Object? value = _scrollbarOption(key);
+    return value is bool ? value : false;
+  }
+
+  /// `editor.scrollbar.arrowSize` (default 11, clamped 0..1000 upstream).
+  double get _scrollbarArrowSize => _scrollbarSize('arrowSize', 11);
+
+  bool get _verticalHasArrows => _scrollbarBool('verticalHasArrows');
+
+  bool get _horizontalHasArrows => _scrollbarBool('horizontalHasArrows');
+
+  /// `editor.scrollbar.handleMouseWheel` / `alwaysConsumeMouseWheel`
+  /// (upstream defaults `true`).
+  bool get _scrollbarHandleMouseWheel {
+    final Object? value = _scrollbarOption('handleMouseWheel');
+    return value is bool ? value : true;
+  }
+
+  bool get _scrollbarAlwaysConsumeMouseWheel {
+    final Object? value = _scrollbarOption('alwaysConsumeMouseWheel');
+    return value is bool ? value : true;
+  }
+
   /// `editor.minimap.renderCharacters` (default `true`, `editorOptions.ts:3587`):
   /// upstream's boolean validator falls back to the default for a non-boolean
   /// value, so this getter does the same.
@@ -29593,7 +29694,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final List<MonacoContentWidget> contentWidgets = _effectiveContentWidgets;
     final List<MonacoOverlayWidget> overlayWidgets = _effectiveOverlayWidgets;
     final List<EditorGlyphMarker> glyphMarkers = _effectiveGlyphMarkers;
-    return LayoutBuilder(
+    return MouseRegion(
+      // Whole-editor hover (gutter/glyph margin included) drives the scrollbar
+      // auto-reveal, matching upstream's `listenOnDomNode` = view DOM node.
+      onEnter: (_) => _scrollbarHover.value = true,
+      onExit: (_) => _scrollbarHover.value = false,
+      // Upstream listens to DOM `mouseover`, which fires on every move (bubbling
+      // from child elements), not only on entering the editor region.
+      onHover: (_) {
+        if (!_scrollbarHover.value) _scrollbarHover.value = true;
+      },
+      child: LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double glyphWidth = options.glyphMargin ? _metrics.lineHeight : 0;
         final double minimapWidth = options.minimap
@@ -29632,6 +29743,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           ),
         );
       },
+      ),
     );
   }
 
@@ -29925,6 +30037,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                         child: MonacoEditorView(
                                           document: document,
                                           controller: _controller,
+                                          scrollbarHoverListenable: _scrollbarHover,
                                           // Inline suggestion hints toolbar
                                           // (`MON-F-32`): upstream
                                           // `InlineSuggestionHintsContentWidget`
@@ -29982,10 +30095,32 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                               .tabSize,
                                           showScrollbars:
                                               options.showScrollbars,
+                                          verticalScrollbarVisibility:
+                                              _verticalScrollbarVisibility,
+                                          horizontalScrollbarVisibility:
+                                              _horizontalScrollbarVisibility,
+                                          verticalScrollbarSize:
+                                              _verticalScrollbarSize,
+                                          verticalSliderSize: _verticalSliderSize,
+                                          horizontalScrollbarSize:
+                                              _horizontalScrollbarSize,
+                                          horizontalSliderSize:
+                                              _horizontalSliderSize,
+                                          verticalHasArrows: _verticalHasArrows,
+                                          horizontalHasArrows:
+                                              _horizontalHasArrows,
+                                          arrowSize: _scrollbarArrowSize,
+                                          handleMouseWheel:
+                                              _scrollbarHandleMouseWheel,
+                                          alwaysConsumeMouseWheel:
+                                              _scrollbarAlwaysConsumeMouseWheel,
+                                          scrollByPage: _scrollbarScrollByPage,
                                           scrollBeyondLastLine:
                                               options.scrollBeyondLastLine,
                                           scrollBeyondLastColumn:
                                               options.scrollBeyondLastColumn,
+                                          ignoreHorizontalScrollbarInContentHeight:
+                                              _ignoreHorizontalScrollbarInContentHeight,
                                           mouseWheelScrollSensitivity: options
                                               .mouseWheelScrollSensitivity,
                                           fastScrollSensitivity:
