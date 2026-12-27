@@ -16,6 +16,13 @@
 //    commandId `editor.action.quickOutline`; `@:` is "Go to Symbol by
 //    Category...")
 //
+// plus one workbench contribution the mounted `SemiCodeEditor` wires in
+// addition to the standalone set (see [symbolsQuickAccessProvider]):
+//
+//  * `workbench/contrib/search/browser/searchQuickAccess.contribution.ts`
+//    prefix `#` ("Go to Symbol in Workspace", commandId
+//    `workbench.action.showAllSymbols`, context key `inWorkspaceSymbolsPicker`)
+//
 // `HelpQuickAccessProvider` (`src/vs/platform/quickinput/browser/helpQuickAccess.ts`)
 // lists the registered providers sorted by prefix, flattened over their
 // `helpEntries`, with `label = helpEntry.prefix || provider.prefix || '…'`,
@@ -390,6 +397,50 @@ int _compareCase(String a, String b) {
   return 0;
 }
 
+/// Port context key gating the `#` provider (see [symbolsQuickAccessProvider]).
+///
+/// Upstream has no such key: the workbench registers `SymbolsQuickAccess
+/// Provider` unconditionally. The port's `#` picker needs a mounted
+/// `WorkspaceSymbolService` with a provider for the editor's language (the
+/// same adaptation the `@` descriptor makes with
+/// `editorHasDocumentSymbolProvider`), so the mounted editor publishes this
+/// key and the descriptor, the command palette row and the `CtrlCmd+T` rule
+/// all read it.
+const String hasWorkspaceSymbolProviderKey = 'hasWorkspaceSymbolProvider';
+
+/// `workbench.action.showAllSymbols` (`searchActionsSymbol.ts:17`
+/// `ShowAllSymbolsAction.ID`, `search/common/constants.ts:32`).
+const String showAllSymbolsCommandId = 'workbench.action.showAllSymbols';
+
+/// `workbench/contrib/search/browser/searchQuickAccess.contribution.ts:29-36`:
+/// the `SymbolsQuickAccessProvider` registration — prefix `#`
+/// (`SymbolsQuickAccessProvider.PREFIX`), placeholder
+/// `symbolsQuickAccessPlaceholder` ("Type the name of a symbol to open."),
+/// context key `inWorkspaceSymbolsPicker` (`SymbolsQuickAccessProvider
+/// .contextKey`) and the help entry `symbolsQuickAccess` ("Go to Symbol in
+/// Workspace", `commandId: 'workbench.action.showAllSymbols'`).
+///
+/// This is a workbench contribution, not a Monaco standalone provider: the
+/// standalone set ([QuickAccessRegistry.standaloneQuickAccessProviders])
+/// stays what `standalone*.ts` registers and the mounted editor resolves
+/// through [QuickAccessRegistry.standaloneWithWorkbench]. The provider model
+/// is `editor_view/symbols_quick_access.dart` (`SymbolsQuickAccessProvider`
+/// re-exports the same strings); only the descriptor lives here. The picker
+/// publishes `inWorkspaceSymbolsPicker` while it is visible (upstream
+/// `picker.contextKey = descriptor?.contextKey`).
+const QuickAccessProviderDescriptor symbolsQuickAccessProvider =
+    QuickAccessProviderDescriptor(
+      prefix: '#',
+      placeholder: '键入要打开的符号的名称。',
+      when: hasWorkspaceSymbolProviderKey,
+      helpEntries: <QuickAccessProviderHelp>[
+        QuickAccessProviderHelp(
+          description: '转到工作区中的符号…',
+          commandId: showAllSymbolsCommandId,
+        ),
+      ],
+    );
+
 /// One `helpEntries` element of a provider descriptor.
 ///
 /// Mirrors upstream `IQuickAccessProviderHelp`: the prefix to display (defaults
@@ -458,15 +509,30 @@ class QuickAccessHelpPick {
 class QuickAccessRegistry {
   QuickAccessRegistry();
 
-  QuickAccessRegistry._builtIn() {
+  QuickAccessRegistry._builtIn([
+    List<QuickAccessProviderDescriptor> extra =
+        const <QuickAccessProviderDescriptor>[],
+  ]) {
     for (final QuickAccessProviderDescriptor descriptor
-        in standaloneQuickAccessProviders) {
+        in <QuickAccessProviderDescriptor>[
+          ...standaloneQuickAccessProviders,
+          ...extra,
+        ]) {
       register(descriptor);
     }
   }
 
   /// The provider set registered by Monaco standalone (see file header).
   static final QuickAccessRegistry standalone = QuickAccessRegistry._builtIn();
+
+  /// The standalone set plus the workbench `#` provider the mounted editor
+  /// wires ([symbolsQuickAccessProvider]). `SemiCodeEditor` resolves typed
+  /// prefixes and lists the `?` help rows through this registry; the `#`
+  /// descriptor's `when` still hides it without a workspace symbol provider.
+  static final QuickAccessRegistry standaloneWithWorkbench =
+      QuickAccessRegistry._builtIn(const <QuickAccessProviderDescriptor>[
+        symbolsQuickAccessProvider,
+      ]);
 
   final List<QuickAccessProviderDescriptor> _providers =
       <QuickAccessProviderDescriptor>[];

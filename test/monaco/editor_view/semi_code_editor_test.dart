@@ -3000,17 +3000,20 @@ void main() {
       const ValueKey<String>('monaco-workspace-query'),
     );
     expect(queryField, findsOneWidget);
+    // The picker is the `#` quick access provider (`symbolsQuickAccess.ts`):
+    // the query runs after `TYPING_SEARCH_DELAY` (200 ms).
     await tester.enterText(queryField, 'main');
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
     expect(
-      find.byKey(const ValueKey<String>('monaco-location-picker')),
+      find.byKey(const ValueKey<String>('monaco-workspace-symbol-picker')),
       findsOneWidget,
     );
-    expect(find.text('工作区符号'), findsWidgets);
+    expect(find.text('main'), findsWidgets);
 
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(controller.primarySelection, Selection(1, 1, 1, 4));
+    // `selection: Range.collapseToStart(symbolToOpen.location.range)`.
+    expect(controller.primarySelection, Selection(1, 1, 1, 1));
     expect(queryField, findsNothing);
   });
 

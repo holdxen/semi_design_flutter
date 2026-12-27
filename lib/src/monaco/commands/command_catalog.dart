@@ -33,6 +33,12 @@ abstract final class MonacoQuickAccessCommands {
   static const String quickCommand = 'editor.action.quickCommand';
   static const String quickHelp = 'editor.action.quickHelp';
 
+  /// `workbench.action.showAllSymbols`
+  /// (`workbench/contrib/search/browser/searchActionsSymbol.ts:15-49`
+  /// `ShowAllSymbolsAction`): `quickAccess.show('#')`, i.e. the `#` quick
+  /// access provider ("Go to Symbol in Workspace...").
+  static const String showAllSymbols = 'workbench.action.showAllSymbols';
+
   /// `contrib/codelens/browser/codelensController.ts` `ShowLensesInCurrentLine`.
   static const String showLensesInCurrentLine =
       'codelens.showLensesInCurrentLine';
@@ -70,6 +76,7 @@ abstract final class MonacoQuickAccessCommands {
   static const List<String> uiActionIds = <String>[
     quickCommand,
     quickHelp,
+    showAllSymbols,
     showLensesInCurrentLine,
     openLink,
     triggerParameterHints,
@@ -3458,6 +3465,25 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       _quickAccess,
       aliases: <String>['Quick Help', 'Help', '帮助', 'quickHelp'],
       keybindingLabel: '?',
+    ),
+    // `workbench/contrib/search/browser/searchActionsSymbol.ts`
+    // `ShowAllSymbolsAction`: title "Go to Symbol in Workspace...", `f1: true`
+    // (no category), primary `CtrlCmd | KeyT`. Upstream has no precondition;
+    // the port gates the row on a workspace symbol provider for the editor's
+    // language (`quick_access.dart` `symbolsQuickAccessProvider`), because
+    // the `#` picker it opens has nothing to query without one.
+    _d(
+      MonacoQuickAccessCommands.showAllSymbols,
+      '转到工作区中的符号…',
+      _nav,
+      when: 'hasWorkspaceSymbolProvider',
+      aliases: <String>[
+        'Go to Symbol in Workspace',
+        'Go to Symbol in Workspace...',
+        'Workspace Symbols',
+        '工作区符号',
+        'showAllSymbols',
+      ],
     ),
 
     // --- Standalone color picker -----------------------------------------

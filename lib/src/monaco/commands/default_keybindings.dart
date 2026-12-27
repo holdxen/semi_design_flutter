@@ -974,6 +974,19 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editor.action.quickOutline',
     'editorTextFocus && editorHasDocumentSymbolProvider',
   );
+  // `workbench.action.showAllSymbols`
+  // (`workbench/contrib/search/browser/searchActionsSymbol.ts:15-49`):
+  // primary `CtrlCmd | KeyT`, weight `WorkbenchContrib` = 200. Upstream binds
+  // it unconditionally; the port gates it on a workspace symbol provider for
+  // the editor's language (`quick_access.dart` `symbolsQuickAccessProvider`),
+  // so a host without a `WorkspaceSymbolService` keeps the chord. CtrlCmd is
+  // Cmd on macOS, where Ctrl+T stays `editor.action.transposeLetters`.
+  addWhen(
+    ctrlCmd(EditorKey.keyT),
+    'workbench.action.showAllSymbols',
+    'hasWorkspaceSymbolProvider',
+    weight: 200,
+  );
   addWhen(
     _c(EditorKey.f12),
     'editor.action.revealDefinition',

@@ -32,16 +32,19 @@
 //  * [SymbolsQuickAccessController] is the picker state a host can render
 //    (visible/filter/busy/picks/activePick): filtering cancels the previous
 //    query, ignores stale results and applies the no-results pick.
-// The host wiring (semi_code_editor) is: register the `#` provider descriptor
-// (prefix `#`, description "转到工作区中的符号…", command
-// `workbench.action.showAllSymbols`, context key `inWorkspaceSymbolsPicker`),
-// open the quick-access overlay prefilled with `defaultFilterValue`, feed the
-// text after `#` to [SymbolsQuickAccessController.setFilter], render
-// [SymbolsQuickAccessPick] rows (label/description/highlights/strikethrough/
-// icon/buttons) and execute the returned [SymbolsQuickAccessOpenRequest].
-// Until that host wiring exists the `#` picker is not reachable from the
-// editor; the existing `Ctrl+T` workspace query bar in `SemiCodeEditor` is
-// the port's older ad-hoc surface.
+// The host wiring lives in `semi_code_editor.dart`: the `#` provider
+// descriptor (`commands/quick_access.dart` `symbolsQuickAccessProvider`:
+// prefix `#`, description "转到工作区中的符号…", command
+// `workbench.action.showAllSymbols`, context key `inWorkspaceSymbolsPicker`)
+// in the registry the mounted editor resolves through, the
+// `workbench.action.showAllSymbols` command (`CtrlCmd+T`, palette row, `?`
+// help row, typed `#query`), the quick-access overlay prefilled with
+// `defaultFilterValue`, the text after `#` fed to
+// [SymbolsQuickAccessController.setFilter], [SymbolsQuickAccessPick] rows
+// (label/description/highlights/strikethrough/icon/buttons) and the returned
+// [SymbolsQuickAccessOpenRequest] executed through the host's
+// `onOpenLocation` / `onOpenLocationToSide` / `onOpenLink` hooks (it
+// replaced the port's older ad-hoc `Ctrl+T` workspace query bar).
 //
 // Documented deviations / approximations:
 //  * Fuzzy scores use the port's `quickOutlineMatchScore` (DP subsequence
@@ -120,6 +123,10 @@ const String symbolsQuickAccessContextKey = 'inWorkspaceSymbolsPicker';
 
 /// `noSymbolResults` (`symbolsQuickAccess.ts:68`).
 const String symbolsQuickAccessNoResultsLabel = 'No matching workspace symbols';
+
+/// zh-cn NLS text of `noSymbolResults`, rendered by the port's overlay (the
+/// English literal above stays the upstream reference the model tests assert).
+const String symbolsQuickAccessNoResultsLabelZh = '没有匹配的工作区符号';
 
 /// `SymbolsQuickAccessProvider.TREAT_AS_GLOBAL_SYMBOL_TYPES`
 /// (`symbolsQuickAccess.ts:48-56`): `Class`, `Enum`, `File`, `Interface`,
@@ -1132,12 +1139,11 @@ class SymbolsQuickAccessProvider {
 /// no-results row) plus the accept and item-button-trigger paths.
 ///
 /// This is the model half of the UI picker; the host (SemiCodeEditor's
-/// quick-access overlay) renders the rows and executes the open requests.
-/// The overlay wiring in `semi_code_editor.dart` is still missing (see the
-/// file header): call [show] when `#` is typed / the command runs, [setFilter]
-/// on every text change with the text after `#`, render [picks] and
-/// [activePick], call [acceptPick] / [triggerPickButton] on gestures, and
-/// [hide] on Escape / prefix change.
+/// quick-access overlay) renders the rows and executes the open requests:
+/// it calls [show] when `#` is typed / the command runs, [setFilter] on every
+/// text change with the text after `#`, renders [picks] and [activePick],
+/// calls [acceptPick] / [triggerPickButton] on gestures, and [hide] on
+/// Escape / prefix change.
 class SymbolsQuickAccessController extends ChangeNotifier {
   SymbolsQuickAccessController({required this.provider});
 
@@ -1150,6 +1156,7 @@ class SymbolsQuickAccessController extends ChangeNotifier {
   SymbolsQuickAccessPick? _activePick;
   int _request = 0;
   CancellationTokenSource? _cancellation;
+  bool _disposed = false;
 
   /// Whether the picker is shown.
   bool get visible => _visible;
@@ -1180,7 +1187,7 @@ class SymbolsQuickAccessController extends ChangeNotifier {
     _filter = next;
     _picks = const <SymbolsQuickAccessPick>[];
     _activePick = null;
-    notifyListeners();
+    _notify();
     unawaited(setFilter(next));
   }
 
@@ -1204,7 +1211,7 @@ class SymbolsQuickAccessController extends ChangeNotifier {
     _busy = true;
     _picks = const <SymbolsQuickAccessPick>[];
     _activePick = null;
-    notifyListeners();
+    _notify();
 
     List<SymbolsQuickAccessPick> result;
     try {
@@ -1222,6 +1229,16 @@ class SymbolsQuickAccessController extends ChangeNotifier {
     _busy = false;
     _picks = provider.applyNoResultsPick(result, trimmed);
     _activePick = _picks.isEmpty ? null : _picks.first;
+    _notify();
+  }
+
+  /// `notifyListeners()` that tolerates an accept / trigger completing after
+  /// the host disposed the picker: the side button's trigger closes the
+  /// picker while its `openSymbol` is still resolving (upstream returns
+  /// `TriggerAction.CLOSE_PICKER` without awaiting it), and the host drops
+  /// the disposed controller right away.
+  void _notify() {
+    if (_disposed) return;
     notifyListeners();
   }
 
@@ -1233,7 +1250,7 @@ class SymbolsQuickAccessController extends ChangeNotifier {
       return;
     }
     _activePick = pick;
-    notifyListeners();
+    _notify();
   }
 
   /// Hides the picker and cancels any in-flight query (upstream `picker.hide()
@@ -1248,7 +1265,7 @@ class SymbolsQuickAccessController extends ChangeNotifier {
     _request++;
     _cancellation?.cancel();
     _cancellation = null;
-    notifyListeners();
+    _notify();
   }
 
   /// Re-runs the current filter (upstream `TriggerAction.REFRESH_PICKER` /
@@ -1291,13 +1308,14 @@ class SymbolsQuickAccessController extends ChangeNotifier {
       if (identical(_activePick, pick)) {
         _activePick = _picks.isEmpty ? null : _picks.first;
       }
-      notifyListeners();
+      _notify();
     }
     return result.request;
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _cancellation?.cancel();
     _cancellation = null;
     super.dispose();

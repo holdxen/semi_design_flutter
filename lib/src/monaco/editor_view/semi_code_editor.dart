@@ -210,6 +210,7 @@ import 'find_widget_view_zone.dart';
 import 'post_edit_widget.dart';
 import 'quick_command.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
+import 'symbols_quick_access.dart';
 import 'syntax_highlighter.dart';
 import '../textmate/textmate.dart' show IThemeProvider, Theme;
 import '../theme/monaco_theme_service.dart';
@@ -1194,7 +1195,11 @@ class SemiCodeEditor extends StatefulWidget {
   /// [onOpenLocation] is called.
   final OpenPeekInEditor? onOpenPeekInEditor;
 
-  /// Optional workspace-symbol service; Ctrl/Cmd+T opens a picker (M9).
+  /// Optional workspace-symbol service. With a provider for the editor's
+  /// language it backs the `#` quick access picker ("Go to Symbol in
+  /// Workspace", `symbolsQuickAccess.ts`): `CtrlCmd+T` /
+  /// `workbench.action.showAllSymbols` opens it, `#query` typed into the
+  /// command palette switches to it, and its `?` help row lists it.
   final WorkspaceSymbolService? workspaceSymbolService;
 
   /// Optional inline-completion service; ghost text is shown at the caret (M10).
@@ -1580,6 +1585,14 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// `accessibilityModeEnabled` + `editor.hasSelection`), as published by
   /// `_buildKeyContext`.
   Map<String, Object?> inlineSuggestionContextKeysForTest();
+
+  /// The quick-access provider context keys, for tests: the values
+  /// `_buildKeyContext` publishes for the provider `when` clauses and the
+  /// descriptor context keys (`quick_access.dart`): `hasWorkspaceSymbolProvider`
+  /// (the `#` provider's gate) and `inWorkspaceSymbolsPicker`
+  /// (`searchQuickAccess.contribution.ts:31`, true while the `#` picker is
+  /// visible).
+  Map<String, Object?> quickAccessContextKeysForTest();
 
   /// The inline suggestion hints toolbar model
   /// (`InlineCompletionsHintsModel`, upstream `InlineCompletionsHintsWidget`
@@ -2356,13 +2369,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// (upstream `focusedCandidate === undefined`).
   int _renameSuggestionIndex = -1;
   CancellationTokenSource? _renameCandidateToken;
+  /// Whether the `#` quick access picker ("Go to Symbol in Workspace") is
+  /// showing; the context key `inWorkspaceSymbolsPicker` mirrors it.
   bool _workspaceQueryVisible = false;
   final TextEditingController _workspaceQueryController =
       TextEditingController();
   final FocusNode _workspaceQueryFocus = FocusNode();
-  int _workspaceQueryRequest = 0;
-  List<WorkspaceSymbol> _workspaceSymbols = const <WorkspaceSymbol>[];
-  int _workspaceSymbolIndex = 0;
+  /// Picker state of the visible `#` overlay (upstream `PickerQuickAccess
+  /// Provider.provide`): filter → picks → accept. Null while closed.
+  SymbolsQuickAccessController? _workspaceSymbolPicker;
   Timer? _inlineTimer;
   MonacoInlineCompletion? _inlineCompletion;
   int _inlineRequest = 0;
@@ -3560,6 +3575,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoQuickAccessCommands.quickHelp:
         _openQuickHelp();
         return true;
+      // `ShowAllSymbolsAction.run`: `quickAccess.show('#')`.
+      case MonacoQuickAccessCommands.showAllSymbols:
+        return _openWorkspaceSymbolPicker();
       case MonacoViewCommands.fold:
         _foldAtCursor(collapse: true);
         return true;
@@ -5612,42 +5630,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         : KeyEventResult.ignored;
     _quickAccessFocus.addListener(_onQuickAccessFocusChanged);
     _quickAccessKeyResolver = _buildQuickAccessKeyResolver();
-    _workspaceQueryFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
-      if (event is KeyDownEvent) {
-        if (event.logicalKey == LogicalKeyboardKey.escape) {
-          _closeWorkspaceQuery();
-          return KeyEventResult.handled;
-        }
-        if (_workspaceSymbols.isNotEmpty &&
-            event.logicalKey == LogicalKeyboardKey.arrowDown) {
-          setState(() {
-            _workspaceSymbolIndex =
-                (_workspaceSymbolIndex + 1) % _workspaceSymbols.length;
-          });
-          return KeyEventResult.handled;
-        }
-        if (_workspaceSymbols.isNotEmpty &&
-            event.logicalKey == LogicalKeyboardKey.arrowUp) {
-          setState(() {
-            _workspaceSymbolIndex =
-                (_workspaceSymbolIndex - 1 + _workspaceSymbols.length) %
-                _workspaceSymbols.length;
-          });
-          return KeyEventResult.handled;
-        }
-        if (_workspaceSymbols.isNotEmpty &&
-            event.logicalKey == LogicalKeyboardKey.enter) {
-          _acceptWorkspaceSymbol(
-            _workspaceSymbols[_workspaceSymbolIndex.clamp(
-              0,
-              _workspaceSymbols.length - 1,
-            )],
-          );
-          return KeyEventResult.handled;
-        }
-      }
-      return KeyEventResult.ignored;
-    };
+    _workspaceQueryFocus.onKeyEvent = (FocusNode node, KeyEvent event) =>
+        _handleWorkspaceSymbolPickerKey(event);
+    _workspaceQueryFocus.addListener(_onWorkspaceSymbolPickerFocusChanged);
     _symbolFilterFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
       if (event is KeyDownEvent) {
         if (event.logicalKey == LogicalKeyboardKey.escape) {
@@ -6713,7 +6698,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _renameFocus.dispose();
     _renamePreviewTimer?.cancel();
     _workspaceQueryController.dispose();
-    _workspaceQueryFocus.dispose();
+    _workspaceQueryFocus
+      ..removeListener(_onWorkspaceSymbolPickerFocusChanged)
+      ..dispose();
+    _workspaceSymbolPicker?.dispose();
+    _workspaceSymbolPicker = null;
     _symbolFilterController.dispose();
     _symbolFilterFocus.dispose();
     _inlineTimer?.cancel();
@@ -11603,6 +11592,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         widget.hoverService?.registry.hasProvidersFor(languageId) ?? false;
     final bool hasCompletionItemProvider =
         widget.completionService?.registry.hasProvidersFor(languageId) ?? false;
+    // `hasWorkspaceSymbolProvider` (port key, see `quick_access.dart`
+    // `symbolsQuickAccessProvider`): the `#` quick access provider needs a
+    // mounted `WorkspaceSymbolService` with a provider for this language.
+    final bool hasWorkspaceSymbolProvider =
+        widget.workspaceSymbolService?.registry.hasProvidersFor(languageId) ??
+        false;
     final bool stickyScrollEnabled = _options.stickyScroll;
     final bool stickyScrollVisible =
         stickyScrollEnabled && _stickyLines().isNotEmpty;
@@ -11627,6 +11622,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       'hasDeclarationProvider': hasDeclarationProvider,
       'editorHasReferenceProvider': hasReferenceProvider,
       'hasReferenceProvider': hasReferenceProvider,
+      'hasWorkspaceSymbolProvider': hasWorkspaceSymbolProvider,
+      // `searchQuickAccess.contribution.ts:31`: the `#` descriptor's
+      // `contextKey: 'inWorkspaceSymbolsPicker'`, bound by the quick input
+      // while that picker is visible (`picker.contextKey = descriptor?.contextKey`).
+      'inWorkspaceSymbolsPicker': _workspaceQueryVisible,
       // `contrib/stickyScroll/browser/stickyScrollActions.ts`:
       //   * `config.editor.stickyScroll.enabled` + `stickyScrollVisible` gate
       //     `editor.action.focusStickyScroll`;
@@ -11816,6 +11816,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       if (text.isEmpty) return null;
       return (provider: _quickAccessSymbolProvider, remainder: text);
     }
+    if (_workspaceQueryVisible) {
+      final String text = _workspaceQueryController.text;
+      if (text.isEmpty) return null;
+      return (provider: symbolsQuickAccessPrefix, remainder: text);
+    }
     return null;
   }
 
@@ -11902,6 +11907,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // shown; the cancelled editor-navigation picker restores its view state.
     if (_gotoLineVisible) _closeGotoLine(restoreView: true);
     if (_symbolPickerVisible) _hideSymbolPicker();
+    if (_workspaceQueryVisible) {
+      _closeWorkspaceSymbolPicker(restoreFocus: false);
+    }
     String input = '';
     if (carried != null) {
       input = carried;
@@ -11968,6 +11976,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     if (_gotoLineVisible) _closeGotoLine(restoreView: true);
     if (_symbolPickerVisible) _hideSymbolPicker();
+    if (_workspaceQueryVisible) {
+      _closeWorkspaceSymbolPicker(restoreFocus: false);
+    }
     final String input;
     if (query != null) {
       input = query;
@@ -12205,6 +12216,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case '@':
         unawaited(_openSymbolPicker(initialQuery: query));
         return;
+      case symbolsQuickAccessPrefix:
+        // The workbench `#` provider (see `quick_access.dart`): the typed
+        // value is passed as is (`show(value, { preserveValue: true })`), so
+        // the remainder is the filter and no `defaultFilterValue` applies.
+        _openWorkspaceSymbolPicker(initialFilter: query);
+        return;
     }
   }
 
@@ -12215,8 +12232,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///
   /// This is what `registerPickerListeners`'s `onDidChangeValue` compares to
   /// decide whether the picker has to be re-created for another provider.
+  /// The registry is the standalone set plus the workbench `#` provider
+  /// (`QuickAccessRegistry.standaloneWithWorkbench`), whose `when` hides it
+  /// without a workspace symbol provider.
   String quickAccessProviderPrefix(String value) =>
-      QuickAccessRegistry.standalone
+      QuickAccessRegistry.standaloneWithWorkbench
           .providerForValue(value, _quickAccessContext())
           ?.prefix ??
       '';
@@ -12424,7 +12444,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// them by prefix/description (port adaptation of upstream's prefix-only
   /// provider list).
   List<QuickAccessHelpPick> _quickAccessHelpPicks() {
-    final List<QuickAccessHelpPick> all = QuickAccessRegistry.standalone
+    final List<QuickAccessHelpPick> all = QuickAccessRegistry
+        .standaloneWithWorkbench
         .helpPicks(_quickAccessContext());
     final String query = _quickAccessFilterText.trim().toLowerCase();
     if (query.isEmpty) return all;
@@ -12555,6 +12576,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case '@':
         _closeQuickAccess(restoreFocus: false);
         unawaited(_openSymbolPicker());
+        return;
+      case symbolsQuickAccessPrefix:
+        // `show('#', { preserveValue: true })`: the value is the bare prefix,
+        // so the filter starts empty (no `defaultFilterValue`, no carry) and
+        // the caret sits at its end.
+        _closeQuickAccess(restoreFocus: false);
+        _openWorkspaceSymbolPicker(preserveValue: true);
         return;
       case '':
         // The default provider is quick help itself; accepting it keeps the
@@ -12921,6 +12949,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoQuickAccessCommands.organizeImports:
         unawaited(_organizeImports());
         return true;
+      // `ShowAllSymbolsAction.run`: `quickAccess.show('#')`. The keymap only
+      // resolves the chord while `hasWorkspaceSymbolProvider` is true, so the
+      // picker always has a service to query here.
+      case MonacoQuickAccessCommands.showAllSymbols:
+        return _openWorkspaceSymbolPicker();
       // `contrib/dropOrPasteInto` paste-as / chooser commands.
       case MonacoDropOrPasteCommands.pasteAs:
         unawaited(_pasteAs(_pasteAsPreferenceFromArgument(argument), argument));
@@ -13567,6 +13600,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     if (_quickAccessVisible) _closeQuickAccess(restoreFocus: false);
     if (_symbolPickerVisible) _hideSymbolPicker();
+    if (_workspaceQueryVisible) {
+      _closeWorkspaceSymbolPicker(restoreFocus: false);
+    }
     final int line = _controller.primarySelection.getPosition().lineNumber;
     final String text = initialText ?? '$line';
     _gotoLineController.value = TextEditingValue(
@@ -14851,28 +14887,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
-  void _openWorkspaceQuery() {
-    if (widget.workspaceSymbolService == null) return;
-    final String selected = _selectedText();
-    setState(() {
-      _workspaceQueryVisible = true;
-      _workspaceSymbols = const <WorkspaceSymbol>[];
-      _workspaceSymbolIndex = 0;
-      _workspaceQueryController.value = TextEditingValue(
-        text: selected,
-        selection: TextSelection(baseOffset: 0, extentOffset: selected.length),
-      );
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _workspaceQueryFocus.requestFocus();
-      _workspaceQueryController.selection = TextSelection(
-        baseOffset: 0,
-        extentOffset: _workspaceQueryController.text.length,
-      );
-    });
-  }
-
   String _selectedText() {
     final int start = _controller.model.getOffsetAt(
       _controller.primarySelection.startLineNumber,
@@ -14885,68 +14899,522 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return start <= end ? _controller.value.substring(start, end) : '';
   }
 
-  void _closeWorkspaceQuery() {
-    if (!_workspaceQueryVisible) return;
-    _workspaceQueryRequest++;
+  // ---------------------------------------------------------------------------
+  // `#` quick access — "Go to Symbol in Workspace"
+  // (`workbench/contrib/search/browser/symbolsQuickAccess.ts`)
+  // ---------------------------------------------------------------------------
+
+  /// `quickAccess.show(...)` for the `#` provider
+  /// (`QuickAccessController.doShowOrPick`, `platform/quickinput/browser/
+  /// quickAccess.ts:57-173`), reached from `workbench.action.showAllSymbols`
+  /// (`searchActionsSymbol.ts:42`), the `?` help row and a typed `#query`.
+  ///
+  /// [initialFilter] is the remainder of a typed `#query` switch and
+  /// [preserveValue] the help row's `show('#', { preserveValue: true })`; both
+  /// keep the value passed, caret at the end (`adjustValueSelection`'s
+  /// preserve branch). Otherwise upstream rewrites the value, in order: the
+  /// remainder of a visible picker of another provider (cross-provider carry),
+  /// else the provider's `defaultFilterValue` — the selection / word at the
+  /// caret (`symbolsQuickAccess.ts:59-68` `getSelectionSearchString(editor)`)
+  /// — else the bare prefix; the filter text is then selected entirely
+  /// (`[prefix.length, value.length]`).
+  ///
+  /// Returns false when the host mounted no [SemiCodeEditor.workspaceSymbol
+  /// Service]: the `hasWorkspaceSymbolProvider` gate keeps that case out of
+  /// the palette and the keymap, and a direct `executeCommand` reports that
+  /// nothing ran.
+  bool _openWorkspaceSymbolPicker({
+    String? initialFilter,
+    bool preserveValue = false,
+  }) {
+    final WorkspaceSymbolService? service = widget.workspaceSymbolService;
+    if (service == null) return false;
+    // Upstream `doShowOrPick` returns early when the visible picker already
+    // belongs to the `#` descriptor: `show('#')` passes the provider prefix
+    // itself, so the value stays as typed and only the selection is adjusted
+    // again (the whole filter, or the caret at its end for a preserved value).
+    if (_workspaceQueryVisible && initialFilter == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_workspaceQueryVisible) return;
+        _workspaceQueryFocus.requestFocus();
+        _workspaceQueryController.selection = preserveValue
+            ? TextSelection.collapsed(
+                offset: _workspaceQueryController.text.length,
+              )
+            : TextSelection(
+                baseOffset: 0,
+                extentOffset: _workspaceQueryController.text.length,
+              );
+      });
+      return true;
+    }
+    String filter = initialFilter ?? '';
+    TextSelection selection = TextSelection.collapsed(offset: filter.length);
+    if (initialFilter == null && !preserveValue) {
+      filter =
+          _crossProviderCarry(symbolsQuickAccessPrefix) ??
+          symbolsQuickAccessDefaultFilterValue(_controller) ??
+          '';
+      selection = TextSelection(baseOffset: 0, extentOffset: filter.length);
+    }
+    // The new picker hides any other visible quick picker (upstream
+    // `QuickInputService`): the cancelled editor-navigation picker restores
+    // its view state like a goto-line cancel does.
+    if (_quickAccessVisible) _closeQuickAccess(restoreFocus: false);
+    if (_gotoLineVisible) _closeGotoLine(restoreView: true);
+    if (_symbolPickerVisible) _hideSymbolPicker();
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    // `SymbolsQuickAccessProvider` over the port's language-scoped
+    // `WorkspaceSymbolService` (`fromService`); the `workbench.editor.*`
+    // settings come from `extraOptions` like the rest of the port's workbench
+    // configuration, and `supportsSplitting` stays the workbench default.
+    final SymbolsQuickAccessController picker = SymbolsQuickAccessController(
+      provider: SymbolsQuickAccessProvider.fromService(
+        service: service,
+        controller: _controller,
+        configuration: SymbolsQuickAccessConfiguration.fromExtraOptions(
+          _options.extraOptions,
+        ),
+      ),
+    );
+    final SymbolsQuickAccessController? previous = _workspaceSymbolPicker;
+    previous?.removeListener(_onWorkspaceSymbolPickerChanged);
+    previous?.hide();
+    previous?.dispose();
+    picker.addListener(_onWorkspaceSymbolPickerChanged);
     setState(() {
-      _workspaceQueryVisible = false;
-      _workspaceSymbols = const <WorkspaceSymbol>[];
-      _workspaceSymbolIndex = 0;
+      _workspaceSymbolPicker = picker;
+      _workspaceQueryVisible = true;
+      _workspaceQueryController.value = TextEditingValue(
+        text: filter,
+        selection: selection,
+      );
     });
-    _workspaceQueryFocus.unfocus();
-    _focus.requestFocus();
+    picker.show(filter: filter);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(_workspaceSymbolPicker, picker)) return;
+      _workspaceQueryFocus.requestFocus();
+      _workspaceQueryController.selection = selection;
+    });
+    return true;
   }
 
-  Future<void> _queryWorkspaceSymbols(String query) async {
-    final WorkspaceSymbolService? service = widget.workspaceSymbolService;
-    if (service == null) {
+  void _onWorkspaceSymbolPickerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Hides the `#` picker (upstream `picker.hide()`; a hide without an accept
+  /// cancels the running query). `restoreFocus` is false when another picker
+  /// is about to take the focus.
+  void _closeWorkspaceSymbolPicker({bool restoreFocus = true}) {
+    if (!_workspaceQueryVisible) return;
+    final SymbolsQuickAccessController? picker = _workspaceSymbolPicker;
+    picker?.removeListener(_onWorkspaceSymbolPickerChanged);
+    picker?.hide();
+    picker?.dispose();
+    _workspaceSymbolPicker = null;
+    setState(() => _workspaceQueryVisible = false);
+    _workspaceQueryFocus.unfocus();
+    if (restoreFocus) {
+      _focus.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_workspaceQueryVisible) _focus.requestFocus();
+      });
+    }
+  }
+
+  /// A Monaco quick input hides when its filter loses focus
+  /// (`QuickInputController`'s focus-lost handling), the same policy as the
+  /// command palette's filter.
+  void _onWorkspaceSymbolPickerFocusChanged() {
+    if (!mounted || !_workspaceQueryVisible) return;
+    if (_workspaceQueryFocus.hasFocus) return;
+    final FocusNode? primary = FocusManager.instance.primaryFocus;
+    final bool lostToScope = primary == null || primary is FocusScopeNode;
+    _closeWorkspaceSymbolPicker(restoreFocus: lostToScope);
+  }
+
+  /// `picker.onDidChangeValue`: a value that resolves to another provider
+  /// re-creates the picker for it (`registerPickerListeners`, `quickAccess.ts:
+  /// 214-228`, `show(value, { preserveValue: true })` — the typed value is
+  /// never rewritten). Anything else is the `#` provider's own filter:
+  /// `picksFilter = picker.value.substring(prefix.length).trim()`. The field
+  /// holds the text after the `#` prefix, so a typed `#` is the first filter
+  /// character (an upstream picker value of `##…`), not a provider switch.
+  void _onWorkspaceSymbolFilterChanged(String value) {
+    if (value.startsWith('?')) {
+      _closeWorkspaceSymbolPicker(restoreFocus: false);
+      _openQuickHelp(query: value.substring(1));
       return;
     }
-    final int request = ++_workspaceQueryRequest;
-    final List<WorkspaceSymbol> symbols = await service.provideSymbols(
-      controller: _controller,
-      query: query,
-    );
-    if (!mounted || request != _workspaceQueryRequest) return;
-    setState(() {
-      _workspaceSymbols = symbols;
-      _workspaceSymbolIndex = 0;
-    });
-  }
-
-  Future<void> _submitWorkspaceQuery(String query) async {
-    if (_workspaceSymbols.isNotEmpty) {
-      _acceptWorkspaceSymbol(
-        _workspaceSymbols[_workspaceSymbolIndex.clamp(
-          0,
-          _workspaceSymbols.length - 1,
-        )],
+    if (value.startsWith('>')) {
+      _closeWorkspaceSymbolPicker(restoreFocus: false);
+      _openQuickCommand(preserveValue: true);
+      // The palette's field keeps its `>` prefix as part of the raw value.
+      _quickAccessController.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
       );
       return;
     }
-    await _queryWorkspaceSymbols(query);
+    final String providerPrefix = quickAccessProviderPrefix(value);
+    if (providerPrefix.isNotEmpty &&
+        providerPrefix != symbolsQuickAccessPrefix) {
+      _closeWorkspaceSymbolPicker(restoreFocus: false);
+      _switchToQuickAccessProvider(
+        providerPrefix,
+        value.substring(providerPrefix.length),
+      );
+      return;
+    }
+    unawaited(_workspaceSymbolPicker?.setFilter(value));
   }
 
-  void _acceptWorkspaceSymbol(WorkspaceSymbol symbol) {
-    _closeWorkspaceQuery();
-    _acceptLocation(symbol.location);
-  }
-
-  Widget _buildWorkspaceQueryBar() {
-    final Color fg = _theme.colors.foreground;
-    final Color focusColor = _theme.color(
-      'focusBorder',
-      fallback: const Color(0xFF007ACC),
+  /// `IKeyMods` as the quick input reads it from the keybinding service at
+  /// the gesture (`ctrlCmd` is Cmd on macOS and Ctrl elsewhere).
+  SymbolsQuickAccessKeyMods _pressedSymbolKeyMods() {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool ctrl =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight);
+    final bool meta =
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+    return SymbolsQuickAccessKeyMods(
+      ctrlCmd: currentMonacoOperatingSystem() == MonacoOperatingSystem.mac
+          ? meta
+          : ctrl,
+      alt:
+          pressed.contains(LogicalKeyboardKey.altLeft) ||
+          pressed.contains(LogicalKeyboardKey.altRight),
+      shift:
+          pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+          pressed.contains(LogicalKeyboardKey.shiftRight),
     );
-    final List<WorkspaceSymbol> results = _workspaceSymbols;
+  }
+
+  /// Keys of the `#` picker's filter: Escape hides it; Up/Down move the
+  /// active row; Enter accepts it. Ctrl/Cmd+Enter accepts in the background
+  /// (`canAcceptInBackground`: `event.inBackground`, the picker stays open
+  /// and keeps focus) and Alt is the `keyMods.alt` open-to-side modifier
+  /// (`symbolsQuickAccess.ts:267-270`). The no-results row has neither
+  /// `accept` nor a button upstream, so Enter on it does nothing.
+  KeyEventResult _handleWorkspaceSymbolPickerKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final SymbolsQuickAccessController? picker = _workspaceSymbolPicker;
+    if (picker == null) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeWorkspaceSymbolPicker();
+      return KeyEventResult.handled;
+    }
+    final List<SymbolsQuickAccessPick> picks = picker.picks;
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
+        event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      if (picks.isEmpty) return KeyEventResult.ignored;
+      final int step = event.logicalKey == LogicalKeyboardKey.arrowDown
+          ? 1
+          : -1;
+      final int current = picks.indexOf(picker.activePick ?? picks.first);
+      picker.setActivePick(
+        picks[(current + step + picks.length) % picks.length],
+      );
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.enter) {
+      final SymbolsQuickAccessPick? active = picker.activePick;
+      if (active == null) return KeyEventResult.ignored;
+      final SymbolsQuickAccessKeyMods keyMods = _pressedSymbolKeyMods();
+      unawaited(
+        _acceptWorkspaceSymbolPick(
+          active,
+          keyMods: keyMods,
+          inBackground: keyMods.ctrlCmd,
+        ),
+      );
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// `registerPickerListeners`' `picker.onDidAccept` records `picker.value`
+  /// (`lastAcceptedPickerValues.set(descriptor, picker.value)`) for every
+  /// accept, then the pick's `accept` runs `openSymbol` with the current
+  /// `keyMods` and `preserveFocus: event.inBackground` / `forcePinned:
+  /// event.inBackground` (`symbolsQuickAccess.ts:205-206`). The picker hides
+  /// before that unless the accept is in the background
+  /// (`PickerQuickAccessProvider.onDidAccept`).
+  Future<void> _acceptWorkspaceSymbolPick(
+    SymbolsQuickAccessPick pick, {
+    required SymbolsQuickAccessKeyMods keyMods,
+    required bool inBackground,
+  }) async {
+    final SymbolsQuickAccessController? picker = _workspaceSymbolPicker;
+    if (picker == null || pick.isNoResults) return;
+    // Recorded while the value is still the accepted filter.
+    _quickAccessMemory.recordAccepted(
+      symbolsQuickAccessPrefix,
+      _workspaceQueryController.text,
+    );
+    final Future<SymbolsQuickAccessOpenRequest?> pending = picker.acceptPick(
+      pick,
+      keyMods: keyMods,
+      inBackground: inBackground,
+    );
+    if (!inBackground) _closeWorkspaceSymbolPicker();
+    final SymbolsQuickAccessOpenRequest? request = await pending;
+    if (!mounted || request == null) return;
+    _openWorkspaceSymbolRequest(request);
+  }
+
+  /// `onDidTriggerItemButton` → the pick's `trigger(buttonIndex, keyMods)`:
+  /// `openSymbol(..., { forceOpenSideBySide: true })`, then
+  /// `TriggerAction.CLOSE_PICKER` (`symbolsQuickAccess.ts:204-207`). A
+  /// trigger is not an accept, so the value is not remembered.
+  Future<void> _triggerWorkspaceSymbolButton(
+    SymbolsQuickAccessPick pick,
+    int buttonIndex,
+  ) async {
+    final SymbolsQuickAccessController? picker = _workspaceSymbolPicker;
+    if (picker == null) return;
+    final Future<SymbolsQuickAccessOpenRequest?> pending = picker
+        .triggerPickButton(pick, buttonIndex, keyMods: _pressedSymbolKeyMods());
+    _closeWorkspaceSymbolPicker();
+    final SymbolsQuickAccessOpenRequest? request = await pending;
+    if (!mounted || request == null) return;
+    _openWorkspaceSymbolRequest(request);
+  }
+
+  /// The `openerService` / `editorService` half of `openSymbol`
+  /// (`symbolsQuickAccess.ts:250-286`), executed by the host:
+  ///  * an http(s) location goes through the opener service →
+  ///    [SemiCodeEditor.onOpenLink] (falling back to [SemiCodeEditor.
+  ///    onOpenLocation] when the host gave no link opener);
+  ///  * otherwise the editor opens with `selection:
+  ///    Range.collapseToStart(range)` (no selection for a uri-only symbol):
+  ///    `SIDE_GROUP` → [SemiCodeEditor.onOpenLocationToSide] (else
+  ///    [SemiCodeEditor.onOpenLocation], as the references peek does), and a
+  ///    location without a uri is this document (`_acceptLocation`'s
+  ///    in-editor path). `pinned` and the side direction have no host hook;
+  ///    the host lays out its own panes.
+  void _openWorkspaceSymbolRequest(SymbolsQuickAccessOpenRequest request) {
+    final Range range = request.selection ?? request.symbol.location.range;
+    final String? uri = request.uri;
+    final MonacoLocation location = MonacoLocation(
+      range: range,
+      uri: uri == null || uri.isEmpty ? null : uri,
+    );
+    if (location.uri == null) {
+      _acceptLocation(location);
+      return;
+    }
+    if (request.openWithOpener) {
+      final ValueChanged<String>? opener = widget.onOpenLink;
+      if (opener != null) {
+        opener(location.uri!);
+        return;
+      }
+    }
+    final ValueChanged<MonacoLocation>? opener = request.toSide
+        ? widget.onOpenLocationToSide ?? widget.onOpenLocation
+        : widget.onOpenLocation;
+    if (opener == null) return;
+    opener(location);
+    // `EditorState.onDidChange` follows the active editor: the host just
+    // opened the target, so forward its uri and collapsed start to the
+    // symbol-navigation walk (see `_acceptLocation`).
+    _forwardSymbolNavigationToLocation(location);
+  }
+
+  /// `highlights.label` / `highlights.description` (`IMatch[]`) rendered the
+  /// way the command palette renders its label matches; a deprecated symbol
+  /// carries `strikethrough` and no highlights.
+  Widget _buildWorkspaceSymbolText(
+    String text,
+    List<SymbolsQuickAccessMatch>? matches,
+    Color color, {
+    required Color highlight,
+    bool strikethrough = false,
+  }) {
+    final TextStyle base = TextStyle(
+      color: color,
+      fontSize: 12,
+      decoration: strikethrough ? TextDecoration.lineThrough : null,
+    );
+    if (matches == null || matches.isEmpty) {
+      return Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: base,
+      );
+    }
+    final List<InlineSpan> spans = <InlineSpan>[];
+    int cursor = 0;
+    for (final SymbolsQuickAccessMatch match in matches) {
+      final int start = match.start.clamp(0, text.length);
+      final int end = match.end.clamp(start, text.length);
+      if (start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, start)));
+      }
+      spans.add(
+        TextSpan(
+          text: text.substring(start, end),
+          style: TextStyle(color: highlight, fontWeight: FontWeight.w600),
+        ),
+      );
+      cursor = end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+    return Text.rich(
+      TextSpan(children: spans, style: base),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  /// One row of the `#` picker: `$(symbol-icon) label  container • path
+  ///  [open-to-the-side]`, or the no-results row.
+  Widget _buildWorkspaceSymbolRow(
+    SymbolsQuickAccessController picker,
+    int index,
+    Color fg,
+  ) {
+    final SymbolsQuickAccessPick pick = picker.picks[index];
+    final bool selected = identical(picker.activePick, pick);
+    final Color highlight = _theme.color(
+      'editorSuggestWidget.highlightForeground',
+      fallback: const Color(0xFF18A3FF),
+    );
+    if (pick.isNoResults) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            // `noSymbolResults` ("No matching workspace symbols"), rendered
+            // in zh-cn like the rest of the port's overlay strings.
+            symbolsQuickAccessNoResultsLabelZh,
+            key: const ValueKey<String>('monaco-workspace-symbol-empty'),
+            style: TextStyle(color: fg.withValues(alpha: 0.5), fontSize: 12),
+          ),
+        ),
+      );
+    }
+    final List<SymbolsQuickAccessButton>? buttons = pick.buttons;
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      selected: selected,
+      label: pick.ariaLabel ?? pick.label,
+      child: GestureDetector(
+        key: ValueKey<String>('monaco-workspace-symbol-item-$index'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => unawaited(
+          _acceptWorkspaceSymbolPick(
+            pick,
+            keyMods: _pressedSymbolKeyMods(),
+            inBackground: false,
+          ),
+        ),
+        child: Container(
+          color: selected ? _selectedWidgetBackground : null,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Row(
+            children: <Widget>[
+              // Upstream `iconClass: SymbolKinds.toIcon(symbol.kind)`.
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: CodiconIcon.byName(
+                  pick.iconId ?? 'symbol-property',
+                  size: 14,
+                  color: fg.withValues(alpha: 0.8),
+                ),
+              ),
+              Flexible(
+                child: _buildWorkspaceSymbolText(
+                  pick.label,
+                  pick.highlights?.label,
+                  fg,
+                  highlight: highlight,
+                  strikethrough: pick.strikethrough,
+                ),
+              ),
+              if (pick.description != null) ...<Widget>[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: _buildWorkspaceSymbolText(
+                    pick.description!,
+                    pick.highlights?.description,
+                    fg.withValues(alpha: 0.55),
+                    highlight: highlight,
+                  ),
+                ),
+              ],
+              for (final SymbolsQuickAccessButton button
+                  in buttons ?? const <SymbolsQuickAccessButton>[])
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Semantics(
+                    button: true,
+                    label: button.tooltip,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        key: ValueKey<String>(
+                          'monaco-workspace-symbol-side-by-side-$index',
+                        ),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => unawaited(
+                          _triggerWorkspaceSymbolButton(
+                            pick,
+                            buttons!.indexOf(button),
+                          ),
+                        ),
+                        child: CodiconIcon.byName(
+                          button.iconId,
+                          size: 14,
+                          color: fg.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The `#` quick pick: the filter input (upstream `placeholder`:
+  /// "Type the name of a symbol to open.") over the list of picks, with the
+  /// same chrome as the `@` symbol picker. While the typing-delayed query
+  /// runs the quick input shows its progress bar; an empty filter with no
+  /// results shows nothing (upstream #172613), a non-empty one the single
+  /// no-results row.
+  Widget _buildWorkspaceSymbolPickerOverlay() {
+    if (!_workspaceQueryVisible) {
+      return const SizedBox.shrink();
+    }
+    final Color fg = _theme.colors.foreground;
+    final SymbolsQuickAccessController? picker = _workspaceSymbolPicker;
+    final List<SymbolsQuickAccessPick> picks =
+        picker?.picks ?? const <SymbolsQuickAccessPick>[];
+    // The caller positions the overlay (`Positioned` in the editor `Stack`).
     return Semantics(
       container: true,
       explicitChildNodes: true,
       label: '工作区符号',
       child: Material(
         color: _widgetBackground,
-        elevation: 3,
+        elevation: 4,
         child: Container(
+          key: const ValueKey<String>('monaco-workspace-symbol-picker'),
           width: 360,
           decoration: BoxDecoration(
             border: Border.all(color: _widgetBorder),
@@ -14956,133 +15424,100 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                child: Row(
-                  children: <Widget>[
-                    Text(
-                      '工作区符号',
-                      style: TextStyle(
-                        color: fg.withValues(alpha: 0.65),
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey<String>('monaco-workspace-query'),
-                        controller: _workspaceQueryController,
-                        focusNode: _workspaceQueryFocus,
-                        style: TextStyle(color: fg, fontSize: 12),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          border: InputBorder.none,
-                          enabledBorder: UnderlineInputBorder(
-                            borderSide: BorderSide(
-                              color: fg.withValues(alpha: 0.15),
-                            ),
-                          ),
-                          focusedBorder: UnderlineInputBorder(
-                            borderSide: BorderSide(
-                              color: focusColor,
-                              width: 1.5,
-                            ),
-                          ),
-                          hintText: '查询',
-                          hintStyle: TextStyle(
-                            color: fg.withValues(alpha: 0.4),
-                            fontSize: 12,
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 5,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                child: ListenableBuilder(
+                  listenable: _workspaceQueryFocus,
+                  builder: (BuildContext context, Widget? child) {
+                    final Color focusColor = _theme.color(
+                      'focusBorder',
+                      fallback: const Color(0xFF007ACC),
+                    );
+                    return Container(
+                      height: 24,
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: _workspaceQueryFocus.hasFocus
+                                ? focusColor
+                                : fg.withValues(alpha: 0.15),
+                            width: _workspaceQueryFocus.hasFocus ? 1.5 : 1,
                           ),
                         ),
-                        onChanged: _queryWorkspaceSymbols,
-                        onSubmitted: _submitWorkspaceQuery,
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              if (results.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '未找到符号',
-                      key: const ValueKey<String>('monaco-workspace-empty'),
-                      style: TextStyle(
-                        color: fg.withValues(alpha: 0.5),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                )
-              else
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 240),
-                  child: Container(
-                    key: const ValueKey<String>('monaco-location-picker'),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        top: BorderSide(color: fg.withValues(alpha: 0.12)),
-                      ),
-                    ),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: results.length,
-                      itemBuilder: (BuildContext context, int i) {
-                        final WorkspaceSymbol symbol = results[i];
-                        final String detail = <String>[
-                          if (symbol.containerName != null &&
-                              symbol.containerName!.isNotEmpty)
-                            symbol.containerName!,
-                          if (symbol.kind != null && symbol.kind!.isNotEmpty)
-                            symbol.kind!,
-                        ].join(' · ');
-                        return Semantics(
-                          button: true,
-                          excludeSemantics: true,
-                          selected: i == _workspaceSymbolIndex,
-                          label: detail.isEmpty
-                              ? symbol.name
-                              : '${symbol.name} $detail',
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _acceptWorkspaceSymbol(symbol),
-                            child: Container(
-                              color: i == _workspaceSymbolIndex
-                                  ? _selectedWidgetBackground
-                                  : null,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              child: Row(
-                                children: <Widget>[
-                                  Expanded(
-                                    child: Text(
-                                      symbol.name,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: fg, fontSize: 12),
-                                    ),
-                                  ),
-                                  if (detail.isNotEmpty)
-                                    Text(
-                                      detail,
-                                      style: TextStyle(
-                                        color: fg.withValues(alpha: 0.55),
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                ],
+                      child: Stack(
+                        alignment: Alignment.centerLeft,
+                        children: <Widget>[
+                          if (_workspaceQueryController.text.isEmpty)
+                            IgnorePointer(
+                              child: Text(
+                                // `symbolsQuickAccessPlaceholder`.
+                                '键入要打开的符号的名称。',
+                                key: const ValueKey<String>(
+                                  'monaco-workspace-symbol-placeholder',
+                                ),
+                                style: TextStyle(
+                                  color: fg.withValues(alpha: 0.4),
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
+                          EditableText(
+                            key: const ValueKey<String>(
+                              'monaco-workspace-query',
+                            ),
+                            controller: _workspaceQueryController,
+                            focusNode: _workspaceQueryFocus,
+                            style: TextStyle(color: fg, fontSize: 12),
+                            cursorColor: fg,
+                            backgroundCursorColor: fg,
+                            onChanged: _onWorkspaceSymbolFilterChanged,
+                            // The quick pick keeps its input focused after
+                            // Enter: the default `onEditingComplete`
+                            // unfocuses the field, which would hide the
+                            // picker when the row has no `accept` (the
+                            // no-results row).
+                            onEditingComplete: () {},
+                            onSubmitted: (_) {
+                              final SymbolsQuickAccessPick? active =
+                                  picker?.activePick;
+                              if (active == null) return;
+                              final SymbolsQuickAccessKeyMods keyMods =
+                                  _pressedSymbolKeyMods();
+                              unawaited(
+                                _acceptWorkspaceSymbolPick(
+                                  active,
+                                  keyMods: keyMods,
+                                  inBackground: keyMods.ctrlCmd,
+                                ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              if (picker?.busy ?? false)
+                Container(
+                  key: const ValueKey<String>('monaco-workspace-symbol-busy'),
+                  height: 2,
+                  color: _theme.color(
+                    'progressBar.background',
+                    fallback: const Color(0xFF007ACC),
+                  ),
+                ),
+              if (picks.isNotEmpty)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 240),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: picks.length,
+                    itemBuilder: (BuildContext context, int i) =>
+                        _buildWorkspaceSymbolRow(picker!, i, fg),
                   ),
                 ),
             ],
@@ -16153,6 +16588,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // cancelled editor-navigation picker does.
     if (_quickAccessVisible) _closeQuickAccess(restoreFocus: false);
     if (_gotoLineVisible) _closeGotoLine(restoreView: true);
+    if (_workspaceQueryVisible) {
+      _closeWorkspaceSymbolPicker(restoreFocus: false);
+    }
     _suggestRequest++;
     _hideSuggest();
     _hideSignatureHelp();
@@ -17172,38 +17610,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _openContextMenuAtCaret();
         return KeyEventResult.handled;
       }
+      // The `#` picker's filter owns its keys while focused; this branch only
+      // matters when the picker is showing and focus is still on the editor.
       if (_workspaceQueryVisible) {
-        if (event.logicalKey == LogicalKeyboardKey.escape) {
-          _closeWorkspaceQuery();
-          return KeyEventResult.handled;
-        }
-        if (_workspaceSymbols.isNotEmpty &&
-            event.logicalKey == LogicalKeyboardKey.arrowDown) {
-          setState(() {
-            _workspaceSymbolIndex =
-                (_workspaceSymbolIndex + 1) % _workspaceSymbols.length;
-          });
-          return KeyEventResult.handled;
-        }
-        if (_workspaceSymbols.isNotEmpty &&
-            event.logicalKey == LogicalKeyboardKey.arrowUp) {
-          setState(() {
-            _workspaceSymbolIndex =
-                (_workspaceSymbolIndex - 1 + _workspaceSymbols.length) %
-                _workspaceSymbols.length;
-          });
-          return KeyEventResult.handled;
-        }
-        if (_workspaceSymbols.isNotEmpty &&
-            event.logicalKey == LogicalKeyboardKey.enter) {
-          _acceptWorkspaceSymbol(
-            _workspaceSymbols[_workspaceSymbolIndex.clamp(
-              0,
-              _workspaceSymbols.length - 1,
-            )],
-          );
-          return KeyEventResult.handled;
-        }
+        final KeyEventResult picker = _handleWorkspaceSymbolPickerKey(event);
+        if (picker == KeyEventResult.handled) return picker;
       }
     }
     if (event is KeyDownEvent) _pruneSnippetSessions();
@@ -17459,13 +17870,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _openRename();
         return KeyEventResult.handled;
       }
-      if ((ctrl || meta) &&
-          !shift &&
-          event.logicalKey == LogicalKeyboardKey.keyT &&
-          widget.workspaceSymbolService != null) {
-        _openWorkspaceQuery();
-        return KeyEventResult.handled;
-      }
+      // `workbench.action.showAllSymbols` (CtrlCmd+T) is dispatched through
+      // the keymap above (`_runEditorUiAction`), like every other chord.
       if (_codeActionPickerVisible) {
         if (event.logicalKey == LogicalKeyboardKey.arrowDown && !shift) {
           _moveCodeAction(1);
@@ -24778,6 +25184,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Map<String, bool> findContextKeysForTest() => _findContextKeys();
 
   @override
+  @override
+  Map<String, Object?> quickAccessContextKeysForTest() {
+    final ContextKeyService context = _quickAccessContext();
+    return <String, Object?>{
+      for (final String key in <String>[
+        hasWorkspaceSymbolProviderKey,
+        symbolsQuickAccessContextKey,
+        'editorHasDocumentSymbolProvider',
+      ])
+        key: context.get(key),
+    };
+  }
+
+  @override
   Map<String, Object?> referencePeekContextKeysForTest() {
     final ContextKeyService context = _keyContext();
     return <String, Object?>{
@@ -30637,7 +31057,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                               right: 0,
                               child: Align(
                                 alignment: Alignment.topCenter,
-                                child: _buildWorkspaceQueryBar(),
+                                child: _buildWorkspaceSymbolPickerOverlay(),
                               ),
                             ),
                           _buildFloatingMenu(),
