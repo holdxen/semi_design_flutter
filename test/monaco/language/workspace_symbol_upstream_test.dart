@@ -447,26 +447,211 @@ void main() {
       ]);
     });
 
-    test('providers of other languages are not queried', () async {
+    // Port-only view: upstream has no language scoping for workspace symbols
+    // (`WorkspaceSymbolProviderRegistry` has no selectors); the scoped
+    // `provideWorkspaceSymbols` is kept for callers that want it.
+    test(
+      'the language-scoped view does not query providers of other languages',
+      () async {
+        final WorkspaceSymbolService service = WorkspaceSymbolService();
+        final _Symbols json = _Symbols(<WorkspaceSymbol>[
+          symbol('jsonOnly', kind: 'class'),
+        ]);
+        service.registry.register(
+          selector: const LanguageSelector.language('json'),
+          provider: json,
+          priority: 99,
+        );
+        final MonacoEditorController controller = _controller();
+        addTearDown(controller.dispose);
+        expect(
+          await service.provideWorkspaceSymbols(
+            controller: controller,
+            query: '',
+          ),
+          isEmpty,
+        );
+        expect(json.calls, 0);
+      },
+    );
+  });
+
+  // `WorkspaceSymbolProviderRegistry` (`search.ts:60-83`) is a plain list:
+  // `register(provider)` pushes and `all()` returns `_supports.slice(0)` —
+  // every provider, no selector — and `getWorkspaceSymbols` (`:89-137`) asks
+  // all of it. `LanguageFeatureRegistry.all` is that list for the
+  // selector-scoped registry the port's service keeps, and
+  // `provideAllWorkspaceSymbols` is the upstream query over it.
+  group(
+    'WorkspaceSymbolProviderRegistry.all (upstream selector-less list)',
+    () {
+      test('lists every provider in registration order, selectors ignored', () {
+        final LanguageFeatureRegistry<WorkspaceSymbolProvider> registry =
+            LanguageFeatureRegistry<WorkspaceSymbolProvider>();
+        final _Symbols json = _Symbols(const <WorkspaceSymbol>[]);
+        final _Symbols dart = _Symbols(const <WorkspaceSymbol>[]);
+        final _Symbols any = _Symbols(const <WorkspaceSymbol>[]);
+        registry.register(
+          selector: const LanguageSelector.language('json'),
+          provider: json,
+        );
+        registry.register(
+          selector: const LanguageSelector.language('dart'),
+          provider: dart,
+        );
+        registry.register(
+          selector: LanguageSelector.pattern(RegExp(r'.*')),
+          provider: any,
+        );
+        expect(registry.all, <WorkspaceSymbolProvider>[json, dart, any]);
+        // The selector-scoped view is unchanged.
+        expect(registry.providersFor('dart'), <WorkspaceSymbolProvider>[
+          any,
+          dart,
+        ]);
+        expect(registry.providersFor('json'), <WorkspaceSymbolProvider>[
+          any,
+          json,
+        ]);
+        expect(registry.providersFor('plaintext'), <WorkspaceSymbolProvider>[
+          any,
+        ]);
+        expect(registry.length, 3);
+      });
+
+      test('all() is a copy that follows unregistration', () {
+        final LanguageFeatureRegistry<WorkspaceSymbolProvider> registry =
+            LanguageFeatureRegistry<WorkspaceSymbolProvider>();
+        final _Symbols first = _Symbols(const <WorkspaceSymbol>[]);
+        final _Symbols second = _Symbols(const <WorkspaceSymbol>[]);
+        registry.register(
+          selector: const LanguageSelector.language('json'),
+          provider: first,
+        );
+        final MonacoDisposable remove = registry.register(
+          selector: const LanguageSelector.language('dart'),
+          provider: second,
+        );
+        final List<WorkspaceSymbolProvider> snapshot = registry.all;
+        snapshot.clear();
+        expect(registry.all, <WorkspaceSymbolProvider>[
+          first,
+          second,
+        ], reason: '`_supports.slice(0)`: the caller gets its own list');
+        remove();
+        expect(registry.all, <WorkspaceSymbolProvider>[first]);
+      });
+
+      test('an empty registry lists nothing', () {
+        expect(LanguageFeatureRegistry<WorkspaceSymbolProvider>().all, isEmpty);
+      });
+    },
+  );
+
+  group('WorkspaceSymbolService.provideAllWorkspaceSymbols (upstream '
+      'getWorkspaceSymbols)', () {
+    test(
+      'asks every registered provider whatever language it serves',
+      () async {
+        final WorkspaceSymbolService service = WorkspaceSymbolService();
+        final _Symbols json = _Symbols(<WorkspaceSymbol>[
+          symbol('jsonOnly', kind: 'class'),
+        ]);
+        final _Symbols dart = _Symbols(<WorkspaceSymbol>[
+          symbol('dartOnly', kind: 'class'),
+        ]);
+        final _Symbols failing = _Symbols(null, throws: true);
+        service.registry.register(
+          selector: const LanguageSelector.language('json'),
+          provider: json,
+        );
+        service.registry.register(
+          selector: const LanguageSelector.language('dart'),
+          provider: failing,
+        );
+        service.registry.register(
+          selector: const LanguageSelector.language('dart'),
+          provider: dart,
+        );
+        final List<WorkspaceSymbolItem> items = await service
+            .provideAllWorkspaceSymbols(query: 'Only');
+        expect(
+          items.map((WorkspaceSymbolItem entry) => entry.symbol.name),
+          <String>['dartOnly', 'jsonOnly'],
+        );
+        expect(json.calls, 1);
+        expect(dart.calls, 1);
+        expect(failing.calls, 1);
+        expect(json.lastQuery, 'Only');
+        expect(dart.lastQuery, 'Only');
+        // The items carry the main-thread cached wrappers (`$registerNavigate
+        // TypeSupport`), so `resolveWorkspaceSymbol` works on accept.
+        expect(
+          items.every(
+            (WorkspaceSymbolItem entry) =>
+                entry.provider is WorkspaceSymbolCachedProvider,
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('de-duplicates across providers, first registered provider kept', () async {
       final WorkspaceSymbolService service = WorkspaceSymbolService();
       final _Symbols json = _Symbols(<WorkspaceSymbol>[
-        symbol('jsonOnly', kind: 'class'),
+        symbol('dup', kind: 'class'),
+      ]);
+      final _Symbols dart = _Symbols(<WorkspaceSymbol>[
+        symbol('dup', kind: 'class'),
+        symbol('other', kind: 'class'),
       ]);
       service.registry.register(
         selector: const LanguageSelector.language('json'),
         provider: json,
-        priority: 99,
       );
-      final MonacoEditorController controller = _controller();
-      addTearDown(controller.dispose);
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: dart,
+      );
+      final List<WorkspaceSymbolItem> items = await service
+          .provideAllWorkspaceSymbols(query: '');
       expect(
-        await service.provideWorkspaceSymbols(
-          controller: controller,
-          query: '',
+        items.map((WorkspaceSymbolItem entry) => entry.symbol.name),
+        <String>['dup', 'other'],
+      );
+      // `groupBy(all, compareItems).map(group => group[0])`: the port collects
+      // in registration order, so the json provider's item is the one kept.
+      expect(
+        identical(
+          (items.first.provider as WorkspaceSymbolCachedProvider).provider,
+          json,
         ),
+        isTrue,
+      );
+      expect(
+        identical(
+          items.first.provider,
+          (await service.provideAllWorkspaceSymbols(query: '')).first.provider,
+        ),
+        isTrue,
+        reason: 'one cached wrapper per registered provider',
+      );
+    });
+
+    test('a cancelled token yields no results', () async {
+      final WorkspaceSymbolService service = WorkspaceSymbolService();
+      final _Symbols json = _Symbols(<WorkspaceSymbol>[
+        symbol('late', kind: 'class'),
+      ]);
+      service.registry.register(
+        selector: const LanguageSelector.language('json'),
+        provider: json,
+      );
+      final CancellationTokenSource cts = CancellationTokenSource()..cancel();
+      expect(
+        await service.provideAllWorkspaceSymbols(query: '', token: cts.token),
         isEmpty,
       );
-      expect(json.calls, 0);
     });
   });
 }

@@ -3469,9 +3469,9 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
     // `workbench/contrib/search/browser/searchActionsSymbol.ts`
     // `ShowAllSymbolsAction`: title "Go to Symbol in Workspace...", `f1: true`
     // (no category), primary `CtrlCmd | KeyT`. Upstream has no precondition;
-    // the port gates the row on a workspace symbol provider for the editor's
-    // language (`quick_access.dart` `symbolsQuickAccessProvider`), because
-    // the `#` picker it opens has nothing to query without one.
+    // the port gates the row on a registered workspace symbol provider
+    // (`quick_access.dart` `symbolsQuickAccessProvider`), because the `#`
+    // picker it opens has nothing to query without one.
     _d(
       MonacoQuickAccessCommands.showAllSymbols,
       '转到工作区中的符号…',

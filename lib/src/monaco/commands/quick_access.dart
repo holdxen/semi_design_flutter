@@ -401,11 +401,11 @@ int _compareCase(String a, String b) {
 ///
 /// Upstream has no such key: the workbench registers `SymbolsQuickAccess
 /// Provider` unconditionally. The port's `#` picker needs a mounted
-/// `WorkspaceSymbolService` with a provider for the editor's language (the
-/// same adaptation the `@` descriptor makes with
-/// `editorHasDocumentSymbolProvider`), so the mounted editor publishes this
-/// key and the descriptor, the command palette row and the `CtrlCmd+T` rule
-/// all read it.
+/// `WorkspaceSymbolService` with at least one registered provider — any
+/// language, like upstream's selector-less registry — so the mounted editor
+/// publishes this key and the descriptor, the command palette row and the
+/// `CtrlCmd+T` rule all read it (the same shape of adaptation the `@`
+/// descriptor makes with `editorHasDocumentSymbolProvider`).
 const String hasWorkspaceSymbolProviderKey = 'hasWorkspaceSymbolProvider';
 
 /// `workbench.action.showAllSymbols` (`searchActionsSymbol.ts:17`

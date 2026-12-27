@@ -804,6 +804,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.declarationService,
     this.referenceService,
     this.resolveReferenceDocument,
+    this.resolveReferenceLanguage,
     this.codeActionService,
     this.renameService,
     this.onSuggestMemorySave,
@@ -1098,11 +1099,26 @@ class SemiCodeEditor extends StatefulWidget {
   /// resolved through this hook. Returning null, throwing, or omitting the hook
   /// keeps the upstream `basename:line:column` fallback label.
   ///
-  /// The preview is tokenized with the editor's current language/highlighter
-  /// (the port has no per-uri language registry), so a host should resolve
-  /// documents whose language matches the editor's; other-language previews
-  /// stay plain text, as recorded in `previewLanguageId`.
+  /// A preview is tokenized with the editor's highlighter when its language
+  /// is the editor's (same-document previews always carry that language) and
+  /// rendered plain otherwise; a foreign document's language comes from
+  /// [resolveReferenceLanguage], defaulting to the editor's language.
   final Future<Document?> Function(String uri)? resolveReferenceDocument;
+
+  /// Optional language of the documents [resolveReferenceDocument] returns.
+  ///
+  /// Upstream reads `getLanguageId()` off the resolved `ITextEditorModel`
+  /// (`referencesModel.ts` `FilePreview` holds the
+  /// `ITextModelResolverService.createModelReference(uri)` model, whose
+  /// language the model service infers from the uri); the port's [Document] is
+  /// a text buffer without a language, so the host answers instead. Called
+  /// once per resolved reference group with the group's uri; may be async.
+  /// The answer becomes the preview's language (`FilePreview.languageId`):
+  /// a language other than the editor's renders the preview plain instead of
+  /// tokenizing it with the wrong grammar. A null/empty answer or a throw
+  /// leaves the language unknown and the preview falls back to the editor's
+  /// language (the [resolveReferenceDocument] contract).
+  final FutureOr<String?> Function(String uri)? resolveReferenceLanguage;
 
   /// Optional code-action service; Ctrl/Cmd+. opens a code-action picker (M9).
   final CodeActionService? codeActionService;
@@ -1195,11 +1211,13 @@ class SemiCodeEditor extends StatefulWidget {
   /// [onOpenLocation] is called.
   final OpenPeekInEditor? onOpenPeekInEditor;
 
-  /// Optional workspace-symbol service. With a provider for the editor's
-  /// language it backs the `#` quick access picker ("Go to Symbol in
+  /// Optional workspace-symbol service. With at least one registered
+  /// provider it backs the `#` quick access picker ("Go to Symbol in
   /// Workspace", `symbolsQuickAccess.ts`): `CtrlCmd+T` /
   /// `workbench.action.showAllSymbols` opens it, `#query` typed into the
-  /// command palette switches to it, and its `?` help row lists it.
+  /// command palette switches to it, and its `?` help row lists it. Like
+  /// upstream's selector-less `WorkspaceSymbolProviderRegistry`, the query
+  /// asks every registered provider whatever language it was registered for.
   final WorkspaceSymbolService? workspaceSymbolService;
 
   /// Optional inline-completion service; ghost text is shown at the caret (M10).
@@ -1579,6 +1597,12 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// `treeElementCanCollapse`, `treeElementCanExpand`) plus the raw
   /// `inputFocus` / `treestickyScrollFocused` terms of the composite.
   Map<String, Object?> referencePeekContextKeysForTest();
+
+  /// The peek's previews, for tests: `[uri, languageId]` of every reference
+  /// group's `FilePreview` in model order (`languageId` null when the group
+  /// has no preview or its language is unknown) — the value upstream reads off
+  /// the previewed model (`textEditorModel.getLanguageId()`).
+  List<({String uri, String? languageId})> referencePeekPreviewLanguagesForTest();
 
   /// The context keys the inline suggestion keybinding `when` clauses read
   /// (`InlineCompletionContextKeys` + `editorHoverFocused` +
@@ -11594,10 +11618,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         widget.completionService?.registry.hasProvidersFor(languageId) ?? false;
     // `hasWorkspaceSymbolProvider` (port key, see `quick_access.dart`
     // `symbolsQuickAccessProvider`): the `#` quick access provider needs a
-    // mounted `WorkspaceSymbolService` with a provider for this language.
+    // mounted `WorkspaceSymbolService` with at least one provider — any
+    // language, because its query is upstream's selector-less
+    // `WorkspaceSymbolProviderRegistry.all()` (`getWorkspaceSymbols`).
     final bool hasWorkspaceSymbolProvider =
-        widget.workspaceSymbolService?.registry.hasProvidersFor(languageId) ??
-        false;
+        (widget.workspaceSymbolService?.registry.length ?? 0) > 0;
     final bool stickyScrollEnabled = _options.stickyScroll;
     final bool stickyScrollVisible =
         stickyScrollEnabled && _stickyLines().isNotEmpty;
@@ -14966,8 +14991,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _suggestRequest++;
     _hideSuggest();
     _hideSignatureHelp();
-    // `SymbolsQuickAccessProvider` over the port's language-scoped
-    // `WorkspaceSymbolService` (`fromService`); the `workbench.editor.*`
+    // `SymbolsQuickAccessProvider` over the mounted `WorkspaceSymbolService`
+    // (`fromService`): upstream's `getWorkspaceSymbols`, asking every
+    // registered provider whatever language it serves. The `workbench.editor.*`
     // settings come from `extraOptions` like the rest of the port's workbench
     // configuration, and `supportsSplitting` stays the workbench default.
     final SymbolsQuickAccessController picker = SymbolsQuickAccessController(
@@ -15908,6 +15934,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Attaches `FilePreview(_controller.model)` to every same-document reference
   /// group (`FileReferences.resolve` against the current model; upstream
   /// `ReferencesWidget._revealReference` previews `model.textEditorModel`).
+  /// The preview carries the editor's language — upstream reads it off that
+  /// model (`getLanguageId()`) — so the peek tokenizes it with the editor's
+  /// own grammar.
   ///
   /// Same-document references are the groups whose uri is empty (a location
   /// without a uri is normalised to `''`) or equals [_documentUri]. Other
@@ -15917,7 +15946,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     for (final FileReferences group in model.groups) {
       if (group.uri != uri && group.uri.isNotEmpty) continue;
       for (final OneReference child in group.children) {
-        group.setPreview(child.uri, FilePreview(_controller.model));
+        group.setPreview(
+          child.uri,
+          FilePreview(_controller.model, languageId: _controller.languageId),
+        );
       }
     }
   }
@@ -15949,10 +15981,33 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
       if (!mounted || !identical(_referencePeek, controller)) return;
       if (document == null) continue;
+      // Upstream tokenizes the preview with the resolved model's own
+      // language (`textEditorModel.getLanguageId()`): the host's answer, or
+      // unknown (null) when there is no hook, which the peek renders with the
+      // editor's language.
+      final String? language = await _resolveReferenceLanguage(group.uri);
+      if (!mounted || !identical(_referencePeek, controller)) return;
       for (final OneReference child in group.children) {
-        group.setPreview(child.uri, FilePreview(document));
+        group.setPreview(child.uri, FilePreview(document, languageId: language));
       }
       setState(() {});
+    }
+  }
+
+  /// The language of the resolved document at [uri]
+  /// ([SemiCodeEditor.resolveReferenceLanguage]; upstream
+  /// `textEditorModel.getLanguageId()`): null when the host gave no hook, an
+  /// empty answer, or the lookup threw — like a failed document resolution,
+  /// the preview is still attached and falls back to the editor's language.
+  Future<String?> _resolveReferenceLanguage(String uri) async {
+    final FutureOr<String?> Function(String uri)? resolver =
+        widget.resolveReferenceLanguage;
+    if (resolver == null) return null;
+    try {
+      final String? language = await resolver(uri);
+      return language == null || language.isEmpty ? null : language;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -25197,6 +25252,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     };
   }
 
+  @override
+  List<({String uri, String? languageId})>
+  referencePeekPreviewLanguagesForTest() {
+    final ReferencePeekController? peek = _referencePeek;
+    if (peek == null) return const <({String uri, String? languageId})>[];
+    return <({String uri, String? languageId})>[
+      for (final FileReferences group in peek.model.groups)
+        if (group.children.isEmpty)
+          (uri: group.uri, languageId: null)
+        else
+          (
+            uri: group.uri,
+            languageId: group.getPreview(group.children.first)?.languageId,
+          ),
+    ];
+  }
   @override
   Map<String, Object?> referencePeekContextKeysForTest() {
     final ContextKeyService context = _keyContext();

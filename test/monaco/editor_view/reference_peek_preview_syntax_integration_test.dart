@@ -22,6 +22,7 @@
 // live model (like upstream's current-model reference) and foreign references
 // go through the host's `resolveReferenceDocument` hook, matching
 // `FileReferences.resolve`.
+import 'dart:async' show FutureOr;
 import 'dart:io';
 
 import 'package:flutter/material.dart' hide Theme;
@@ -156,6 +157,7 @@ Future<void> _mount(
   ReferenceService service, {
   SyntaxHighlighter? highlighter,
   Future<Document?> Function(String uri)? resolveReferenceDocument,
+  FutureOr<String?> Function(String uri)? resolveReferenceLanguage,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -170,6 +172,7 @@ Future<void> _mount(
             highlighter: highlighter,
             theme: _theme,
             resolveReferenceDocument: resolveReferenceDocument,
+            resolveReferenceLanguage: resolveReferenceLanguage,
           ),
         ),
       ),
@@ -361,6 +364,148 @@ void main() {
       // The same-document row is still coloured.
       final List<TextSpan> runs = _previewRuns(tester);
       expect(_run(runs, '"key"').style?.color, _stringToken);
+    },
+  );
+
+  // Upstream tokenizes a preview with the resolved model's own language
+  // (`referencesModel.ts` `FilePreview` holds the `createModelReference(uri)`
+  // model and the peek's embedded editor reads its `getLanguageId()`); the
+  // port's `Document` has no language, so the editor states its own for
+  // same-document previews and the host answers for foreign ones through
+  // `resolveReferenceLanguage`.
+  testWidgets('same-document previews carry the editor language', (
+    WidgetTester tester,
+  ) async {
+    final ({MonacoEditorController controller, ReferenceService service}) f =
+        _fixture();
+    addTearDown(f.controller.dispose);
+    await _mount(
+      tester,
+      f.controller,
+      f.service,
+      highlighter: _jsonHighlighter(),
+    );
+    final SemiCodeEditorStateOf state = tester.state<SemiCodeEditorStateOf>(
+      find.byType(SemiCodeEditor),
+    );
+
+    expect(f.controller.executeCommand('editor.action.goToReferences'), isTrue);
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      state.referencePeekPreviewLanguagesForTest(),
+      <({String uri, String? languageId})>[
+        (uri: 'file:///a.json', languageId: 'json'),
+      ],
+    );
+    expect(_run(_previewRuns(tester), '"key"').style?.color, _stringToken);
+  });
+
+  testWidgets(
+    'a foreign target of another language previews plain instead of with '
+    'the editor grammar',
+    (WidgetTester tester) async {
+      final List<String> asked = <String>[];
+      final ({MonacoEditorController controller, ReferenceService service}) f =
+          _fixture(provider: _MixedReferencesProvider());
+      addTearDown(f.controller.dispose);
+      await _mount(
+        tester,
+        f.controller,
+        f.service,
+        highlighter: _jsonHighlighter(),
+        resolveReferenceDocument: (String uri) async =>
+            uri == 'file:///b.json' ? Document.create('{"other": 7}') : null,
+        resolveReferenceLanguage: (String uri) async {
+          asked.add(uri);
+          return 'python';
+        },
+      );
+      final SemiCodeEditorStateOf state = tester.state<SemiCodeEditorStateOf>(
+        find.byType(SemiCodeEditor),
+      );
+
+      expect(
+        f.controller.executeCommand('editor.action.goToReferences'),
+        isTrue,
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      // Once per resolved resource, after its document resolved.
+      expect(asked, <String>['file:///b.json']);
+      expect(
+        state.referencePeekPreviewLanguagesForTest(),
+        <({String uri, String? languageId})>[
+          (uri: 'file:///a.json', languageId: 'json'),
+          (uri: 'file:///b.json', languageId: 'python'),
+        ],
+      );
+      final List<TextSpan> runs = _previewRuns(tester);
+      // The foreign preview text is attached ...
+      final List<TextSpan> foreign = <TextSpan>[
+        for (final TextSpan run in runs)
+          if (run.text != null &&
+              (run.text!.contains('other') ||
+                  run.text == '7' ||
+                  run.text == 'r"'))
+            run,
+      ];
+      expect(foreign, isNotEmpty);
+      // ... but the JSON grammar does not colour it.
+      expect(foreign.every((TextSpan run) => run.style?.color == null), isTrue);
+      // The same-document preview keeps the editor's colours.
+      expect(_run(runs, '"key"').style?.color, _stringToken);
+    },
+  );
+
+  testWidgets(
+    'a null, empty or throwing language answer keeps the foreign preview on '
+    'the editor language',
+    (WidgetTester tester) async {
+      for (final FutureOr<String?> Function(String uri) answer
+          in <FutureOr<String?> Function(String uri)>[
+            (String uri) => null,
+            (String uri) => '',
+            (String uri) => throw StateError('no language'),
+          ]) {
+        final ({MonacoEditorController controller, ReferenceService service})
+        f = _fixture(provider: _MixedReferencesProvider());
+        addTearDown(f.controller.dispose);
+        await _mount(
+          tester,
+          f.controller,
+          f.service,
+          highlighter: _jsonHighlighter(),
+          resolveReferenceDocument: (String uri) async =>
+              uri == 'file:///b.json' ? Document.create('{"other": 7}') : null,
+          resolveReferenceLanguage: answer,
+        );
+        final SemiCodeEditorStateOf state = tester.state<SemiCodeEditorStateOf>(
+          find.byType(SemiCodeEditor),
+        );
+
+        expect(
+          f.controller.executeCommand('editor.action.goToReferences'),
+          isTrue,
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump();
+
+        expect(
+          state.referencePeekPreviewLanguagesForTest(),
+          <({String uri, String? languageId})>[
+            (uri: 'file:///a.json', languageId: 'json'),
+            (uri: 'file:///b.json', languageId: null),
+          ],
+        );
+        final List<TextSpan> runs = _previewRuns(tester);
+        expect(_run(runs, '"other"').style?.color, _stringToken);
+        expect(_run(runs, '7').style?.color, _numberToken);
+      }
     },
   );
 }

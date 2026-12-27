@@ -19,8 +19,12 @@
 //    goes through [symbolKindNumber]. A `null`/unknown kind sorts before
 //    `SymbolKind.File` (upstream never has an unknown kind).
 //  * `ProviderResult` maps to `Future<T?>`; a provider exception is isolated.
-//  * Upstream's provider registry is global; this port keeps the existing
-//    language-scoped `LanguageFeatureRegistry<WorkspaceSymbolProvider>`.
+//  * Upstream's `WorkspaceSymbolProviderRegistry` is a plain global list
+//    without selectors (`search.ts:60-83`); the port keeps its existing
+//    language-scoped `LanguageFeatureRegistry<WorkspaceSymbolProvider>`, and
+//    `WorkspaceSymbolService.provideAllWorkspaceSymbols` reproduces the
+//    upstream query over every registered provider (the language-scoped
+//    `provideWorkspaceSymbols` stays as a port-only view).
 //
 // The extension-host cache layer is ported from VS Code (same commit):
 //  * `src/vs/workbench/api/common/extHostLanguageFeatures.ts:824-880`
@@ -501,20 +505,38 @@ class WorkspaceSymbolService {
     });
   }
 
-  /// Upstream `getWorkspaceSymbols(query, token)` returning the items (symbol +
-  /// provider) before the port projects them to [WorkspaceSymbol].
+  /// Upstream `getWorkspaceSymbols(query, token)` (`search.ts:89-137`) over
+  /// **every** registered provider: `WorkspaceSymbolProviderRegistry.all()`
+  /// has no selectors, so a workspace symbol query is global — the `#` quick
+  /// access picker in an editor of one language asks the providers registered
+  /// for every language. Returns the items (symbol + provider) before the port
+  /// projects them to [WorkspaceSymbol], grouped and de-duplicated across
+  /// providers, through the same cached-provider wrappers as
+  /// [provideWorkspaceSymbols].
+  Future<List<WorkspaceSymbolItem>> provideAllWorkspaceSymbols({
+    required String query,
+    CancellationToken? token,
+  }) => _query(registry.all, query, token);
+
+  /// The port's language-scoped view: only the providers registered for
+  /// [controller]'s language are asked (upstream has no such scoping; see
+  /// [provideAllWorkspaceSymbols]). Kept for callers that want it.
   Future<List<WorkspaceSymbolItem>> provideWorkspaceSymbols({
     required MonacoEditorController controller,
     required String query,
     CancellationToken? token,
-  }) async {
+  }) => _query(registry.providersFor(controller.languageId), query, token);
+
+  Future<List<WorkspaceSymbolItem>> _query(
+    List<WorkspaceSymbolProvider> registered,
+    String query,
+    CancellationToken? token,
+  ) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<WorkspaceSymbolCachedProvider> providers =
         <WorkspaceSymbolCachedProvider>[
-          for (final WorkspaceSymbolProvider provider in registry.providersFor(
-            controller.languageId,
-          ))
+          for (final WorkspaceSymbolProvider provider in registered)
             _cachedProvider(provider),
         ];
     final List<List<WorkspaceSymbol>?> results = await Future.wait(

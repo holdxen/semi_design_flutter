@@ -65,12 +65,14 @@
 //    to no picks instead of upstream's shared Delayer future (the controller
 //    ignores stale results either way). `options.delayMs: 0` runs immediately.
 //  * `getWorkspaceSymbols` upstream asks the global `WorkspaceSymbolProvider
-//    Registry.all()`. The port's [WorkspaceSymbolService] is language-scoped,
-//    so the provider takes a [SymbolsQuickAccessWorkspaceQuery] callback;
+//    Registry.all()` (no selectors). The port's [WorkspaceSymbolService] is a
+//    language-scoped `LanguageFeatureRegistry`, so the provider takes a
+//    [SymbolsQuickAccessWorkspaceQuery] callback;
 //    [SymbolsQuickAccessProvider.fromService] is the convenience for the
-//    active editor (`service.provideWorkspaceSymbols(controller: ...)`), which
-//    asks that editor's language providers only — a host that keeps a global
-//    provider list should supply its own callback.
+//    active editor and asks **every** registered provider through
+//    `service.provideAllWorkspaceSymbols(query:, token:)` (the upstream
+//    query; wave160 closed the earlier language-scoped deviation). The active
+//    editor only supplies `defaultFilterValue`.
 //  * `labelService.getUriLabel(uri, {relative: true})` is a host callback
 //    ([SymbolsQuickAccessUriLabel]); the default is the port's `uriPath(uri)`
 //    (no workspace-root-relative shortening).
@@ -705,11 +707,12 @@ class SymbolsQuickAccessProvider {
     this.defaultFilterValueProvider,
   }) : uriLabel = uriLabel ?? symbolsQuickAccessDefaultUriLabel;
 
-  /// Convenience for the port's language-scoped [WorkspaceSymbolService]: the
-  /// query asks the providers registered for [controller]'s language and
-  /// converts each [WorkspaceSymbolItem] to its cached provider wrapper (so
-  /// `resolveWorkspaceSymbol` works on accept). See the file header for the
-  /// upstream global-registry difference.
+  /// Convenience for the port's [WorkspaceSymbolService]: the query is
+  /// upstream's `getWorkspaceSymbols` — every registered provider, whatever
+  /// language it was registered for (`service.provideAllWorkspaceSymbols`) —
+  /// and each [WorkspaceSymbolItem] carries its cached provider wrapper (so
+  /// `resolveWorkspaceSymbol` works on accept). [controller] is the active
+  /// editor [defaultFilterValue] reads; it does not scope the query.
   factory SymbolsQuickAccessProvider.fromService({
     required WorkspaceSymbolService service,
     required MonacoEditorController controller,
@@ -720,11 +723,7 @@ class SymbolsQuickAccessProvider {
     String? Function()? defaultFilterValue,
   }) => SymbolsQuickAccessProvider(
     queryWorkspaceSymbols: (String query, CancellationToken token) =>
-        service.provideWorkspaceSymbols(
-          controller: controller,
-          query: query,
-          token: token,
-        ),
+        service.provideAllWorkspaceSymbols(query: query, token: token),
     configuration: configuration,
     uriLabel: uriLabel,
     typingSearchDelayMs: typingSearchDelayMs,

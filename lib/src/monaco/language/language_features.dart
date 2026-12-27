@@ -490,4 +490,16 @@ class LanguageFeatureRegistry<T> {
       _entries.any((_RegisteredProvider<T> entry) => entry.selector.matches(languageId));
 
   int get length => _entries.length;
+
+  /// Every registered provider in registration order, selectors ignored.
+  ///
+  /// Upstream `WorkspaceSymbolProviderRegistry.all()`
+  /// (`workbench/contrib/search/common/search.ts:60-83`) is a plain list
+  /// without selectors (`register` pushes, `all()` returns a copy), and
+  /// `getWorkspaceSymbols` (`:89-137`) asks all of it. Only a feature whose
+  /// upstream registry is selector-less may use this; everything else goes
+  /// through [providersFor].
+  List<T> get all => <T>[
+    for (final _RegisteredProvider<T> entry in _entries) entry.provider,
+  ];
 }

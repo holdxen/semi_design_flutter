@@ -1070,8 +1070,9 @@ void main() {
       },
     );
 
-    test('fromService queries the language-scoped WorkspaceSymbolService and '
-        'resolves through its cached provider wrapper', () async {
+    test('fromService queries every registered provider (upstream '
+        'WorkspaceSymbolProviderRegistry.all()) and resolves through its '
+        'cached provider wrapper', () async {
       final WorkspaceSymbolService service = WorkspaceSymbolService();
       final _ResolvingSymbols source = _ResolvingSymbols(<WorkspaceSymbol>[
         ws('foo', sl: 1, sc: 1, el: 1, ec: 4),
@@ -1111,8 +1112,10 @@ void main() {
       expect(request!.selection, Range(3, 1, 3, 1));
       expect(request.pinned, isTrue);
 
-      // A query for another language sees no providers (language-scoped
-      // port registry; see the file header's documented difference).
+      // Upstream `WorkspaceSymbolProviderRegistry.all()` has no selectors:
+      // an editor of another language is asked the same providers, whatever
+      // language they were registered for (wave160 closed the earlier
+      // language-scoped deviation).
       final MonacoEditorController other = MonacoEditorController(
         text: 'foo',
         languageId: 'json',
@@ -1124,7 +1127,14 @@ void main() {
             controller: other,
             typingSearchDelayMs: 0,
           );
-      expect(await otherProvider.getPicks('fo'), isEmpty);
+      final List<SymbolsQuickAccessPick> otherPicks = await otherProvider
+          .getPicks('fo');
+      expect(otherPicks.single.label, 'foo');
+      expect(
+        otherPicks.single.provider,
+        same(picks.single.provider),
+        reason: 'one cached wrapper per registered provider',
+      );
     });
   });
 

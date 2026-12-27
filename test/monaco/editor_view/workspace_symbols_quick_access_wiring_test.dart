@@ -183,13 +183,18 @@ WorkspaceSymbolService _service(WorkspaceSymbolProvider provider) {
   return service;
 }
 
-/// A `WorkspaceSymbolService` whose only provider serves another language:
-/// mounted, but nothing to query for the editor's `plaintext`.
-WorkspaceSymbolService _foreignService() {
+/// A mounted `WorkspaceSymbolService` without any provider: nothing to query.
+WorkspaceSymbolService _emptyService() => WorkspaceSymbolService();
+
+/// A `WorkspaceSymbolService` whose only provider was registered for another
+/// language than the editor's `plaintext`. Upstream's registry is
+/// selector-less (`WorkspaceSymbolProviderRegistry.all()`), so it is still
+/// queried.
+WorkspaceSymbolService _jsonService(_Symbols provider) {
   final WorkspaceSymbolService service = WorkspaceSymbolService();
   service.registry.register(
     selector: const LanguageSelector.language('json'),
-    provider: _Symbols(_symbols()),
+    provider: provider,
   );
   return service;
 }
@@ -644,13 +649,13 @@ void main() {
     });
 
     testWidgets(
-      'without a provider for the language the row, the help row and the chord '
+      'without any registered provider the row, the help row and the chord '
       'are absent',
       (WidgetTester tester) async {
         final List<String> ran = <String>[];
         final _Editor editor = await _pumpEditor(
           tester,
-          workspaceSymbolService: _foreignService(),
+          workspaceSymbolService: _emptyService(),
           extraKeybindings: <KeybindingRule>[
             KeybindingRule(_chord(EditorKey.keyT, ctrl: true), 'test.newTab'),
           ],
@@ -679,6 +684,36 @@ void main() {
         expect(find.byKey(_showAllSymbolsRow), findsNothing);
       },
     );
+
+    // Upstream `WorkspaceSymbolProviderRegistry` (`search.ts:60-83`) has no
+    // selectors and `getWorkspaceSymbols` asks all of it: a provider
+    // registered for another language is queried from this editor too.
+    testWidgets('a provider registered for another language is still queried', (
+      WidgetTester tester,
+    ) async {
+      final _Symbols provider = _Symbols(_symbols());
+      final _Editor editor = await _pumpEditor(
+        tester,
+        workspaceSymbolService: _jsonService(provider),
+      );
+      expect(
+        editor.state
+            .quickAccessContextKeysForTest()['hasWorkspaceSymbolProvider'],
+        isTrue,
+      );
+      await _pressCtrlT(tester);
+      await tester.pump(_typingDelay);
+      expect(find.byKey(_picker), findsOneWidget);
+      expect(provider.queries, <String>['foo']);
+      expect(find.byKey(_helpSymbolsRow), findsNothing);
+      await _type(tester, 'main');
+      expect(_rowText(0, 'main'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await _openPalette(tester, '?');
+      expect(find.byKey(_helpSymbolsRow), findsOneWidget);
+    });
 
     testWidgets('the palette row runs quickAccess.show(#)', (
       WidgetTester tester,
