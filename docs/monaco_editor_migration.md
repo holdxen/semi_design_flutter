@@ -73,6 +73,7 @@ controller.options = options;
 - `hideUnchangedRegions` 仍通过折叠简化实现；编辑态 spacer 行、块内联控件尚未实现（§8 C 类）。
 - wave158：diff pane 滚动条厚度不再是固定 10——`SemiDiffEditor`/`DiffEditorPane`/`DiffPane` 新增 `verticalScrollbarSize`（默认 14）、`verticalSliderSize`（null→track）、`horizontalScrollbarSize`（默认 12）、`horizontalSliderSize`（null→track），箭头可选 `arrowColor`（默认 thumb 色）；新 `scrollbar` 测试见 `diff_scrollbar_size_test` 4 + `scrollbar_arrow_color_test` 2 + `monaco_editor_view_content_width_test` 6。
 - wave159：工作区符号改为上游 `#` quick access（`symbolsQuickAccess.ts`）——`CtrlCmd+T`（macOS 为 Cmd+T；`Ctrl+T` 仍是 transposeLetters） / `workbench.action.showAllSymbols` / 面板行「转到工作区中的符号…」/ `?` 帮助 `#` 行 / 键入 `#query` 打开 picker；旧 ad-hoc「工作区符号」查询条（`monaco-workspace-query` 键保留在 filter 上、`monaco-location-picker` 键不再复用、`未找到符号` 改为 `没有匹配的工作区符号` 且仅非空 filter 显示）移除。宿主需 `workspaceSymbolService` 至少注册一个 provider（任意语言；wave160 起查询与上游一样问全部 provider），否则 chord 不被占用、面板/帮助无此行；打开经 `onOpenLocation`（`selection` 为 range 起点折叠，不再是整段 range）、侧面经 `onOpenLocationToSide ?? onOpenLocation`、http(s) 经 `onOpenLink ?? onOpenLocation`。
+- wave161：diff 编辑器的 modified 子编辑器（inline / true-inline 的唯一编辑器就是 modified）不再显示竖向滚动箭头（`verticalHasArrows` 只作用于 split 的 original pane；横向箭头不受影响，上游 `_adjustOptionsForRightHandSide`）。diff pane 滚动条拇指颜色改为遵循主题 `scrollbarSlider.background/hoverBackground/activeBackground`（未定义才回退前景色 alpha .32/.62）；拖动（`.slider.active`）时 modified 为 `rgba(171,171,171,.4)`（vs/vs-dark），hc-black/hc-light 为透明；original 用主题 active 色。
 - wave160：工作区符号 `#` picker 的查询不再按编辑器语言过滤——与上游一样问 `workspaceSymbolService` 里注册的全部 provider（`WorkspaceSymbolProviderRegistry.all()` 无 selector）；只要注册了至少一个 provider（任意语言）`CtrlCmd+T`/面板行/帮助行就可用。引用 peek 新增可选 `resolveReferenceLanguage`，为 `resolveReferenceDocument` 返回的文档声明语言（其它语言的预览改为纯文本）。
 - 如宿主自己绘制行内按钮，请勿假设按钮与源码首列重叠。
 
@@ -82,6 +83,7 @@ controller.options = options;
 - `createDiffEditor` 返回 `MonacoDiffEditor`（持有 original/modified model 与两个 controller）；Widget 层用 `SemiDiffEditor(originalText: ..., modifiedText: ...)` 渲染同一份文本（可编辑 diff 组件已移除）。
 - wave158 新增/扩展公开 API：`kDefaultVerticalScrollbarSize`/`kDefaultHorizontalScrollbarSize`、diff pane 滚动条尺寸 props、`EditorScrollbar.arrowColor`、`FoldingModel.updatePost`/`addManualRanges`、`MonacoEditorViewState.foldingMemento`、`ReferencePreview.languageId`/`ReferencePreviewLanguageResolver`/`FileReferences.resolve(..., resolveLanguage:)`、`SymbolsQuickAccessProvider`（`editor_view/symbols_quick_access.dart`）。`SymbolsQuickAccessProvider` 尚未接 semi 宿主 `#` 模式/命令（见 `docs/monaco_editor_api.md` §6 与 `status.md`）。
 - wave159 新增/扩展公开 API：`QuickAccessRegistry.standaloneWithWorkbench`、`symbolsQuickAccessProvider` / `hasWorkspaceSymbolProviderKey` / `showAllSymbolsCommandId`（`commands/quick_access.dart`）、`MonacoQuickAccessCommands.showAllSymbols`、`symbolsQuickAccessNoResultsLabelZh`、`SemiCodeEditorStateOf.quickAccessContextKeysForTest()`；行为变更：`Ctrl/Cmd+T` 不再对两种修饰键都响应（按平台 CtrlCmd），打开的 location range 为起点折叠。
+- wave161 新增/扩展公开 API：`DiffPane.thumbActiveColor`、`DiffEditorPane.thumbActiveColor`（`Color?`，拖动拇指覆盖色；`null` → 调色板 `scrollbarSlider.activeBackground` → hover）；`SemiDiffEditor.verticalHasArrows` 只作用于 original pane（modified/unified 恒 false）。
 - wave160 新增/扩展公开 API：`LanguageFeatureRegistry.all`、`WorkspaceSymbolService.provideAllWorkspaceSymbols({query, token})`、`SemiCodeEditor.resolveReferenceLanguage`、`SemiCodeEditorStateOf.referencePeekPreviewLanguagesForTest()`；行为变更：`SymbolsQuickAccessProvider.fromService` 跨语言查询、`hasWorkspaceSymbolProvider` 门控为任意 provider。
 - `tokenize` 是轻量词法 token（keyword/identifier/number/string/delimiter/text），不是 TextMate scope；需要 TextMate 精确 token 请用 `SyntaxHighlighter`。
 - `createWebWorker`、`colorizeElement` 显式不支持；`remeasureFonts` 为空操作（Widget 重建时自行度量）。
@@ -97,7 +99,7 @@ python3 tool/monaco_parity/gaps_report.py
 flutter test benchmark/monaco_interaction_benchmark_test.dart --reporter expanded
 ```
 
-当前基线（2026-12-27，wave160 后）：`flutter test test/monaco` **23068 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-27-monaco-tests-after-wave160.log`）；options 190 spec = 88 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；旧 78 条 gap registry 36 verified / 42 partial / 0 open；LSP 312（wave160 无 LSP 变更）；CSS 7587（hover 918 / completion 5024）。
+当前基线（2026-12-27，wave161 后）：`flutter test test/monaco` **23076 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-27-monaco-tests-after-wave161.log`）；options 190 spec = 88 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；旧 78 条 gap registry 36 verified / 42 partial / 0 open；LSP 312（wave161 无 LSP 变更）；CSS 7587（hover 918 / completion 5024）。
 2026-12-16 M9 快照（历史）：`flutter test` 全仓 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；analyze 0 errors / 0 warnings；options 180/180 默认值 0 diff；gaps 78 verified / 0 open。
 
 若需回滚：本版本无存储/序列化格式变更；controller、widget 与 options 均无外部持久化状态。主要风险来自上面表格中的行为/默认值差异，按版本回退代码即可。

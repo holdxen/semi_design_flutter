@@ -16,7 +16,10 @@
 //    visibility is `hidden`, independent of whether content overflows
 //    vertically;
 //  * the end-arrow codicons use `editor.foreground` (inherited CSS colour),
-//    not the thumb's `scrollbarSlider.*`.
+//    not the thumb's `scrollbarSlider.*`;
+//  * the modified (and inline) editor never gets the vertical arrows
+//    (`_adjustOptionsForRightHandSide`) — see
+//    `diff_scrollbar_modified_pane_test.dart` for the slider colours too.
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
@@ -164,7 +167,13 @@ void main() {
         expect(vertical.sliderThickness, 10);
         expect(horizontal.thickness, 20);
         expect(horizontal.sliderThickness, 12);
-        expect(vertical.hasArrows, isTrue);
+        // 上游 `_adjustOptionsForRightHandSide`（diffEditorEditors.ts:175）把
+        // modified 子编辑器的 verticalHasArrows 强制为 false；横条不受影响。
+        expect(
+          vertical.hasArrows,
+          side == 'original',
+          reason: '$side: 只有 original pane 保留竖向箭头',
+        );
         expect(horizontal.hasArrows, isFalse);
         expect(vertical.arrowSize, 11);
         // 上游箭头 = host.onMouseWheel(delta 1) → 50 * mouseWheelScrollSensitivity.
@@ -279,7 +288,8 @@ void main() {
       expect(vertical.sliderThickness, 10);
       expect(horizontal.thickness, 20, reason: 'trueInline=$trueInline');
       expect(horizontal.sliderThickness, 12);
-      expect(vertical.hasArrows, isTrue);
+      // inline 唯一可见的子编辑器是 modified → 竖向箭头强制关闭。
+      expect(vertical.hasArrows, isFalse, reason: 'trueInline=$trueInline');
       expect(vertical.arrowSize, 11);
       expect(vertical.arrowScrollStep, 100);
       expect(vertical.arrowColor, SemiCodeTheme.vs.colors.foreground);

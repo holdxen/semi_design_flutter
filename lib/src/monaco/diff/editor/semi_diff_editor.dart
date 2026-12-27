@@ -282,6 +282,12 @@ class SemiDiffEditor extends StatefulWidget {
   final double? horizontalSliderSize;
 
   /// 1:1: `editor.scrollbar.verticalHasArrows` / `horizontalHasArrows`.
+  ///
+  /// Upstream's diff editor forces `verticalHasArrows = false` on the modified
+  /// inner editor (`components/diffEditorEditors.ts:175`
+  /// `_adjustOptionsForRightHandSide`; the inline view's single editor is the
+  /// modified one), so [verticalHasArrows] only reaches the original pane.
+  /// The horizontal arrows are not adjusted.
   final bool verticalHasArrows;
   final bool horizontalHasArrows;
 
@@ -3134,9 +3140,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           verticalSliderSize: widget.verticalSliderSize,
           horizontalScrollbarSize: widget.horizontalScrollbarSize,
           horizontalSliderSize: widget.horizontalSliderSize,
-          verticalHasArrows: widget.verticalHasArrows,
+          // `_adjustOptionsForRightHandSide`: the modified editor has no
+          // vertical arrows and its pressed slider ignores the theme colour.
+          verticalHasArrows: isOriginal && widget.verticalHasArrows,
           horizontalHasArrows: widget.horizontalHasArrows,
           arrowSize: widget.arrowSize,
+          thumbActiveColor: isOriginal ? null : _modifiedThumbActiveColor,
           scrollByPage: widget.scrollByPage,
           handleMouseWheel: widget.handleMouseWheel,
           alwaysConsumeMouseWheel: widget.alwaysConsumeMouseWheel,
@@ -3418,9 +3427,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         verticalSliderSize: widget.verticalSliderSize,
         horizontalScrollbarSize: widget.horizontalScrollbarSize,
         horizontalSliderSize: widget.horizontalSliderSize,
-        verticalHasArrows: widget.verticalHasArrows,
+        // `_adjustOptionsForRightHandSide`: the inline editor is the modified
+        // one — no vertical arrows, pressed slider colour overridden.
+        verticalHasArrows: false,
         horizontalHasArrows: widget.horizontalHasArrows,
         arrowSize: widget.arrowSize,
+        thumbActiveColor: _modifiedThumbActiveColor,
         scrollByPage: widget.scrollByPage,
         handleMouseWheel: widget.handleMouseWheel,
         alwaysConsumeMouseWheel: widget.alwaysConsumeMouseWheel,
@@ -3460,6 +3472,24 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       ),
     );
   }
+
+  /// 1:1: `.modified-in-monaco-diff-editor .slider.active`
+  /// (`diffEditor/style.css:321-323`) — the modified inner editor's slider is
+  /// `rgba(171, 171, 171, .4)` while pressed, for `vs` and `vs-dark` alike;
+  /// `hc-black` / `hc-light` set `background: none`.
+  static const Color _modifiedSliderActive = Color(0x66ABABAB);
+
+  /// The pressed-slider colour handed to the modified / unified pane.
+  ///
+  /// Upstream keys the `none` variant on the theme *type* (`hc-black` /
+  /// `hc-light`). A [SemiCodeTheme] carries no type, so the port reads it off
+  /// the palette the way [SemiDiffTheme] reads its hc-only border colours:
+  /// only the built-in HC palettes define `contrastBorder` (`vs` / `vs-dark`
+  /// register it as `null`).
+  Color get _modifiedThumbActiveColor =>
+      widget.theme.themeColors.containsKey('contrastBorder')
+      ? const Color(0x00000000)
+      : _modifiedSliderActive;
 
   /// The `experimental.useTrueInlineView` fallback: the display-document renderer
   /// (`DiffPane`).
@@ -3524,9 +3554,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         verticalSliderSize: widget.verticalSliderSize,
         horizontalScrollbarSize: widget.horizontalScrollbarSize,
         horizontalSliderSize: widget.horizontalSliderSize,
-        verticalHasArrows: widget.verticalHasArrows,
+        // `_adjustOptionsForRightHandSide`: the inline editor is the modified
+        // one — no vertical arrows, pressed slider colour overridden.
+        verticalHasArrows: false,
         horizontalHasArrows: widget.horizontalHasArrows,
         arrowSize: widget.arrowSize,
+        thumbActiveColor: _modifiedThumbActiveColor,
         scrollByPage: widget.scrollByPage,
         handleMouseWheel: widget.handleMouseWheel,
         alwaysConsumeMouseWheel: widget.alwaysConsumeMouseWheel,

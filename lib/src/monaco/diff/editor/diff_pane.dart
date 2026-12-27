@@ -108,6 +108,7 @@ class DiffPane extends StatefulWidget {
     this.verticalHasArrows = false,
     this.horizontalHasArrows = false,
     this.arrowSize = 11,
+    this.thumbActiveColor,
     this.scrollByPage = false,
     this.handleMouseWheel = true,
     this.alwaysConsumeMouseWheel = true,
@@ -216,6 +217,14 @@ class DiffPane extends StatefulWidget {
 
   /// 1:1: `editor.scrollbar.arrowSize` (default 11).
   final double arrowSize;
+
+  /// Colour of a dragged (upstream `.slider.active`) thumb; `null` uses the
+  /// palette's `scrollbarSlider.activeBackground`, then the hover colour.
+  ///
+  /// Not an editor option: `SemiDiffEditor` passes the modified editor's
+  /// `.modified-in-monaco-diff-editor .slider.active` override
+  /// (`diffEditor/style.css:321-323`) here.
+  final Color? thumbActiveColor;
 
   /// 1:1: `editor.scrollbar.scrollByPage`.
   final bool scrollByPage;
@@ -570,6 +579,7 @@ class _DiffPaneState extends State<DiffPane> {
                             arrowSize: widget.arrowSize,
                             arrowScrollStep:
                                 50 * widget.mouseWheelScrollSensitivity,
+                            thumbActiveColor: widget.thumbActiveColor,
                             verticalThickness: widget.verticalScrollbarSize,
                             verticalSliderThickness: widget.verticalSliderSize,
                             horizontalThickness: widget.horizontalScrollbarSize,
@@ -656,6 +666,7 @@ class _PaneScrollbars extends StatelessWidget {
     required this.horizontalHasArrows,
     required this.arrowSize,
     required this.arrowScrollStep,
+    required this.thumbActiveColor,
     required this.verticalThickness,
     required this.verticalSliderThickness,
     required this.horizontalThickness,
@@ -679,6 +690,10 @@ class _PaneScrollbars extends StatelessWidget {
   final double arrowSize;
   final double arrowScrollStep;
 
+  /// Dragged-thumb colour override; `null` resolves from [colors] (see
+  /// [DiffPane.thumbActiveColor]).
+  final Color? thumbActiveColor;
+
   /// Track thickness (`editor.scrollbar.verticalScrollbarSize` /
   /// `.horizontalScrollbarSize`).
   final double verticalThickness;
@@ -698,8 +713,19 @@ class _PaneScrollbars extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool showVertical = scroll.canScrollVertically;
     final bool showHorizontal = scroll.canScrollHorizontally;
-    final Color thumb = colors.foreground.withValues(alpha: 0.32);
-    final Color thumbHover = colors.foreground.withValues(alpha: 0.62);
+    // 1:1: `.monaco-scrollable-element > .scrollbar > .slider` / `:hover` /
+    // `.active` take `scrollbarSlider.background` / `.hoverBackground` /
+    // `.activeBackground` (`base/browser/ui/scrollbar/media/scrollbars.css:71-81`);
+    // the inner editors inherit the diff editor's palette, resolved the same
+    // way as `MonacoEditorView`.
+    final Color thumb =
+        colors.scrollbarSlider ??
+        colors.foreground.withValues(alpha: 0.32);
+    final Color thumbHover =
+        colors.scrollbarSliderHover ??
+        colors.foreground.withValues(alpha: 0.62);
+    final Color thumbActive =
+        thumbActiveColor ?? colors.scrollbarSliderActive ?? thumbHover;
     // 1:1: `ScrollbarArrow` arrows are `.scra` codicons that inherit the
     // editor's foreground (`--vscode-editor-foreground`), not the slider's
     // `scrollbarSlider.*` colour (see `EditorScrollbar.arrowColor`).
@@ -735,6 +761,7 @@ class _PaneScrollbars extends StatelessWidget {
               pageSize: scroll.viewportHeight,
               thumbColor: thumb,
               thumbHoverColor: thumbHover,
+              thumbActiveColor: thumbActive,
               arrowColor: arrow,
               onScrollTo: (double target) =>
                   scroll.setScrollPosition(top: target),
@@ -765,6 +792,7 @@ class _PaneScrollbars extends StatelessWidget {
               pageSize: scroll.viewportWidth,
               thumbColor: thumb,
               thumbHoverColor: thumbHover,
+              thumbActiveColor: thumbActive,
               arrowColor: arrow,
               onScrollTo: (double target) =>
                   scroll.setScrollPosition(left: target),

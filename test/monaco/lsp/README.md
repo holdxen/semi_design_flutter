@@ -7,7 +7,7 @@
 > WP8-B（LSP 核心：分帧/JSON-RPC/传输/生命周期/同步/诊断）见 §1–§5；
 > WP8-F（LSP → 现有 language provider 桥）见 §6。
 
-> **当前验证（2026-12-27，wave160 后）**：`flutter test test/monaco/lsp` **312 passed / 0 failed**（wave160 无 LSP 变更，仍 312；305 → +7 为 wave152 builtin host 注册接线，见 §7.7）；`flutter test test/monaco` **23068 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-27-monaco-tests-after-wave160.log`）；`test/monaco/audit_support/support_mapping_test.dart` **29 passed**（`LSP_CLIENT_MAPPING.json` stats `localTestFiles: 26` / `localTestCount: 312`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
+> **当前验证（2026-12-27，wave161 后）**：`flutter test test/monaco/lsp` **312 passed / 0 failed**（wave161 无 LSP 变更，仍 312；305 → +7 为 wave152 builtin host 注册接线，见 §7.7）；`flutter test test/monaco` **23076 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-27-monaco-tests-after-wave161.log`）；`test/monaco/audit_support/support_mapping_test.dart` **29 passed**（`LSP_CLIENT_MAPPING.json` stats `localTestFiles: 26` / `localTestCount: 312`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
 
 ## 1. 范围
 
@@ -335,11 +335,11 @@ flutter test test/monaco                             # 4100 passed, 118 skipped,
 
 2026-12-16 WP8-G 快照记录：`test/monaco` 全量运行中，`test/monaco/lsp` 全部通过；17 条失败位于 `test/monaco/diff/editor/editable_diff_editor_breadcrumbs_test.dart`（13 条）与 `test/monaco/controller/comment_upstream_test.dart`（4 条），不属于 `lsp/` 写范围，未在当次任务中修改。
 
-2026-12-27（wave160 后）复跑（当前基线）：
+2026-12-27（wave161 后）复跑（当前基线）：
 
 ```bash
-flutter test test/monaco/lsp                         # 312 passed / 0 failed（wave160 无 LSP 变更，仍 312）
-flutter test test/monaco                             # 23068 passed / 137 skipped / 0 failed
+flutter test test/monaco/lsp                         # 312 passed / 0 failed（wave161 无 LSP 变更，仍 312）
+flutter test test/monaco                             # 23076 passed / 137 skipped / 0 failed
 flutter test test/monaco/audit_support/support_mapping_test.dart
                                                      # 29 passed（LSP_CLIENT_MAPPING.json stats localTestFiles 26 / localTestCount 312）
 ```
@@ -413,3 +413,7 @@ wave159 的新增测试全部在 F-49 symbolsQuickAccess host reachability（`wo
 ### 7.12 wave160：LSP 无变更（当前基线仍 312）
 
 wave160 的新增测试在 F-49 残余（`workspace_symbol_upstream_test` +6、`workspace_symbols_quick_access_wiring_test` +1、`reference_peek_preview_syntax_integration_test` +3），均不在 `test/monaco/lsp` 下。行为说明：`#` 工作区符号查询改为上游 selector-less `WorkspaceSymbolProviderRegistry.all()`，`LspWorkspaceSymbolProvider` 无论以哪种语言的 selector 注册都会被问（与上游 ext host 一致）；`flutter test test/monaco/lsp` 仍 **312 passed / 0 failed**，`flutter test test/monaco` **23068 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-27-monaco-tests-after-wave160.log`）。
+
+### 7.13 wave161：LSP 无变更（当前基线仍 312）
+
+wave161 的新增测试在 F-13/CORE-11 diff modified pane 滚动条残余（`diff_scrollbar_modified_pane_test` 8，不在 `test/monaco/lsp` 下）。行为说明：diff 编辑器 modified/unified pane 的竖向滚动箭头强制关闭、拇指颜色改走主题 `scrollbarSlider.*`、modified 拖动色 `.slider.active` 覆盖（rgba(171,171,171,.4) / HC transparent），与 LSP 无关；`flutter test test/monaco/lsp` 仍 **312 passed / 0 failed**，`flutter test test/monaco` **23076 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-27-monaco-tests-after-wave161.log`）。
