@@ -648,6 +648,101 @@ void main() {
       },
     );
 
+    testWidgets(
+      'resolves button.background/foreground/hoverBackground/contrastBorder '
+      'from the theme colors',
+      (WidgetTester tester) async {
+        // `viewLines.css:34-46`: background button.background, color
+        // button.foreground, border contrastBorder, hover background
+        // button.hoverBackground.
+        final SemiCodeTheme theme = SemiCodeTheme.fromThemeColors(<String, int>{
+          ...SemiCodeTheme.vsDark.themeColors,
+          'button.background': 0xFF112233,
+          'button.foreground': 0xFF445566,
+          'button.hoverBackground': 0xFF778899,
+          'contrastBorder': 0xFFAABBCC,
+        });
+        final MonacoEditorController controller = _controller(
+          text: '$longLine\nshort',
+          stopRenderingLineAfter: 10,
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.ltr,
+              child: SizedBox(
+                width: 640,
+                height: 300,
+                child: SemiCodeEditor(controller: controller, theme: theme),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final BoxDecoration decoration = buttonDecoration(tester);
+        expect(decoration.color, const Color(0xFF112233));
+        final Border border = decoration.border! as Border;
+        expect(border.top.color, const Color(0xFFAABBCC));
+        expect(border.top.width, kOverflowingLineBorderWidth);
+        expect(
+          tester
+              .widget<Text>(
+                find.descendant(
+                  of: find.byKey(buttonKey),
+                  matching: find.byType(Text),
+                ),
+              )
+              .style!
+              .color,
+          const Color(0xFF445566),
+        );
+
+        final TestGesture mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(find.byKey(buttonKey)));
+        await tester.pump();
+        expect(buttonDecoration(tester).color, const Color(0xFF778899));
+      },
+    );
+
+    testWidgets('a missing contrastBorder falls back to currentColor '
+        '(the button foreground)', (WidgetTester tester) async {
+      // `.mtkoverflow { border-color: var(--vscode-contrastBorder) }`: an
+      // undefined variable resolves to CSS `currentColor` = the element's
+      // resolved `color` (button.foreground), not the editor foreground.
+      final SemiCodeTheme theme = SemiCodeTheme.fromThemeColors(<String, int>{
+        ...SemiCodeTheme.vsDark.themeColors,
+        'button.foreground': 0xFFCC0000,
+      });
+      expect(theme.colors.buttonBorder, isNull);
+      final MonacoEditorController controller = _controller(
+        text: '$longLine\nshort',
+        stopRenderingLineAfter: 10,
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.ltr,
+            child: SizedBox(
+              width: 640,
+              height: 300,
+              child: SemiCodeEditor(controller: controller, theme: theme),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final Border border = buttonDecoration(tester).border! as Border;
+      expect(border.top.color, const Color(0xFFCC0000));
+      expect(theme.colors.foreground, isNot(const Color(0xFFCC0000)));
+    });
+
     testWidgets('hover highlights + underlines and click expands the line', (
       WidgetTester tester,
     ) async {

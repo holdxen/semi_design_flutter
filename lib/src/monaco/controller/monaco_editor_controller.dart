@@ -1991,6 +1991,9 @@ class _MonacoEditorController implements MonacoEditorController {
       controller: this,
       service: () => _documentHighlightService,
       onDecorationsChanged: () => _emit(decorations: true),
+      // `model.uri.scheme` (`wordHighlighter.ts:621,528,763`): the port's
+      // controller gets its model URI from `documentUri`; `file` otherwise.
+      uriScheme: WordHighlighter.schemeOfDocumentUri(documentUri),
     );
     _defaultLinkedEditingRangeService = LinkedEditingRangeService();
     _linkedEditingRangeService =

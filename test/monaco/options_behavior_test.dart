@@ -107,7 +107,11 @@ void main() {
       final EditorLineNumberGutter gutterWidget = tester
           .widget<EditorLineNumberGutter>(find.byType(EditorLineNumberGutter));
       expect(view.showCurrentLine, line, reason: mode.name);
-      expect(gutterWidget.activeLineNumber != null, gutter, reason: mode.name);
+      // The active line-number colour is independent of
+      // `renderLineHighlight` (`lineNumbers.ts:195-197` always appends
+      // `active-line-number`; `currentLineHighlight.ts:184-189` gates only the
+      // margin background).
+      expect(gutterWidget.activeLineNumber, 1, reason: mode.name);
       expect(gutterWidget.showLineHighlight, gutter, reason: mode.name);
     }
 

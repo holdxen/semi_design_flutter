@@ -96,18 +96,28 @@ class EditorLineNumberGutter extends StatelessWidget {
   /// listens to the controller and re-derives its layout when zones change.
   final ViewZoneController? viewZoneController;
   final Color? lineNumberColor;
+
+  /// Upstream `LineNumbersOverlay._activeModelLineNumber`
+  /// (`lineNumbers.ts:73-86`): the primary cursor's model line, independent of
+  /// `renderLineHighlight`. `prepareRender` adds the `active-line-number`
+  /// class to this line in every rendered mode (`lineNumbers.ts:195-197`), so
+  /// its label is painted with [activeLineNumberColor] in `on`, `interval` and
+  /// `relative` alike (`lineNumbers.css:31-33`). `off` renders nothing
+  /// (`lineNumbers.ts:148-151`).
   final int? activeLineNumber;
   final Color? activeLineNumberColor;
 
-  /// `editorLineNumber.activeForeground` for the cursor line in `relative`
-  /// mode. Upstream `LineNumbersOverlay.prepareRender` adds the
-  /// `active-line-number` class to the cursor line in every mode; in `relative`
-  /// mode that is the `relative-current-line-number` span showing the real
-  /// line number. Null falls back to the normal line-number color.
+  /// Fallback `editorLineNumber.activeForeground` for the cursor line in
+  /// `relative` mode when [activeLineNumber] is not supplied (upstream wraps
+  /// that line's real number in `.relative-current-line-number` inside the
+  /// active `.line-numbers` div, `lineNumbers.ts:124-126,195-197`). Null falls
+  /// back to the normal line-number color.
   final Color? relativeCurrentLineColor;
 
   /// `renderLineHighlight: gutter | all` — paint the active line's margin
-  /// background and border behind the line number.
+  /// background and border behind the line number. Unlike the line-number
+  /// color this is independent of the active-line class and follows
+  /// `currentLineHighlight.ts:184-189` (`_shouldRenderInMargin`).
   final bool showLineHighlight;
 
   /// `editor.lineNumbers`; `relative`/`interval` need [cursorLine].
@@ -296,6 +306,12 @@ class EditorGutterPainter extends CustomPainter {
   /// manager/controller identity) still repaints the painter.
   final int? lineHeightsRevision;
   final int? zonesRevision;
+
+  /// Upstream `LineNumbersOverlay._activeModelLineNumber`
+  /// (`lineNumbers.ts:73-86`): the primary cursor's model line. The active
+  /// line-number colour follows it in every rendered mode, independent of
+  /// `renderLineHighlight` (`currentLineHighlight.ts:184-189` only controls
+  /// the margin background, not the `active-line-number` class).
   final int? activeLineNumber;
   final Color activeColor;
 
@@ -323,14 +339,26 @@ class EditorGutterPainter extends CustomPainter {
     finalModelLineNumber: document.getLineCount(),
   );
 
+  /// The model line whose number carries the active colour: the primary
+  /// cursor's line appended as `.active-line-number` by `prepareRender`
+  /// (`lineNumbers.ts:195-197`), falling back to [cursorLine] in `relative`
+  /// mode when the caller only supplies the cursor line. Upstream
+  /// `_activeModelLineNumber` is updated on every cursor move
+  /// (`lineNumbers.ts:78-80`), not gated on `renderLineHighlight`.
+  int? get _activeModelLineNumber => activeLineNumber ?? cursorLine;
+
   /// The color painted for [modelLineNumber] under the current mode/state.
   ///
   /// Upstream `.monaco-editor .line-numbers.active-line-number` uses
-  /// `editorLineNumber.activeForeground`; in `relative` mode the cursor line
-  /// (distance 0, showing the real line number) is that active line, while the
-  /// surrounding relative labels keep `editorLineNumber.foreground`.
+  /// `editorLineNumber.activeForeground` in every mode (`lineNumbers.css:31-33`):
+  /// `prepareRender` adds that class to the cursor line for `on`, `interval`
+  /// and `relative` (`lineNumbers.ts:195-197`), after `off` returns early
+  /// (`lineNumbers.ts:148-151`). In `relative` mode the active cursor line is
+  /// the one showing the real line number (`lineNumbers.ts:124-126`), while its
+  /// neighbours keep `editorLineNumber.foreground`.
   Color colorForModelLine(int modelLineNumber) {
-    if (activeLineNumber != null && modelLineNumber == activeLineNumber) {
+    final int? active = _activeModelLineNumber;
+    if (active != null && modelLineNumber == active) {
       return activeColor;
     }
     if (lineNumbersMode == MonacoLineNumbers.relative &&
@@ -362,9 +390,7 @@ class EditorGutterPainter extends CustomPainter {
       final double rowHeight = layout?.lineHeightFor(row) ?? metrics.lineHeight;
       if (vm != null) {
         final int modelLine = vm.getLine(row).modelLineNumber;
-        if (showLineHighlight &&
-            activeLineNumber != null &&
-            modelLine == activeLineNumber) {
+        if (showLineHighlight && modelLine == _activeModelLineNumber) {
           _paintHighlight(canvas, size, rowTop, rowHeight);
         }
         // Wrapped continuation rows do not repeat the line number.
@@ -372,7 +398,7 @@ class EditorGutterPainter extends CustomPainter {
           continue;
         }
         line = modelLine;
-      } else if (showLineHighlight && activeLineNumber == line) {
+      } else if (showLineHighlight && _activeModelLineNumber == line) {
         _paintHighlight(canvas, size, rowTop, rowHeight);
       }
       final String label = lineNumberLabel(

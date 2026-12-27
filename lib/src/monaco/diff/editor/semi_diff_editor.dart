@@ -101,6 +101,7 @@ import 'package:flutter/widgets.dart';
 import '../../controller/editor_options.dart'
     show MonacoEditorOptions, MonacoLineNumbers, MonacoWordWrap;
 import '../../controller/monaco_editor_controller.dart';
+import '../../controller/word_highlighter.dart';
 import '../../language/document_symbol.dart';
 import '../../language/language_features.dart';
 import '../../textbuffer/document.dart';
@@ -1183,6 +1184,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       );
       _ownsControllers = true;
     }
+    // Upstream `getOtherModelsToHighlight` inline case
+    // (`wordHighlighter.ts:634-655`) identifies a diff editor's modified model
+    // through `listDiffEditors()`; the port registers the modified controller
+    // while mounted so the word highlighter's inline-diff special case applies.
+    WordHighlighterRegistry.registerInlineDiffModified(_modifiedController!);
     _originalController!.addListener(_onControllerChanged);
     _modifiedController!.addListener(_onControllerChanged);
     // `commands.ts` `RevertHunkOrSelection` (`diffEditor.revert`): registered on
@@ -1214,6 +1220,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   }
 
   void _detachControllers() {
+    final MonacoEditorController? modified = _modifiedController;
+    if (modified != null) {
+      WordHighlighterRegistry.unregisterInlineDiffModified(modified);
+    }
     _modifiedController?.unregisterCommand(revertCommandId);
     _originalController?.unregisterCommand(exitCompareMoveCommandId);
     _modifiedController?.unregisterCommand(exitCompareMoveCommandId);

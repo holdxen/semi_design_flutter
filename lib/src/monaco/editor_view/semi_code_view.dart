@@ -886,6 +886,15 @@ class SemiCodeTheme {
         // when the theme does not override it; a TextMate-only theme carries no
         // button entry, so the palette uses the resolved foreground here.
         buttonForeground: fg,
+        // `button.background` / `button.hoverBackground` registry defaults by
+        // polarity (`platform/theme/common/colors/inputColors.ts:121-127` and
+        // the captured `theme-colors.json` for `vs` / `vs-dark`).
+        buttonBackground: isDark
+            ? const Color(0xFF0E639C)
+            : const Color(0xFF007ACC),
+        buttonHoverBackground: isDark
+            ? const Color(0xFF1177BB)
+            : const Color(0xFF0062A3),
       ),
     );
   }
@@ -949,12 +958,20 @@ class SemiCodeTheme {
         // (`MinimapOptions._getMinimapBackground`, minimap.ts:158-164).
         minimapBackground:
             fromKey('minimap.background') ?? fb?.minimapBackground,
-        // `.mtkoverflow` foreground (`button.foreground`, with the CSS
-        // undefined-variable fallback): resolved from the theme's own key, so a
-        // TextMate theme that overrides it wins; null falls back to the layer
-        // foreground.
+        // `.mtkoverflow` theme variables (`viewLines.css:34-46`), resolved from
+        // the theme's own keys so a theme that overrides them wins; null falls
+        // back through the fallback palette, then the caller's CSS
+        // undefined-variable fallback (editor background/foreground).
         buttonForeground:
             fromKey('button.foreground') ?? fb?.buttonForeground,
+        buttonBackground:
+            fromKey('button.background') ?? fb?.buttonBackground,
+        buttonHoverBackground:
+            fromKey('button.hoverBackground') ?? fb?.buttonHoverBackground,
+        // `.mtkoverflow { border-color: var(--vscode-contrastBorder) }`; only
+        // high-contrast themes define `contrastBorder`, other bases resolve
+        // null (CSS then falls back to `currentColor`).
+        buttonBorder: fromKey('contrastBorder') ?? fb?.buttonBorder,
       ),
     );
   }
@@ -1025,6 +1042,9 @@ class SemiCodeTheme {
       scrollbarSliderHover: Color(0xB3646464),
       scrollbarSliderActive: Color(0x99000000),
       minimapSlider: Color(0x33646464),
+      buttonForeground: Color(0xFFFFFFFF),
+      buttonBackground: Color(0xFF007ACC),
+      buttonHoverBackground: Color(0xFF0062A3),
     ),
   );
 
@@ -1051,6 +1071,9 @@ class SemiCodeTheme {
       scrollbarSliderHover: Color(0xB3646464),
       scrollbarSliderActive: Color(0x66BFBFBF),
       minimapSlider: Color(0x33797979),
+      buttonForeground: Color(0xFFFFFFFF),
+      buttonBackground: Color(0xFF0E639C),
+      buttonHoverBackground: Color(0xFF1177BB),
     ),
   );
 
@@ -1077,6 +1100,10 @@ class SemiCodeTheme {
       scrollbarSliderHover: Color(0xCC6FC3DF),
       scrollbarSliderActive: Color(0xFF6FC3DF),
       minimapSlider: Color(0x4D6FC3DF),
+      buttonForeground: Color(0xFFFFFFFF),
+      buttonBackground: Color(0xFF000000),
+      buttonHoverBackground: Color(0xFF000000),
+      buttonBorder: Color(0xFF6FC3DF),
     ),
   );
 
@@ -1097,6 +1124,10 @@ class SemiCodeTheme {
       scrollbarSliderHover: Color(0xCC0F4A85),
       scrollbarSliderActive: Color(0xFF0F4A85),
       minimapSlider: Color(0x330F4A85),
+      buttonForeground: Color(0xFFFFFFFF),
+      buttonBackground: Color(0xFF0F4A85),
+      buttonHoverBackground: Color(0xFF0F4A85),
+      buttonBorder: Color(0xFF0F4A85),
     ),
   );
 

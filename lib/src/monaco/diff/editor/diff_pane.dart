@@ -846,9 +846,12 @@ class DiffGutterPainter extends CustomPainter {
 
   /// The colour of the number painted for [lineNumber]: the inline deleted-code
   /// margin's numbers use `editorLineNumber.foreground`; the cursor line is
-  /// `editorLineNumber.activeForeground` in `relative` mode.
+  /// `editorLineNumber.activeForeground` in every rendered mode
+  /// (`.line-numbers.active-line-number`, `lineNumbers.css:31-33`;
+  /// `lineNumbers.ts:195-197`; `off` renders nothing,
+  /// `lineNumbers.ts:148-151`).
   Color colorForLineNumber(int lineNumber) {
-    if (lineNumbersMode == MonacoLineNumbers.relative &&
+    if (lineNumbersMode != MonacoLineNumbers.off &&
         cursorLine != null &&
         lineNumber == cursorLine) {
       return theme.lineNumberActiveForeground;

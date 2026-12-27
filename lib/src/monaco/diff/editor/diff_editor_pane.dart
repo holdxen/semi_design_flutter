@@ -1081,7 +1081,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                   ),
                   style: widget.textStyle.copyWith(
                     color:
-                        mode == MonacoLineNumbers.relative &&
+                        mode != MonacoLineNumbers.off &&
                             zone.zone.originalLineNumbers[i] == cursor
                         ? widget.theme.lineNumberActiveForeground
                         : widget.theme.lineNumberForeground,
@@ -3182,8 +3182,12 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
     );
   }
 
+  /// Upstream `LineNumbersOverlay.prepareRender` (`lineNumbers.ts:195-197`)
+  /// marks the cursor line with `.active-line-number` in every rendered mode
+  /// (`lineNumbers.css:31-33`: `editorLineNumber.activeForeground`); `off`
+  /// renders nothing (`lineNumbers.ts:148-151`).
   Color numberColorForOriginalLine(int originalLine) {
-    if (lineNumbersMode == MonacoLineNumbers.relative &&
+    if (lineNumbersMode != MonacoLineNumbers.off &&
         cursorLine != null &&
         originalLine == cursorLine) {
       return theme.lineNumberActiveForeground;
@@ -3340,10 +3344,12 @@ class DiffEditorGutterPainter extends CustomPainter {
 
   /// The colour of the number painted for [modelLineNumber]:
   /// `editorLineNumber.foreground`, and `editorLineNumber.activeForeground` on
-  /// the cursor line when `editor.lineNumbers` is `relative`
-  /// (`.line-numbers.active-line-number`, `lineNumbers.css`).
+  /// the cursor line in every rendered mode
+  /// (`.line-numbers.active-line-number`, `lineNumbers.css:31-33`;
+  /// `lineNumbers.ts:195-197` adds the class for `on`, `relative` and
+  /// `interval`, `off` renders nothing at `lineNumbers.ts:148-151`).
   Color numberColorForModelLine(int modelLineNumber) {
-    if (lineNumbersMode == MonacoLineNumbers.relative &&
+    if (lineNumbersMode != MonacoLineNumbers.off &&
         cursorLine != null &&
         modelLineNumber == cursorLine) {
       return theme.lineNumberActiveForeground;

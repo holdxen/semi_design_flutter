@@ -189,6 +189,7 @@ class MonacoEditorView extends StatefulWidget {
     this.dropIntoEditorEnabled = true,
     this.contentWidgetRegistry,
     this.allowOverflow = true,
+    this.styleOverflowSuffix = true,
   });
 
   final Document document;
@@ -623,6 +624,14 @@ class MonacoEditorView extends StatefulWidget {
   /// (`(this._actual.allowEditorOverflow || false) && allowOverflow`). Turn it
   /// off to keep every content widget inside the editor's bounds.
   final bool allowOverflow;
+
+  /// Whether the `Show more` suffix is painted as an upstream `.mtkoverflow`
+  /// box (`viewLines.css:34-46`: button background/foreground, 1px
+  /// `contrastBorder`, radius 2, padding 4, hover background + underline) from
+  /// [colors]. The editable `SemiCodeEditor` overlays its own interactive
+  /// button (`_InlineShowMoreButton`) and passes false so the inline suffix
+  /// stays a foreground-only span beneath that overlay.
+  final bool styleOverflowSuffix;
 
   /// Upstream scrollbar layout defaults (`scrollbar.verticalScrollbarSize`
   /// 14, `scrollbar.horizontalScrollbarSize` 12).
@@ -1768,6 +1777,114 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   // ---------------------------------------------------------------------------
   // Long lines helper (contrib/longLinesHelper)
   // ---------------------------------------------------------------------------
+
+  /// `.mtkoverflow` style resolved from the palette's button entries with the
+  /// CSS undefined-variable fallbacks (`viewLines.css:34-46`):
+  /// `button.background` → editor background, `button.foreground` → editor
+  /// foreground, `contrastBorder` → `currentColor` (button foreground),
+  /// `button.hoverBackground` → base background.
+  OverflowingLineStyle get _overflowingLineStyle {
+    final EditorLayerColors colors = widget.colors;
+    final Color background = colors.buttonBackground ?? colors.background;
+    final Color foreground = colors.buttonForeground ?? colors.foreground;
+    return OverflowingLineStyle(
+      background: background,
+      foreground: foreground,
+      border: colors.buttonBorder ?? foreground,
+      hoverBackground: colors.buttonHoverBackground ?? background,
+    );
+  }
+
+  /// Last local pointer position over the content while a mouse hover is in
+  /// flight, for recomputing the hovered `Show more` suffix on scroll/option
+  /// changes.
+  Offset? _overflowHoverLocalPosition;
+
+  /// Cached view row whose `Show more` suffix is hovered.
+  int? _overflowHoverRow;
+
+  /// The view row whose `.mtkoverflow` box is under [localPosition], or null.
+  ///
+  /// Mirrors `EditorViewport`'s suffix placement: only the last view row of a
+  /// truncated model line carries the suffix; the hover target is the whole
+  /// padded box (`.mtkoverflow { padding: 4px; border-width: 1px }`), like
+  /// CSS' hit box for the inline span.
+  int? _overflowHoverRowAt(Offset? localPosition) {
+    if (!widget.styleOverflowSuffix || localPosition == null) return null;
+    final int limit = _stopRenderingLineAfter;
+    if (limit < 0) return null;
+    final ViewModel? viewModel = widget.viewModel;
+    final int totalRows =
+        viewModel?.viewLineCount ?? widget.document.getLineCount();
+    if (totalRows <= 0) return null;
+    final ViewLayout layout = _currentLayout();
+    final double contentY = localPosition.dy + layout.scrollTop;
+    final ({
+      int? viewLine,
+      ResolvedViewZone? zone,
+      bool inPadding,
+      double top,
+      double height,
+    })
+    hit = layout.locateContentY(contentY);
+    if (hit.zone != null || hit.viewLine == null) return null;
+    final int row = hit.viewLine!;
+    final ViewLine? viewLine = viewModel?.getLine(row);
+    final String raw = viewLine?.content ?? widget.document.getLineContent(row);
+    final RenderedLineTruncation? truncation = truncateLineForRendering(
+      raw,
+      limit,
+    );
+    if (truncation == null) return null;
+    final int modelLine = viewLine?.modelLineNumber ?? row;
+    // A wrapped model line draws the suffix on its last row only.
+    final bool isLastRowOfModelLine =
+        viewModel == null ||
+        row >= viewModel.viewLineCount ||
+        viewModel.getLine(row + 1).modelLineNumber != modelLine;
+    if (!isLastRowOfModelLine) return null;
+    final double contentX = localPosition.dx + _scroll.scrollLeft;
+    const double boxInset =
+        kOverflowingLinePadding + kOverflowingLineBorderWidth;
+    double left;
+    double right;
+    final RenderEditorLine? rowObject = _rowRenderObjects[row];
+    if (rowObject != null && rowObject.hasSize) {
+      // The shaped row's column mapping includes the suffix span's CSS
+      // padding/border placeholders, so it is the exact box geometry.
+      final String rowText = rowObject.line.text;
+      final int suffixStart = rowText.length - truncation.suffix.length;
+      left = rowObject.localOffsetOfColumn(suffixStart + 1) - boxInset;
+      right = rowObject.localOffsetOfColumn(rowText.length + 1);
+    } else {
+      final int indent = viewLine?.indent ?? 0;
+      final int hintWidth = (viewLine?.startColumn ?? 1) == 1
+          ? _inlayWidthThrough(modelLine, raw.length + 1)
+          : 0;
+      final int prefixColumns =
+          indent +
+          hintWidth +
+          visualColumnForRawIndex(raw, truncation.limit, widget.tabSize);
+      // The box spans the prefix edge to the suffix end plus its trailing
+      // padding/border; the leading padding/border pushes the glyphs right.
+      left = prefixColumns * widget.metrics.charWidth;
+      right =
+          (prefixColumns + truncation.suffix.length) *
+              widget.metrics.charWidth +
+          2 * boxInset;
+    }
+    return contentX >= left && contentX < right ? row : null;
+  }
+
+  /// Tracks whether the pointer is over a truncated line's `Show more` suffix
+  /// (`viewLines.css:44-46` hover background; the port underlines it too).
+  void _updateOverflowHover(Offset? localPosition) {
+    _overflowHoverLocalPosition = localPosition;
+    final int? next = _overflowHoverRowAt(localPosition);
+    if (next != _overflowHoverRow && mounted) {
+      setState(() => _overflowHoverRow = next);
+    }
+  }
 
   /// 1:1: `LongLinesHelper`'s mousedown handler.
   ///
@@ -3725,6 +3842,16 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           }
         }
 
+        // `.mtkoverflow { cursor: pointer }` (`viewLines.css:42`) while the
+        // pointer is over a truncated row's `Show more` suffix. Recomputed
+        // each build so scrolling/option changes re-evaluate the hovered box;
+        // the state field is only written when the hovered row changes so a
+        // build that re-derives a stale row does not loop.
+        final int? overflowHoverRow = widget.styleOverflowSuffix
+            ? _overflowHoverRowAt(_overflowHoverLocalPosition)
+            : null;
+        _overflowHoverRow = overflowHoverRow;
+
         final Widget content = Listener(
           onPointerSignal: _handlePointerSignal,
           onPointerDown: (PointerDownEvent event) {
@@ -4112,6 +4239,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       overflowForeground:
                           widget.colors.buttonForeground?.value ??
                           widget.colors.foreground.value,
+                      overflowStyle: widget.styleOverflowSuffix
+                          ? _overflowingLineStyle
+                          : null,
+                      hoveredOverflowRow: overflowHoverRow,
                       layout: layout,
                       scrollOffset: Offset(
                         _scroll.scrollLeft,
@@ -4208,9 +4339,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         // trigger-active link, `default` for text edits); it overrides the
         // editor's text cursor, like the inline `style="cursor: ..."` upstream.
         final MouseCursor? inlayHoverCursor = _effectiveInlayHoverCursor;
+        final bool overflowHovered = overflowHoverRow != null;
         final Widget pointed = MouseRegion(
           cursor: _middleScrollSession != null
               ? SystemMouseCursors.allScroll
+              : overflowHovered
+              ? SystemMouseCursors.click
               : inlayHoverCursor ??
                     // `dnd.ts` swaps `mouseStyle` for `copy`/`default` during
                     // the drag itself, so the drag override wins while set.
@@ -4238,11 +4372,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 _inlayHintLocationAt(event.localPosition);
             widget.onHoverInlayHint?.call(inlayHit);
             _updateInlayHover(event.localPosition, inlayHit);
+            _updateOverflowHover(event.localPosition);
             widget.onHoverPosition?.call(_modelPositionAt(event.localPosition));
           },
           onExit: (_) {
             widget.onHoverInlayHint?.call(null);
             _updateInlayHover(null, null);
+            _updateOverflowHover(null);
             widget.onHoverPosition?.call(null);
           },
           child: content,

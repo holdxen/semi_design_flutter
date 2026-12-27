@@ -19,26 +19,57 @@
 //     toolbar's `shouldForwardArgs` / command arguments.
 //
 // Differences from upstream (deliberate, and reported by WP4-H):
-//   * There is no workbench `IMenuService`, `MenuId.EditorContent`, menu
-//     groups or extension-contributed menu items in this port. A host configures
-//     the toolbar with [FloatingMenuAction]s (or relies on the defaults wired
-//     in `SemiCodeEditor`); `when` / `enablement` are evaluated against the
-//     editor's `ContextKeyService`, matching how the menu service checks
-//     menu-item context keys;
-//   * action order is the configured order (upstream orders primary actions by
-//     menu group/order). The first visible action is the "primary" one, like
-//     upstream's `menuPrimaryActionIds[0]`;
+//   * There is no workbench `IMenuService`, `MenuId.EditorContent` or
+//     extension-contributed menu items in this port. A host configures the
+//     toolbar with [FloatingMenuAction]s (or relies on the defaults wired in
+//     `SemiCodeEditor`); that configured list is the port's menu contribution
+//     model. `when` / `enablement` are evaluated against the editor's
+//     `ContextKeyService`, matching how the menu service checks menu-item
+//     context keys;
+//   * menu groups and ordering follow upstream: [FloatingMenuAction.group] and
+//     [FloatingMenuAction.order] mirror `IMenuItem.group` / `IMenuItem.order`
+//     (`platform/actions/common/actions.ts:18-29`) and [resolveFloatingMenu]
+//     sorts like `MenuInfo.compareMenuItems`
+//     (`platform/actions/common/menuService.ts:349-391`: falsy group last,
+//     `'navigation'` first, lexical group order via `localeCompare`, then
+//     ascending `order || 0`). Equal orders keep the configured order instead
+//     of upstream's title `localeCompare` tie-break
+//     (`menuService.ts:386-397`) so hosts that set neither `group` nor `order`
+//     keep their configured order;
+//   * [ResolvedFloatingMenu.entries] carries the `Separator` that
+//     `fillInActions` inserts between primary groups when
+//     `useSeparatorsInPrimaryActions` is true
+//     (`platform/actions/browser/menuEntryActionViewItem.ts:129-151`;
+//     `floatingMenu.ts:139-142`), after `Separator.clean`
+//     (`platform/actions/browser/toolbar.ts:218`,
+//     `base/common/actions.ts:241-254`): never leading, trailing or
+//     consecutive. [ResolvedFloatingMenu.actions] excludes separators, and
+//     `hasActions` / `isSingleButton` / the primary highlight ignore them
+//     (`floatingMenu.ts:79-95`);
+//   * labels and tooltips follow `FloatingEditorToolbarWidget`'s
+//     `updateLabel` (`floatingMenu.ts:122-131`) and
+//     `MenuEntryActionViewItem.getTooltip`
+//     (`platform/actions/browser/menuEntryActionViewItem.ts:285-295`):
+//     `label (keybinding)` and `(tooltip || label) (keybinding)` via
+//     `IKeybindingService.appendKeybinding`
+//     (`platform/keybinding/common/abstractKeybindingService.ts:428-440`).
+//     `keybindingNotRenderedWithLabel: true` (`floatingMenu.ts:132`,
+//     `base/browser/ui/actionbar/actionViewItems.ts:325-330`) is modelled by
+//     rendering one combined text. Keybinding labels are derived from the Dart
+//     default keymap and `extraKeybindings` instead of
+//     `IKeybindingService.lookupKeybinding`; [FloatingMenuConfig.showKeybindings]
+//     and [FloatingMenuAction.showKeybinding] are port-only opt-outs that gate
+//     both the label and the tooltip append;
 //   * `SemiCodeEditor`'s default actions additionally require `editorTextFocus`
 //     so the toolbar is only present for the focused editor (upstream's
 //     overlay remains while the menu has actions, regardless of focus);
-//   * keybinding labels are derived from the Dart default keymap and
-//     `extraKeybindings` instead of `IKeybindingService.lookupKeybinding`;
 //   * upstream derives the icon class from the menu item icon
 //     (`MenuItemAction.class = icon && ThemeIcon.asClassName(item.icon)`);
 //     [FloatingMenuAction.codicon] carries that codicon reference and
-//     [ResolvedFloatingMenu] resolves it, but the widget half
-//     (`SemiCodeEditor._buildFloatingMenu`) still renders only
-//     `${label} (${keybinding})`, so icons are not painted yet;
+//     [ResolvedFloatingMenu] resolves it. An action with an icon is icon-only
+//     upstream (`options.label = !action.class && !action.item.icon`,
+//     `menuEntryActionViewItem.ts:194`); the port paints the codicon next to
+//     its text label and always keeps the label;
 //   * the port's default actions (`editor.action.formatDocument`,
 //     `editor.action.inspectTokens`, `editor.action.quickCommand`) have no
 //     upstream codicon: those editor actions register no `menuOpts.icon`
@@ -46,18 +77,23 @@
 //     workbench `MenuId.EditorContent` items that do have icons are different
 //     actions. Their `codicon` therefore stays null until upstream evidence
 //     exists for an icon;
-//   * `Separator` menu entries are not modelled; actions are always buttons.
+//   * styling is approximated: the widget draws its own `Container`s instead
+//     of a `MenuWorkbenchToolBar`, with 22px multi-action buttons and a
+//     1x16px separator (`base/browser/ui/actionbar/actionbar.css:89-97`)
+//     instead of upstream's explicit 26px overlay height.
 //
 // The widget half (positioning, click handling, styling) lives in
-// `SemiCodeEditor._buildFloatingMenu`; this file owns the configuration and
-// visibility rules so they can be tested without a widget. The only UI-layer
-// dependency is the codicon lookup (`Codicon.byName` / `Codicon.byCodepoint`)
-// used to resolve [FloatingMenuAction.codicon].
+// `SemiCodeEditor._buildFloatingMenu`; this file owns the configuration,
+// group/order resolution, separator insertion and label/tooltip composition so
+// they can be tested without a widget. The only UI-layer dependency is the
+// codicon lookup (`Codicon.byName` / `Codicon.byCodepoint`) used to resolve
+// [FloatingMenuAction.codicon].
 
 import 'package:flutter/widgets.dart' show IconData;
 
 import '../codicon/codicon.dart';
 import '../commands/context_key_service.dart';
+import '../commands/quick_access.dart' show localeCompare;
 
 /// One button in the floating editor toolbar.
 ///
@@ -73,6 +109,8 @@ class FloatingMenuAction {
     this.argument,
     this.when,
     this.enablement,
+    this.group,
+    this.order,
     this.keybindingLabel,
     this.showKeybinding = true,
     this.tooltip,
@@ -155,6 +193,24 @@ class FloatingMenuAction {
   /// `enablement`). Null means enabled.
   final String? enablement;
 
+  /// Menu group (`IMenuItem.group`, `platform/actions/common/actions.ts:26`).
+  ///
+  /// Upstream sorts groups like `MenuInfo.compareMenuItems`
+  /// (`platform/actions/common/menuService.ts:349-375`): falsy groups come
+  /// last, `'navigation'` comes first, other groups sort lexically with
+  /// `localeCompare`. Null/empty keeps the action in the falsy group.
+  final String? group;
+
+  /// Menu item order within its group (`IMenuItem.order`,
+  /// `platform/actions/common/actions.ts:27`).
+  ///
+  /// Upstream sorts ascending with `order || 0`
+  /// (`platform/actions/common/menuService.ts:377-384`); null behaves as 0.
+  /// Unlike upstream, equal orders keep the configured order rather than
+  /// sorting by command title (`menuService.ts:386-397`), so configured lists
+  /// without `group`/`order` keep their configured order.
+  final num? order;
+
   /// Explicit keybinding label; when null the widget derives one from the
   /// default keymap and `extraKeybindings`.
   final String? keybindingLabel;
@@ -216,6 +272,36 @@ class FloatingMenuAction {
       'FloatingMenuAction($id, "$label"${codicon == null ? '' : ', $codicon'})';
 }
 
+/// One entry of the resolved floating toolbar: either an action button or a
+/// separator between two primary menu groups.
+///
+/// Upstream `getActionBarActions(groups, () => true,
+/// useSeparatorsInPrimaryActions: true)` returns a mixed `IAction[]` containing
+/// `Separator` instances (`platform/actions/browser/menuEntryActionViewItem.ts:
+/// 129-151`). This type models those entries explicitly so separators can
+/// never be mistaken for actions.
+class FloatingMenuEntry {
+  const FloatingMenuEntry._(this.action, this.isSeparator);
+
+  /// An action button entry.
+  const FloatingMenuEntry.action(FloatingMenuAction action)
+    : this._(action, false);
+
+  /// A separator between two distinct primary menu groups.
+  const FloatingMenuEntry.separator() : this._(null, true);
+
+  /// The action for an action entry, or null for a separator.
+  final FloatingMenuAction? action;
+
+  /// Whether this entry is a separator (`vs.actions.separator`).
+  final bool isSeparator;
+
+  @override
+  String toString() => isSeparator
+      ? 'FloatingMenuEntry.separator()'
+      : 'FloatingMenuEntry.action($action)';
+}
+
 /// Visibility/availability result for a floating menu.
 ///
 /// Mirrors the parts of `FloatingEditorToolbarWidget` that are observable:
@@ -223,14 +309,46 @@ class FloatingMenuAction {
 /// visible action) and `menuPrimaryActionId` (the first visible action,
 /// highlighted with the primary button colours).
 class ResolvedFloatingMenu {
-  const ResolvedFloatingMenu({required this.actions, required this.primaryId});
+  const ResolvedFloatingMenu({required this.actions, required this.primaryId})
+    : _entries = null;
 
-  /// Visible actions, in configured order.
+  /// Constructs a menu with explicit [entries] (actions and separators).
+  ResolvedFloatingMenu.withEntries({
+    required this.actions,
+    required this.primaryId,
+    required List<FloatingMenuEntry> entries,
+  }) : _entries = List<FloatingMenuEntry>.unmodifiable(entries);
+
+  /// Visible actions, ordered like upstream's menu groups and orders.
+  ///
+  /// Separators are not actions: `hasActions`, `isSingleButton`, `primaryId`
+  /// and [isPrimary] ignore them (`floatingMenu.ts:79-95` filters
+  /// `Separator.ID` out of the list it measures).
   final List<FloatingMenuAction> actions;
 
   /// Id of the first visible action (upstream `menuPrimaryActionId`), or null
   /// when [actions] is empty.
   final String? primaryId;
+
+  final List<FloatingMenuEntry>? _entries;
+
+  /// Display entries: visible actions in upstream group/order, with a
+  /// separator between distinct primary groups when
+  /// [FloatingMenuConfig.useSeparatorsInPrimaryActions] is enabled.
+  ///
+  /// Never starts or ends with a separator and never contains two consecutive
+  /// separators (`Separator.clean`, `base/common/actions.ts:241-254`,
+  /// `platform/actions/browser/toolbar.ts:218`). When a [ResolvedFloatingMenu]
+  /// is constructed without entries, this derives one action entry per
+  /// visible action.
+  List<FloatingMenuEntry> get entries {
+    final List<FloatingMenuEntry>? explicit = _entries;
+    if (explicit != null) return explicit;
+    return List<FloatingMenuEntry>.unmodifiable(<FloatingMenuEntry>[
+      for (final FloatingMenuAction action in actions)
+        FloatingMenuEntry.action(action),
+    ]);
+  }
 
   /// The renderable codicon for [action] (upstream `MenuItemAction.class`), or
   /// `null` when the action has no icon or its icon does not resolve.
@@ -268,6 +386,7 @@ class FloatingMenuConfig {
     this.visible = true,
     this.visibleWhen,
     this.showKeybindings = true,
+    this.useSeparatorsInPrimaryActions = true,
   });
 
   /// Actions to show; null means "use the editor's default action list".
@@ -283,6 +402,15 @@ class FloatingMenuConfig {
   /// Whether keybinding labels are appended to action labels by default;
   /// per-action [FloatingMenuAction.showKeybinding] can still opt out.
   final bool showKeybindings;
+
+  /// Whether separators are rendered between distinct primary menu groups.
+  ///
+  /// 1:1: `toolbarOptions.useSeparatorsInPrimaryActions: true`
+  /// (`floatingMenu.ts:139-142`). Actions without [FloatingMenuAction.group]
+  /// all share the falsy group, so configs that never set `group` render no
+  /// separator (one group). Set to false to render a flat list like
+  /// `getActionBarActions(...).primary.filter(a => a.id !== Separator.ID)`.
+  final bool useSeparatorsInPrimaryActions;
 
   /// A config with no actions: the toolbar never renders.
   static const FloatingMenuConfig disabled = FloatingMenuConfig(
@@ -304,9 +432,27 @@ class FloatingMenuConfig {
 
 /// Filters and orders [actions] for the current [context].
 ///
-/// Upstream gets the primary actions from `getActionBarActions` and keeps the
-/// first one as `menuPrimaryActionId`; [actions] is already in display order,
-/// so the first available action is primary.
+/// Mirrors the upstream primary path:
+///   1. `IMenu.getActions()` filters menu items by `when`
+///      (`platform/actions/common/menuService.ts:338-343`) and sorts the
+///      surviving items with `MenuInfo.compareMenuItems`
+///      (`menuService.ts:349-391`);
+///   2. `groupMenuItems` groups adjacent items by `group || ''`
+///      (`menuService.ts:175-180`) and `createActionGroups` drops groups that
+///      have no actions (`menuService.ts:228-230`);
+///   3. `fillInActions` pushes a `Separator` before every group after the
+///      first when `useSeparatorsInPrimaryActions` is true
+///      (`platform/actions/browser/menuEntryActionViewItem.ts:129-151`; the
+///      floating toolbar passes `primaryGroup: () => true` so every group is
+///      primary, `floatingMenu.ts:139-142`), then `Separator.clean` removes
+///      leading/trailing/duplicate separators
+///      (`base/common/actions.ts:241-254`,
+///      `platform/actions/browser/toolbar.ts:218`).
+///
+/// Sorting within one group: ascending `order || 0`, ties keep the configured
+/// order (upstream breaks ties by title `localeCompare`,
+/// `menuService.ts:386-397`; the port's configured order is the stable
+/// deterministic analogue for actions without explicit orders).
 ///
 /// Action objects are passed through unchanged, including their
 /// [FloatingMenuAction.codicon] reference. Unknown codicon names/code points do
@@ -315,14 +461,106 @@ class FloatingMenuConfig {
 /// (upstream only loses the icon class, never the action).
 ResolvedFloatingMenu resolveFloatingMenu(
   Iterable<FloatingMenuAction> actions,
-  ContextKeyService context,
-) {
-  final List<FloatingMenuAction> visible = <FloatingMenuAction>[
-    for (final FloatingMenuAction action in actions)
-      if (action.isAvailable(context)) action,
+  ContextKeyService context, {
+  bool useSeparatorsInPrimaryActions = true,
+}) {
+  final List<({FloatingMenuAction action, int index})> visible =
+      <({FloatingMenuAction action, int index})>[
+        for (final (int index, FloatingMenuAction action) in actions.indexed)
+          if (action.isAvailable(context)) (action: action, index: index),
+      ];
+  // `compareMenuItems`: group order first, then `order || 0`; the original
+  // index is the stable tie-break (no title collation, see doc comment).
+  visible.sort((
+    ({FloatingMenuAction action, int index}) a,
+    ({FloatingMenuAction action, int index}) b,
+  ) {
+    final int byGroup = _compareFloatingMenuGroups(
+      a.action.group ?? '',
+      b.action.group ?? '',
+    );
+    if (byGroup != 0) return byGroup;
+    final num aOrder = a.action.order ?? 0;
+    final num bOrder = b.action.order ?? 0;
+    final int byOrder = aOrder.compareTo(bOrder);
+    if (byOrder != 0) return byOrder;
+    return a.index.compareTo(b.index);
+  });
+
+  final List<FloatingMenuAction> ordered = <FloatingMenuAction>[
+    for (final ({FloatingMenuAction action, int index}) entry in visible)
+      entry.action,
   ];
-  return ResolvedFloatingMenu(
-    actions: List<FloatingMenuAction>.unmodifiable(visible),
-    primaryId: visible.isEmpty ? null : visible.first.id,
+
+  // Adjacent grouping after sorting (`groupMenuItems`), separators before each
+  // group after the first (`fillInActions`). Empty groups cannot occur because
+  // only visible actions are grouped; `when`-hidden actions never leave an
+  // empty slot or separator behind.
+  final List<FloatingMenuEntry> entries = <FloatingMenuEntry>[];
+  String? previousGroup;
+  bool hasGroup = false;
+  for (final FloatingMenuAction action in ordered) {
+    final String group = action.group ?? '';
+    if (hasGroup && group != previousGroup) {
+      if (useSeparatorsInPrimaryActions) {
+        entries.add(const FloatingMenuEntry.separator());
+      }
+    }
+    entries.add(FloatingMenuEntry.action(action));
+    previousGroup = group;
+    hasGroup = true;
+  }
+
+  return ResolvedFloatingMenu.withEntries(
+    actions: List<FloatingMenuAction>.unmodifiable(ordered),
+    primaryId: ordered.isEmpty ? null : ordered.first.id,
+    entries: List<FloatingMenuEntry>.unmodifiable(entries),
   );
+}
+
+/// `MenuInfo.compareMenuItems` group comparison
+/// (`platform/actions/common/menuService.ts:349-375`):
+/// falsy group last, `'navigation'` first, otherwise `localeCompare`.
+int _compareFloatingMenuGroups(String a, String b) {
+  if (a == b) return 0;
+  if (a.isEmpty) return 1;
+  if (b.isEmpty) return -1;
+  if (a == 'navigation') return -1;
+  if (b == 'navigation') return 1;
+  return localeCompare(a, b);
+}
+
+/// Label rendered for [action] by `FloatingEditorToolbarWidget.updateLabel`
+/// (`contrib/floatingMenu/browser/floatingMenu.ts:122-131`):
+/// `label (keybinding)` when the keybinding label is non-empty, otherwise the
+/// bare label. The keybinding is never rendered as a separate span
+/// (`keybindingNotRenderedWithLabel: true`, `floatingMenu.ts:132`,
+/// `base/browser/ui/actionbar/actionViewItems.ts:325-330`).
+String floatingMenuActionLabel(
+  FloatingMenuAction action, {
+  String? keybindingLabel,
+}) {
+  if (keybindingLabel == null || keybindingLabel.isEmpty) return action.label;
+  return '${action.label} ($keybindingLabel)';
+}
+
+/// Tooltip rendered for [action] by `MenuEntryActionViewItem.getTooltip` +
+/// `IKeybindingService.appendKeybinding`
+/// (`platform/actions/browser/menuEntryActionViewItem.ts:285-295`,
+/// `platform/keybinding/common/abstractKeybindingService.ts:428-440`):
+/// `appendKeybinding(tooltip || label, commandId)` — `tooltip (keybinding)` or
+/// `label (keybinding)` when the keybinding label is non-empty, otherwise
+/// `tooltip || label`.
+String floatingMenuActionTooltip(
+  FloatingMenuAction action, {
+  String? keybindingLabel,
+}) {
+  final String? tooltip = action.tooltip;
+  // `this._commandAction.tooltip || this._commandAction.label` — an empty
+  // tooltip string is falsy in JS and falls back to the label.
+  final String base = tooltip != null && tooltip.isNotEmpty
+      ? tooltip
+      : action.label;
+  if (keybindingLabel == null || keybindingLabel.isEmpty) return base;
+  return '$base ($keybindingLabel)';
 }

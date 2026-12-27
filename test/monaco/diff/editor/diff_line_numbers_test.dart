@@ -376,8 +376,15 @@ void main() {
         tester,
         'modified',
       );
+      // Line 1 is the cursor line: `.line-numbers.active-line-number`
+      // (`lineNumbers.css:31-33`) uses `editorLineNumber.activeForeground`
+      // even in `on` mode; line 2 keeps `editorLineNumber.foreground`.
       expect(
         modifiedGutter.numberColorForModelLine(1),
+        const Color(0xFF445566),
+      );
+      expect(
+        modifiedGutter.numberColorForModelLine(2),
         const Color(0xFF112233),
       );
       // The inline deleted-code margin reads the same key.

@@ -54,6 +54,7 @@ import 'package:flutter/rendering.dart'
         SelectedContent;
 import 'package:flutter/widgets.dart';
 
+import '../../components/semi_gesture_detector.dart';
 import '../commands/command_catalog.dart';
 import '../commands/command_history.dart';
 import '../commands/command_match.dart';
@@ -1040,8 +1041,11 @@ class SemiCodeEditor extends StatefulWidget {
   /// Command); an explicit list replaces it, and [FloatingMenuConfig.disabled]
   /// hides the toolbar. Per-action `when` / `enablement` expressions are
   /// evaluated against the editor's context keys, and the toolbar re-evaluates
-  /// them on every rebuild. See `lib/src/monaco/controller/floating_menu.dart`
-  /// for the full list of differences from upstream's menu service.
+  /// them on every rebuild. Actions may set `group` / `order` to select the
+  /// upstream `MenuInfo.compareMenuItems` ordering, and distinct primary
+  /// groups are separated like `useSeparatorsInPrimaryActions: true`. See
+  /// `lib/src/monaco/controller/floating_menu.dart` for the full list of
+  /// differences from upstream's menu service.
   final FloatingMenuConfig floatingMenu;
 
   /// Optional hover service; results are shown in a small overlay (M7).
@@ -3067,10 +3071,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   final Set<EditorDecorationCollection> _decorationCollections =
       Set<EditorDecorationCollection>.identity();
 
-  /// lineDecorationsWidth (10) + folding controls (16).
-  static const double _lineNumberPadding = 26;
-  static const double _minGutterWidth = 40;
+  /// `editor.lineDecorationsWidth` default 10 (`editorOptions.ts:3451`) and
+  /// the folding controls column appended when `folding` is on and
+  /// `showFoldingControls !== 'never'` (`editorOptions.ts:3047-3053`).
+  /// Upstream `lineDecorationsWidth` is an explicit-exception option in this
+  /// port (only the default decoration column is reserved; the option itself
+  /// stays value-only).
+  static const double _defaultLineDecorationsWidth = 10;
+  static const double _foldingControlsWidth = 16;
   static const String _codeLensZoneIdPrefix = 'codeLens:';
+
+  /// Upstream `EditorLayoutInfoComputer` `lineDecorationsWidth`:
+  /// `options.get(EditorOption.lineDecorationsWidth)` (default 10,
+  /// `editorOptions.ts:3451`) plus 16 when `folding && showFoldingControls !==
+  /// 'never'` (`editorOptions.ts:3047-3053`). This is the part of
+  /// `contentLeft` after `lineNumbersWidth`
+  /// (`editorOptions.ts:3066-3069`), so the gutter width is `lineNumbersWidth
+  /// + lineDecorationsWidth`.
+  double _lineDecorationsWidth(MonacoEditorOptions options) =>
+      _defaultLineDecorationsWidth +
+      (options.folding &&
+              options.showFoldingControls != MonacoShowFoldingControls.never
+          ? _foldingControlsWidth
+          : 0);
 
   /// Custom row heights in use: the host's manager or one owned by this editor
   /// when only [SemiCodeEditor.lineHeightDecorations] was supplied.
@@ -7783,8 +7806,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _controller.messageController.closeMessage();
       }
       // Upstream `WordHighlighter` stops occurrence highlighting on
-      // `onDidBlurEditorWidget` and re-runs when text focus returns.
-      _controller.stopWordHighlighting();
+      // `onDidBlurEditorWidget` and re-runs when text focus returns
+      // (`wordHighlighter.ts:367-379`). `blur()` also clears the focused flag
+      // and the shared query this editor owns.
+      _controller.wordHighlighter.blur();
       // `SuggestDetailsOverlay` is an overlay widget inside the editor DOM
       // (`suggestWidgetDetails.ts:270-350`), so focusing the details pane
       // (`toggleDetailsFocus` -> `SuggestDetailsWidget.focus`,
@@ -7831,7 +7856,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         setState(() => _stickyFocusedIndex = null);
       }
     } else if (_hadFocus && mounted) {
-      unawaited(_controller.refreshWordHighlights());
+      // `onDidFocusEditorText` (`wordHighlighter.ts:308-317`): mark text focus
+      // and re-run (or reuse the shared query when the editor is not focused).
+      unawaited(_controller.wordHighlighter.focus());
       // 1:1: `findWidget.ts:235-243` (`onDidFocusEditorWidget`): while the find
       // widget is visible and the shared find clipboard is on, a focus return
       // reads `getGlobalBufferTerm()` into the search input when it differs.
@@ -26916,6 +26943,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///     through the editor's UI callback because it is not a controller
   ///     command.
   ///
+  /// None sets `group`, matching the `MenuId.EditorContent` contributions
+  /// upstream that omit it (for example `debugCommands.ts:994-999`,
+  /// `mcpCommands.ts:1167-1177`, `workspaces.contribution.ts:121-129`); they
+  /// all land in the falsy group, so the default toolbar renders no separator.
+  ///
   /// Unlike upstream's overlay, the default actions require `editorTextFocus`,
   /// so the toolbar hides while the editor is unfocused.
   List<FloatingMenuAction> _defaultFloatingMenuActions() {
@@ -26940,6 +26972,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         id: 'editor.action.inspectTokens',
         label: _commandTitle('editor.action.inspectTokens', '检查 Token'),
         when: 'editorTextFocus',
+        // Upstream `InspectTokens` (`inspectTokens.ts:76-84`) registers no
+        // command `tooltip`, so `MenuEntryActionViewItem.getTooltip`
+        // (`menuEntryActionViewItem.ts:285-295`) falls back to the label; the
+        // port keeps its existing alias tooltip ("Developer: Inspect Tokens",
+        // `standaloneStrings.ts:52`) and `floatingMenuActionTooltip` appends a
+        // keybinding when one exists.
         tooltip: 'Developer: Inspect Tokens',
       ),
     );
@@ -26948,7 +26986,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         id: MonacoQuickAccessCommands.quickCommand,
         label: _commandTitle(MonacoQuickAccessCommands.quickCommand, '显示并运行命令'),
         when: 'editorTextFocus',
-        tooltip: 'Command Palette (F1)',
+        // Upstream `GotoLineAction` (`standaloneCommandsQuickAccess.ts:52-65`)
+        // has no `tooltip`, so `MenuEntryActionViewItem.getTooltip`
+        // (`menuEntryActionViewItem.ts:285-295`) appends the keybinding to the
+        // label: "Command Palette (F1)". The port keeps the upstream label in
+        // `tooltip` and lets `floatingMenuActionTooltip` append the derived
+        // keybinding, instead of hard-coding the F1 suffix here.
+        tooltip: 'Command Palette',
         onInvoke: _openQuickCommand,
       ),
     );
@@ -26966,6 +27010,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _controller.executeCommand(action.id, action.argument);
   }
 
+  /// `IKeybindingService.lookupKeybinding(action.id)?.getLabel()`
+  /// (`floatingMenu.ts:123-124`), derived from the Dart default keymap and
+  /// `extraKeybindings` instead of the workbench keybinding service.
   String? _floatingMenuKeybinding(FloatingMenuAction action) =>
       monacoCommandKeybindingLabel(
         action.id,
@@ -26986,7 +27033,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///   * the first visible action is the primary one and uses the button
   ///     colours (`button.background` / `button.foreground`), like upstream's
   ///     `menuPrimaryActionId` highlight;
-  ///   * labels include the derived keybinding as `label (keybinding)`.
+  ///   * primary menu groups are separated by a vertical separator
+  ///     (`useSeparatorsInPrimaryActions: true`, `floatingMenu.ts:139-142`);
+  ///     separators never count as actions for `hasActions`/`isSingleButton`;
+  ///   * labels include the derived keybinding as `label (keybinding)` and
+  ///     tooltips use `appendKeybinding(tooltip || label)`.
   Widget _buildFloatingMenu() {
     final FloatingMenuConfig config = widget.floatingMenu;
     final ContextKeyService context = _keyContext();
@@ -26996,6 +27047,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final ResolvedFloatingMenu resolved = resolveFloatingMenu(
       configured,
       context,
+      useSeparatorsInPrimaryActions: config.useSeparatorsInPrimaryActions,
     );
     if (!resolved.hasActions) return const SizedBox.shrink();
 
@@ -27014,17 +27066,47 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       'button.foreground',
       fallback: const Color(0xFFFFFFFF),
     );
+    // `base/browser/ui/actionbar/actionbar.css:56-60` disabled text uses
+    // `--vscode-disabledForeground` and `:89-97` draws horizontal action-bar
+    // separators as a 1px x 16px block of the same colour with 4px horizontal
+    // margin.
+    final Color disabledForeground = _theme.color(
+      'disabledForeground',
+      fallback: foreground.withValues(alpha: 0.4),
+    );
 
-    final List<Widget> buttons = <Widget>[];
-    for (final FloatingMenuAction action in resolved.actions) {
+    final List<Widget> entries = <Widget>[];
+    int separatorIndex = 0;
+    for (final FloatingMenuEntry entry in resolved.entries) {
+      if (entry.isSeparator) {
+        // `Separator` inserted by `fillInActions` between primary menu groups
+        // (`platform/actions/browser/menuEntryActionViewItem.ts:129-151`,
+        // `floatingMenu.ts:139-142`). It is never an action and never counts
+        // for `hasActions` / `isSingleButton` / the primary highlight.
+        entries.add(
+          Container(
+            key: ValueKey<String>(
+              'monaco-floating-menu-separator-$separatorIndex',
+            ),
+            width: 1,
+            height: 16,
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            color: disabledForeground,
+          ),
+        );
+        separatorIndex++;
+        continue;
+      }
+      final FloatingMenuAction action = entry.action!;
       final bool primary = resolved.isPrimary(action);
       final bool enabled = action.isActionEnabled(context);
       final String? keybinding = config.showKeybindings && action.showKeybinding
           ? _floatingMenuKeybinding(action)
           : null;
-      final String label = keybinding != null && keybinding.isNotEmpty
-          ? '${action.label} ($keybinding)'
-          : action.label;
+      final String label = floatingMenuActionLabel(
+        action,
+        keybindingLabel: keybinding,
+      );
       // Upstream `MenuItemAction.class = icon && ThemeIcon.asClassName(icon)`
       // paints the menu item's icon inside the toolbar button; the port's
       // `ResolvedFloatingMenu` resolves it (`Codicon.byName` /
@@ -27034,16 +27116,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `ResolvedFloatingMenu.unresolvedCodiconIds`).
       final IconData? icon = resolved.codiconFor(action);
       final Color actionForeground = !enabled
-          ? foreground.withValues(alpha: 0.45)
+          ? disabledForeground
           : (primary ? primaryForeground : foreground);
-      buttons.add(
+      entries.add(
         MouseRegion(
           cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
           child: Semantics(
             button: true,
             enabled: enabled,
             label: label,
-            tooltip: action.tooltip ?? action.label,
+            // `MenuEntryActionViewItem.getTooltip`
+            // (`menuEntryActionViewItem.ts:285-295`) appends the keybinding to
+            // `tooltip || label`; the keybinding is not rendered as a separate
+            // span (`keybindingNotRenderedWithLabel: true`).
+            tooltip: floatingMenuActionTooltip(
+              action,
+              keybindingLabel: keybinding,
+            ),
             child: GestureDetector(
               key: ValueKey<String>('monaco-floating-menu-action-${action.id}'),
               behavior: HitTestBehavior.opaque,
@@ -27108,9 +27197,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final Widget row = Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        for (int i = 0; i < buttons.length; i++) ...<Widget>[
+        for (int i = 0; i < entries.length; i++) ...<Widget>[
           if (i > 0) const SizedBox(width: 4),
-          buttons[i],
+          entries[i],
         ],
       ],
     );
@@ -27413,27 +27502,30 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// theme variables (`viewLines.css`). `contrastBorder` falls back to
   /// `currentColor` (the button foreground) and `button.hoverBackground` to
   /// the base background, like CSS' undefined-variable handling.
-  OverflowingLineStyle _overflowingLineStyle() => OverflowingLineStyle(
-    background: _theme.color(
-      kOverflowingLineBackgroundColorKey,
-      fallback: _theme.colors.background,
-    ),
-    foreground: _theme.color(
-      kOverflowingLineForegroundColorKey,
-      fallback: _theme.colors.foreground,
-    ),
-    border: _theme.color(
-      kOverflowingLineBorderColorKey,
-      fallback: _theme.colors.foreground,
-    ),
-    hoverBackground: _theme.color(
-      kOverflowingLineHoverBackgroundColorKey,
-      fallback: _theme.color(
-        kOverflowingLineBackgroundColorKey,
-        fallback: _theme.colors.background,
-      ),
-    ),
-  );
+  OverflowingLineStyle _overflowingLineStyle() {
+    final Color background =
+        _theme.colorOrNull(kOverflowingLineBackgroundColorKey) ??
+        _theme.colors.buttonBackground ??
+        _theme.colors.background;
+    // CSS `currentColor` for `border-color: var(--vscode-contrastBorder)` is
+    // the element's resolved `color`, i.e. the button foreground.
+    final Color foreground =
+        _theme.colorOrNull(kOverflowingLineForegroundColorKey) ??
+        _theme.colors.buttonForeground ??
+        _theme.colors.foreground;
+    return OverflowingLineStyle(
+      background: background,
+      foreground: foreground,
+      border:
+          _theme.colorOrNull(kOverflowingLineBorderColorKey) ??
+          _theme.colors.buttonBorder ??
+          foreground,
+      hoverBackground:
+          _theme.colorOrNull(kOverflowingLineHoverBackgroundColorKey) ??
+          _theme.colors.buttonHoverBackground ??
+          background,
+    );
+  }
 
   /// Upstream `LongLinesHelper`: `updateOptions({stopRenderingLineAfter: -1})`,
   /// which re-renders the full line.
@@ -29040,7 +29132,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                     // (the old negative-width SizedBox is gone).
                     if (_options.lineNumbersEnabled)
                       SizedBox(
-                        width: gutterWidth - _lineNumberPadding,
+                        width: gutterWidth - _lineDecorationsWidth(_options),
                         child: Align(
                           alignment: Alignment.centerRight,
                           child: _stickyLineNumberLabel(displayLine).isEmpty
@@ -29055,7 +29147,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                         ),
                       ),
                     SizedBox(
-                      width: _lineNumberPadding,
+                      width: _lineDecorationsWidth(_options),
                       child: fold == null
                           ? null
                           : Align(
@@ -29299,12 +29391,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }) {
     final String content = doc.getLineContent(line);
     final int maxColumn = doc.getLineMaxColumn(line);
-    // The row always reserves the folding-icon slot (`_lineNumberPadding`);
-    // with `lineNumbers: 'off'` `_gutterWidth()` is 0 but the slot stays, so
-    // the text still starts after it.
+    // The row always reserves the folding-icon slot
+    // (`_lineDecorationsWidth`); with `lineNumbers: 'off'` `_gutterWidth()` is
+    // 0 but the slot stays, so the text still starts after it.
     final double textLeft =
         glyphWidth +
-        (_options.lineNumbersEnabled ? gutterWidth : _lineNumberPadding);
+        (_options.lineNumbersEnabled
+            ? gutterWidth
+            : _lineDecorationsWidth(_options));
     if (localX <= textLeft) return 1;
     // The sticky text follows horizontal scroll unless `scrollWithEditor` is
     // off, so map the pointer back into line-content x before hit-testing.
@@ -29437,26 +29531,35 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   double _gutterWidth() {
     final MonacoEditorOptions options = _options;
     // Upstream `EditorLayoutInfoComputer`: `lineNumbersWidth` stays 0 unless
-    // `renderType !== RenderLineNumbersType.Off`.
+    // `renderType !== RenderLineNumbersType.Off` (`editorOptions.ts:3035,
+    // 3055-3059`).
     if (!options.lineNumbersEnabled) return 0;
     final int digits = _controller.model.getLineCount().toString().length;
     // Upstream `EditorLayoutInfoComputer`:
-    // `digitCount = Math.max(lineNumbersDigitCount, lineNumbersMinChars)`.
+    // `digitCount = Math.max(lineNumbersDigitCount, lineNumbersMinChars)`
+    // (`editorOptions.ts:3036,3057`, `lineNumbersDigitCount =
+    // digitCount(model.getLineCount())`, `editorConfiguration.ts:190,223`).
     final int digitCount = digits < options.lineNumbersMinChars
         ? options.lineNumbersMinChars
         : digits;
     final ({String family, List<String> fallback}) resolved =
         resolveMonacoFontFamily(options.fontFamily);
-    final double effectiveFontSize =
-        options.fontSize * (1 + options.zoomLevel * 0.1);
+    // Effective fontSize of the editor font info (including the global
+    // `EditorZoom` multiplier, `fontInfo.ts:54`); the rows render with this
+    // same font description so the digit width matches `maxDigitWidth`.
+    final double effectiveFontSize = _metrics.fontSize;
     final double perDigit = measureDigitWidth(
       fontSize: effectiveFontSize,
       fontFamily: resolved.family,
       fontFamilyFallback: resolved.fallback.isEmpty ? null : resolved.fallback,
       letterSpacing: options.letterSpacing,
     );
-    final double width = digitCount * perDigit + _lineNumberPadding;
-    return width < _minGutterWidth ? _minGutterWidth : width;
+    // Upstream `lineNumbersWidth = Math.round(digitCount * maxDigitWidth)`
+    // (`editorOptions.ts:3058`); the gutter also carries the
+    // `lineDecorationsWidth` + folding decorations column
+    // (`editorOptions.ts:3047-3053, 3069`) but the port has no `40px` floor.
+    final double lineNumbersWidth = (digitCount * perDigit).roundToDouble();
+    return lineNumbersWidth + _lineDecorationsWidth(options);
   }
 
   /// 1:1: `EditorLayoutInfoComputer._computeMinimapLayout`'s width formula
@@ -30475,16 +30578,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   metrics: _metrics,
                   scroll: _scroll,
                   width: gutterWidth,
-                  padding: _lineNumberPadding,
+                  padding: _lineDecorationsWidth(options),
                   colors: _theme.colors,
                   textStyle: _textStyle,
                   viewModel: _viewModel,
                   lineHeights: _lineHeights,
                   viewZoneController: _mergedViewZones,
                   lineNumbersMode: options.lineNumbers,
-                  // Upstream `_lastCursorModelPosition` is the primary
-                  // selection's model position, independent of
-                  // `renderLineHighlight`.
+                  // Upstream `LineNumbersOverlay._activeModelLineNumber`
+                  // (`lineNumbers.ts:73-86`): the primary selection's model
+                  // line, updated on every cursor move regardless of
+                  // `renderLineHighlight`; `prepareRender` adds
+                  // `active-line-number` to it in every rendered mode
+                  // (`lineNumbers.ts:195-197`). `off` renders nothing
+                  // (`lineNumbers.ts:148-151`).
                   cursorLine: _controller.primarySelection
                       .getPosition()
                       .lineNumber,
@@ -30492,24 +30599,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                     'editorLineNumber.foreground',
                     fallback: _theme.colors.foreground.withValues(alpha: 0.55),
                   ),
-                  activeLineNumber:
-                      options.renderLineHighlight ==
-                              MonacoRenderLineHighlight.gutter ||
-                          options.renderLineHighlight ==
-                              MonacoRenderLineHighlight.all
-                      ? _controller.primarySelection.getPosition().lineNumber
-                      : null,
-                  activeLineNumberColor: _theme.color(
+                  activeLineNumber: _controller.primarySelection
+                      .getPosition()
+                      .lineNumber,
+                  // Missing `editorLineNumber.activeForeground` falls back to
+                  // the normal line-number colour in [EditorLineNumberGutter]
+                  // (`activeLineNumberColor ?? numberColor`), matching legacy
+                  // hand-built palettes.
+                  activeLineNumberColor: _theme.colorOrNull(
                     'editorLineNumber.activeForeground',
-                    fallback: _theme.colors.foreground,
                   ),
-                  // Upstream `.line-numbers.active-line-number`: in `relative`
-                  // mode the cursor line (distance 0) paints the real line
-                  // number with `editorLineNumber.activeForeground`, even when
-                  // `renderLineHighlight` does not include the gutter.
+                  // Upstream `.line-numbers.active-line-number` (`lineNumbers.css:31-33`):
+                  // the cursor line uses `editorLineNumber.activeForeground` in
+                  // `relative` mode too (the `relative-current-line-number`
+                  // span shows the real line number there, `lineNumbers.ts:124-126`).
                   relativeCurrentLineColor: _theme.colorOrNull(
                     'editorLineNumber.activeForeground',
                   ),
+                  // Upstream `currentLineHighlight.ts:184-189`
+                  // (`_shouldRenderInMargin`): the margin background follows
+                  // `renderLineHighlight` independently of the active-line
+                  // number class.
                   showLineHighlight:
                       options.renderLineHighlight ==
                           MonacoRenderLineHighlight.gutter ||
@@ -30746,6 +30856,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                           onPreviewKeyEvent:
                                               _handlePreviewKeyEvent,
                                           onMoveFocus: _moveFocus,
+                                          // The editable editor overlays the
+                                          // `.mtkoverflow` button itself
+                                          // (`_InlineShowMoreButton`); keep the
+                                          // inline suffix a plain foreground
+                                          // span underneath it.
+                                          styleOverflowSuffix: false,
                                         ),
                                       );
                                     },
@@ -31956,7 +32072,7 @@ class _InlineShowMoreButtonState extends State<_InlineShowMoreButton> {
       cursor: SystemMouseCursors.click,
       onEnter: (PointerEnterEvent _) => setState(() => _hovered = true),
       onExit: (PointerExitEvent _) => setState(() => _hovered = false),
-      child: GestureDetector(
+      child: SemiGestureDetector(
         key: ValueKey<String>('monaco-show-more-${widget.lineNumber}'),
         behavior: HitTestBehavior.opaque,
         onTap: widget.onExpand,

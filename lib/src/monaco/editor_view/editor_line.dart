@@ -36,14 +36,27 @@ class EditorLineSpanBox {
     required this.rect,
     required this.color,
     required this.borderRadius,
+    this.borderColor,
+    this.borderWidth = 0,
   });
 
   final Rect rect;
-  final Color color;
+
+  /// Background fill; null for a border-only box (a `.mtkoverflow` span whose
+  /// theme resolves `button.background` to transparent, for example).
+  final Color? color;
   final BorderRadius borderRadius;
 
+  /// CSS `border: <width> solid <color>` painted inside [rect]; null/0 when the
+  /// span sets no border (the inlay-hint chip has none, `.mtkoverflow` has a
+  /// 1px `contrastBorder`).
+  final Color? borderColor;
+  final double borderWidth;
+
   @override
-  String toString() => 'EditorLineSpanBox($rect, $color, $borderRadius)';
+  String toString() =>
+      'EditorLineSpanBox($rect, $color, $borderRadius, '
+      'border: ${borderWidth > 0 ? '$borderWidth $borderColor' : 'none'})';
 }
 
 /// Immutable description of one row.
@@ -104,6 +117,7 @@ class EditorLine {
           x.isBold != y.isBold ||
           x.paddingLeft != y.paddingLeft ||
           x.paddingRight != y.paddingRight ||
+          x.borderWidth != y.borderWidth ||
           !_sameList(x.fontFamilyFallback, y.fontFamilyFallback)) {
         return true;
       }
@@ -414,9 +428,16 @@ class RenderEditorLine extends RenderBox {
       final Color? boxColor = boxed && span.background != null
           ? Color(span.background!)
           : null;
-      final bool leading = span.paddingLeft > 0;
-      final bool trailing = span.paddingRight > 0;
-      if (leading) addPadding(span.paddingLeft, start);
+      final bool hasBorder =
+          boxed && span.borderWidth > 0 && span.borderColor != null;
+      final bool paintBox = boxColor != null || hasBorder;
+      // CSS content-box: the border sits outside the padding, so the placeholder
+      // advance from the outer box edge to the glyph is padding + border.
+      final double leadingInset = span.paddingLeft + span.borderWidth;
+      final double trailingInset = span.paddingRight + span.borderWidth;
+      final bool leading = leadingInset > 0;
+      final bool trailing = trailingInset > 0;
+      if (leading) addPadding(leadingInset, start);
       final int textParagraphStart = paragraphIndex;
       children.add(
         TextSpan(
@@ -425,8 +446,8 @@ class RenderEditorLine extends RenderBox {
         ),
       );
       paragraphIndex += end - start;
-      if (trailing) addPadding(span.paddingRight, end);
-      if (boxColor != null) {
+      if (trailing) addPadding(trailingInset, end);
+      if (paintBox) {
         boxes.add(
           _EditorLineBoxSpec(
             paragraphStart: textParagraphStart,
@@ -440,6 +461,10 @@ class RenderEditorLine extends RenderBox {
             topRightRadius: span.borderRadiusTopRight,
             bottomRightRadius: span.borderRadiusBottomRight,
             bottomLeftRadius: span.borderRadiusBottomLeft,
+            borderColor: span.borderWidth > 0 && span.borderColor != null
+                ? Color(span.borderColor!)
+                : null,
+            borderWidth: span.borderWidth > 0 ? span.borderWidth : 0,
           ),
         );
       }
@@ -585,10 +610,10 @@ class RenderEditorLine extends RenderBox {
       result.add(
         EditorLineSpanBox(
           rect: Rect.fromLTRB(
-            left - spec.paddingLeft,
-            top - spec.paddingTop,
-            right + spec.paddingRight,
-            bottom + spec.paddingBottom,
+            left - spec.paddingLeft - spec.borderWidth,
+            top - spec.paddingTop - spec.borderWidth,
+            right + spec.paddingRight + spec.borderWidth,
+            bottom + spec.paddingBottom + spec.borderWidth,
           ),
           color: spec.color,
           borderRadius: BorderRadius.only(
@@ -597,6 +622,8 @@ class RenderEditorLine extends RenderBox {
             bottomRight: Radius.circular(spec.bottomRightRadius),
             bottomLeft: Radius.circular(spec.bottomLeftRadius),
           ),
+          borderColor: spec.borderColor,
+          borderWidth: spec.borderWidth,
         ),
       );
     }
@@ -676,10 +703,22 @@ class RenderEditorLine extends RenderBox {
     // goes behind the glyphs, shift by the same row centring as the text.
     for (final EditorLineSpanBox box in _boxDecorations) {
       final Rect rect = box.rect.shift(Offset(offset.dx, dy));
-      canvas.drawRRect(
-        box.borderRadius.toRRect(rect),
-        Paint()..color = box.color,
-      );
+      final RRect rrect = box.borderRadius.toRRect(rect);
+      final Color? fill = box.color;
+      if (fill != null && fill.a > 0) {
+        canvas.drawRRect(rrect, Paint()..color = fill);
+      }
+      if (box.borderWidth > 0 && box.borderColor != null) {
+        // CSS `border` sits inside the span box: stroke the border centred at
+        // half its width inwards so it covers the outer `borderWidth` band.
+        canvas.drawRRect(
+          rrect.deflate(box.borderWidth / 2),
+          Paint()
+            ..color = box.borderColor!
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = box.borderWidth,
+        );
+      }
     }
     painter.paint(canvas, Offset(offset.dx, dy));
   }
@@ -790,12 +829,17 @@ class _EditorLineBoxSpec {
     required this.topRightRadius,
     required this.bottomRightRadius,
     required this.bottomLeftRadius,
+    this.borderColor,
+    this.borderWidth = 0,
   });
 
   /// Text-only paragraph range of the span (`TextSelection` for the glyph box).
   final int paragraphStart;
   final int paragraphEnd;
-  final Color color;
+
+  /// Background fill; null for a border-only box (a `.mtkoverflow` span whose
+  /// theme resolves `button.background` to transparent, or a border-only box).
+  final Color? color;
   final double paddingTop;
   final double paddingRight;
   final double paddingBottom;
@@ -804,6 +848,8 @@ class _EditorLineBoxSpec {
   final double topRightRadius;
   final double bottomRightRadius;
   final double bottomLeftRadius;
+  final Color? borderColor;
+  final double borderWidth;
 }
 
 /// Measures [text] in [style] with a one-line [TextPainter] — the Flutter

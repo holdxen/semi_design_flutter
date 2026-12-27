@@ -1402,7 +1402,7 @@
       "type": "integer",
       "default": 10000,
       "status": "implemented",
-      "note": "EditorViewport 支持行文本截断渲染并追加 Show more 后缀；点击截断内容区域会把选项置为 -1 并重绘（对应 Upstream longLinesHelper）；Show more 视觉样式仍为普通文本。",
+      "note": "EditorViewport/SemiCodeEditor 支持行文本截断渲染并追加 Show more 后缀；点击截断内容区域会把选项置为 -1 并重绘（对应 Upstream longLinesHelper）；wave162 补齐 `.mtkoverflow` 完整样式（viewLines.css:34-46）：theme `button.background/foreground/hoverBackground`/`contrastBorder`（缺失按 CSS currentColor 取按钮前景）、1px 圆角边框、padding 4/radius 2、hover 切 `button.hoverBackground` + 下划线 + pointer 光标（可编辑 `_InlineShowMoreButton` 与只读 `MonacoEditorView`/`EditorViewport` 的 span 盒都生效）。",
       "coveredBy": "test/monaco/editor_view/long_lines_helper_test.dart"
     },
     {

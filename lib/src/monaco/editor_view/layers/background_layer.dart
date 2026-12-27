@@ -136,6 +136,9 @@ class EditorLayerColors {
     this.minimapSlider,
     this.minimapBackground,
     this.buttonForeground,
+    this.buttonBackground,
+    this.buttonHoverBackground,
+    this.buttonBorder,
   });
 
   final ui.Color background;
@@ -169,6 +172,19 @@ class EditorLayerColors {
   /// undefined-variable fallback). The read-only view uses it for the
   /// `Show more` suffix span; null falls back to [foreground].
   final ui.Color? buttonForeground;
+
+  /// `.mtkoverflow` background (`button.background` with the CSS
+  /// undefined-variable fallback `editor.background`); null falls back to
+  /// [background].
+  final ui.Color? buttonBackground;
+
+  /// `.mtkoverflow:hover` background (`button.hoverBackground`); null falls
+  /// back to the resolved base button background.
+  final ui.Color? buttonHoverBackground;
+
+  /// `.mtkoverflow` border (`contrastBorder`); null falls back to `currentColor`
+  /// (the resolved button foreground), like CSS' undefined-variable handling.
+  final ui.Color? buttonBorder;
 }
 
 /// Convenience: the current line for a caret-only selection.

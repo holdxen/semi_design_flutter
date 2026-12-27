@@ -45,6 +45,8 @@ class EditorViewport extends StatefulWidget {
     required this.metrics,
     required this.textStyle,
     this.overflowForeground,
+    this.overflowStyle,
+    this.hoveredOverflowRow,
     this.scrollOffset = Offset.zero,
     this.overscanRows = 1,
     this.highlighter,
@@ -80,7 +82,20 @@ class EditorViewport extends StatefulWidget {
   /// `.mtkoverflow` foreground for the `Show more` suffix (`button.foreground`
   /// with the CSS undefined-variable fallback), or null for the plain text
   /// style colour (premultiplied ARGB like the other layer colours).
+  ///
+  /// Only used when [overflowStyle] is null (legacy foreground-only suffix).
   final int? overflowForeground;
+
+  /// `.mtkoverflow` paint style for the `Show more` suffix (`viewLines.css:34-46`):
+  /// button background/foreground, contrast border, 1px border, 2px radius,
+  /// 4px padding and the hover background/underline state. Null keeps the
+  /// suffix as a plain foreground-only span.
+  final OverflowingLineStyle? overflowStyle;
+
+  /// View-space row whose `Show more` suffix is hovered, or null. Upstream
+  /// `.mtkoverflow:hover { background-color: var(--vscode-button-hoverBackground) }`
+  /// (`viewLines.css:44-46`).
+  final int? hoveredOverflowRow;
 
   /// Optional syntax source. When null every row renders in [textStyle].
   ///
@@ -692,20 +707,52 @@ class _EditorViewportState extends State<EditorViewport> {
           row >= viewModel.viewLineCount ||
           viewModel.getLine(row + 1).modelLineNumber != modelLine;
       if (isLastRowOfModelLine) {
+        final int suffixStart = text.length;
         text = '$text${truncation.suffix}';
-        // `.mtkoverflow` styling (`longLinesHelper.dart`): the suffix is a
-        // button-coloured span — colours from the theme keys upstream uses
-        // (`button.background`/`foreground`, hover highlight + underline).
-        spans = <SyntaxSpan>[
-          ...spans,
-          SyntaxSpan(
-            start: text.length - truncation.suffix.length,
-            end: text.length,
-            foreground: widget.overflowForeground ??
-                widget.textStyle.color?.value ??
-                0xFF000000,
-          ),
-        ];
+        // `.mtkoverflow` styling (`viewLines.css:34-46`): background from
+        // `button.background` (fallback editor background), foreground from
+        // `button.foreground` (fallback editor foreground), border 1px
+        // `contrastBorder` (fallback `currentColor`), border-radius 2px,
+        // padding 4px, and the hover background/underline state.
+        final OverflowingLineStyle? overflowStyle = widget.overflowStyle;
+        if (overflowStyle != null) {
+          final bool hovered = widget.hoveredOverflowRow == row;
+          spans = <SyntaxSpan>[
+            ...spans,
+            SyntaxSpan(
+              start: suffixStart,
+              end: text.length,
+              foreground: overflowStyle.foreground.toARGB32(),
+              background: overflowStyle
+                  .backgroundFor(hovered: hovered)
+                  .toARGB32(),
+              fontStyle: hovered ? 4 : 0,
+              cursor: hovered ? 'pointer' : null,
+              paddingTop: kOverflowingLinePadding,
+              paddingRight: kOverflowingLinePadding,
+              paddingBottom: kOverflowingLinePadding,
+              paddingLeft: kOverflowingLinePadding,
+              borderRadiusTopLeft: kOverflowingLineBorderRadius,
+              borderRadiusTopRight: kOverflowingLineBorderRadius,
+              borderRadiusBottomRight: kOverflowingLineBorderRadius,
+              borderRadiusBottomLeft: kOverflowingLineBorderRadius,
+              borderColor: overflowStyle.border.toARGB32(),
+              borderWidth: kOverflowingLineBorderWidth,
+            ),
+          ];
+        } else {
+          spans = <SyntaxSpan>[
+            ...spans,
+            SyntaxSpan(
+              start: suffixStart,
+              end: text.length,
+              foreground:
+                  widget.overflowForeground ??
+                  widget.textStyle.color?.value ??
+                  0xFF000000,
+            ),
+          ];
+        }
       }
     }
     // In view space this is the row number; the gutter and hit-testing use
@@ -1115,7 +1162,9 @@ class _EditorViewportState extends State<EditorViewport> {
       final int start = span.start < cursor ? cursor : span.start;
       final int end = span.end > line.text.length ? line.text.length : span.end;
       if (end <= start) continue;
-      padding += span.paddingLeft + span.paddingRight;
+      // The CSS border sits outside the padding and adds to the shaped width
+      // (`.mtkoverflow` has 1px border + 4px padding on both sides).
+      padding += span.paddingLeft + span.paddingRight + 2 * span.borderWidth;
       cursor = end;
     }
     return padding;

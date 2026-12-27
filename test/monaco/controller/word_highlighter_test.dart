@@ -74,6 +74,9 @@ Iterable<Range> _ranges(MonacoEditorController controller) =>
     controller.wordHighlights.map((DocumentHighlight h) => h.range);
 
 void main() {
+  setUp(WordHighlighterRegistry.resetForTesting);
+  tearDown(WordHighlighterRegistry.resetForTesting);
+
   group('cursor word highlighting', () {
     test('highlights every occurrence of the word under the cursor', () async {
       final MonacoEditorController controller = _controller();

@@ -1,8 +1,8 @@
 # Monaco Editor 公开 API 与实现状态
 
-> 最后更新：2026-12-27（wave161 后复核；能力描述基线为 2026-12-16 M7/M8 自评，计数 2026-12-27 复核）
+> 最后更新：2026-12-28（wave162 后复核；能力描述基线为 2026-12-16 M7/M8 自评，计数 2026-12-28 复核）
 > 上游基线：VS Code `bfbf12b35b9`（1.148.0） / monaco-editor `85549d05`（0.57.0）
-> 当前验证（2026-12-27，wave161 后）：`flutter test test/monaco` **23076 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-27-monaco-tests-after-wave161.log`）；options 190 spec = 88 implemented / 19 partial / 83 explicitException；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
+> 当前验证（2026-12-28，wave162 后）：`flutter test test/monaco` **23141 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave162.log`）；options 190 spec = 88 implemented / 19 partial / 83 explicitException；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
 > 对拍状态见 `docs/monaco_parity/status.md`；旧 backlog 见 `docs/monaco_parity/gaps.md`；Phase 2 剩余差异与逐条状态见 `docs/monaco_upstream_remaining_diff.md` 与 `docs/monaco_parity/phase2_backlog.md`；选项矩阵见 `docs/monaco_parity/options_matrix.md`。
 
 ## 1. 导出入口
@@ -101,7 +101,11 @@ python3 tool/monaco_parity/build_options_reference.py # 重新生成 options.jso
 python3 tool/monaco_parity/gaps_report.py
 ```
 
-当前基线（2026-12-27，wave161 后）：`flutter test test/monaco` **23076 passed / 137 skipped**（跳过项为缺 TextMate 语料；`docs/porting_audit/runs/2026-12-27-monaco-tests-after-wave161.log`）；options 190 spec = 180 editor（82/17/81）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 88 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；LSP 312（wave161 无 LSP 变更）；CSS 7587（hover 918 / completion 5024）；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE；真实设备矩阵/IME 手测未执行（见发布检查清单）。
+- 长行 `Show more`（wave162，longLinesHelper）：`editor.stopRenderingLineAfter` 截断后缀 `.mtkoverflow` 完整样式——`button.background/foreground/hoverBackground` + `contrastBorder`（缺失按 CSS `currentColor` 取按钮前景）、1px 圆角边框、padding 4、radius 2；可编辑 `SemiCodeEditor` 与只读 `MonacoEditorView`/`EditorViewport` 都绘制 span 盒并在悬停时切 `button.hoverBackground` + 下划线 + pointer 光标（`SemiCodeTheme` 四个内置主题与 `fromThemeColors`/`fromColors` 补齐 button 主题键）。
+- 词高亮（wave162，wordHighlighter）：新增 `WordHighlighter.sharedQuery`（`WordHighlighterQuery`：model/selection/controller/word/wordRange/modelUriScheme）共享静态 query——有焦点编辑器发布 query，无焦点同模型编辑器复用 owner 的 model/selection；`WordHighlighter.blur()/focus()` 对应 `onDidBlurEditorWidget`/`onDidFocusEditorText`；`singleFile` 的 `_stopAll(preservedModel)` 保留 query 模型装饰；notebook-cell（`uriScheme == vscode-notebook-cell`，`MonacoEditorController` 由 `documentUri` 推导）只与其它 notebook cell 同步；`SemiDiffEditor` 挂载时 `WordHighlighterRegistry.registerInlineDiffModified` 把 modified 模型纳入 multi-document provider。
+- 浮动菜单（wave162，floatingMenu）：`FloatingMenuAction.group`/`.order` 按 `MenuInfo.compareMenuItems` 排序（falsy 组最后、`navigation` 最前、`localeCompare` 组序、`order || 0` 升序），`ResolvedFloatingMenu.entries` 含相邻 primary 组间的 `Separator`（`Separator.clean` 语义，widget 1×16 `disabledForeground` 分隔符、不计入动作数/单按钮判定），`floatingMenuActionLabel`/`floatingMenuActionTooltip` 组合 `label (keybinding)` 与 `(tooltip || label) (keybinding)`。
+- 行号（wave162，gotoLine/lineNumbers）：`active-line-number` 游标行色在 `on`/`relative`/`interval` 全部生效且与 `renderLineHighlight` 解耦（`renderLineHighlight` 仅控制行背景高亮）；gutter 宽度按上游 `round(max(位数, lineNumbersMinChars) * maxDigitWidth) + lineDecorationsWidth(10 + folding && showFoldingControls != never ? 16 : 0)`，去掉 40px 下限与 +26 padding；`EditorGutterPainter` 用 `activeLineNumber ?? cursorLine`。
+当前基线（2026-12-28，wave162 后）：`flutter test test/monaco` **23141 passed / 137 skipped**（跳过项为缺 TextMate 语料；`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave162.log`）；options 190 spec = 180 editor（82/17/81）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 88 implemented / 19 partial / 83 explicitException（180 editor key 默认值 0 diff）；LSP 312（wave162 无 LSP 变更）；CSS 7587（hover 918 / completion 5024）；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE；真实设备矩阵/IME 手测未执行（见发布检查清单）。
 2026-12-16 快照（历史）：全仓 `flutter test` 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；`flutter analyze` 0 errors/0 warnings；180 个上游 editor option key 默认值 0 diff。
 
 ## 9. 显式例外（摘要）

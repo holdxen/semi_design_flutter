@@ -74,6 +74,8 @@ class SyntaxSpan {
     this.borderRadiusTopRight = 0,
     this.borderRadiusBottomRight = 0,
     this.borderRadiusBottomLeft = 0,
+    this.borderColor,
+    this.borderWidth = 0,
   });
 
   final int start;
@@ -135,8 +137,15 @@ class SyntaxSpan {
   final double borderRadiusBottomRight;
   final double borderRadiusBottomLeft;
 
+  /// CSS `border: <width> solid <color>`, painted as a rounded outline inside
+  /// the span box. Upstream `.mtkoverflow` sets `border-width: 1px;
+  /// border-style: solid; border-color: var(--vscode-contrastBorder)`
+  /// (`viewLines.css:37-39`); null means no border.
+  final int? borderColor;
+  final double borderWidth;
+
   /// Whether this span asks for a CSS padding/border-radius box
-  /// (`editor.inlayHints.padding`).
+  /// (`editor.inlayHints.padding`, `.mtkoverflow`).
   bool get hasPaddingBox =>
       paddingTop != 0 ||
       paddingRight != 0 ||
@@ -145,7 +154,8 @@ class SyntaxSpan {
       borderRadiusTopLeft != 0 ||
       borderRadiusTopRight != 0 ||
       borderRadiusBottomRight != 0 ||
-      borderRadiusBottomLeft != 0;
+      borderRadiusBottomLeft != 0 ||
+      borderWidth > 0;
 
   /// Returns a copy with the same styling and new [start]/[end] offsets.
   ///
@@ -172,6 +182,8 @@ class SyntaxSpan {
     borderRadiusTopRight: borderRadiusTopRight,
     borderRadiusBottomRight: borderRadiusBottomRight,
     borderRadiusBottomLeft: borderRadiusBottomLeft,
+    borderColor: borderColor,
+    borderWidth: borderWidth,
   );
 
   /// Returns a copy with a different [foreground] and the same styling.
@@ -195,6 +207,8 @@ class SyntaxSpan {
     borderRadiusTopRight: borderRadiusTopRight,
     borderRadiusBottomRight: borderRadiusBottomRight,
     borderRadiusBottomLeft: borderRadiusBottomLeft,
+    borderColor: borderColor,
+    borderWidth: borderWidth,
   );
 
   /// Returns a copy with the token colour fields replaced and every CSS-facing
@@ -228,6 +242,8 @@ class SyntaxSpan {
     borderRadiusTopRight: borderRadiusTopRight,
     borderRadiusBottomRight: borderRadiusBottomRight,
     borderRadiusBottomLeft: borderRadiusBottomLeft,
+    borderColor: borderColor,
+    borderWidth: borderWidth,
   );
 
   /// Whether [other] has the same styling (everything but the offsets), i.e.
@@ -249,7 +265,9 @@ class SyntaxSpan {
       borderRadiusTopLeft == other.borderRadiusTopLeft &&
       borderRadiusTopRight == other.borderRadiusTopRight &&
       borderRadiusBottomRight == other.borderRadiusBottomRight &&
-      borderRadiusBottomLeft == other.borderRadiusBottomLeft;
+      borderRadiusBottomLeft == other.borderRadiusBottomLeft &&
+      borderColor == other.borderColor &&
+      borderWidth == other.borderWidth;
 
   @override
   bool operator ==(Object other) =>
@@ -279,6 +297,8 @@ class SyntaxSpan {
     borderRadiusTopRight,
     borderRadiusBottomRight,
     borderRadiusBottomLeft,
+    borderColor,
+    borderWidth,
   ]);
 
   @override
