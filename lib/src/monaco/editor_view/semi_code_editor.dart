@@ -2182,11 +2182,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   String _suggestInsertMode = 'insert';
   int _suggestRequest = 0;
   String _suggestBaseValue = '';
+
   /// The position of the suggest request that produced [_suggestList]
   /// (upstream `item.position` in `ISelectedSuggestion`). Used on accept to
   /// shift additional edits on the same line by the columns typed since the
   /// request (`suggestController.ts:354-369`).
   Position? _suggestRequestPosition;
+
   /// Upstream `CompletionModel.clipboardText` (`suggestModel.ts:600-602,
   /// 674-682`): the clipboard snapshot read asynchronously when the current
   /// suggestion list contains a snippet template that references
@@ -2249,8 +2251,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// vs `WORKSPACE`).
   String _suggestMemoryScope() {
     final Object? suggest = _options.optionValue('suggest');
-    final Object? share =
-        suggest is Map<String, Object?> ? suggest['shareSuggestSelections'] : false;
+    final Object? share = suggest is Map<String, Object?>
+        ? suggest['shareSuggestSelections']
+        : false;
     return share == true ? 'profile:' : 'workspace:';
   }
 
@@ -2263,6 +2266,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   SignatureHelpTriggerKind? _pendingSignatureKind;
   String? _pendingSignatureTriggerCharacter;
   SnippetSession? _snippetSession;
+
   /// Caller-order main replacement ranges for a multi-cursor snippet
   /// completion accepted through the `applyEdits` additions batch. The batch
   /// merges fragments in document order, so the active placeholder
@@ -2272,6 +2276,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// move, like upstream's `snippets[idx]` array order
   /// (`snippetSession.ts:577-580`). Null for every other snippet session.
   List<({int start, int end})>? _snippetCallerOrderRanges;
+
   /// The controller-owned snippet session last observed (a new identity means
   /// `editor.action.insertSnippet` started/replaced its session).
   SnippetSession? _observedControllerSnippetSession;
@@ -2293,8 +2298,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `treeElementCanCollapse`, `treeElementCanExpand`, plus
   /// `referenceSearchVisible`). Merged into [_buildKeyContext] so the upstream
   /// peek `when` clauses resolve against the focused tree row.
-  Map<String, Object?> _referencePeekContextKeys =
-      const <String, Object?>{};
+  Map<String, Object?> _referencePeekContextKeys = const <String, Object?>{};
 
   /// `SymbolNavigationService` (`symbolNavigation.ts`): owns the `hasSymbols`
   /// context key, the status message and the goto-mode multi-location result
@@ -2637,12 +2641,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   final TextEditingController _quickAccessController = TextEditingController();
   final FocusNode _quickAccessFocus = FocusNode();
   final ScrollController _quickAccessScrollController = ScrollController();
+
   /// Focus owner of the modal error report; the palette filter keeps its own
   /// node so the dialog can be dismissed (`Escape`/`Enter`/OK) without
   /// closing the picker.
   final FocusNode _quickAccessErrorDialogFocus = FocusNode();
   int _quickAccessIndex = 0;
   String? _quickAccessError;
+
   /// Modal error shown for a command that rejected (`dialogService.error` in
   /// upstream `toCommandPick.accept`); `null` when nothing failed.
   ({String message, String? detail})? _quickAccessErrorDialog;
@@ -2992,6 +2998,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   int? _stickyIndentationScopesVersion;
   String? _stickyIndentationScopesLanguageId;
   int? _stickyIndentationScopesTabSize;
+
   /// `languageConfiguration.foldingRules` (`offSide` / `markers`) and
   /// `editor.foldingMaximumRegions` the cached indentation scopes were computed
   /// with. Part of the scope-cache key; [_onLanguageConfigurationChanged] also
@@ -3656,12 +3663,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         // `controller.toggleWidget(range, references, false)` directly
         // (`goToCommands.ts:853`), so it always peeks (even for one reference)
         // and shows the `Loading...` placeholder before the model resolves.
-        unawaited(
-          _openReferencesPeek(
-            forcePeek: true,
-            showLoading: true,
-          ),
-        );
+        unawaited(_openReferencesPeek(forcePeek: true, showLoading: true));
         return true;
       // `editor.action.peekLocations` (`goToCommands.ts`): the peek variant of
       // `goToLocations`. Both take `(uri, position, locations, multiple)`; the
@@ -5948,8 +5950,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _scheduleMinimapSectionHeaderDetection(Duration.zero);
       _attachMarkerNavigationHooks();
       _attachFindHighlightHook();
-    _attachCursorRevealHook();
-    _attachWordHighlighterHooks();
+      _attachCursorRevealHook();
+      _attachWordHighlighterHooks();
       _registerViewCommands();
       unawaited(_controller.refreshWordHighlights());
       _lastSelections = _controller.selections;
@@ -6295,10 +6297,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _applyConfiguredCommandHistoryLength();
   }
 
-  bool _sameFoldingRegions(
-    List<FoldingRegion>? a,
-    List<FoldingRegion>? b,
-  ) {
+  bool _sameFoldingRegions(List<FoldingRegion>? a, List<FoldingRegion>? b) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
     if (a.length != b.length) return false;
@@ -6452,7 +6451,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// process-wide [SemiCodeEditor.defaultHistoryStorage].
   HistoryStorage _resolveHistoryStorage() {
     final String? Function(String key)? load = widget.onHistoryLoad;
-    final void Function(String key, String value)? store = widget.onHistoryStore;
+    final void Function(String key, String value)? store =
+        widget.onHistoryStore;
     if (load == null && store == null) {
       return SemiCodeEditor.defaultHistoryStorage;
     }
@@ -7251,12 +7251,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// Resolved `editorBracketPairGuide.*` / `editorBracketHighlight.*` palette
   /// for the current theme (`indentGuides.ts:268-345`).
-  BracketGuideColorPalette get _bracketGuidePalette => resolveBracketGuidePalette(
-    _theme.themeColors,
-    isDark: _theme.colors.background.computeLuminance() < 0.5,
-    isHighContrast:
-        widget.theme == null && MonacoThemes.currentTheme.isHighContrast,
-  );
+  BracketGuideColorPalette get _bracketGuidePalette =>
+      resolveBracketGuidePalette(
+        _theme.themeColors,
+        isDark: _theme.colors.background.computeLuminance() < 0.5,
+        isHighContrast:
+            widget.theme == null && MonacoThemes.currentTheme.isHighContrast,
+      );
 
   /// Memoised `scanBracketPairs` for the current document/language/tokenizer.
   ///
@@ -7488,8 +7489,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final int startLine = row.modelLineNumber;
       // A wrapped head can be visible through its continuation rows even when
       // its first row scrolled out; key on the model line, not the flag.
-      if (!collapsedHeads.contains(startLine) ||
-          !drawnHeads.add(startLine)) {
+      if (!collapsedHeads.contains(startLine) || !drawnHeads.add(startLine)) {
         continue;
       }
       int lastRow = viewLine;
@@ -7626,10 +7626,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       'monaco-fold-toggle-${fold.startLine}',
                     ),
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => _toggleFold(
-                      fold,
-                      recursive: _isStickyShiftHeld,
-                    ),
+                    onTap: () =>
+                        _toggleFold(fold, recursive: _isStickyShiftHeld),
                     child: Semantics(
                       container: true,
                       button: true,
@@ -9062,9 +9060,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _controller.languageConfiguration;
     if (configuration == null) return match;
     String charAt(Position position) {
-      final String line = _controller.model.getLineContent(
-        position.lineNumber,
-      );
+      final String line = _controller.model.getLineContent(position.lineNumber);
       if (position.column < 1 || position.column > line.length) return '';
       return line.substring(position.column - 1, position.column);
     }
@@ -9917,6 +9913,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       seed = _readFindClipboard();
       if (seed.isNotEmpty && _findRegex) seed = escapeRegExpCharacters(seed);
     }
+
     // `FindController._start` (`editor.find.autoFindInSelection`): the option
     // ORs its own scope update into `opts.updateSearchScope`.
     final bool autoScope = autoFindInSelectionUpdatesScope(
@@ -10496,9 +10493,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// standalone port does not have: `breadcrumbs.toggle` (workbench breadcrumbs
   /// control) and the test-coverage toolbar toggle (`testing.browser`). They
   /// are not part of the editor contribution and are not offered here.
-  List<
-    ({String label, bool enabled, bool checked, VoidCallback onTap})
-  >
+  List<({String label, bool enabled, bool checked, VoidCallback onTap})>
   _stickyContextMenuItems() =>
       <({String label, bool enabled, bool checked, VoidCallback onTap})>[
         (
@@ -10514,9 +10509,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Runs the sticky menu item at [index] and closes the menu, mirroring
   /// `MenuItemAction.run` -> the menu hides after the command runs.
   void _runStickyContextMenuItem(int index) {
-    final List<
-      ({String label, bool enabled, bool checked, VoidCallback onTap})
-    >
+    final List<({String label, bool enabled, bool checked, VoidCallback onTap})>
     items = _stickyContextMenuItems();
     if (index < 0 || index >= items.length || !items[index].enabled) return;
     final VoidCallback onTap = items[index].onTap;
@@ -10528,9 +10521,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// owns the keys while its menu is displayed): Escape hides, Up/Down move the
   /// selection, Enter runs the active item.
   KeyEventResult _handleStickyContextMenuKey(KeyEvent event) {
-    final List<
-      ({String label, bool enabled, bool checked, VoidCallback onTap})
-    >
+    final List<({String label, bool enabled, bool checked, VoidCallback onTap})>
     items = _stickyContextMenuItems();
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       _closeStickyScrollContextMenu();
@@ -10585,9 +10576,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         canRequestFocus: item.enabled,
         focusColor: focusColor.withValues(alpha: 0.25),
         hoverColor: fg.withValues(alpha: 0.08),
-        onTap: item.enabled
-            ? () => _runStickyContextMenuItem(index)
-            : null,
+        onTap: item.enabled ? () => _runStickyContextMenuItem(index) : null,
         child: Container(
           height: 28,
           color: active ? _menuSelectedBackground : null,
@@ -10632,9 +10621,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   Widget _buildStickyContextMenu() {
-    final List<
-      ({String label, bool enabled, bool checked, VoidCallback onTap})
-    >
+    final List<({String label, bool enabled, bool checked, VoidCallback onTap})>
     items = _stickyContextMenuItems();
     return Material(
       color: _menuBackground,
@@ -10683,11 +10670,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       0,
       math.max(0, viewportHeight - naturalHeight),
     );
-    return Positioned(
-      left: left,
-      top: top,
-      child: _buildStickyContextMenu(),
-    );
+    return Positioned(left: left, top: top, child: _buildStickyContextMenu());
   }
 
   List<({String label, String? shortcut, bool enabled, VoidCallback onTap})>
@@ -12089,8 +12072,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   return;
                 }
                 _quickAccessHostDialogOpen = false;
-                if (!_quickAccessVisible ||
-                    _quickAccessErrorDialog != null) {
+                if (!_quickAccessVisible || _quickAccessErrorDialog != null) {
                   return;
                 }
                 WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -12397,11 +12379,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// [SemiCodeEditor.suggestCommands] (then the extraOptions switch), and
   /// matches upstream's `false` default: supplying ids without enabling the
   /// switch adds no "commonly used" group. An empty set behaves like absent.
-  Set<String>? get _quickAccessSuggestedCommandIds => resolveSuggestedCommandIds(
-    productIds: widget.suggestedCommandIds,
-    widgetGate: widget.suggestCommands,
-    configuredGate: _suggestCommandsOptionValue,
-  );
+  Set<String>? get _quickAccessSuggestedCommandIds =>
+      resolveSuggestedCommandIds(
+        productIds: widget.suggestedCommandIds,
+        widgetGate: widget.suggestCommands,
+        configuredGate: _suggestCommandsOptionValue,
+      );
 
   /// Rows of the command provider (including upstream's group separators).
   List<MonacoCommandQuickPick> _quickAccessCommandPicks() {
@@ -12662,8 +12645,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // Upstream surfaces an error for a command that disappeared or is
       // blocked; keep the palette open and explain instead of closing with no
       // feedback.
-      final String inlineError =
-          '无法执行命令：${descriptor.title}（${descriptor.id}）';
+      final String inlineError = '无法执行命令：${descriptor.title}（${descriptor.id}）';
       setState(() {
         _quickAccessError = inlineError;
       });
@@ -13410,14 +13392,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             // for an image contributes the alt text).
             semanticLabel: image.alt.isEmpty ? null : image.alt,
             fit: BoxFit.contain,
-            errorBuilder: (BuildContext context, Object error, StackTrace? stackTrace) =>
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text(
-                    image.alt.isEmpty ? image.src : image.alt,
-                    style: textStyle,
-                  ),
-                ),
+            errorBuilder:
+                (BuildContext context, Object error, StackTrace? stackTrace) =>
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        image.alt.isEmpty ? image.src : image.alt,
+                        style: textStyle,
+                      ),
+                    ),
           ),
         ),
     ];
@@ -14181,7 +14164,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                         placeholder: '查找',
                         keys: const HistoryInputBoxKeys(
                           field: ValueKey<String>('monaco-find-search'),
-                          historyButton: ValueKey<String>('monaco-find-history'),
+                          historyButton: ValueKey<String>(
+                            'monaco-find-history',
+                          ),
                           dropdown: ValueKey<String>(
                             'monaco-find-history-dropdown',
                           ),
@@ -14216,7 +14201,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   _findButton(
                     _findReplaceVisible ? '▾' : '▸',
                     () {
-                      setState(() => _findReplaceVisible = !_findReplaceVisible);
+                      setState(
+                        () => _findReplaceVisible = !_findReplaceVisible,
+                      );
                       // `isReplaceRevealed` follows the replace row exactly like
                       // upstream's `state.change({ isReplaceRevealed }, …)`.
                       _mirrorFindState();
@@ -14285,7 +14272,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                             dropdown: ValueKey<String>(
                               'monaco-find-replace-history-dropdown',
                             ),
-                            entryKeyPrefix: 'monaco-find-replace-history-entry-',
+                            entryKeyPrefix:
+                                'monaco-find-replace-history-entry-',
                           ),
                           palette: historyPalette,
                           historyButtonLabel: '替换历史',
@@ -15626,9 +15614,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     _controller.setSelections(<Selection>[
-      Selection.collapsed(
-        Position(range.startLineNumber, range.startColumn),
-      ),
+      Selection.collapsed(Position(range.startLineNumber, range.startColumn)),
     ]);
     revealRange(
       collapsed,
@@ -15667,18 +15653,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }) {
     if (locations.isEmpty) return null;
     final String documentUri = _documentUri;
-    return ReferencesModel(
-      <ReferenceLocation>[
-        for (final MonacoLocation location in locations)
-          ReferenceLocation(
-            uri: location.uri == null || location.uri!.isEmpty
-                ? documentUri
-                : location.uri!,
-            range: location.range,
-          ),
-      ],
-      title,
-    );
+    return ReferencesModel(<ReferenceLocation>[
+      for (final MonacoLocation location in locations)
+        ReferenceLocation(
+          uri: location.uri == null || location.uri!.isEmpty
+              ? documentUri
+              : location.uri!,
+          range: location.range,
+        ),
+    ], title);
   }
 
   /// `ReferencesController.toggleWidget` on the target editor after the
@@ -15898,10 +15881,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// opener: [onOpenLocationToSide], else [onOpenLocation]. With neither hook,
   /// a same-document reference is revealed in place; a foreign location cannot
   /// be opened and the command reports that it did nothing.
-  bool _openReferencePeek(
-    OneReference reference, {
-    required bool sideBySide,
-  }) {
+  bool _openReferencePeek(OneReference reference, {required bool sideBySide}) {
     final MonacoLocation target = _monacoLocationForReference(reference.link);
     if (!sideBySide) {
       _closeReferencesPeek();
@@ -15986,21 +15966,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // model handed to `SymbolNavigationService.put`, so its editor-change
     // coverage scan matches the active model's uri; the original link still
     // drives the in-editor vs host-open decision below.
-    final ReferencesModel model = ReferencesModel(
-      <ReferenceLocation>[
-        for (final ReferenceLocation link in links)
-          if (link.uri.isEmpty)
-            ReferenceLocation(
-              uri: _documentUri,
-              range: link.range,
-              originSelectionRange: link.originSelectionRange,
-              targetSelectionRange: link.targetSelectionRange,
-            )
-          else
-            link,
-      ],
-      _controller.documentBaseName,
-    );
+    final ReferencesModel model = ReferencesModel(<ReferenceLocation>[
+      for (final ReferenceLocation link in links)
+        if (link.uri.isEmpty)
+          ReferenceLocation(
+            uri: _documentUri,
+            range: link.range,
+            originSelectionRange: link.originSelectionRange,
+            targetSelectionRange: link.targetSelectionRange,
+          )
+        else
+          link,
+    ], _controller.documentBaseName);
     final OneReference? first = model.firstReference();
     if (first == null) {
       model.dispose();
@@ -17278,9 +17255,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         // (`snippetController2.ts:309-314`), discarding added cursors.
         _endSnippetSession(snippet);
         if (_controller.selections.length > 1) {
-          _controller.setSelections(<Selection>[
-            _controller.primarySelection,
-          ]);
+          _controller.setSelections(<Selection>[_controller.primarySelection]);
         }
         return KeyEventResult.handled;
       }
@@ -17311,7 +17286,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             : _quickAccessKeyResolver.resolve(escapeChord, _keyContext());
         if (escapeCommand == null ||
             escapeCommand == 'leaveEditorMessage' ||
-            escapeCommand == MonacoViewCommands.gotoNextSymbolFromResultCancel) {
+            escapeCommand ==
+                MonacoViewCommands.gotoNextSymbolFromResultCancel) {
           if (_runViewCommand(
             MonacoViewCommands.gotoNextSymbolFromResultCancel,
             null,
@@ -19773,8 +19749,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // (`inlineCompletions.test.ts` "Does not trigger automatically if
     // disabled").
     if (!_options.inlineSuggest.enabled) return;
-    if (_options.inlineSuggest.suppressInSnippetMode &&
-        _inSnippetMode) {
+    if (_options.inlineSuggest.suppressInSnippetMode && _inSnippetMode) {
       return;
     }
     final Selection selection = _controller.primarySelection;
@@ -19802,8 +19777,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final InlineCompletionService? service = widget.inlineCompletionService;
     if (service == null || _controller.readOnly) return;
     if (!_options.inlineSuggest.enabled) return;
-    if (_options.inlineSuggest.suppressInSnippetMode &&
-        _inSnippetMode) {
+    if (_options.inlineSuggest.suppressInSnippetMode && _inSnippetMode) {
       return;
     }
     final Selection selection = _controller.primarySelection;
@@ -20841,8 +20815,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     // `suggest.snippetsPreventQuickSuggestions` (`_doTriggerQuickSuggest`).
-    if (_options.suggest.snippetsPreventQuickSuggestions &&
-        _inSnippetMode) {
+    if (_options.suggest.snippetsPreventQuickSuggestions && _inSnippetMode) {
       _releaseTypingHeldSuggestCapturer();
       return;
     }
@@ -21999,7 +21972,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             range.startLineNumber,
             range.startColumn + columnDelta,
             range.endLineNumber,
-            spansMultipleLines ? range.endColumn : range.endColumn + columnDelta,
+            spansMultipleLines
+                ? range.endColumn
+                : range.endColumn + columnDelta,
           );
         }
         additions.add((
@@ -22027,8 +22002,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         int offset,
       ) {
         int delta = 0;
-        for (final ({MonacoTextEdit edit, int start, int end, int order})
-            entry
+        for (final ({MonacoTextEdit edit, int start, int end, int order}) entry
             in ops) {
           if (offset < entry.start) break;
           if (offset >= entry.end) {
@@ -22060,9 +22034,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 primaryEnd: endOffset,
                 caretOffset: caretOffset,
               )
-            : <({int start, int end})>[
-                (start: startOffset, end: endOffset),
-              ];
+            : <({int start, int end})>[(start: startOffset, end: endOffset)];
         Range rangeOf(int start, int end) => Range(
           _controller.model.getPositionAt(start).lineNumber,
           _controller.model.getPositionAt(start).column,
@@ -22114,10 +22086,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                         ));
             mainEdits.add(
               SnippetEdit(
-                range: rangeOf(
-                  mainRanges[i].start,
-                  mainRanges[i].end,
-                ),
+                range: rangeOf(mainRanges[i].start, mainRanges[i].end),
                 template: perSelectionTemplate,
                 keepWhitespace: !adjustIndentation,
               ),
@@ -22194,8 +22163,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 // even when the edit range covers the typed prefix. The
                 // additions keep their escaped-text edit contexts.
                 (SnippetVariableContext context) {
-                  final SnippetVariableContext effective =
-                      context.index == 0
+                  final SnippetVariableContext effective = context.index == 0
                       ? SnippetVariableContext(
                           controller: context.controller,
                           index: 0,
@@ -22235,7 +22203,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       end: mainRanges[i].end,
                       order: i,
                     ),
-                  for (final ({MonacoTextEdit edit, int start, int end, int order})
+                  for (final ({
+                        MonacoTextEdit edit,
+                        int start,
+                        int end,
+                        int order,
+                      })
                       entry
                       in additions)
                     (
@@ -22254,8 +22227,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 });
             final List<Selection> selections = _controller.selections;
             if (selections.length == sortedOps.length) {
-              final List<Selection?> mainSelections =
-                  List<Selection?>.filled(mainCount, null);
+              final List<Selection?> mainSelections = List<Selection?>.filled(
+                mainCount,
+                null,
+              );
               for (int i = 0; i < sortedOps.length; i++) {
                 final int order = sortedOps[i].order;
                 if (order < mainCount) {
@@ -22265,30 +22240,32 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               if (mainSelections.every(
                 (Selection? selection) => selection != null,
               )) {
-                _controller.setSelections(
-                  mainSelections.cast<Selection>(),
-                );
+                _controller.setSelections(mainSelections.cast<Selection>());
               }
             }
           } else {
             final List<({int start, int order})> starts =
                 <({int start, int order})>[
                   for (final ({
-                    MonacoTextEdit edit,
-                    int start,
-                    int end,
-                    int order,
-                  })
+                        MonacoTextEdit edit,
+                        int start,
+                        int end,
+                        int order,
+                      })
                       entry
                       in additions)
                     (start: entry.start, order: entry.order),
                   (start: startOffset, order: additions.length),
-                ]..sort((({int start, int order}) a, ({int start, int order}) b) {
+                ]..sort((
+                  ({int start, int order}) a,
+                  ({int start, int order}) b,
+                ) {
                   final int byStart = a.start.compareTo(b.start);
                   return byStart != 0 ? byStart : a.order.compareTo(b.order);
                 });
             final int mainIndex = starts.indexWhere(
-              (({int start, int order}) entry) => entry.order == additions.length,
+              (({int start, int order}) entry) =>
+                  entry.order == additions.length,
             );
             final List<Selection> selections = _controller.selections;
             if (mainIndex >= 0 && mainIndex < selections.length) {
@@ -22301,11 +22278,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           // one `OneSnippet` per caller selection (`snippets[idx]`), so the
           // primary cursor stays first even when it is not the left-most one
           // (`snippetSession.ts:532-534,577`). Restore that caller order.
-          final List<Selection> reordered =
-              _reorderSnippetSelectionsByCaller(
-                _controller.selections,
-                mainRanges,
-              );
+          final List<Selection> reordered = _reorderSnippetSelectionsByCaller(
+            _controller.selections,
+            mainRanges,
+          );
           if (!Selection.selectionsArrEqual(
             reordered,
             _controller.selections,
@@ -22373,9 +22349,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             start = selectionStart;
             end = selectionEnd;
           }
-          mainRanges.add(
-            (start: start, end: end, order: additions.length + i),
-          );
+          mainRanges.add((start: start, end: end, order: additions.length + i));
         }
         // Upstream escapes plain insert text and applies `adjustWhitespace`
         // unless KeepWhitespace (`suggestController.ts:436-450`), using the
@@ -22396,8 +22370,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         final List<({MonacoTextEdit edit, int start, int end, int order})> ops =
             <({MonacoTextEdit edit, int start, int end, int order})>[
               ...additions,
-              for (final ({int start, int end, int order}) main
-                  in mainRanges)
+              for (final ({int start, int end, int order}) main in mainRanges)
                 (
                   edit: MonacoTextEdit(
                     range: Range(
@@ -22423,8 +22396,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         // to positions for `resultingSelections`.
         final StringBuffer buffer = StringBuffer();
         int cursor = 0;
-        for (final ({MonacoTextEdit edit, int start, int end, int order})
-            entry
+        for (final ({MonacoTextEdit edit, int start, int end, int order}) entry
             in ops) {
           buffer.write(oldValue.substring(cursor, entry.start));
           buffer.write(entry.edit.newText);
@@ -22447,16 +22419,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
         final List<Selection> resulting = <Selection>[
           for (final ({int start, int end, int order}) main in mainRanges)
-            Selection.collapsed(
-              positionInPreview(mapOldOffset(ops, main.end)),
-            ),
+            Selection.collapsed(positionInPreview(mapOldOffset(ops, main.end))),
         ];
         _suppressSuggest = true;
         try {
-          _controller.applyInlineCompletionEdits(
-            <MonacoTextEdit>[for (final entry in ops) entry.edit],
-            resultingSelections: resulting,
-          );
+          _controller.applyInlineCompletionEdits(<MonacoTextEdit>[
+            for (final entry in ops) entry.edit,
+          ], resultingSelections: resulting);
         } finally {
           _suppressSuggest = false;
         }
@@ -22482,13 +22451,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           // per caller index (the start seam sees the replacement range as
           // its selection) and the pre-insert selection count (it counts the
           // selections, which is also the upstream `count` here).
-          final List<({int start, int end})> mainRanges =
-              _snippetAcceptRanges(
-                selections: acceptSelections,
-                primaryStart: startOffset,
-                primaryEnd: endOffset,
-                caretOffset: caretOffset,
-              );
+          final List<({int start, int end})> mainRanges = _snippetAcceptRanges(
+            selections: acceptSelections,
+            primaryStart: startOffset,
+            primaryEnd: endOffset,
+            caretOffset: caretOffset,
+          );
           _controller.setSelections(<Selection>[
             for (final ({int start, int end}) range in mainRanges)
               Selection(
@@ -22863,8 +22831,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// can resolve the item again (`suggest.ts:143-146`).
   void _cancelPendingAcceptedResolves() {
     if (_suggestAcceptedResolveTokens.isEmpty) return;
-    final Set<CancellationTokenSource> pending =
-        _suggestAcceptedResolveTokens.toSet();
+    final Set<CancellationTokenSource> pending = _suggestAcceptedResolveTokens
+        .toSet();
     for (final _SuggestItemResolution state
         in _suggestResolutions.values.toSet()) {
       final CancellationTokenSource? cts = state.tokenSource;
@@ -24298,7 +24266,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// resolve fills in its documentation/detail.
   bool _suggestionCanResolve(CompletionItem item) =>
       (widget.completionService?.canResolveCompletionItem(item) ?? false) ||
-      (item.documentation?.isNotEmpty ?? false) || item.detail != item.label;
+      (item.documentation?.isNotEmpty ?? false) ||
+      item.detail != item.label;
 
   /// `canExpandCompletionItem` (`suggestWidgetDetails.ts:23-25`):
   /// `Boolean(completion.documentation || (completion.detail &&
@@ -24712,8 +24681,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // (`hoverAccessibleViews.ts` `getAccessibleContent` → `innerText` includes
     // the alt). The port renders images as separate `Image.network` rows, so
     // their alt text is not in [innerText]; append it here.
-    final List<({String alt, String src})> images =
-        _hoverImagesFor(parts[index].contents);
+    final List<({String alt, String src})> images = _hoverImagesFor(
+      parts[index].contents,
+    );
     final String imageAlts = images
         .map((({String alt, String src}) image) => image.alt)
         .where((String alt) => alt.isNotEmpty)
@@ -24721,10 +24691,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final String content = innerText.isEmpty && imageAlts.isEmpty
         ? ''
         : innerText.isEmpty
-            ? imageAlts
-            : imageAlts.isEmpty
-                ? innerText
-                : '$innerText $imageAlts';
+        ? imageAlts
+        : imageAlts.isEmpty
+        ? innerText
+        : '$innerText $imageAlts';
     return monacoHoverAccessibleContent(content);
   }
 
@@ -24832,8 +24802,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _inlineSuggestionContextKeys();
 
   @override
-  InlineCompletionsHintsModel get inlineHintsModelForTest =>
-      _inlineHintsModel!;
+  InlineCompletionsHintsModel get inlineHintsModelForTest => _inlineHintsModel!;
 
   @override
   bool get inlineHintsDropDownVisibleForTest =>
@@ -25313,79 +25282,79 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           container: true,
           label: accessibleContent,
           child: Listener(
-          onPointerDown: (PointerDownEvent event) {
-            // The hover's own verbosity buttons must not dismiss the hover they
-            // belong to: `ClickAction` on `div.verbosity-actions` runs the
-            // command against the still-open hover
-            // (`markdownHoverParticipant.ts`).
-            if (_isHoverVerbosityHit(event.position)) {
-              return;
-            }
-            // The row copy buttons (`HoverCopyButton`) are `ClickAction`s too
-            // (`hoverWidget.ts` `ClickAction` stops the event). The press is
-            // attributed by hit test: the pointer may not have reported the
-            // button's `MouseRegion` yet when the press arrives in one frame.
-            if (_copyButtonUnderPointer ||
-                _isHoverCopyButtonHit(event.position)) {
-              return;
-            }
-            _hideHover();
-          },
-          child: Container(
-            key: const ValueKey<String>('monaco-hover'),
-            constraints: BoxConstraints(maxWidth: maxWidth),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: _hoverBackground,
-              border: Border.all(color: _hoverBorder),
-              // `--vscode-cornerRadius-large` (8px, baseSizes.ts).
-              borderRadius: BorderRadius.circular(8),
-              // `box-shadow: var(--vscode-shadow-lg)` = 0 0 12px rgba(0,0,0,.14).
-              boxShadow: const <BoxShadow>[
-                BoxShadow(color: Color(0x24000000), blurRadius: 12),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                if (definitionPreview)
-                  ..._buildDefinitionPreviewRows(textStyle),
-                // `_renderHoverPart` renders the row's own
-                // `div.verbosity-actions` before that row's markdown, so only
-                // a supporting row gets an actions column, at its true index.
-                for (int i = 0; i < parts.length; i++)
-                  _buildHoverPartRowWithActions(
-                    index: i,
-                    parts: parts,
-                    textStyle: textStyle,
-                    codeBackground: codeBackground,
-                    linkColor: linkColor,
-                    definitionPreview: definitionPreview,
-                    canIncrease: canIncreaseByIndex[i],
-                    canDecrease: canDecreaseByIndex[i],
-                  ),
-                // `appendLink(uri, 'Adjust settings', …)` of the unicode
-                // participant: the span renderer has no link activation, so the
-                // link is one row of tappable spans, one per participant row.
-                if (unicodeEntries.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.only(top: parts.isNotEmpty ? 8 : 0),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: <Widget>[
-                        for (final UnicodeHighlightHoverEntry entry
-                            in unicodeEntries)
-                          _buildUnicodeHoverAdjustSettings(entry, textStyle),
-                      ],
+            onPointerDown: (PointerDownEvent event) {
+              // The hover's own verbosity buttons must not dismiss the hover they
+              // belong to: `ClickAction` on `div.verbosity-actions` runs the
+              // command against the still-open hover
+              // (`markdownHoverParticipant.ts`).
+              if (_isHoverVerbosityHit(event.position)) {
+                return;
+              }
+              // The row copy buttons (`HoverCopyButton`) are `ClickAction`s too
+              // (`hoverWidget.ts` `ClickAction` stops the event). The press is
+              // attributed by hit test: the pointer may not have reported the
+              // button's `MouseRegion` yet when the press arrives in one frame.
+              if (_copyButtonUnderPointer ||
+                  _isHoverCopyButtonHit(event.position)) {
+                return;
+              }
+              _hideHover();
+            },
+            child: Container(
+              key: const ValueKey<String>('monaco-hover'),
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: _hoverBackground,
+                border: Border.all(color: _hoverBorder),
+                // `--vscode-cornerRadius-large` (8px, baseSizes.ts).
+                borderRadius: BorderRadius.circular(8),
+                // `box-shadow: var(--vscode-shadow-lg)` = 0 0 12px rgba(0,0,0,.14).
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(color: Color(0x24000000), blurRadius: 12),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (definitionPreview)
+                    ..._buildDefinitionPreviewRows(textStyle),
+                  // `_renderHoverPart` renders the row's own
+                  // `div.verbosity-actions` before that row's markdown, so only
+                  // a supporting row gets an actions column, at its true index.
+                  for (int i = 0; i < parts.length; i++)
+                    _buildHoverPartRowWithActions(
+                      index: i,
+                      parts: parts,
+                      textStyle: textStyle,
+                      codeBackground: codeBackground,
+                      linkColor: linkColor,
+                      definitionPreview: definitionPreview,
+                      canIncrease: canIncreaseByIndex[i],
+                      canDecrease: canDecreaseByIndex[i],
                     ),
-                  ),
-              ],
+                  // `appendLink(uri, 'Adjust settings', …)` of the unicode
+                  // participant: the span renderer has no link activation, so the
+                  // link is one row of tappable spans, one per participant row.
+                  if (unicodeEntries.isNotEmpty)
+                    Padding(
+                      padding: EdgeInsets.only(top: parts.isNotEmpty ? 8 : 0),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: <Widget>[
+                          for (final UnicodeHighlightHoverEntry entry
+                              in unicodeEntries)
+                            _buildUnicodeHoverAdjustSettings(entry, textStyle),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -25469,12 +25438,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// The images of one hover part's markdown, in order of appearance.
   List<({String alt, String src})> _hoverImagesFor(String contents) {
-    final List<({String alt, String src})> images = <({String alt, String src})>[];
+    final List<({String alt, String src})> images =
+        <({String alt, String src})>[];
     for (final RegExpMatch match in _hoverImageMarkdown.allMatches(contents)) {
-      images.add((
-        alt: match.group(1)!,
-        src: match.group(2)!,
-      ));
+      images.add((alt: match.group(1)!, src: match.group(2)!));
     }
     return images;
   }
@@ -27717,8 +27684,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final String languageId = _controller.languageId;
     final FoldingRules? foldingRules =
         _controller.languageConfiguration?.foldingRules;
-    final int foldingMaximumRegions =
-        _controller.options.foldingMaximumRegions;
+    final int foldingMaximumRegions = _controller.options.foldingMaximumRegions;
     final List<StickyRange>? cached = _stickyIndentationScopesCache;
     if (cached != null &&
         _stickyIndentationScopesVersion == version &&
@@ -27787,7 +27753,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _stickyShowEndForLine = index;
       _stickyPreviewStartLine = startLine;
       _stickyPreviewScrollTop = _scroll.scrollTop;
-      _stickyPreviewCursorLine = _controller.primarySelection.positionLineNumber;
+      _stickyPreviewCursorLine =
+          _controller.primarySelection.positionLineNumber;
     });
   }
 
@@ -27882,15 +27849,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   List<({int line, String content, FoldingRegion? fold, int endLine})>
   _stickyLines() => _stickyRowsAndLastLine().rows;
 
-  ({List<({int line, String content, FoldingRegion? fold, int endLine})> rows,
-      double lastLineRelativePosition}) _stickyRowsAndLastLine() {
+  ({
+    List<({int line, String content, FoldingRegion? fold, int endLine})> rows,
+    double lastLineRelativePosition,
+  })
+  _stickyRowsAndLastLine() {
     final Document doc = _controller.model;
     final int lineCount = doc.getLineCount();
     if (lineCount <= 1) {
       return (
-        rows: const <
-          ({int line, String content, FoldingRegion? fold, int endLine})
-        >[],
+        rows:
+            const <
+              ({int line, String content, FoldingRegion? fold, int endLine})
+            >[],
         lastLineRelativePosition: 0,
       );
     }
@@ -27898,9 +27869,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final int viewCount = _viewModel.viewLineCount;
     if (viewCount <= 0) {
       return (
-        rows: const <
-          ({int line, String content, FoldingRegion? fold, int endLine})
-        >[],
+        rows:
+            const <
+              ({int line, String content, FoldingRegion? fold, int endLine})
+            >[],
         lastLineRelativePosition: 0,
       );
     }
@@ -27920,9 +27892,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
     if (maxLineCount <= 0) {
       return (
-        rows: const <
-          ({int line, String content, FoldingRegion? fold, int endLine})
-        >[],
+        rows:
+            const <
+              ({int line, String content, FoldingRegion? fold, int endLine})
+            >[],
         lastLineRelativePosition: 0,
       );
     }
@@ -28167,8 +28140,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           rowNode,
         );
         if (policy == null) return KeyEventResult.ignored;
-        final bool moved =
-            shift ? policy.previous(rowNode) : policy.next(rowNode);
+        final bool moved = shift
+            ? policy.previous(rowNode)
+            : policy.next(rowNode);
         return moved ? KeyEventResult.handled : KeyEventResult.ignored;
       default:
         return KeyEventResult.ignored;
@@ -28347,7 +28321,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     for (int i = 0; i < lines.length; i++) {
       final int displayLine = displayLines[i];
       if (displayLine < 1 || displayLine > viewLineCount) continue;
-      rowTops[i] = renderedCount * lineHeight +
+      rowTops[i] =
+          renderedCount * lineHeight +
           (i == lines.length - 1 ? lastLineRelativePosition : 0);
       renderedCount++;
     }
@@ -28599,7 +28574,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                     ? SystemMouseCursors.click
                                     : SystemMouseCursors.basic,
                                 child: Opacity(
-                                  opacity: _stickyFoldingIconVisible(fold, index)
+                                  opacity:
+                                      _stickyFoldingIconVisible(fold, index)
                                       ? 1
                                       : 0,
                                   child: GestureDetector(
@@ -29773,44 +29749,46 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         if (!_scrollbarHover.value) _scrollbarHover.value = true;
       },
       child: LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final double glyphWidth = options.glyphMargin ? _metrics.lineHeight : 0;
-        final double minimapWidth = options.minimap
-            ? _minimapWidth(constraints.maxWidth, gutterWidth, glyphWidth)
-            : 0;
-        return Semantics(
-          label:
-              widget.semanticLabel ??
-              (options.ariaLabel != 'Editor content'
-                  ? options.ariaLabel
-                  : '${document.getLineCount()} lines of ${_controller.languageId}'),
-          hint: options.readOnly && options.readOnlyMessage != null
-              ? options.readOnlyMessage
-              : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // `ICodeEditor.setBanner` reserves 26px above the viewpart
-              // (upstream `BannerController.show` -> `setBanner(element,
-              // BANNER_ELEMENT_HEIGHT)`). The unicode many-characters banner is
-              // the only banner host of the port so far.
-              if (_unicodeBanner != null) _buildUnicodeHighlighterBanner(),
-              Expanded(
-                child: _buildEditorViewpart(
-                  options: options,
-                  document: document,
-                  gutterWidth: gutterWidth,
-                  glyphWidth: glyphWidth,
-                  minimapWidth: minimapWidth,
-                  glyphMarkers: glyphMarkers,
-                  contentWidgets: contentWidgets,
-                  overlayWidgets: overlayWidgets,
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final double glyphWidth = options.glyphMargin
+              ? _metrics.lineHeight
+              : 0;
+          final double minimapWidth = options.minimap
+              ? _minimapWidth(constraints.maxWidth, gutterWidth, glyphWidth)
+              : 0;
+          return Semantics(
+            label:
+                widget.semanticLabel ??
+                (options.ariaLabel != 'Editor content'
+                    ? options.ariaLabel
+                    : '${document.getLineCount()} lines of ${_controller.languageId}'),
+            hint: options.readOnly && options.readOnlyMessage != null
+                ? options.readOnlyMessage
+                : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                // `ICodeEditor.setBanner` reserves 26px above the viewpart
+                // (upstream `BannerController.show` -> `setBanner(element,
+                // BANNER_ELEMENT_HEIGHT)`). The unicode many-characters banner is
+                // the only banner host of the port so far.
+                if (_unicodeBanner != null) _buildUnicodeHighlighterBanner(),
+                Expanded(
+                  child: _buildEditorViewpart(
+                    options: options,
+                    document: document,
+                    gutterWidth: gutterWidth,
+                    glyphWidth: glyphWidth,
+                    minimapWidth: minimapWidth,
+                    glyphMarkers: glyphMarkers,
+                    contentWidgets: contentWidgets,
+                    overlayWidgets: overlayWidgets,
+                  ),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -29913,8 +29891,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 lineHeights: _lineHeights,
                 viewZoneController: _mergedViewZones,
                 viewModel: _viewModel,
-                tokensColorTracker:
-                    MinimapTokensColorTracker.forRegistry(_monaco.tokenizers),
+                tokensColorTracker: MinimapTokensColorTracker.forRegistry(
+                  _monaco.tokenizers,
+                ),
                 // Resolve minimap token scopes against the token theme the
                 // code is painted with: a custom `TextMateCodeTheme`'s
                 // compiled theme provider when the highlighter exposes one,
@@ -30105,7 +30084,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                         child: MonacoEditorView(
                                           document: document,
                                           controller: _controller,
-                                          scrollbarHoverListenable: _scrollbarHover,
+                                          scrollbarHoverListenable:
+                                              _scrollbarHover,
                                           // Inline suggestion hints toolbar
                                           // (`MON-F-32`): upstream
                                           // `InlineSuggestionHintsContentWidget`
@@ -30169,7 +30149,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                               _horizontalScrollbarVisibility,
                                           verticalScrollbarSize:
                                               _verticalScrollbarSize,
-                                          verticalSliderSize: _verticalSliderSize,
+                                          verticalSliderSize:
+                                              _verticalSliderSize,
                                           horizontalScrollbarSize:
                                               _horizontalScrollbarSize,
                                           horizontalSliderSize:
@@ -30262,7 +30243,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                           injectedTextCssProperties:
                                               (LineInjectedText run) =>
                                                   _inlayLayer
-                                                      ?.cssPropertiesForRun(run),
+                                                      ?.cssPropertiesForRun(
+                                                        run,
+                                                      ),
                                           multiCursorModifier:
                                               options.multiCursorModifier,
                                           extraKeybindings: <KeybindingRule>[
@@ -30708,13 +30691,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                   Align(
                                     alignment: Alignment.center,
                                     child: QuickCommandErrorDialog(
-                                      message:
-                                          _quickAccessErrorDialog!.message,
+                                      message: _quickAccessErrorDialog!.message,
                                       detail: _quickAccessErrorDialog!.detail,
                                       focusNode: _quickAccessErrorDialogFocus,
                                       onDismiss: _dismissQuickAccessErrorDialog,
-                                      foreground:
-                                          _theme.colors.foreground,
+                                      foreground: _theme.colors.foreground,
                                       background: _widgetBackground,
                                       border: _widgetBorder,
                                     ),
