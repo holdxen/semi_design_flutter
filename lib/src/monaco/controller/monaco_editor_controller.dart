@@ -7583,6 +7583,17 @@ class _MonacoEditorController implements MonacoEditorController {
         autoIndent == MonacoAutoIndent.full;
     final bool bracketsOrMore =
         autoIndent == MonacoAutoIndent.brackets || advancedOrFull;
+    // Upstream `ResolvedLanguageConfiguration._onEnterSupport`
+    // (`languageConfigurationRegistry.ts:373-378,425-434`): when none of
+    // `brackets` / `indentationRules` / `onEnterRules` is declared (or the
+    // language is unregistered so the underlying config is `{}`), `onEnter`
+    // returns null and `getEnterAction` (`enterAction.ts:31-34`) returns null.
+    // `EnterOperation._enter` then skips its bracket/onEnter branches and
+    // inserts `'\n' + indentation` because `getIndentForEnter`
+    // (`autoIndent.ts:304-316`) also returns null without `indentRulesSupport`
+    // (`cursorTypeEditOperations.ts:598-666`).
+    final bool hasOnEnterSupport =
+        config?.hasOnEnterSupportSource ?? false;
 
     for (final Selection selection in _cursors.selections) {
       final ({int start, int end}) offsets = _selectionOffsets(selection);
@@ -7594,6 +7605,12 @@ class _MonacoEditorController implements MonacoEditorController {
       final int caretIndex = (startPosition.column - 1).clamp(
         0,
         lineContent.length,
+      );
+      // `strings.getLeadingWhitespace(lineText).substring(0, startColumn - 1)`
+      // (`cursorTypeEditOperations.ts:596,626`).
+      final String inheritedIndent = currentIndent.substring(
+        0,
+        currentIndent.length > caretIndex ? caretIndex : currentIndent.length,
       );
       final String before = lineContent.substring(0, caretIndex);
       final String after = lineContent.substring(caretIndex);
@@ -7607,7 +7624,7 @@ class _MonacoEditorController implements MonacoEditorController {
       int removeText = 0;
 
       // (1) onEnterRules, only at autoIndent >= advanced.
-      if (advancedOrFull) {
+      if (hasOnEnterSupport && advancedOrFull) {
         for (final OnEnterRule rule
             in config?.onEnterRules ?? const <OnEnterRule>[]) {
           if (!_matchesRulePattern(
@@ -7640,10 +7657,12 @@ class _MonacoEditorController implements MonacoEditorController {
         }
       }
 
-      // (2)/(4) bracket special cases, only at autoIndent >= brackets.
-      if (!handled && bracketsOrMore) {
-        final List<CharacterPair> brackets =
-            config?.brackets ??
+      // (2)/(4) bracket special cases, only at autoIndent >= brackets and
+      // when `_onEnterSupport` exists. Inside `OnEnterSupport`, `brackets`
+      // falls back to `()`, `{}`, `[]` only when undeclared (`onEnter.ts:28-34`
+      // JS `||`: explicit `brackets: []` stays empty).
+      if (hasOnEnterSupport && !handled && bracketsOrMore) {
+        final List<CharacterPair> brackets = config?.declaredBrackets ??
             const <CharacterPair>[
               CharacterPair('(', ')'),
               CharacterPair('{', '}'),
@@ -7678,14 +7697,14 @@ class _MonacoEditorController implements MonacoEditorController {
         }
       }
 
-      String nextIndent = currentIndent;
+      String nextIndent = inheritedIndent;
       String inserted;
       int caretBase;
       if (autoIndent == MonacoAutoIndent.none) {
         inserted = eol;
         caretBase = offsets.start + inserted.length;
       } else if (autoIndent == MonacoAutoIndent.keep) {
-        nextIndent = currentIndent;
+        nextIndent = inheritedIndent;
         inserted = eol + nextIndent;
         caretBase = offsets.start + inserted.length;
       } else if (handled) {
@@ -13454,7 +13473,7 @@ class _PasteIndentContext {
       }
       if (shouldApplyEnterRules) {
         final ({OnEnterAction action, String? appendText, int? removeText})?
-        enterResult = _enter.onEnterSupport(
+        enterResult = _enter.resolvedOnEnter(
           previousLineText: '',
           beforeEnterText: line(inheritLine),
           afterEnterText: '',

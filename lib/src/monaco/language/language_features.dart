@@ -6,6 +6,10 @@
 // service (added in later milestones) owns one registry and decides how to
 // debounce/cancel requests; this file only owns selection and lifecycle.
 
+import 'glob_pattern.dart';
+
+export 'glob_pattern.dart' show RelativePattern, matchGlobPattern, uriToFsPath;
+
 /// Disposes one registration. Calling it twice is harmless.
 typedef MonacoDisposable = void Function();
 
@@ -120,7 +124,8 @@ class CancellationTokenSource {
 /// [LanguageSelector.language] (the filter's `language` field, which is also
 /// the `string` shorthand) and [LanguageSelector.pattern] (the filter's
 /// `pattern` field), a complete filter with [LanguageSelector.filter] (any
-/// subset of `language`, `scheme`, `pattern`, `notebookType`,
+/// subset of `language`, `scheme`, `pattern` ([LanguageSelector.pattern] or
+/// [LanguageSelector.globPattern]), `notebookType`,
 /// `hasAccessToAllModels`, `exclusive`), and the array arm with
 /// [LanguageSelector.any], which wraps several selectors into one composite
 /// selector.
@@ -158,14 +163,18 @@ class LanguageSelector {
     this.hasAccessToAllModels = false,
     this.exclusive = false,
   }) : pattern = null,
+       globPattern = null,
        selectors = null,
        _explicitBuiltin = isBuiltin;
 
   /// The filter's `pattern` arm (`languageSelector.ts:13`).
   ///
   /// Upstream matches `pattern` against the candidate URI's `fsPath` with a
-  /// glob; the port's `pattern` is a [RegExp] matched against the candidate's
-  /// fs path (or against the language id in [matches] — the legacy API).
+  /// glob or `IRelativePattern` (use [LanguageSelector.globPattern] or
+  /// [LanguageSelector.relativePattern] for upstream semantics); this
+  /// constructor is the retained port extension for existing callers, where
+  /// `pattern` is a [RegExp] matched against the candidate's fs path (or
+  /// against the language id in [matches] — the legacy API).
   const LanguageSelector.pattern(
     RegExp this.pattern, {
     bool isBuiltin = false,
@@ -175,6 +184,47 @@ class LanguageSelector {
     this.hasAccessToAllModels = false,
     this.exclusive = false,
   }) : languageId = language,
+       globPattern = null,
+       selectors = null,
+       _explicitBuiltin = isBuiltin;
+
+  /// Upstream's string `pattern` filter arm (`LanguageFilter.pattern` with a
+  /// glob `string`, `languageSelector.ts:13, 110-111`): [pattern] is matched
+  /// against the candidate URI's fs path with upstream `glob.match`
+  /// (`matchGlobPattern`), with exact `fsPath` string equality also accepted
+  /// (`languageSelector.ts:121`). An empty string is falsy upstream
+  /// (`if (pattern)`, `:108`) and skips the pattern check.
+  const LanguageSelector.globPattern(
+    String this.globPattern, {
+    bool isBuiltin = false,
+    String? language,
+    this.scheme,
+    this.notebookType,
+    this.hasAccessToAllModels = false,
+    this.exclusive = false,
+  }) : languageId = language,
+       pattern = null,
+       selectors = null,
+       _explicitBuiltin = isBuiltin;
+
+  /// Upstream's `IRelativePattern` `pattern` filter arm
+  /// (`languageSelector.ts:13, 112-119`): [base] (a `String` path or a `Uri`)
+  /// is normalized with `path.normalize` and matched against the candidate
+  /// URI's fs path with `glob.match` (`wrapRelativePattern`). Even an empty
+  /// inner [pattern] string is an object upstream, so `if (pattern)` is truthy
+  /// and the pattern check runs (`languageSelector.ts:108`).
+  LanguageSelector.relativePattern({
+    required Object base,
+    required String pattern,
+    bool isBuiltin = false,
+    String? language,
+    this.scheme,
+    this.notebookType,
+    this.hasAccessToAllModels = false,
+    this.exclusive = false,
+  }) : languageId = language,
+       pattern = null,
+       globPattern = RelativePattern(base: base, pattern: pattern),
        selectors = null,
        _explicitBuiltin = isBuiltin;
 
@@ -184,16 +234,30 @@ class LanguageSelector {
   ///
   /// [pattern] is the filter's `pattern` field (a `RegExp` in the port,
   /// matched against the candidate's fs path — see [LanguageSelector.pattern]);
+  /// [globPattern] is upstream's glob/`IRelativePattern` form of `pattern`
+  /// (a `String` glob or a [RelativePattern] — pass at most one of `pattern`
+  /// and `globPattern`);
   /// [language] is the filter's `language` field (also exposed as `languageId`).
   const LanguageSelector.filter({
     String? language,
     this.scheme,
     this.pattern,
+    this.globPattern,
     this.notebookType,
     this.hasAccessToAllModels = false,
     this.exclusive = false,
     bool isBuiltin = false,
-  }) : languageId = language,
+  }) : assert(
+         globPattern == null ||
+             globPattern is String ||
+             globPattern is RelativePattern,
+         'globPattern must be a String or a RelativePattern',
+       ),
+       assert(
+         pattern == null || globPattern == null,
+         'Pass either pattern (RegExp) or globPattern, not both',
+       ),
+       languageId = language,
        selectors = null,
        _explicitBuiltin = isBuiltin;
 
@@ -221,6 +285,7 @@ class LanguageSelector {
     : languageId = null,
       scheme = null,
       pattern = null,
+      globPattern = null,
       notebookType = null,
       hasAccessToAllModels = false,
       exclusive = false,
@@ -233,10 +298,18 @@ class LanguageSelector {
   /// [LanguageSelector.any].
   final String? languageId;
 
-  /// The filter's `pattern` field (`languageSelector.ts:13`). Upstream's
-  /// pattern is a glob or `IRelativePattern`; the port models it as a [RegExp]
-  /// (matching by regex rather than glob — a documented port difference).
+  /// The filter's `pattern` field (`languageSelector.ts:13`) for legacy
+  /// `RegExp` callers. Upstream's `pattern` is a glob `string` or
+  /// `IRelativePattern` (`:13`); use [globPattern] for that arm. [pattern] and
+  /// [globPattern] are mutually exclusive on a single filter.
   final RegExp? pattern;
+
+  /// Upstream's `pattern` field (`languageSelector.ts:13`) when modelled as a
+  /// `string` glob or `IRelativePattern`: either a [String] glob or a
+  /// [RelativePattern], null when absent (or when the legacy `RegExp` [pattern]
+  /// field is used). Scored in [score] per `languageSelector.ts:108-126` via
+  /// `matchGlobPattern` (`glob.ts:547-555`).
+  final Object? globPattern;
 
   /// The filter's `scheme` field (`languageSelector.ts:12`): `'file'`,
   /// `'untitled'`, `'*'` (any scheme, score 5) or null (no scheme constraint).
@@ -337,10 +410,14 @@ class LanguageSelector {
   /// Whether this selector applies to [id] (the legacy boolean API).
   ///
   /// A single filter with a `languageId` matches by exact language id; a
-  /// pattern filter matches its regex against the id; an array selector
-  /// matches when any element matches. Note that the numeric [score] of a
-  /// filter that constrains `scheme`/`notebookType` can be 0 even when the id
-  /// matches; use [score] for candidate-aware selection.
+  /// legacy `RegExp` pattern filter matches its regex against the id; an array
+  /// selector matches when any element matches. A [globPattern] without a
+  /// `languageId` is a file-path constraint (upstream `pattern` matches
+  /// `candidateUri.fsPath`, never the language id, `languageSelector.ts:121`),
+  /// so `matches` returns false for it and candidate-aware [score] handles
+  /// it. Note that the numeric [score] of a filter that constrains
+  /// `scheme`/`notebookType` can be 0 even when the id matches; use [score]
+  /// for candidate-aware selection.
   bool matches(String id) {
     final List<LanguageSelector>? selectors = this.selectors;
     if (selectors != null) {
@@ -352,6 +429,15 @@ class LanguageSelector {
 
   static String? _nonEmpty(String? value) =>
       value == null || value.isEmpty ? null : value;
+
+  /// JS-truthy `pattern` for upstream's glob `string` / `IRelativePattern`
+  /// arm (`languageSelector.ts:108`): an empty string `''` is falsy and
+  /// skipped, whereas a `RelativePattern` object is always truthy (even with
+  /// an empty inner `pattern` string).
+  static Object? _truthyGlobPattern(Object? value) {
+    if (value is String) return value.isEmpty ? null : value;
+    return value is RelativePattern ? value : null;
+  }
 
   /// 1:1: upstream `score(selector, candidateUri, candidateLanguage,
   /// candidateIsSynchronized, candidateNotebookUri, candidateNotebookType)`
@@ -366,17 +452,20 @@ class LanguageSelector {
   ///   `scheme` equal → 10, `'*'` → 5, else 0 (`:78-86`); `language` equal /
   ///   `'*'` → max(ret, 5) / else 0 (`:88-96`); `notebookType` equal / `'*'`
   ///   when the candidate has a notebook type → max(ret, 5) / else 0
-  ///   (`:98-106`); `pattern` matching the candidate fs path → 10 / else 0
-  ///   (`:108-126`); return `ret` (0 when nothing matched).
+  ///   (`:98-106`); `pattern` (`globPattern` string/[RelativePattern]) matching
+  ///   the candidate fs path → `ret = 10` / else 0 for the whole filter
+  ///   (`:108-126`, including the `''` empty-string falsy skip); return `ret`
+  ///   (0 when nothing matched).
   ///
   /// Dart differences (documented port deltas):
   /// * [candidateUri] is a nullable [Uri] (null when the port has no URI for
   ///   the document, e.g. a bare `Document`): a `scheme` filter or a `pattern`
   ///   filter against a null URI scores 0, so only language/notebook-only
   ///   filters can match (a host supplies the controller's `documentUri`);
-  /// * `pattern` is a [RegExp] matched against the fs path via
+  /// * legacy [pattern] is a [RegExp] matched against the fs path via
   ///   `hasMatch(path)`, and an exact `path == pattern` string is represented
-  ///   by the caller as a regex that matches it;
+  ///   by the caller as a regex that matches it (retained port extension);
+  ///   upstream glob/`IRelativePattern` semantics are in [globPattern];
   /// * a `LanguageSelector.language('foo')` filter matches a string `'foo'`
   ///   with the same 10 score, and a `LanguageSelector.pattern` without a
   ///   `language` scores 10 when the regex matches the path (`:121-122`).
@@ -389,7 +478,8 @@ class LanguageSelector {
   /// * [candidateUri]: the model's URI (`model.uri` upstream);
   /// * [candidateNotebookUri] / [candidateNotebookType]: the notebook info
   ///   resolved by the registry's notebook resolver (`:100,:173`);
-  /// * [candidatePath]: the candidate URI's `fsPath` used for `pattern`
+  /// * [candidatePath]: the candidate URI's `fsPath` used for `pattern` /
+  ///   `globPattern`
   ///   matching; when null the path is derived from [candidateUri] (its path
   ///   component without query/fragment).
   int score({
@@ -429,12 +519,14 @@ class LanguageSelector {
     final String? schemeFilter = _nonEmpty(scheme);
     final String? notebookTypeFilter = _nonEmpty(notebookType);
     final RegExp? patternFilter = pattern;
+    final Object? globFilter = _truthyGlobPattern(globPattern);
 
     // A filter with no fields at all is `{}` upstream -> 0.
     if (language == null &&
         schemeFilter == null &&
         notebookTypeFilter == null &&
-        patternFilter == null) {
+        patternFilter == null &&
+        globFilter == null) {
       return 0;
     }
 
@@ -491,6 +583,33 @@ class LanguageSelector {
       }
     }
 
+    if (globFilter != null) {
+      // languageSelector.ts:108-126 (`if (pattern)`).
+      final String? path = candidatePath ?? _fsPathOf(uri);
+      bool matched = false;
+      if (path != null) {
+        if (globFilter is String) {
+          // `:110-111`: `normalizedPattern = pattern`; `:121`:
+          // `normalizedPattern === candidateUri.fsPath || match(...)`.
+          matched =
+              globFilter == path || matchGlobPattern(globFilter, path);
+        } else if (globFilter is RelativePattern) {
+          // `:112-119`: `normalizedPattern = { ...pattern, base: normalize(pattern.base) }`.
+          // In JS `normalizedPattern === candidateUri.fsPath` is always false
+          // for an IRelativePattern object (`===` compares object reference
+          // with string), so only `match` (`wrapRelativePattern`) applies.
+          final RelativePattern normalized =
+              globFilter.normalizedBase();
+          matched = matchGlobPattern(normalized, path);
+        }
+      }
+      if (matched) {
+        ret = 10; // `:122` (`ret = 10`, overwrites rather than max)
+      } else {
+        return 0; // `:124` (`return 0` zeroes the whole filter score)
+      }
+    }
+
     return ret;
   }
 
@@ -506,22 +625,7 @@ class LanguageSelector {
   /// Upstream replaces `/` with `\` on Windows; the port has no platform
   /// separator dependency (matching the controller's `documentPath`
   /// convention).
-  static String? _fsPathOf(Uri? uri) {
-    if (uri == null) return null;
-    final String path = uri.path;
-    final String authority = uri.host;
-    if (uri.scheme == 'file' && authority.isNotEmpty && path.length > 1) {
-      return '//$authority$path';
-    }
-    if (path.length >= 3 &&
-        path.codeUnitAt(0) == 0x2F &&
-        ((path.codeUnitAt(1) >= 0x41 && path.codeUnitAt(1) <= 0x5A) ||
-            (path.codeUnitAt(1) >= 0x61 && path.codeUnitAt(1) <= 0x7A)) &&
-        path.codeUnitAt(2) == 0x3A) {
-      return path.substring(1, 2).toLowerCase() + path.substring(2);
-    }
-    return path;
-  }
+  static String? _fsPathOf(Uri? uri) => uriToFsPathOrNull(uri);
 }
 
 /// The scoring candidate for a selector: the port's counterpart of upstream

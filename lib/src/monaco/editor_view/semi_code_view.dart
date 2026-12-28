@@ -65,6 +65,7 @@ class SemiCodeView extends StatefulWidget {
     this.showLineNumbers = true,
     this.showIndentGuides = true,
     this.showCurrentLine = true,
+    this.renderLineHighlightOnlyWhenFocus = false,
     this.showScrollbars = true,
     this.verticalScrollbarVisibility = ScrollbarVisibility.auto,
     this.horizontalScrollbarVisibility = ScrollbarVisibility.auto,
@@ -116,6 +117,15 @@ class SemiCodeView extends StatefulWidget {
   final bool showLineNumbers;
   final bool showIndentGuides;
   final bool showCurrentLine;
+
+  /// 1:1: `editor.renderLineHighlightOnlyWhenFocus` (default `false`).
+  ///
+  /// When true, the current-line content highlight is painted only while the
+  /// viewer is focused (`AbstractLineHighlightOverlay._shouldRenderInContent`'s
+  /// `!onlyWhenFocus || _focused`, `currentLineHighlight.ts:191-198`).
+  /// Forwarded to [MonacoEditorView.renderLineHighlightOnlyWhenFocus], which
+  /// feeds `EditorCurrentLineLayer.renderOnFocus` and repaints on focus change.
+  final bool renderLineHighlightOnlyWhenFocus;
 
   /// Whether the editor draws overlay scrollbars on its right and bottom edges.
   final bool showScrollbars;
@@ -326,6 +336,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     lineNumbers: widget.showLineNumbers,
     showIndentGuides: widget.showIndentGuides,
     showCurrentLine: widget.showCurrentLine,
+    renderLineHighlightOnlyWhenFocus: widget.renderLineHighlightOnlyWhenFocus,
     showScrollbars: widget.showScrollbars,
     bracketPairColorization: widget.bracketPairColorization,
     zoomLevel: _zoomLevel,
@@ -801,6 +812,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               scrollState: _scroll,
               scrollbarHoverListenable: _scrollbarHover,
               showCurrentLine: widget.showCurrentLine,
+              renderLineHighlightOnlyWhenFocus:
+                  widget.renderLineHighlightOnlyWhenFocus,
               showIndentGuides: widget.showIndentGuides,
               showScrollbars: widget.showScrollbars,
               verticalScrollbarVisibility: widget.verticalScrollbarVisibility,
@@ -850,6 +863,7 @@ class SemiCodeTheme {
     required this.colors,
     this.themeColors = const <String, int>{},
     this.semanticTokenColors = const <String, int>{},
+    this.isHighContrast = false,
   });
 
   /// Derives a palette from a TextMate theme's own background and foreground.
@@ -859,7 +873,11 @@ class SemiCodeTheme {
   /// and indentation guides from `editorWhitespace.foreground`. Polarity comes
   /// from the background's luminance, so a light grammar theme produces light
   /// chrome.
-  factory SemiCodeTheme.fromColors(int background, int foreground) {
+  factory SemiCodeTheme.fromColors(
+    int background,
+    int foreground, {
+    bool isHighContrast = false,
+  }) {
     final Color bg = Color(background);
     final Color fg = Color(foreground);
     final bool isDark = bg.computeLuminance() < 0.5;
@@ -869,6 +887,7 @@ class SemiCodeTheme {
         : const Color(0xFFADD6FF);
 
     return SemiCodeTheme(
+      isHighContrast: isHighContrast,
       colors: EditorLayerColors(
         background: bg,
         foreground: fg,
@@ -884,6 +903,7 @@ class SemiCodeTheme {
         currentLineBorder: isDark
             ? const Color(0xFF282828)
             : const Color(0xFFEEEEEE),
+        currentLineBorderWidth: isHighContrast ? 1 : 2,
         indentGuide: isDark ? const Color(0x29E3E4E2) : const Color(0x33333333),
         indentGuideActive: fg.withValues(alpha: isDark ? 0.34 : 0.40),
         // `button.foreground` defaults to the foreground in the color registry
@@ -909,6 +929,7 @@ class SemiCodeTheme {
     Map<String, int> themeColors, {
     SemiCodeTheme? fallback,
     Map<String, int> semanticTokenColors = const <String, int>{},
+    bool? isHighContrast,
   }) {
     final EditorLayerColors? fb = fallback?.colors;
     Color? fromKey(String key) {
@@ -916,10 +937,21 @@ class SemiCodeTheme {
       return argb == null ? null : Color(argb);
     }
 
+    // `isHighContrast(theme.type)` (`theme.ts:24-26`): explicit override wins,
+    // then the fallback palette's flag, then `contrastBorder` presence (the
+    // `hc-black` / `hc-light` bases define `contrastBorder`; `vs`/`vs-dark` do
+    // not). `MonacoThemes.defineTheme` also passes the base theme as fallback,
+    // so themes derived from an HC base stay high contrast.
+    final bool highContrast =
+        isHighContrast ??
+        fallback?.isHighContrast ??
+        themeColors.containsKey('contrastBorder');
+
     const Color transparent = Color(0x00000000);
     return SemiCodeTheme(
       themeColors: themeColors,
       semanticTokenColors: semanticTokenColors,
+      isHighContrast: highContrast,
       colors: EditorLayerColors(
         background:
             fromKey('editor.background') ??
@@ -948,6 +980,13 @@ class SemiCodeTheme {
             fb?.inactiveLineHighlight,
         currentLineBorder:
             fromKey('editor.lineHighlightBorder') ?? fb?.currentLineBorder,
+        currentLineBorderWidth: highContrast ? 1 : 2,
+        // 1:1: `theme.defines('editor.lineHighlightBorder')` — explicit key in
+        // the theme's own colour map (inherited base keys included when the
+        // map was built by merging the base theme, e.g. `MonacoThemes`).
+        hasExplicitLineHighlightBorder: themeColors.containsKey(
+          'editor.lineHighlightBorder',
+        ),
         indentGuide:
             fromKey('editorIndentGuide.background1') ?? fb?.indentGuide,
         indentGuideActive:
@@ -999,6 +1038,10 @@ class SemiCodeTheme {
   /// Semantic-token selector → ARGB (`semanticTokenColors` in the theme).
   final Map<String, int> semanticTokenColors;
 
+  /// Whether this theme sits on a high-contrast base (`hc-black` / `hc-light`),
+  /// i.e. upstream's `isHighContrast(theme.type)` (`theme.ts:24-26`).
+  final bool isHighContrast;
+
   /// A resolved theme color, or null when this palette does not carry it.
   Color? colorOrNull(String key) {
     final int? argb = themeColors[key];
@@ -1049,6 +1092,7 @@ class SemiCodeTheme {
       currentLine: Color(0x00000000),
       inactiveLineHighlight: Color(0x00000000),
       currentLineBorder: Color(0xFFEEEEEE),
+      hasExplicitLineHighlightBorder: true,
       indentGuide: Color(0xFFD3D3D3),
       indentGuideActive: Color(0xFF939393),
       cursor: Color(0xFF000000),
@@ -1079,6 +1123,7 @@ class SemiCodeTheme {
       currentLine: Color(0x00000000),
       inactiveLineHighlight: Color(0x00000000),
       currentLineBorder: Color(0xFF282828),
+      hasExplicitLineHighlightBorder: true,
       indentGuide: Color(0xFF404040),
       indentGuideActive: Color(0xFF707070),
       cursor: Color(0xFFAEAFAD),
@@ -1095,6 +1140,7 @@ class SemiCodeTheme {
   /// 1:1: `hc-black`.
   static const SemiCodeTheme hcBlack = SemiCodeTheme(
     themeColors: hcBlackThemeColors,
+    isHighContrast: true,
     semanticTokenColors: <String, int>{
       'newOperator': 0xFFFFFFFF,
       'stringLiteral': 0xFFCE9178,
@@ -1109,6 +1155,8 @@ class SemiCodeTheme {
       currentLine: Color(0x00000000),
       inactiveLineHighlight: Color(0x00000000),
       currentLineBorder: Color(0xFFF38518),
+      currentLineBorderWidth: 1,
+      hasExplicitLineHighlightBorder: true,
       indentGuide: Color(0xFFFFFFFF),
       indentGuideActive: Color(0xFFFFFFFF),
       cursor: Color(0xFFFFFFFF),
@@ -1126,6 +1174,7 @@ class SemiCodeTheme {
   /// 1:1: `hc-light`.
   static const SemiCodeTheme hcLight = SemiCodeTheme(
     themeColors: hcLightThemeColors,
+    isHighContrast: true,
     colors: EditorLayerColors(
       background: Color(0xFFFFFFFF),
       foreground: Color(0xFF292929),
@@ -1134,6 +1183,8 @@ class SemiCodeTheme {
       currentLine: Color(0x00000000),
       inactiveLineHighlight: Color(0x00000000),
       currentLineBorder: Color(0xFF0F4A85),
+      currentLineBorderWidth: 1,
+      hasExplicitLineHighlightBorder: true,
       indentGuide: Color(0xFF292929),
       indentGuideActive: Color(0xFF292929),
       cursor: Color(0xFF0F4A85),

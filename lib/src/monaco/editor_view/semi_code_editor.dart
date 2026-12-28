@@ -3328,29 +3328,38 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   final Set<EditorDecorationCollection> _decorationCollections =
       Set<EditorDecorationCollection>.identity();
 
-  /// `editor.lineDecorationsWidth` default 10 (`editorOptions.ts:3451`) and
-  /// the folding controls column appended when `folding` is on and
-  /// `showFoldingControls !== 'never'` (`editorOptions.ts:3047-3053`).
-  /// Upstream `lineDecorationsWidth` is an explicit-exception option in this
-  /// port (only the default decoration column is reserved; the option itself
-  /// stays value-only).
-  static const double _defaultLineDecorationsWidth = 10;
+  /// Folding controls column appended to `editor.lineDecorationsWidth` when
+  /// `folding` is on and `showFoldingControls !== 'never'`
+  /// (`editorOptions.ts:3047-3053`).
   static const double _foldingControlsWidth = 16;
   static const String _codeLensZoneIdPrefix = 'codeLens:';
 
   /// Upstream `EditorLayoutInfoComputer` `lineDecorationsWidth`:
-  /// `options.get(EditorOption.lineDecorationsWidth)` (default 10,
-  /// `editorOptions.ts:3451`) plus 16 when `folding && showFoldingControls !==
+  /// `options.get(EditorOption.lineDecorationsWidth)` (computed pixel value of
+  /// `MonacoEditorOptions.lineDecorationsWidth`, default 10, including `'Nch'`
+  /// resolved against the measured `_metrics.charWidth` which corresponds to
+  /// `fontInfo.typicalHalfwidthCharacterWidth`, `editorOptions.ts:3446-3470`)
+  /// plus 16 when `folding && showFoldingControls !==
   /// 'never'` (`editorOptions.ts:3047-3053`). This is the part of
   /// `contentLeft` after `lineNumbersWidth`
   /// (`editorOptions.ts:3066-3069`), so the gutter width is `lineNumbersWidth
   /// + lineDecorationsWidth`.
-  double _lineDecorationsWidth(MonacoEditorOptions options) =>
-      _defaultLineDecorationsWidth +
-      (options.folding &&
-              options.showFoldingControls != MonacoShowFoldingControls.never
-          ? _foldingControlsWidth
-          : 0);
+  double _lineDecorationsWidth(MonacoEditorOptions options) {
+    // Generic map-configured hosts may pass the raw input through extraOptions;
+    // otherwise the typed validated field drives the column.
+    final double baseWidth =
+        options.extraOptions.containsKey('lineDecorationsWidth')
+        ? MonacoEditorOptions.resolveLineDecorationsWidth(
+            options.extraOptions['lineDecorationsWidth'],
+            typicalHalfwidthCharacterWidth: _metrics.charWidth,
+          ).toDouble()
+        : options.lineDecorationsWidthInPixels(_metrics.charWidth).toDouble();
+    return baseWidth +
+        (options.folding &&
+                options.showFoldingControls != MonacoShowFoldingControls.never
+            ? _foldingControlsWidth
+            : 0);
+  }
 
   /// Custom row heights in use: the host's manager or one owned by this editor
   /// when only [SemiCodeEditor.lineHeightDecorations] was supplied.

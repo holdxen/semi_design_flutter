@@ -10,7 +10,7 @@
 
 ## 执行状态
 
-> **口径说明（2026-12-28 复核）：** 本节及全文的“完成/全绿/verified/180 key”均为 **2026-12-16 的历史执行快照**，其中的 998/1022/1123 passed、118 skipped、78 verified 等数字**不是当前计数**。当前验证（2026-12-28，wave166 后）：`flutter test test/monaco` **23448 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave166.log`）；选项注册表 **190 spec = 180 editor（85/17/78）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 91/19/80**；独立审计 **86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE**（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry 为 **36 verified / 42 partial / 0 open**（`tool/monaco_parity/gaps_report.py`）。当前计划见根目录 `MONACO_GAP_CLOSURE_PLAN.md` 与 `docs/monaco_parity/status.md`。
+> **口径说明（2026-12-28 复核）：** 本节及全文的“完成/全绿/verified/180 key”均为 **2026-12-16 的历史执行快照**，其中的 998/1022/1123 passed、118 skipped、78 verified 等数字**不是当前计数**。当前验证（2026-12-28，wave167 后）：`flutter test test/monaco` **23540 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave167.log`）；选项注册表 **190 spec = 180 editor（86/17/77）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 92/19/79**；独立审计 **86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE**（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry 为 **36 verified / 42 partial / 0 open**（`tool/monaco_parity/gaps_report.py`）。当前计划见根目录 `MONACO_GAP_CLOSURE_PLAN.md` 与 `docs/monaco_parity/status.md`。
 
 - **M0 基础设施完成（2026-12-16 快照）**：上游参考捕获器 `tool/monaco_reference/capture.mjs`、参考快照 `docs/monaco_parity/reference/`（174 个 Monaco 0.57 runtime options、model defaults、三平台键位、4 套内置主题、6 个 VS Code TextMate 主题、5 个布局场景与截图）、gap registry `docs/monaco_parity/gaps.md`（78 条）、Dart 侧默认值对比与 gap 覆盖测试已完成；`flutter test test/monaco` 全绿（998 passed / 118 skipped，2026-12-16 快照）。
 - **M0 收尾项**：G-1.1（token 配色）与 G-2.1（折叠/折行坐标）的对照测试与首次失败复现留作 M1 的第一个 PR；`parity_report.dart` 已能报告默认值差异（当前 8 项）。
@@ -473,7 +473,7 @@ M0 ──> M1 ──┬──> M2 ──> M3 ──> M7 ──> M9
 - 真实 macOS/Windows/Linux/Android/iOS/Web IME 设备矩阵尚未执行；多光标 IME composition 仍采用即时分发路径（单光标已暂存 preedit），待 M6/M9 真机验收。
 - 颜色装饰器只提供色块与自定义下划线，不提供上游取色器交互（`status.md` 已声明 C）；折叠区域由宿主通过 `foldingRegions` 提供，编辑器不内置缩进/括号折叠 provider。
 - CodeLens 以顶部可横向滚动的 lens 条展示，不实现按行 `CodeLensViewZone` 行高；InlayHint 注入只作用于模型行首段（折行续行不注入）。
-- 122 个选项 key 为显式例外（仅存值/可经 `extraOptions` 读取，原因与覆盖测试见 `options_matrix.md`；**2026-12-16 快照口径**——当前注册表 190 spec = 180 editor 85 implemented / 17 partial / 78 explicitException + 7 model 4/1/2 + 2 standalone 1/1/0 + 1 config-schema（wave154 `stablePeek`）1/0/0 = 91/19/80，显式例外共 80）；`createWebWorker`、`colorizeElement` 为 DOM/Worker 专属，显式抛 `UnsupportedError`。
+- 122 个选项 key 为显式例外（仅存值/可经 `extraOptions` 读取，原因与覆盖测试见 `options_matrix.md`；**2026-12-16 快照口径**——当前注册表 190 spec = 180 editor 86 implemented / 17 partial / 77 explicitException + 7 model 4/1/2 + 2 standalone 1/1/0 + 1 config-schema（wave154 `stablePeek`）1/0/0 = 92/19/79，显式例外共 79）；`createWebWorker`、`colorizeElement` 为 DOM/Worker 专属，显式抛 `UnsupportedError`。
 - 若不选 D3，则 peek view/低频选项的阶段性缺席；R3 完成前不得称为“已抹平”。
 
 任何新差异如果决定不修，必须在这里写原因、影响范围和用户可见后果，并在 `gaps.md` 标 `wontfix`；不允许只改文档状态。

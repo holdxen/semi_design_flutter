@@ -283,7 +283,8 @@ class EditorLineNumberGutter extends StatelessWidget {
                     dimmedLineNumberColor: dimmedLineNumberColor,
                     cursorLine: cursorLine,
                     highlightColor: colors.currentLine,
-                    highlightBorder: colors.currentLineBorder,
+                    highlightBorder: colors.effectiveCurrentLineBorder,
+                    highlightBorderWidth: colors.currentLineBorderWidth,
                   ),
                 );
               },
@@ -368,6 +369,7 @@ class EditorGutterPainter extends CustomPainter {
     this.cursorLine,
     required this.highlightColor,
     this.highlightBorder,
+    this.highlightBorderWidth = 2,
   }) : lineHeightsRevision = lineHeights?.revision,
        zonesRevision = viewZoneController?.revision;
 
@@ -426,7 +428,15 @@ class EditorGutterPainter extends CustomPainter {
   final int? cursorLine;
 
   final Color highlightColor;
+
+  /// `editor.lineHighlightBorder` border on `.current-line-exact-margin`
+  /// (`currentLineHighlight.ts:253-261`); callers passing resolved theme
+  /// colours supply `EditorLayerColors.effectiveCurrentLineBorder`, which
+  /// folds in the `!lineHighlight || isTransparent() || defines(border)` rule.
   final Color? highlightBorder;
+
+  /// Stroke width for [highlightBorder] (`2px`, or `1px` under high contrast).
+  final double highlightBorderWidth;
 
   /// Whether the final model line is empty — upstream
   /// `viewModel.getLineLength(lineCount) === 0`, i.e. the file ends with a
@@ -604,13 +614,13 @@ class EditorGutterPainter extends CustomPainter {
       canvas.drawRect(rect, Paint()..color = fill);
     }
     final Color? border = highlightBorder;
-    if (border != null) {
+    if (border != null && border.a > 0) {
       canvas.drawRect(
-        rect.deflate(1),
+        rect.deflate(highlightBorderWidth / 2),
         Paint()
           ..color = border
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
+          ..strokeWidth = highlightBorderWidth,
       );
     }
   }
@@ -633,6 +643,7 @@ class EditorGutterPainter extends CustomPainter {
       old.cursorLine != cursorLine ||
       old.highlightColor != highlightColor ||
       old.highlightBorder != highlightBorder ||
+      old.highlightBorderWidth != highlightBorderWidth ||
       old.lineHeights != lineHeights ||
       old.lineHeightsRevision != lineHeightsRevision ||
       old.viewZoneController != viewZoneController ||

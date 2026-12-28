@@ -3897,7 +3897,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               color: widget.colors.currentLine,
               inactiveColor: widget.colors.inactiveLineHighlight,
               renderOnFocus: widget.renderLineHighlightOnlyWhenFocus,
-              borderColor: widget.colors.currentLineBorder,
+              borderColor: widget.colors.effectiveCurrentLineBorder,
+              borderWidth: widget.colors.currentLineBorderWidth,
             ),
           EditorSelectionsLayer(
             color: widget.colors.selection,

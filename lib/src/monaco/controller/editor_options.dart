@@ -1290,6 +1290,8 @@ class MonacoEditorOptions {
     int revealHorizontalRightPadding = 15,
     Object? lineNumbers = MonacoLineNumbers.on,
     int lineNumbersMinChars = 5,
+    Object? lineDecorationsWidth = 10,
+    num? lineDecorationsWidthValidated,
     Object? selectedTextMatchMode = MonacoSelectedTextMatchMode.findOptions,
     this.showIndentGuides = true,
     this.bracketPairs = MonacoBracketGuideMode.off,
@@ -1377,6 +1379,15 @@ class MonacoEditorOptions {
            : fontFamily as String?,
        lineNumbers = MonacoLineNumbers.fromValue(lineNumbers),
        lineNumbersMinChars = lineNumbersMinChars.clamp(1, 300),
+       lineDecorationsWidthValidated =
+           lineDecorationsWidthValidated ??
+           validateLineDecorationsWidth(lineDecorationsWidth),
+       lineDecorationsWidth = computeLineDecorationsWidth(
+         lineDecorationsWidthValidated ??
+             validateLineDecorationsWidth(lineDecorationsWidth),
+         typicalHalfwidthCharacterWidth:
+             _fallbackLineDecorationsWidthCharWidth,
+       ),
        renderFinalNewline = MonacoRenderFinalNewline.fromValue(
          renderFinalNewline,
        ),
@@ -1511,6 +1522,122 @@ class MonacoEditorOptions {
   /// the document's line count (upstream `EditorLayoutInfoComputer`:
   /// `Math.max(lineNumbersDigitCount, lineNumbersMinChars)`).
   final int lineNumbersMinChars;
+
+  /// `editor.lineDecorationsWidth` (upstream `EditorLineDecorationsWidth`,
+  /// default `10`, `editorOptions.ts:3446-3470`): computed pixel width of the
+  /// decoration column between line numbers and text, *before* the 16px
+  /// folding-controls addition (`editorOptions.ts:3050-3053`).
+  ///
+  /// Upstream accepts `number | string` (`'24'`, `'24px'`, `'2ch'`, …). For
+  /// non-`ch` inputs this is the exact validated/clamped integer in `0..1000`.
+  /// For `'Nch'` inputs it is computed with
+  /// [_fallbackLineDecorationsWidthCharWidth]; views rendering with real font
+  /// metrics should call [lineDecorationsWidthInPixels] with the measured
+  /// `fontInfo.typicalHalfwidthCharacterWidth` (`_metrics.charWidth` in
+  /// `SemiCodeEditor`) so `ch` multiples track the live font and zoom.
+  final int lineDecorationsWidth;
+
+  /// Result of upstream `EditorLineDecorationsWidth.validate`
+  /// (`editorOptions.ts:3454-3461`): a non-negative integer pixel value in
+  /// `0..1000`, or a negative `double` encoding a `ch` multiple (`-2.5` for
+  /// `'2.5ch'`). Preserved across [copyWith] so `ch` widths are not flattened
+  /// into a fixed pixel snapshot.
+  final num lineDecorationsWidthValidated;
+
+  /// Fallback `typicalHalfwidthCharacterWidth` (in logical px) used to compute
+  /// [lineDecorationsWidth] from an `'Nch'` input when no font measurement is
+  /// available at the options layer.
+  static const double _fallbackLineDecorationsWidthCharWidth = 8;
+
+  static final RegExp _lineDecorationsChPattern = RegExp(r'^\d+(\.\d+)?ch$');
+  static final RegExp _jsWhitespacePrefix = RegExp(
+    r'^[\t\n\x0B\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+',
+  );
+  static final RegExp _jsRadix10DigitsPrefix = RegExp(r'^[+-]?[0-9]+');
+
+  /// 1:1 port of `EditorLineDecorationsWidth.validate`
+  /// (`editorOptions.ts:3454-3461`).
+  ///
+  /// Returns a negative multiple when [input] matches `/^\d+(\.\d+)?ch$/`, and
+  /// otherwise `clampedInt(input, 10, 0, 1000)` (`editorOptions.ts:1286-1297`).
+  static num validateLineDecorationsWidth(Object? input) {
+    if (input is String && _lineDecorationsChPattern.hasMatch(input)) {
+      final double multiple = double.parse(
+        input.substring(0, input.length - 2),
+      );
+      return -multiple; // negative numbers signal a multiple
+    }
+    final num? numeric = input is String
+        ? _jsParseInt10(input)
+        : (input is num ? input : null);
+    return _lineDecorationsClampedInt(numeric, 10, 0, 1000);
+  }
+
+  /// 1:1 port of `EditorLineDecorationsWidth.compute`
+  /// (`editorOptions.ts:3463-3470`) for a value produced by
+  /// [validateLineDecorationsWidth]: negative values are `ch` multiples scaled
+  /// by `env.fontInfo.typicalHalfwidthCharacterWidth` and passed through
+  /// `clampedInt(..., 10, 0, 1000)` (integer `r | 0` truncation).
+  static int computeLineDecorationsWidth(
+    num validatedValue, {
+    required double typicalHalfwidthCharacterWidth,
+  }) {
+    if (validatedValue < 0) {
+      return _lineDecorationsClampedInt(
+        -validatedValue * typicalHalfwidthCharacterWidth,
+        10,
+        0,
+        1000,
+      );
+    }
+    return _lineDecorationsClampedInt(validatedValue, 10, 0, 1000);
+  }
+
+  /// One-step upstream `validate` + `compute` of a raw `lineDecorationsWidth`
+  /// input given `typicalHalfwidthCharacterWidth`.
+  static int resolveLineDecorationsWidth(
+    Object? input, {
+    required double typicalHalfwidthCharacterWidth,
+  }) => computeLineDecorationsWidth(
+    validateLineDecorationsWidth(input),
+    typicalHalfwidthCharacterWidth: typicalHalfwidthCharacterWidth,
+  );
+
+  /// Upstream `options.get(EditorOption.lineDecorationsWidth)` computed with
+  /// the given `fontInfo.typicalHalfwidthCharacterWidth` (live font/zoom).
+  int lineDecorationsWidthInPixels(double typicalHalfwidthCharacterWidth) =>
+      computeLineDecorationsWidth(
+        lineDecorationsWidthValidated,
+        typicalHalfwidthCharacterWidth: typicalHalfwidthCharacterWidth,
+      );
+
+  static int _lineDecorationsClampedInt(
+    num? value,
+    int defaultValue,
+    int minimum,
+    int maximum,
+  ) {
+    // `typeof value !== 'number' || isNaN(value)` in upstream clampedInt. Note
+    // Infinity is NOT rejected upstream: Math.min(max, Infinity) === max.
+    if (value == null || (value is double && value.isNaN)) return defaultValue;
+    double r = value.toDouble();
+    if (r < minimum) r = minimum.toDouble();
+    if (r > maximum) r = maximum.toDouble();
+    return r.toInt(); // `r | 0` for r in [minimum, maximum] (0..1000)
+  }
+
+  /// JavaScript `parseInt(value, 10)`: strips leading ECMAScript whitespace,
+  /// reads an optional `+`/`-` sign and the longest ASCII digit run (stops at
+  /// `.`, `px`, `ch`, `x` in `0x10`, etc.), or returns `null` (JS NaN) when no
+  /// digit run follows the optional sign. Parses via `double.parse` like JS so
+  /// arbitrarily long digit strings saturate to ±Infinity and then clamp to
+  /// `[minimum, maximum]` instead of overflowing a fixed-size Dart `int`.
+  static double? _jsParseInt10(String value) {
+    final String trimmed = value.replaceFirst(_jsWhitespacePrefix, '');
+    final RegExpMatch? match = _jsRadix10DigitsPrefix.firstMatch(trimmed);
+    if (match == null) return null;
+    return double.parse(match.group(0)!);
+  }
 
   /// `editor.selectedTextMatchMode`: how occurrences of the selected text are
   /// matched (`findOptions` reuses the Find widget's matchCase/wholeWord).
@@ -1829,6 +1956,7 @@ class MonacoEditorOptions {
     int? revealHorizontalRightPadding,
     Object? lineNumbers,
     int? lineNumbersMinChars,
+    Object? lineDecorationsWidth,
     Object? selectedTextMatchMode,
     bool? showIndentGuides,
     MonacoBracketGuideMode? bracketPairs,
@@ -1893,6 +2021,9 @@ class MonacoEditorOptions {
     bool? independentColorPoolPerBracketType,
     Map<String, Object?>? extraOptions,
   }) {
+    final num validatedLineDecorationsWidth = lineDecorationsWidth == null
+        ? lineDecorationsWidthValidated
+        : validateLineDecorationsWidth(lineDecorationsWidth);
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
       fontSize: fontSize ?? this.fontSize,
@@ -1946,6 +2077,8 @@ class MonacoEditorOptions {
           ? this.lineNumbers
           : MonacoLineNumbers.fromValue(lineNumbers),
       lineNumbersMinChars: lineNumbersMinChars ?? this.lineNumbersMinChars,
+      lineDecorationsWidth: lineDecorationsWidth ?? this.lineDecorationsWidth,
+      lineDecorationsWidthValidated: validatedLineDecorationsWidth,
       selectedTextMatchMode:
           selectedTextMatchMode ?? this.selectedTextMatchMode,
       showIndentGuides: showIndentGuides ?? this.showIndentGuides,
@@ -2134,6 +2267,8 @@ class MonacoEditorOptions {
         };
       case 'lineNumbersMinChars':
         return lineNumbersMinChars;
+      case 'lineDecorationsWidth':
+        return lineDecorationsWidth;
       case 'bracketPairGuides':
         return <String, Object?>{
           'bracketPairs': bracketPairs.jsonValue,
@@ -2371,6 +2506,8 @@ class MonacoEditorOptions {
         other.revealHorizontalRightPadding == revealHorizontalRightPadding &&
         other.lineNumbers == lineNumbers &&
         other.lineNumbersMinChars == lineNumbersMinChars &&
+        other.lineDecorationsWidth == lineDecorationsWidth &&
+        other.lineDecorationsWidthValidated == lineDecorationsWidthValidated &&
         other.selectedTextMatchMode == selectedTextMatchMode &&
         other.showIndentGuides == showIndentGuides &&
         other.bracketPairs == bracketPairs &&
@@ -2458,6 +2595,8 @@ class MonacoEditorOptions {
     revealHorizontalRightPadding,
     lineNumbers,
     lineNumbersMinChars,
+    lineDecorationsWidth,
+    lineDecorationsWidthValidated,
     showIndentGuides,
     bracketPairs,
     bracketPairsHorizontal,
@@ -2539,6 +2678,7 @@ class MonacoEditorOptions {
       'wordWrapColumn: $wordWrapColumn, '
       'scrollBeyondLastLine: $scrollBeyondLastLine, lineNumbers: $lineNumbers, '
       'lineNumbersMinChars: $lineNumbersMinChars, '
+      'lineDecorationsWidth: $lineDecorationsWidth, '
       'selectedTextMatchMode: ${selectedTextMatchMode.name}, '
       'scrollBeyondLastColumn: $scrollBeyondLastColumn, '
       'revealHorizontalRightPadding: $revealHorizontalRightPadding, '

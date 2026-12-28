@@ -45,12 +45,17 @@
 //    [LanguageConfiguration].
 //  * Upstream `ResolvedLanguageConfiguration.onEnter` returns null when the
 //    language has none of `brackets` / `indentationRules` / `onEnterRules`
-//    (`languageConfigurationRegistry.ts:373-378`, `_onEnterSupport` null).
-//    The port's `onEnterSupport` still applies the default brackets
-//    (`onEnter.ts:30-34`) for a configuration that declares none of the
-//    three; only reachable through the direct `onEnterSupport` probe, since
-//    `MoveLinesCommand` gates on `shouldAutoIndent` (needs `indentationRules`)
-//    and `EnterOperation` always supplies brackets.
+//    (`languageConfigurationRegistry.ts:373-378,425-434`, `_onEnterSupport`
+//    null). `MoveLinesIndentSupport.resolvedOnEnter` ports that boundary and
+//    is called by `_getEnterAction` (`enterAction.ts:31-34`),
+//    `_getGoodIndentForLine` (`autoIndent.ts:256`) and the controller's
+//    `goodIndentForLine` (`monaco_editor_controller.dart` `_PasteIndentContext`).
+//    JS truthiness is preserved (`[]` is truthy, so explicit `brackets: []` or
+//    `onEnterRules: []` still construct `OnEnterSupport`). Direct
+//    `onEnterSupport` calls model the `OnEnterSupport` class method itself
+//    (non-null once constructed) and therefore do not apply the gate; its
+//    `opts.brackets = opts.brackets || [defaults]` also follows JS truthiness
+//    so only an undeclared (`null`) brackets list falls back to the defaults.
 import '../language/language_configuration.dart';
 import 'reindent_operations.dart';
 import 'editor_options.dart';
@@ -394,7 +399,7 @@ class MoveLinesIndentSupport {
     final String afterEnterText =
         _processedText(lineNumber, column, after: true);
     final ({OnEnterAction action, String? appendText, int? removeText})? result =
-        onEnterSupport(
+        resolvedOnEnter(
       previousLineText: previousLineText,
       beforeEnterText: beforeEnterText,
       afterEnterText: afterEnterText,
@@ -428,6 +433,34 @@ class MoveLinesIndentSupport {
       appendText: appendText,
       removeText: removeText,
       indentation: indentation,
+    );
+  }
+
+  /// Port of `ResolvedLanguageConfiguration.onEnter`
+  /// (`languageConfigurationRegistry.ts:425-434`): returns `null` without
+  /// evaluating `OnEnterSupport` when upstream's `_onEnterSupport` would be
+  /// null (`:373-378`), i.e. when [configuration] is `null` (unregistered /
+  /// plaintext language whose upstream `underlyingConfig` is `{}`) or when
+  /// none of `brackets` / `indentationRules` / `onEnterRules` is declared.
+  ///
+  /// Gate truthiness matches JavaScript: explicit `brackets: []` or
+  /// `onEnterRules: []` is truthy and still runs [onEnterSupport]. Upstream
+  /// callers (`getEnterAction` `enterAction.ts:33-34`, `EnterOperation._enter`
+  /// `cursorTypeEditOperations.ts:598-666`, `getGoodIndentForLine`
+  /// `autoIndent.ts:256-285`) handle that `null` by falling back to their
+  /// non-enter-rule indentation path.
+  ({OnEnterAction action, String? appendText, int? removeText})?
+      resolvedOnEnter({
+    required String previousLineText,
+    required String beforeEnterText,
+    required String afterEnterText,
+  }) {
+    final LanguageConfiguration? config = configuration;
+    if (config == null || !config.hasOnEnterSupportSource) return null;
+    return onEnterSupport(
+      previousLineText: previousLineText,
+      beforeEnterText: beforeEnterText,
+      afterEnterText: afterEnterText,
     );
   }
 
@@ -483,15 +516,12 @@ class MoveLinesIndentSupport {
     // (2) Special indent-outdent, and (4) open-bracket logic, both gated on
     // autoIndent >= brackets.
     if (autoIndent.index >= MonacoAutoIndent.brackets.index) {
-      // Upstream `opts.brackets = opts.brackets || [['(',')'],['{','}'],['[',']']]`.
-      // The Dart configuration defaults `brackets` to an empty list, so an
-      // empty list (not only a missing key) falls back to the same defaults.
-      final List<CharacterPair> configuredBrackets = <CharacterPair>[
-        ...?brackets,
-        ...(configuration?.brackets ?? const <CharacterPair>[]),
-      ];
-      final List<CharacterPair> effectiveBrackets =
-          configuredBrackets.isNotEmpty ? configuredBrackets : const <CharacterPair>[
+      // Upstream `opts.brackets = opts.brackets || [['(',')'],['{','}'],['[',']']]`
+      // (`onEnter.ts:28-34`). JS `||` falls back only for `undefined`/`null`;
+      // an explicit empty list `[]` is truthy and leaves `_brackets` empty.
+      final List<CharacterPair> effectiveBrackets = brackets ??
+          configuration?.declaredBrackets ??
+          const <CharacterPair>[
             CharacterPair('(', ')'),
             CharacterPair('{', '}'),
             CharacterPair('[', ']'),
@@ -748,7 +778,7 @@ class MoveLinesIndentSupport {
       }
       if (shouldApplyEnterRules) {
         final ({OnEnterAction action, String? appendText, int? removeText})?
-            enterResult = onEnterSupport(
+            enterResult = resolvedOnEnter(
           previousLineText: '',
           beforeEnterText: content(inheritLine),
           afterEnterText: '',

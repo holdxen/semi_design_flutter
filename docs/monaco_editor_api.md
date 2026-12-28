@@ -1,8 +1,8 @@
 # Monaco Editor 公开 API 与实现状态
 
-> 最后更新：2026-12-28（wave166 后复核；能力描述基线为 2026-12-16 M7/M8 自评，计数 2026-12-28 复核）
+> 最后更新：2026-12-28（wave167 后复核；能力描述基线为 2026-12-16 M7/M8 自评，计数 2026-12-28 复核）
 > 上游基线：VS Code `bfbf12b35b9`（1.148.0） / monaco-editor `85549d05`（0.57.0）
-> 当前验证（2026-12-28，wave166 后）：`flutter test test/monaco` **23448 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave166.log`）；options 190 spec = 91 implemented / 19 partial / 80 explicitException；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
+> 当前验证（2026-12-28，wave167 后）：`flutter test test/monaco` **23540 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave167.log`）；options 190 spec = 92 implemented / 19 partial / 79 explicitException；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
 > 对拍状态见 `docs/monaco_parity/status.md`；旧 backlog 见 `docs/monaco_parity/gaps.md`；Phase 2 剩余差异与逐条状态见 `docs/monaco_upstream_remaining_diff.md` 与 `docs/monaco_parity/phase2_backlog.md`；选项矩阵见 `docs/monaco_parity/options_matrix.md`。
 
 ## 1. 导出入口
@@ -16,7 +16,7 @@
 | Widget | 状态 | 说明 |
 |---|---|---|
 | `SemiCodeEditor` | 已支持 | 可编辑代码编辑器：输入桥/IME preedit、剪贴板、撤销重做、多光标/列选、自动闭合/缩进、查找替换、折叠（wave158 起自有 `FoldingModel` 绑定 controller model 并投影 `_foldingRegions`，宿主显式 `foldingRegions`/`collapsedRegions` 仍支持；view-state `foldingMemento`）、建议/签名/hover/定义/引用（含 wave154 `editor.stablePeek` 的 Escape/close 门控）/符号/Code Action/Rename、CodeLens/InlayHint/颜色/链接、minimap/sticky scroll/rulers、inline suggestion 提示工具栏与多候选循环、右键菜单、查找栏/转到行。 |
-| `SemiCodeView` | 已支持 | 只读查看器；内部使用只读 controller 与共享渲染管线；支持 `zoomLevel`/`mouseWheelZoom`、折叠、wrap 等。构造参数不含 minimap/glyphMargin/renderWhitespace（无 minimap，见复核 O5）。 |
+| `SemiCodeView` | 已支持 | 只读查看器；内部使用只读 controller 与共享渲染管线；支持 `zoomLevel`/`mouseWheelZoom`、折叠、wrap 等；wave167 新增 `renderLineHighlightOnlyWhenFocus` widget prop（默认 false，直通 `MonacoEditorView` 与 `_editorOptions()`）。构造参数不含 minimap/glyphMargin/renderWhitespace（无 minimap，见复核 O5）。 |
 | `SemiDiffEditor` | 已支持 | 只读并排/内联 diff，含 spacer 对齐、折叠未变更区、hunk 概览；wave158 新增滚动条厚度 typed props（`verticalScrollbarSize`=14、`horizontalScrollbarSize`=12、slider `null`→track，`arrowSize`=11、`hasArrows`）与 `colors.foreground` 箭头色；wave161：modified/unified 子编辑器 `verticalHasArrows` 强制 false（上游 `_adjustOptionsForRightHandSide`；original 保留）、diff 拇指改用 palette `scrollbarSlider.background/hoverBackground/activeBackground`、`DiffPane`/`DiffEditorPane.thumbActiveColor` 承载 modified `.slider.active`（vs/vs-dark `rgba(171,171,171,.4)`，hc transparent）。 |
 | ~~`EditableDiffEditor`~~ | 已移除 | 上游没有独立的 editable diff 组件：`DiffEditorWidget` 通过 `readOnly` / `originalEditable` 控制可编辑性。移植侧只保留只读 `SemiDiffEditor`。 |
 
@@ -120,8 +120,12 @@ python3 tool/monaco_parity/gaps_report.py
 - snippet 选择驱动取消（wave166）：`insertSnippet` 后在占位符之外移动选区 / 撤销回插入前状态（替代版本号）/ 无占位符或在最后一个 tab stop 时，snippet 会话立即取消（`SnippetController2._updateState` 语义；undo 到插入前 `pushStackElement` 后再取消）；drop/paste 会话同步（`DropIntoEditorController.handleControllerChange`）；`SnippetSession.isSelectingPlaceholder` 供 next/previous/merge/chooseOption 内部移动免除取消。
 - LanguageSelector 评分（wave166）：`LanguageSelector.scheme`/`notebookType`/`hasAccessToAllModels`/`exclusive` + `LanguageSelector.score(...)`（数组取最大、`'*'` 5、相等 10、pattern 对 fsPath、notebookType 用 notebook URI）；`LanguageFeatureCandidate` + `LanguageFeatureRegistry.providersForCandidate`/`orderedEntriesForCandidate`/`highestPriorityGroupForCandidate`/`topPriorityProvidersForCandidate`/`hasProvidersForCandidate` + `notebookInfoResolver`；exclusive selector 按注册顺序首个命中接管（其余 0 分、自身 1000）。
 - `autoIndent` 五级阶梯（wave166）：`MonacoAutoIndent` none/keep/brackets/advanced/full 的门槛与 VS Code HEAD 逐项核对为 1:1（MoveLines `shouldAutoIndent` 仅 full；`getInheritIndentForLine`/`getGoodIndentForLine` 仅 ≥ full；onEnterRules ≥ advanced；bracket 分支 ≥ brackets）；默认保持 `advanced`(3)（Monaco standalone 捕获），VS Code desktop 默认 `full`(4) 的差异已在枚举注释与 options note 记录，不改默认。
+- `editor.lineDecorationsWidth`（wave167）：支持整数/字符串 `Nch` 与 JS `parseInt` 前缀输入、0..1000 夹取与 `Nch` 按实测字宽实时解析（随字体/zoom 缩放），`folding && showFoldingControls != never` 时再加 16px；`SemiCodeEditor` gutter 总宽、装饰列 padding、sticky 装饰列/命中消费；已从 `explicitException` 转 `implemented`（min 0/max 1000）。残余：diff 面板固定 `diffSignColumnWidth`、只读 `SemiCodeView` 尾 padding、`lineNumbers: off` 外层 Row 预留。
+- 当前行高亮边框与 viewer 焦点选项（wave167）：`editor.lineHighlightBorder` 仅在 `lineHighlightBackground` 透明/未定义或主题显式定义 `lineHighlightBorder` 时绘制（2px，高对比主题 1px，内容层与 gutter 同源）；`SemiCodeView` 新增 `renderLineHighlightOnlyWhenFocus` prop。
+- LanguageSelector glob pattern（wave167）：新增 `LanguageSelector.globPattern` / `relativePattern` / `filter.globPattern` 与 `matchGlobPattern` / `RelativePattern`（`glob.ts` 语义），`score` 按上游 `languageSelector.ts:108-126` 命中 `ret=10` / 未命中 `return 0`、空串跳过；旧 `pattern(RegExp)` 仍兼容可用。
+- Enter 无语言规则门控（wave167）：语言未声明 `brackets`/`indentationRules`/`onEnterRules`（plaintext、仅 `comments` 等）时按上游 `ResolvedLanguageConfiguration.onEnter` 返回 null，Enter 插入纯换行加当前行前导空白（截到光标列），不再套用默认括号缩进/外减；显式 `brackets: []` 按 JS 真值视为已声明但括号表为空。
 - `inspectTokens` 浮层（wave165）：按上游 `InspectTokensWidget` 结构只显示光标下单个 token（标题+字符数、language/token type/font style/foreground/background 五行、原始 scope），不再有整行 token 列表与 range 行。
-当前基线（2026-12-28，wave166 后）：`flutter test test/monaco` **23448 passed / 137 skipped**（跳过项为缺 TextMate 语料；`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave166.log`）；options 190 spec = 180 editor（85/17/78）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 91 implemented / 19 partial / 80 explicitException（180 editor key 默认值 0 diff）；LSP 312（wave166 无 LSP 变更）；CSS 7587（hover 918 / completion 5024）；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE；真实设备矩阵/IME 手测未执行（见发布检查清单）。
+当前基线（2026-12-28，wave167 后）：`flutter test test/monaco` **23540 passed / 137 skipped**（跳过项为缺 TextMate 语料；`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave167.log`）；options 190 spec = 180 editor（86/17/77）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 92 implemented / 19 partial / 79 explicitException（180 editor key 默认值 0 diff）；LSP 312（wave167 无 LSP 变更）；CSS 7587（hover 918 / completion 5024）；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE；真实设备矩阵/IME 手测未执行（见发布检查清单）。
 2026-12-16 快照（历史）：全仓 `flutter test` 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；`flutter analyze` 0 errors/0 warnings；180 个上游 editor option key 默认值 0 diff。
 
 ## 9. 显式例外（摘要）

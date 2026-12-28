@@ -65,6 +65,7 @@ class EditorCurrentLineLayer extends EditorLayer {
     this.inactiveColor,
     this.renderOnFocus = false,
     this.borderColor,
+    this.borderWidth = 2,
   });
 
   /// `editor.lineHighlightBackground` while the editor is focused.
@@ -79,8 +80,21 @@ class EditorCurrentLineLayer extends EditorLayer {
   /// 116-123,191-198`): when true, skip the layer while the editor is unfocused.
   final bool renderOnFocus;
 
-  /// `editor.lineHighlightBorder`, when the theme sets one.
+  /// The resolved `editor.lineHighlightBorder` to stroke on the exact cursor
+  /// line, or null when the upstream theming rule emits no border rule
+  /// (`currentLineHighlight.ts:252-263`: `!lineHighlight ||
+  /// lineHighlight.isTransparent() || theme.defines(editorLineHighlightBorder)`).
+  /// Callers that resolve colours through [EditorLayerColors] pass
+  /// [EditorLayerColors.effectiveCurrentLineBorder]. Like upstream's
+  /// `.monaco-editor .view-overlays .current-line-exact` rule (which carries no
+  /// `.focused` qualifier), the border is painted while unfocused too whenever
+  /// the layer itself is rendered.
   final ui.Color? borderColor;
+
+  /// Border stroke width in logical pixels: 2 by default, 1 under a
+  /// high-contrast theme (`currentLineHighlight.ts:253,260`:
+  /// `isHighContrast(theme.type)` overrides `border-width` to `1px`).
+  final double borderWidth;
 
   @override
   EditorLayerKind get kind => EditorLayerKind.background;
@@ -125,13 +139,19 @@ class EditorCurrentLineLayer extends EditorLayer {
     }
 
     final ui.Color? border = borderColor;
-    if (border != null) {
+    if (border != null && border.a > 0) {
       final Paint borderPaint = Paint()
         ..color = border
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2;
+        ..strokeWidth = borderWidth;
+      // CSS `box-sizing: border-box`: centre the stroke inside the row rect.
       context.canvas.drawRect(
-        Rect.fromLTWH(g.contentLeft, top, width, rowHeight).deflate(1),
+        Rect.fromLTWH(
+          g.contentLeft,
+          top,
+          width,
+          rowHeight,
+        ).deflate(borderWidth / 2),
         borderPaint,
       );
     }
@@ -150,6 +170,8 @@ class EditorLayerColors {
     required this.currentLine,
     this.inactiveLineHighlight,
     this.currentLineBorder,
+    this.currentLineBorderWidth = 2,
+    this.hasExplicitLineHighlightBorder = false,
     this.inactiveSelection,
     this.indentGuide,
     this.indentGuideActive,
@@ -182,7 +204,42 @@ class EditorLayerColors {
   /// Null falls back to [currentLine], the registry default
   /// (`editorColorRegistry.ts:15` registers it with `editorLineHighlight`).
   final ui.Color? inactiveLineHighlight;
+
+  /// `theme.getColor('editor.lineHighlightBorder')` — the resolved border
+  /// colour (registry defaults `#EEEEEE` / `#282828` / `#F38518` / contrast
+  /// border per base, `editorColorRegistry.ts:16`). Whether it is actually
+  /// painted also depends on [effectiveCurrentLineBorder].
   final ui.Color? currentLineBorder;
+
+  /// Border width for the current-line border: 2 normally, 1 for high-contrast
+  /// themes (`currentLineHighlight.ts:253,260`).
+  final double currentLineBorderWidth;
+
+  /// Models `theme.defines('editor.lineHighlightBorder')`
+  /// (`themeService.ts:56-61` — true when the theme's own colour table
+  /// explicitly carries the key, including keys inherited from a base theme).
+  final bool hasExplicitLineHighlightBorder;
+
+  /// The border colour the theming participant
+  /// (`currentLineHighlight.ts:252-263`) would paint, or null when no border
+  /// rule is emitted.
+  ///
+  /// Upstream draws `border: 2px solid <border>` (1px in high contrast) iff
+  /// `!lineHighlight || lineHighlight.isTransparent() ||
+  /// theme.defines(editorLineHighlightBorder)` and `lineHighlightBorder` is
+  /// non-null. `editor.lineHighlightBackground` is registered with default
+  /// `null` (`editorColorRegistry.ts:14`), so `theme.getColor(...)` returns
+  /// null when a theme omits it; the port represents that effective fill as
+  /// transparent [currentLine] (alpha 0, matching `Color.isTransparent()` in
+  /// `base/common/color.ts:466-468`). Thus `currentLine.a == 0` is the exact
+  /// equivalent of `!lineHighlight || lineHighlight.isTransparent()`.
+  ui.Color? get effectiveCurrentLineBorder {
+    final ui.Color? border = currentLineBorder;
+    if (border == null) return null;
+    if (currentLine.a != 0 && !hasExplicitLineHighlightBorder) return null;
+    return border;
+  }
+
   final ui.Color? indentGuide;
   final ui.Color? indentGuideActive;
   final ui.Color? cursor;

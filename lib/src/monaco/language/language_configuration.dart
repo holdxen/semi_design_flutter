@@ -298,6 +298,25 @@ class LanguageConfiguration {
   List<CharacterPair> get brackets =>
       _configuredBrackets ?? const <CharacterPair>[];
 
+  /// The raw `LanguageConfiguration.brackets` value without the `[]`
+  /// fallback: `null` when the key was not declared (upstream `undefined`),
+  /// and an empty list when `brackets: []` was explicitly declared.
+  List<CharacterPair>? get declaredBrackets => _configuredBrackets;
+
+  /// Upstream truthiness of
+  /// `underlyingConfig.brackets || underlyingConfig.indentationRules ||
+  /// underlyingConfig.onEnterRules` (`languageConfigurationRegistry.ts:373-378`),
+  /// which decides whether `ResolvedLanguageConfiguration._onEnterSupport` is
+  /// constructed at all.
+  ///
+  /// In JavaScript an empty list `[]` is truthy, so an explicit `brackets: []`
+  /// or `onEnterRules: []` still produces `_onEnterSupport`; only `null`
+  /// (`undefined` / absent) counts as not declared.
+  bool get hasOnEnterSupportSource =>
+      _configuredBrackets != null ||
+      indentationRules != null ||
+      _configuredOnEnterRules != null;
+
   /// `foldingRules` (`languageConfiguration.ts`): the off-side rule and
   /// region markers for this language.
   final FoldingRules? foldingRules;
@@ -741,6 +760,13 @@ class ResolvedLanguageConfiguration {
   /// (`:129-142`) plus customized `editor.language.brackets` overrides
   /// (`:140-141,151-164`).
   final LanguageConfiguration underlyingConfig;
+
+  /// Whether upstream's `_onEnterSupport` is non-null
+  /// (`languageConfigurationRegistry.ts:373-378`): `underlyingConfig`
+  /// declares `brackets`, `indentationRules` or `onEnterRules` (JS truthiness,
+  /// so `[]` counts as declared). When false, upstream
+  /// `ResolvedLanguageConfiguration.onEnter` returns `null` (`:425-434`).
+  bool get hasOnEnterSupport => underlyingConfig.hasOnEnterSupportSource;
 }
 
 /// Service-wide language-configuration layer mirroring
