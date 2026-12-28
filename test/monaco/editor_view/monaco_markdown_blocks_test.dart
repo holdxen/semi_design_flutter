@@ -71,7 +71,11 @@ void main() {
       'See [the **API**]($url) or ![image](icon.png).',
     );
 
-    expect(span.toPlainText(), 'See the API ($url) or ![image](icon.png).');
+    // `![image](icon.png)` is an `<img>` upstream (`renderImage`,
+    // `markdownRenderer.ts:95-113`): it paints no text, so the image markup
+    // contributes nothing to the span text (the hover widget extracts images
+    // into their own rows via `_hoverImagesFor`).
+    expect(span.toPlainText(), 'See the API ($url) or .');
     expect(_findSpan(span, 'the ').style!.decoration, TextDecoration.underline);
     final TextSpan label = _findSpan(span, 'API');
     expect(label.style!.decoration, TextDecoration.underline);

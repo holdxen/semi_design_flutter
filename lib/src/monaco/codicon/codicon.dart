@@ -1,6 +1,11 @@
 /// Codicon icon system for the Flutter Monaco port.
 ///
-/// This library is self-contained and not yet wired into the editor UI:
+/// The library is self-contained and wired into the editor UI: the widget
+/// layer renders its glyphs through [CodiconIcon] (folding controls, inline
+/// suggest hints, completion/symbol kind icons, hover progress, floating-menu
+/// actions, the unicode-highlight banner warning/close glyphs, the code-action
+/// lightbulb and the signature-help previous/next chevrons); see
+/// `test/monaco/editor_view/codicon_ui_wiring_test.dart`. It exposes:
 ///
 /// * [Codicon] / [codiconIcons] / [codiconCodepoints] expose the renderable
 ///   VS Code HEAD codicon mapping. The bundled font is

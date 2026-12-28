@@ -4,6 +4,7 @@
 // the accessible label (upstream `getAccessibleContent` for an image
 // contributes the alt text). This pins that flow.
 import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
@@ -50,7 +51,9 @@ void main() {
   testWidgets('hover markdown images render as accessible image rows', (
     WidgetTester tester,
   ) async {
-    final MonacoEditorController controller = MonacoEditorController(text: 'abcdef');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcdef',
+    );
     addTearDown(controller.dispose);
     final HoverService service = HoverService();
     service.registry.register(
@@ -70,12 +73,19 @@ void main() {
     expect(images, findsOneWidget);
     final Image image = tester.widget<Image>(images);
     expect(image.image, isA<NetworkImage>());
-    expect((image.image as NetworkImage).url, 'https://example.com/diagram.png');
+    expect(
+      (image.image as NetworkImage).url,
+      'https://example.com/diagram.png',
+    );
     expect(image.semanticLabel, 'diagram');
   });
 
-  testWidgets('a hover without images renders no image rows', (WidgetTester tester) async {
-    final MonacoEditorController controller = MonacoEditorController(text: 'abcdef');
+  testWidgets('a hover without images renders no image rows', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcdef',
+    );
     addTearDown(controller.dispose);
     final HoverService service = HoverService();
     service.registry.register(
@@ -92,6 +102,46 @@ void main() {
 
     expect(find.byKey(const ValueKey<String>('monaco-hover')), findsOneWidget);
     expect(find.byType(Image), findsNothing);
+  });
+
+  testWidgets('a titled image markdown still yields its image row only', (
+    WidgetTester tester,
+  ) async {
+    // `image rendering conforms to default` (`markdownRenderer.test.ts:
+    // 187-197`): `![image](url 'caption')` carries an optional title; the
+    // port's `<img>` row is extracted for the titled form too, and the span
+    // text keeps no image markup (`renderImage`, `markdownRenderer.ts:
+    // 95-113` paints no text).
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abcdef',
+    );
+    addTearDown(controller.dispose);
+    final HoverService service = HoverService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: const _RangedHover(
+        'see ![diagram](https://example.com/diagram.png "caption") below',
+      ),
+    );
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, hoverService: service)),
+    );
+    await tester.pump();
+    await _hoverAt(tester, tester.getCenter(find.byType(MonacoEditorView)));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey<String>('monaco-hover')), findsOneWidget);
+    final Finder images = find.byType(Image);
+    expect(images, findsOneWidget);
+    final Image image = tester.widget<Image>(images);
+    expect(
+      (image.image as NetworkImage).url,
+      'https://example.com/diagram.png',
+    );
+    expect(image.semanticLabel, 'diagram');
+    expect(find.textContaining('!['), findsNothing);
+    expect(find.textContaining('caption'), findsNothing);
   });
 }
 

@@ -22,7 +22,6 @@ import 'package:flutter/foundation.dart'
     show Listenable, listEquals, mapEquals, ValueNotifier;
 import 'package:flutter/material.dart'
     show
-        Icons,
         InkWell,
         InputBorder,
         InputDecoration,
@@ -64,6 +63,7 @@ import '../commands/keybinding.dart';
 import '../commands/keybinding_label.dart';
 import '../commands/quick_access.dart';
 import '../commands/quick_command_dialog.dart';
+import '../codicon/codicon_data.dart';
 import '../codicon/codicon_modifier.dart';
 import '../codicon/codicon_widget.dart';
 import '../controller/clipboard.dart';
@@ -119,6 +119,7 @@ import '../language/language_configuration.dart'
         LanguageConfigurationService,
         defaultLanguageConfigurations;
 import '../language/linked_editing.dart';
+import '../language/marker_hover.dart';
 import '../language/marker_service.dart';
 import '../language/navigation.dart';
 import '../language/references_model.dart'
@@ -832,6 +833,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.inlineCompletionService,
     this.documentLinkService,
     this.onOpenLink,
+    this.onMarkerHoverRelatedInformation,
+    this.markerHoverActions,
     this.onShare,
     this.onCopyAsHtml,
     this.inlayHintService,
@@ -1243,8 +1246,28 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional document-link service; links are drawn as underlines (M10).
   final DocumentLinkService? documentLinkService;
 
-  /// Called when a link is Ctrl/Cmd+clicked (M10).
+  /// Called when a link is Ctrl/Cmd+clicked (M10), and when a marker hover's
+  /// `a.code-link` is clicked (`markerHoverParticipant.ts:158-162`
+  /// `openerService.open(code.target)`): the target's string form.
   final ValueChanged<String>? onOpenLink;
+
+  /// Called when a marker hover's related-information link is clicked
+  /// (`markerHoverParticipant.ts:185-195`): opens the related resource at
+  /// `range.startLineNumber/startColumn`.
+  ///
+  /// When null, [SemiCodeEditor] falls back to
+  /// [MonacoEditorController.onOpenMarkerRelatedInformation] (the
+  /// related-information callback the marker navigation popup already uses).
+  final void Function(MarkerRelatedInformation related)?
+  onMarkerHoverRelatedInformation;
+
+  /// The enabled actions of `MenuId.MarkerHoverStatusBar` (for example fix
+  /// with inline chat), rendered after the marker hover's `Quick Fix...` or
+  /// AI action (`markerHoverParticipant.ts:227-249`).
+  ///
+  /// Upstream reads the menu from `IMenuService`; the port has no workbench
+  /// menu service, so the host supplies the enabled items. Empty by default.
+  final List<MarkerHoverMenuAction>? markerHoverActions;
 
   /// Context-menu "Share…" hook. When supplied, the menu offers a Share item
   /// that receives the selected text (or the whole document when the selection
@@ -1633,6 +1656,15 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// The `innerText`-equivalent of rendered hover row [index] (the text
   /// `HoverCopyButton` copies), or null when that row is not rendered.
   String? hoverRowInnerTextForTest(int index);
+
+  /// The marker hover parts of the open hover (`MarkerHoverParticipant` rows,
+  /// in severity order), for tests. Empty while no hover is open.
+  List<MarkerHover> get hoverMarkerPartsForTest;
+
+  /// The status-bar model of the open hover's first sorted marker part
+  /// (`_renderMarkerStatusbar`), for tests; null while no marker row is
+  /// rendered.
+  MarkerHoverStatusBarModel? get hoverMarkerStatusBarForTest;
 
   /// The find contribution's context keys, for tests: the values
   /// `_buildKeyContext` publishes (`contrib/find/browser/findModel.ts`
@@ -2063,6 +2095,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Timer? _hoverTimer;
   Timer? _hoverHideTimer;
   Timer? _hoverLoadingTimer;
+  CancellationTokenSource? _hoverMarkerCodeActionsToken;
   Position? _hoverPosition;
 
   /// Upstream `HoverRangeAnchor.range`: the range the content hover answers
@@ -2085,6 +2118,50 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// (`RenderedMarkdownHoverPart`) the verbosity actions target when their
   /// command runs without an `index` argument. -1 while no row has focus.
   int _hoverFocusedPartIndex = -1;
+
+  /// One Flutter [FocusNode] per rendered hover row, in row order
+  /// (`ContentHoverRendered._renderedParts` order): the DOM counterparts are
+  /// the `.hover-row` elements that `_createListenersForPart` makes focusable
+  /// with `element.tabIndex = 0` (`contentHoverRendered.ts:338-350`). Nodes
+  /// stay attached to the overlay in index order; a shrinking row list leaves
+  /// the trailing nodes unattached until they are disposed with the State.
+  final List<FocusNode> _hoverRowFocusNodes = <FocusNode>[];
+
+  /// The `.monaco-hover` widget when it is keyboard focusable itself:
+  /// `HoverWidget` sets `containerDomNode.tabIndex = 0` (`hoverWidget.ts:35`,
+  /// upstream `hoverWidget.ts` of `base/browser/ui/hover`), and
+  /// `ContentHoverWidgetWrapper.focus()` (`contentHoverWidgetWrapper.ts:353-360`)
+  /// focuses that container instead of row 0 when the hover has more than one
+  /// rendered part. The node only takes focus for multi-row hovers, the same
+  /// `hoverPartsCount === 1` rule.
+  final FocusNode _hoverFocusNode = FocusNode(debugLabel: 'monaco-hover');
+
+  /// Whether a keyboard start asked the hover to take focus (`shouldFocus`
+  /// in `ContentHoverResult` / `ContentHoverWidget.show`: `if (renderedHover.
+  /// shouldFocus) this._hover.containerDomNode.focus()`,
+  /// `contentHoverWidget.ts:350-352`). Consumed once a hover is rendered, so
+  /// `hide()` can return focus to the editor when the hover stole it
+  /// (`hoverStoleFocus = this._renderedHover.shouldFocus || this._hoverFocusedKey.get()`,
+  /// `contentHoverWidget.ts:370-377`).
+  bool _hoverShouldFocus = false;
+
+  /// Whether the open hover was started from the keyboard
+  /// (`ContentHoverWidget.isVisibleFromKeyboard`: `this._renderedHover?.source
+  /// === HoverStartSource.Keyboard`, `contentHoverWidget.ts:47-49`). A sticky
+  /// hover visible from the keyboard is kept open when the pointer leaves the
+  /// editor (`_shouldKeepHoverWidgetVisible` includes `isStickyAndVisibleFrom
+  /// Keyboard`, `contentHoverController.ts:216-227`).
+  bool _hoverVisibleFromKeyboard = false;
+
+  /// The rendered hover row the last keyboard focus landed on, the mirror of
+  /// `ContentHoverRendered._focusedHoverPartIndex` for the no-row (`-1`) case:
+  /// `HoverWidget` is focusable too (`containerDomNode.tabIndex = 0`), so Tab
+  /// can stop on the widget itself when the hover has several rows
+  /// (`ContentHoverWidgetWrapper.focus()`). `_hoverFocusedPartIndex` stays -1
+  /// while only the container is focused. This flag is the port's
+  /// `ContentHoverWidget._hoverFocusedKey` (`dom.trackFocus(this._resizableNode.
+  /// domNode)`): any focus inside the hover widget.
+  bool _hoverWidgetFocused = false;
 
   /// `innerText` of each rendered hover row, captured from the spans the last
   /// paint laid out with [parseMonacoMarkdown] (`markdownHoverParticipant.ts`
@@ -2130,6 +2207,105 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   _definitionPreview;
   int _hoverRequest = 0;
   int _hoveredLinkIndex = -1;
+
+  /// The marker hover parts of the current hover anchor
+  /// (`MarkerHoverParticipant.computeSync`, `markerHoverParticipant.ts:79-106`)
+  /// in severity order. Refreshed when a hover operation answers for an anchor
+  /// and whenever the marker service changes while a hover is open; keyed by
+  /// the anchor they were computed for.
+  List<MarkerHover> _hoverMarkerParts = const <MarkerHover>[];
+  Range? _hoverMarkerPartsAnchor;
+
+  /// The `MarkerHoverParticipant._renderMarkerStatusbar` cache identity
+  /// (`recentMarkerCodeActionsInfo`, `markerHoverParticipant.ts:68`): the
+  /// marker key the hover last resolved quick fixes for, and its outcome.
+  String? _hoverMarkerStatusKey;
+  MarkerHoverCodeActionsOutcome? _hoverMarkerCodeActionsOutcome;
+
+  /// Host-contributed `MenuId.MarkerHoverStatusBar` actions (`:228-235`):
+  /// the enabled items the status bar renders after the quick fix action.
+  List<MarkerHoverMenuAction> get _markerHoverMenuActions =>
+      widget.markerHoverActions ?? const <MarkerHoverMenuAction>[];
+
+  @override
+  List<MarkerHover> get hoverMarkerPartsForTest =>
+      List<MarkerHover>.unmodifiable(_hoverMarkerParts);
+
+  /// The marker hover parts the status bar should render:
+  /// `MarkerHoverParticipant._renderMarkerStatusbar` runs for
+  /// `sortedHoverParts[0]` (`markerHoverParticipant.ts:119`).
+  MarkerHover? get _hoverFirstMarkerPart =>
+      _hoverMarkerParts.isEmpty ? null : _hoverMarkerParts.first;
+
+  /// `MarkerHoverParticipant.computeSync` (`markerHoverParticipant.ts:79-106`)
+  /// for [anchor] on the current model: the markers whose range contains the
+  /// anchor (`contentHoverComputer._getLineDecorations`), each clamped to the
+  /// anchor line. Sorted by severity (`MarkerSeverity.compare`, equal
+  /// severities keep marker order, `renderHoverParts` `:112`) so the first part
+  /// drives the status bar.
+  List<MarkerHover> _markerHoverPartsAt(Range? anchor) {
+    if (anchor == null) return const <MarkerHover>[];
+    final Document document = _controller.model;
+    final int lineCount = document.getLineCount();
+    if (anchor.startLineNumber < 1 || anchor.startLineNumber > lineCount) {
+      return const <MarkerHover>[];
+    }
+    final List<MarkerData> markers = _markerService.markersFor(document);
+    if (markers.isEmpty) return const <MarkerHover>[];
+    final List<MarkerData> lineMarkers = markerLineMarkersForAnchor(
+      anchor: anchor,
+      markers: markers,
+      lineMaxColumn: document.getLineMaxColumn(anchor.startLineNumber),
+    );
+    if (lineMarkers.isEmpty) return const <MarkerHover>[];
+    final List<MarkerHover> hovers = computeMarkerHovers(
+      anchor: anchor,
+      lineDecorations: lineMarkers,
+      lineCount: lineCount,
+      lineMaxColumn: document.getLineMaxColumn,
+    );
+    return sortMarkerHovers(hovers);
+  }
+
+  /// The anchor the marker participant computed for, or null when the marker
+  /// parts do not belong to the current anchor.
+  Range? get _markerParticipantAnchor {
+    final Position? position = _hoverPosition;
+    if (position == null) return null;
+    return _hoverAnchorRange ?? _hoverAnchorRangeFor(position);
+  }
+
+  /// Refreshes [_hoverMarkerParts] for the current anchor: the participant is
+  /// synchronous, so its rows recompute on every marker change.
+  void _refreshHoverMarkerParts() {
+    final Range? anchor = _markerParticipantAnchor;
+    if (anchor == null) {
+      _hoverMarkerParts = const <MarkerHover>[];
+      _hoverMarkerPartsAnchor = null;
+      return;
+    }
+    _hoverMarkerPartsAnchor = anchor;
+    _hoverMarkerParts = _markerHoverPartsAt(anchor);
+  }
+
+  /// Whether a synchronous marker participant has rows for [anchorRange]
+  /// (`ContentHoverComputer.computeSync`): the hover opens without any
+  /// `HoverService` provider when markers sit under the anchor.
+  List<MarkerHover> _markerHoverPartsFor(Range? anchorRange) {
+    if (anchorRange == null) return const <MarkerHover>[];
+    if (_hoverMarkerPartsAnchor == anchorRange) return _hoverMarkerParts;
+    return _markerHoverPartsAt(anchorRange);
+  }
+
+  /// The hover-operation marker rows: the participant answers synchronously,
+  /// so its rows join once the hover operation answered for this anchor (the
+  /// `editor.hover.delay` gate), like the unicode and inlay-hint participants.
+  List<MarkerHover> _answeredMarkerHoverParts(Position position, bool definitionPreview) {
+    if (definitionPreview || _hoverAnswerPosition != position) {
+      return const <MarkerHover>[];
+    }
+    return _hoverMarkerParts;
+  }
 
   /// The anchor of the content hover, for tests (upstream has no such getter;
   /// `ContentHoverController.isHoverVisible` is the closest counterpart).
@@ -3908,7 +4084,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _openGotoLineFromHost(gotoLinePrefix);
         return true;
       case MonacoViewCommands.showHover:
-        _showHoverAtCaret();
+        _showHoverAtCaret(argument);
         return true;
       // `hoverActions.ts`: both verbosity actions carry the `hoverVisible`
       // precondition; an unsatisfied precondition means the action does
@@ -4302,7 +4478,55 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _revealViewLine(_clampViewLine(line));
   }
 
-  void _showHoverAtCaret() {
+  /// `ShowOrFocusHoverAction` (`hoverActions.ts:28-107`), the handler of
+  /// `editor.action.showHover`, keybinding Ctrl/Cmd+K Ctrl/Cmd+I.
+  ///
+  /// The argument is `{ focus?: 'noAutoFocus' | 'focusIfVisible' |
+  /// 'autoFocusImmediately' | boolean }` (`HoverFocusBehavior`, default
+  /// `focusIfVisible`; a truthy boolean means `autoFocusImmediately`). While
+  /// the content hover is already visible, anything other than `noAutoFocus`
+  /// just focuses the hover (`controller.focus()`,
+  /// `contentHoverWidgetWrapper.ts:353-360`); otherwise the hover is shown at
+  /// the caret with `shouldFocus = accessibilitySupportEnabled || focusOption
+  /// === autoFocusImmediately` (`hoverActions.ts:98-106`).
+  void _showHoverAtCaret([Object? argument]) {
+    // `HoverFocusBehavior` (`hoverActions.ts:22-26`).
+    String focusOption = 'focusIfVisible';
+    final Object? focusArgument = argument is Map ? argument['focus'] : null;
+    if (focusArgument == 'noAutoFocus' ||
+        focusArgument == 'focusIfVisible' ||
+        focusArgument == 'autoFocusImmediately') {
+      focusOption = focusArgument as String;
+    } else if (focusArgument == true) {
+      focusOption = 'autoFocusImmediately';
+    }
+    if (_hoverIsVisible) {
+      if (focusOption != 'noAutoFocus') {
+        // `controller.focus()` -> `ContentHoverWidgetWrapper.focus()`
+        // (`contentHoverWidgetWrapper.ts:353-360`): one rendered row focuses
+        // that row, several focus the `.monaco-hover` container.
+        _focusHoverOrFirstRow();
+      } else {
+        _showHoverAtCaretWithFocus(_hoverFocusOptionForAccessibility());
+      }
+      return;
+    }
+    _showHoverAtCaretWithFocus(
+      _hoverFocusOptionForAccessibility() ||
+          focusOption == 'autoFocusImmediately',
+    );
+  }
+
+  /// `accessibilitySupportEnabled`: `editor.getOption(EditorOption.
+  /// accessibilitySupport) === AccessibilitySupport.Enabled`
+  /// (`hoverActions.ts:95`). The port reads `editor.accessibilitySupport`
+  /// (`0` auto, `1` off, `2` on).
+  bool _hoverFocusOptionForAccessibility() =>
+      _options.accessibilitySupport == 2;
+
+  /// `controller.showContentHover(range, HoverStartMode.Immediate,
+  /// HoverStartSource.Keyboard, focus)` (`hoverActions.ts:88-93`).
+  void _showHoverAtCaretWithFocus(bool focus) {
     final Position position = _controller.primarySelection.getPosition();
     // `ShowHoverAction` -> `controller.showContentHover(range, ...)`: the
     // keyboard path collapses the *caret* into a `HoverRangeAnchor` range.
@@ -4320,11 +4544,47 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
     _hoverPointerOver = false;
+    _hoverVisibleFromKeyboard = true;
+    _hoverShouldFocus = focus;
     setState(() {
       _hoverPosition = position;
       _hoverAnchorRange = anchor;
     });
     unawaited(_requestHover(position, anchor));
+  }
+
+  /// `ContentHoverWidget.focus()` (`contentHoverWidget.ts:432-434`) ->
+  /// `_hover.containerDomNode.focus()`.
+  void _focusHover() {
+    if (!_hoverIsVisible) return;
+    // `contentDomNode.focus()`: `requestFocus` on the container node, not
+    // `requestFocus()` on the enclosing scope (which would look for the
+    // first focusable descendant).
+    _hoverFocusNode.requestFocus();
+  }
+
+  /// `ContentHoverWidgetWrapper.focus()` (`contentHoverWidgetWrapper.ts:353-360`):
+  /// a single rendered row is focused directly (`focusHoverPartWithIndex(0)`),
+  /// otherwise the `.monaco-hover` container is focused.
+  void _focusHoverOrFirstRow() {
+    final List<MonacoHoverPart> parts = _hoverCopyParts();
+    if (parts.length == 1) {
+      _focusHoverPartWithIndex(0);
+      return;
+    }
+    _focusHover();
+  }
+
+  /// `ContentHoverRendered.focusHoverPartWithIndex` (`contentHoverRendered.ts:
+  /// 372-378`): `this._renderedParts[index].hoverElement.focus()` on the
+  /// row's Flutter FocusNode (`_createListenersForPart`: `element.tabIndex =
+  /// 0`). A row index outside the rendered rows — or a row whose widget is not
+  /// attached — is a no-op.
+  void _focusHoverPartWithIndex(int index) {
+    if (index < 0 || index >= _hoverRowFocusNodes.length) return;
+    final FocusNode node = _hoverRowFocusNodes[index];
+    if (node.context == null) return;
+    node.requestFocus();
   }
 
   void _triggerSuggest() {
@@ -5700,6 +5960,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     EditorZoom.instance.onDidChangeZoomLevel.addListener(_onEditorZoomChanged);
     _focus.addListener(_onFocusChanged);
     _suggestDetailsFocus.addListener(_onSuggestDetailsFocusChanged);
+    // `ContentHoverWidget`'s `dom.trackFocus(this._resizableNode.domNode)`
+    // (`contentHoverWidget.ts:91-96`): the hover-focused key follows the
+    // hover container's FocusNode (`_hoverFocusNode`) and every rendered row's
+    // node (`_hoverRowFocusNodes`, attached as rows appear).
+    _hoverFocusNode.addListener(_onHoverFocusNodesChanged);
     // The details pane is outside the editor text Focus subtree, so its keys
     // do not pass through `_handlePreviewKeyEvent`; the node owns the
     // details-focused key handling (`suggestWidgetCopy`).
@@ -6471,6 +6736,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // widget is gone; the view must not recreate the anchor decoration for a
     // popup that is not shown.
     _syncMarkerNavigationAnchor(popupVisited: false);
+    // The marker hover participant is synchronous (`computeSync`), so an open
+    // hover recomputes its marker rows when the markers change.
+    if (_hoverPosition != null && _hoverAnchorRange != null) {
+      final List<MarkerHover> previous = _hoverMarkerParts;
+      _refreshHoverMarkerParts();
+      if (previous.length != _hoverMarkerParts.length ||
+          previous.any(
+            (MarkerHover h) => !_hoverMarkerParts.any(
+              (MarkerHover n) => identical(n.marker, h.marker),
+            ),
+          )) {
+        _hoverMarkerStatusKey = null;
+        _hoverMarkerCodeActionsOutcome = null;
+      }
+    }
     if (mounted) setState(() {});
   }
 
@@ -6742,6 +7022,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
     _hoverLoadingTimer?.cancel();
+    _hoverMarkerCodeActionsToken?.cancel();
+    _hoverMarkerCodeActionsToken = null;
     _suggestLoadingTimer?.cancel();
     _scroll.removeListener(_onScrollForHover);
     _scroll.removeListener(_onScrollForStickyScroll);
@@ -6765,6 +7047,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       node.dispose();
     }
     _stickyRowFocusNodes.clear();
+    for (final FocusNode node in _hoverRowFocusNodes) {
+      node.removeListener(_onHoverFocusNodesChanged);
+      node.dispose();
+    }
+    _hoverRowFocusNodes.clear();
     _suggestTimer?.cancel();
     // Upstream `SuggestController` disposes its `OvertypingCapturer` with the
     // editor; the controller-owned capturer outlives this widget (a host can
@@ -6869,6 +7156,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _colorRegistrySubscription = null;
     _renameController.dispose();
     _renameFocus.dispose();
+    _hoverFocusNode.removeListener(_onHoverFocusNodesChanged);
+    _hoverFocusNode.dispose();
     _renamePreviewTimer?.cancel();
     _workspaceQueryController.dispose();
     _workspaceQueryFocus
@@ -7969,7 +8258,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           _closeRenameInternal(restoreFocus: false);
         }
       });
-      _hideHover();
+      // The hover overlay is inside the editor DOM upstream
+      // (`ResizableContentWidget` / `.monaco-hover`), so focusing a hover row
+      // keeps *widget* focus (`onDidBlurEditorWidget`; `ContentHoverController.
+      // _shouldKeepCurrentHover` keeps the hover while `contentWidget.
+      // isFocused`, `contentHoverController.ts:216-227`) and must not hide the
+      // hover; leaving the editor for another widget still hides it. This
+      // mirrors the suggest details exemption above.
+      if (!_hoverOverlayOwnsFocus) {
+        _hideHover();
+      }
       _closeContextMenu();
       _closeStickyScrollContextMenu();
       _closeScrollbarContextMenu();
@@ -8901,8 +9199,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.only(left: 10, right: 6),
-              child: Icon(
-                Icons.warning_amber_outlined,
+              // `unicodeHighlighter.ts:37,119`: `warningIcon =
+              // registerIcon('extensions-warning-message', Codicon.warning)`
+              // is the banner's `icon`; `bannerController.css:83-85` paints
+              // `.icon-container .codicon` with
+              // `--vscode-banner-iconForeground` (`banner.iconForeground`).
+              child: CodiconIcon(
+                Codicon.warning,
                 size: 16,
                 color:
                     _theme.colorOrNull('banner.iconForeground') ??
@@ -8955,7 +9258,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Icon(Icons.close, size: 16, color: textStyle.color),
+                // `bannerController.ts:127-133`: the action bar's close
+                // button is `ThemeIcon.asClassName(widgetClose)` (the
+                // `banner.close` `Action`), and
+                // `widgetClose = registerIcon('widget-close', Codicon.close)`
+                // (`iconRegistry.ts:339`); `bannerController.css:78-81` paints
+                // `.action-container .codicon` with `banner.foreground`.
+                child: CodiconIcon(
+                  Codicon.close,
+                  size: 16,
+                  color: textStyle.color,
+                ),
               ),
             ),
           ],
@@ -12434,7 +12747,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       'inlineSuggestionHasIndentationLessThanTabSize':
           info.startsWithIndentationLessThanTabSize,
       'editor.hasSelection': _hasNonEmptySelection,
-      'editorHoverFocused': _hoverIsVisible && _hoverFocusedPartIndex >= 0,
+      // `EditorContextKeys.hoverFocused` (`editorContextKeys.ts:60`): the
+      // `dom.trackFocus` of the hover widget (`contentHoverWidget.ts:91-96`)
+      // sets it while focus is anywhere inside the hover — a rendered row
+      // (`_hoverFocusedPartIndex >= 0`) or the `.monaco-hover` container
+      // (`_hoverWidgetFocused`).
+      'editorHoverFocused':
+          _hoverIsVisible &&
+          (_hoverFocusedPartIndex >= 0 || _hoverWidgetFocused),
       'accessibilityModeEnabled': _accessibilityModeEnabled,
       'inlineEditVisible': false,
       'inlineSuggestionAlternativeActionVisible': false,
@@ -12573,6 +12893,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // from `ContentHoverController.isHoverVisible`; the port's equivalent is
       // the overlay's own visibility rule.
       'hoverVisible': _hoverIsVisible,
+      // `EditorContextKeys.hoverFocused` (`editorContextKeys.ts:60`): set by
+      // `dom.trackFocus(this._resizableNode.domNode)` (`contentHoverWidget.ts:
+      // 91-96`) while focus is anywhere inside the hover widget — a rendered
+      // row (`_hoverFocusedPartIndex >= 0`, `contentHoverRendered.ts:338-350`)
+      // or the `.monaco-hover` container (`_hoverWidgetFocused`).
+      'editorHoverFocused':
+          _hoverIsVisible &&
+          (_hoverFocusedPartIndex >= 0 || _hoverWidgetFocused),
       'editorHasCompletionItemProvider': hasCompletionItemProvider,
       'hasCompletionItemProvider': hasCompletionItemProvider,
       // `contrib/parameterHints/browser/provideSignatureHelp.ts` `Context`.
@@ -15266,6 +15594,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Future<void> _openCodeActionPicker({
     String? onlyKind,
     bool includeSourceActions = false,
+    Range? range,
   }) async {
     final CodeActionService? service = widget.codeActionService;
     if (service == null) return;
@@ -15277,14 +15606,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final CancellationTokenSource tokenSource = CancellationTokenSource();
     _codeActionToken = tokenSource;
     final Selection selection = _controller.primarySelection;
+    final Range targetRange =
+        range ??
+        Range(
+          selection.startLineNumber,
+          selection.startColumn,
+          selection.endLineNumber,
+          selection.endColumn,
+        );
     final List<CodeAction> actions = await service.provideCodeActions(
       controller: _controller,
-      range: Range(
-        selection.startLineNumber,
-        selection.startColumn,
-        selection.endLineNumber,
-        selection.endColumn,
-      ),
+      range: targetRange,
       token: tokenSource.token,
       onlyKind: onlyKind,
       includeSourceActions: includeSourceActions,
@@ -15317,6 +15649,58 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _codeActionRequest++;
     if (!mounted) return;
     setState(() => _codeActionPickerVisible = false);
+  }
+
+  /// `CodeActionController.showCodeActions(markerCodeActionTrigger, actions,
+  /// anchor)` (`codeActionController.ts:162`): opens the code-action menu for
+  /// the marker hover's `Quick Fix...` action. Upstream's trigger is
+  /// `{ type: Invoke, filter: { include: QuickFix }, triggerAction:
+  /// QuickFixHover }` (`markerHoverParticipant.ts:58-62`), so only quick fixes
+  /// are requested. The port's picker renders at the top of the editor like
+  /// the Ctrl+. picker; the hover is hidden first (`context.hide()` is not
+  /// called for the quick fix action upstream — the menu opens over the hover
+  /// — but the port's picker owns the viewport and the hover's own press
+  /// handler would dismiss it).
+  void _openCodeActionPickerAt({required Range range, String? onlyKind}) {
+    _hideCodeActionPicker();
+    final int request = ++_codeActionRequest;
+    _codeActionToken?.cancel();
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _codeActionToken = tokenSource;
+    unawaited(() async {
+      final CodeActionService? service = widget.codeActionService;
+      if (service == null) return;
+      List<CodeAction> actions;
+      try {
+        actions = await service.provideCodeActions(
+          controller: _controller,
+          range: range,
+          token: tokenSource.token,
+          onlyKind: onlyKind,
+        );
+      } catch (_) {
+        actions = const <CodeAction>[];
+      }
+      if (!mounted ||
+          request != _codeActionRequest ||
+          tokenSource.token.isCancelled) {
+        return;
+      }
+      final List<CodeAction> sorted = sortCodeActionsForMenu(actions);
+      int firstEnabled = 0;
+      for (int i = 0; i < sorted.length; i++) {
+        if (sorted[i].disabled == null) {
+          firstEnabled = i;
+          break;
+        }
+      }
+      setState(() {
+        _codeActions = sorted;
+        _codeActionIndex = firstEnabled;
+        _codeActionPreviewIndex = -1;
+        _codeActionPickerVisible = true;
+      });
+    }());
   }
 
   void _runCodeAction(CodeAction action) {
@@ -15561,7 +15945,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             onTap: () {
               unawaited(_openCodeActionPicker());
             },
-            child: Icon(Icons.lightbulb_outline, size: 16, color: color),
+            // `lightBulbWidget.ts:86`: the non-gutter bulb is
+            // `Codicon.lightBulb` (`codiconsLibrary.ts:17`,
+            // `register('light-bulb', 0xea61)`); `lightBulbWidget.css:18-20`
+            // colours `.codicon-light-bulb` with `editorLightBulb.foreground`.
+            child: CodiconIcon(Codicon.lightBulb, size: 16, color: color),
           ),
         ),
       ),
@@ -18277,15 +18665,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                     ),
                   if (help.signatures.length > 1) ...<Widget>[
                     const SizedBox(width: 6),
+                    // `parameterHintsWidget.ts:33-34,76-78`: the previous/next
+                    // buttons are `ThemeIcon.asCSSSelector(parameterHintsPreviousIcon)`
+                    // / `parameterHintsNextIcon`, registered as `Codicon.chevronUp`
+                    // / `Codicon.chevronDown`.
                     _signatureHintButton(
                       key: const ValueKey<String>('monaco-signature-help-prev'),
-                      icon: Icons.keyboard_arrow_up,
+                      icon: Codicon.chevronUp,
                       tooltip: 'Previous signature (Up)',
                       onTap: () => _cycleSignature(-1),
                     ),
                     _signatureHintButton(
                       key: const ValueKey<String>('monaco-signature-help-next'),
-                      icon: Icons.keyboard_arrow_down,
+                      icon: Codicon.chevronDown,
                       tooltip: 'Next signature (Down)',
                       onTap: () => _cycleSignature(1),
                     ),
@@ -18342,7 +18734,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           key: key,
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: Icon(
+          child: CodiconIcon(
             icon,
             size: 16,
             color: _theme.colors.foreground.withValues(alpha: 0.7),
@@ -25645,6 +26037,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (position == null) {
       _hoverPosition = null;
       _hoverAnchorRange = null;
+      _hoverMarkerParts = const <MarkerHover>[];
+      _hoverMarkerPartsAnchor = null;
       // No hover range: `shouldShowHoverAt` is false for the inline hints
       // hover participant (`inlineCompletionsController.ts:447-453`).
       _updateInlineHintsHover();
@@ -25699,7 +26093,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `ContentHoverComputer.computeSync` runs every participant, so the
       // hover operation starts even without a provider when a synchronous
       // participant (the unicode one) answers for this anchor.
-      if (widget.hoverService == null && !_hasHoverPartsAt(anchor)) {
+      if (widget.hoverService == null &&
+          !_hasHoverPartsAt(anchor) &&
+          _markerHoverPartsAt(anchor).isEmpty) {
         return;
       }
       _requestHover(position, anchor);
@@ -25813,7 +26209,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Part of the provider-less path: the participants that compute
   /// synchronously (the unicode one) decide whether the hover opens at all.
   bool _hasHoverPartsAt(Range anchorRange) =>
-      _unicodeHoverEntriesAt(anchorRange).isNotEmpty;
+      _unicodeHoverEntriesAt(anchorRange).isNotEmpty ||
+      _markerHoverPartsAt(anchorRange).isNotEmpty;
 
   /// The `HoverRangeAnchor.range` currently in force, falling back to the
   /// collapsed position for a hover anchored before the range was recorded.
@@ -25856,11 +26253,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _requestHover(_hoverPosition!);
     }
     // 1:1: `ContentHoverController._onKeyDown`: a non-modifier key press hides
-    // the content hover (the shortcut-lookup exemption is not modelled here).
+    // the content hover. Upstream exemptions: a potential keyboard shortcut
+    // (`_isPotentialKeyboardShortcut`, `contentHoverController.ts:297-313`)
+    // does not hide, and a key pressed while the hover widget is focused does
+    // not either (`this._contentWidget.isFocused && e.keyCode === KeyCode.Tab`
+    // returns early for Tab, `contentHoverController.ts:299-301` — the DOM
+    // keydown reaches `_onKeyDown` too, so the focused hover's own Enter /
+    // Space on a copy button or verbosity icon is what handles it). The
+    // shortcut-lookup exemption is not modelled here; the focused-hover
+    // exemption is the `_hoverOverlayOwnsFocus` check below.
     if (event is KeyDownEvent &&
         (_hover != null || _hoverLoading) &&
         !_isModifierKey(event.logicalKey)) {
-      _hideHover();
+      if (!_hoverOverlayOwnsFocus) _hideHover();
     }
     // A modifier key down/up re-evaluates `shouldShowHover` for the hover
     // anchor (`editor.hover.enabled: 'onKeyboardModifier'`), and therefore
@@ -25895,7 +26300,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // before the hover hides; `editor.hover.sticky` decides whether resting the
     // pointer over the widget keeps it open.
     _hoverHideTimer = Timer(Duration(milliseconds: options.hidingDelay), () {
-      if (options.sticky && _hoverPointerOver) return;
+      if (options.sticky && (_hoverPointerOver || _hoverVisibleFromKeyboard)) {
+        return;
+      }
       _hideHover();
     });
   }
@@ -25907,25 +26314,61 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hoverPointerOver = false;
     final bool rebuilt =
         _hover != null || _hoverLoading || _hoverAnswerPosition != null;
+    // `ContentHoverWidget.hide()`: `hoverStoleFocus = this._renderedHover.
+    // shouldFocus || this._hoverFocusedKey.get()`; when the hover stole focus
+    // (or holds it now) the editor takes it back (`if (hoverStoleFocus)
+    // this._editor.focus()`, `contentHoverWidget.ts:370-377`).
+    final bool hoverStoleFocus =
+        _hoverShouldFocus || _hoverFocusedPartIndex >= 0 || _hoverWidgetFocused;
     _hoverPosition = null;
     _hoverAnchorRange = null;
     _hoverAnswerPosition = null;
     _hoverFocusedPartIndex = -1;
+    _hoverShouldFocus = false;
+    _hoverVisibleFromKeyboard = false;
+    _hoverWidgetFocused = false;
     _hoverRowUnderPointer = -1;
     _copyButtonUnderPointer = false;
     _hoverPointerLeavePosition = null;
     _hoverOverlayOnScreen = false;
     _hoverRowInnerText.clear();
+    _hoverMarkerParts = const <MarkerHover>[];
+    _hoverMarkerPartsAnchor = null;
+    _hoverMarkerStatusKey = null;
+    _hoverMarkerCodeActionsOutcome = null;
     if (rebuilt && mounted) {
       setState(() {
         _hover = null;
         _hoverLoading = false;
       });
     }
+    if (hoverStoleFocus && mounted) {
+      // The overlay is about to be removed: move focus to the editor's own
+      // FocusNode in the same frame, so the hover row that owned primary focus
+      // is detached with the overlay without leaving the focus scope empty.
+      _focus.requestFocus();
+    }
     // The content hover is gone, so the `onHover` hints hover part cannot
     // stay (`hoverParticipant.ts` renders the toolbar inside the hover).
     _updateInlineHintsHover();
   }
+
+  /// Whether any part of the hover overlay owns Flutter focus — a rendered row
+  /// (`_hoverRowFocusNodes`), the `.monaco-hover` container itself
+  /// (`_hoverFocusNode`), or anything built inside it (the copy button).
+  ///
+  /// Upstream `ContentHoverController._shouldKeepCurrentHover` keeps the hover
+  /// open while `contentWidget.isFocused` (`contentHoverController.ts:216-227`),
+  /// i.e. while `dom.trackFocus(this._resizableNode.domNode)` sees focus inside
+  /// the hover DOM (`contentHoverWidget.ts:91-96`). In Flutter the overlay is
+  /// built inside the editor's Focus subtree, so a hover row taking focus blurs
+  /// the editor's own FocusNode; `_onFocusChanged` must not hide the hover for
+  /// that.
+  bool get _hoverOverlayOwnsFocus =>
+      _hoverWidgetFocused ||
+      _hoverFocusedPartIndex >= 0 ||
+      _hoverFocusNode.hasFocus ||
+      _hoverRowFocusNodes.any((FocusNode node) => node.hasFocus);
 
   /// 1:1: `ContentHoverController.isHoverVisible` — the state behind the
   /// `editorHoverVisible` context key ([_buildKeyContext] publishes it as
@@ -25951,7 +26394,25 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     required MonacoHover? hover,
     required List<UnicodeHighlightHoverEntry> unicodeEntries,
     required List<MonacoHoverPart> inlayParts,
+    List<MarkerHover> markerParts = const <MarkerHover>[],
   }) => <MonacoHoverPart>[
+    // `ContentHoverWidgetWrapper._initializeHoverParticipants` sorts the
+    // participants by `hoverOrdinal` (marker 1, markdown 3, unicode 5, inlay
+    // hints 6), so the marker participant's rows come before the provider
+    // rows. `renderHoverParts` already ordered the markers by severity.
+    for (final MarkerHover part in markerParts)
+      MonacoHoverPart(
+        contents: markerHoverRowInnerText(part),
+        ordinal: kMarkerHoverPartOrdinal,
+        range: part.range,
+        copyContent: markerHoverRowInnerText(part),
+        // The `div.marker` row renders its own structure (severity icon,
+        // message, details, related information, status bar): the overlay
+        // builds it with `_buildHoverMarkerRow` instead of markdown. The part
+        // stays in the list so the rendered-row index space matches the DOM
+        // row order (`_renderedParts`).
+        markerHover: part,
+      ),
     if (hover != null)
       ...(hover.parts.isNotEmpty
           ? hover.parts
@@ -26013,6 +26474,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// part's markdown when the row has no measured text yet).
   String _hoverRowAccessibleContent(List<MonacoHoverPart> parts, int index) {
     if (index < 0 || index >= parts.length) return '';
+    // `MarkerHoverParticipant.getAccessibleContent`
+    // (`markerHoverParticipant.ts:123-129`): `"{severity}: {message}"` plus
+    // the related-information lines. Upstream's generic accessible content
+    // measure (`markdownHoverParticipant.ts` `getAccessibleContent` on the
+    // rendered row) is not what a marker row exposes — the participant
+    // defines its own.
+    final MarkerHover? markerHover = parts[index].markerHover;
+    if (markerHover != null) {
+      return markerHoverAccessibleContent(markerHover);
+    }
     // `MarkdownRenderedHoverPart.hoverAccessibleContent` is
     // `hoverElement.innerText.trim()`; `getAccessibleContent` needs the raw
     // `innerText` (it collapses whitespace itself). Both read the text the row
@@ -26123,6 +26594,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   @override
   String? hoverRowInnerTextForTest(int index) => _hoverRowInnerText[index];
+
+  @override
+  MarkerHoverStatusBarModel? get hoverMarkerStatusBarForTest =>
+      _buildMarkerStatusBarModel(_hoverFirstMarkerPart);
 
   @override
   Map<String, bool> findContextKeysForTest() => _findContextKeys();
@@ -26237,9 +26712,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// hover row, -1 when none is focused). With a negative index upstream
   /// updates the whole range of markdown parts (`ContentHoverRendered.
   /// _findRangeOfMarkdownHoverParts`), i.e. every provider row — exactly
-  /// `0..hover.parts.length-1` in the port's index space. The `focus` argument
-  /// is accepted and ignored: the port's hover rows do not take keyboard
-  /// focus.
+  /// `0..hover.parts.length-1` in the port's index space. After the update
+  /// `ContentHoverRendered.updateHoverVerbosityLevel` (`contentHoverRendered.
+  /// ts:441-447`) honours `focus`: a row index is refocused
+  /// (`focusHoverPartWithIndex(index)`, the `.verbosity-actions` buttons run
+  /// with `{ focus: true }`, `markdownHoverParticipant.ts:349-352`), and with
+  /// a negative index the scope's focus callback (`this._context.focus()` →
+  /// `ContentHoverWidgetWrapper.focus()`, `contentHoverWidgetWrapper.ts:353-360`)
+  /// focuses the single row or the `.monaco-hover` container.
   ///
   /// The precondition is `EditorContextKeys.hoverVisible`: while the hover is
   /// hidden the action does nothing. The command itself stays registered and
@@ -26259,6 +26739,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     } else {
       index = _focusedHoverPartIndex();
     }
+    final bool focus = argument is Map && argument['focus'] == true;
     final List<int> targets;
     if (index >= 0) {
       // A rendered row that maps to no provider part (the appended unicode /
@@ -26269,23 +26750,39 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     } else {
       targets = <int>[for (int i = 0; i < hover.parts.length; i++) i];
     }
-    unawaited(_applyHoverVerbosityLevel(hover, targets, action));
+    unawaited(
+      _applyHoverVerbosityLevel(
+        hover,
+        targets,
+        action,
+        index: index,
+        focus: focus,
+      ),
+    );
     return true;
   }
 
   /// `ContentHoverRendered.updateHoverVerbosityLevel` +
   /// `MarkdownRenderedHoverParts.updateMarkdownHoverPartVerbosityLevel` +
   /// `_updateRenderedHoverPart`: each targeted part is re-queried through the
-  /// provider and the hover is re-merged, keeping every other part.
+  /// provider and the hover is re-merged, keeping every other part. After the
+  /// loop and only when the hover was not hidden or re-anchored in the
+  /// meantime, `focus` refocuses the rendered row [index] (or the hover
+  /// container via [_focusHoverOrFirstRow] for a negative index) —
+  /// `if (focus) { if (index >= 0) this.focusHoverPartWithIndex(index); else
+  /// this._context.focus(); }` (`contentHoverRendered.ts:441-447`).
   Future<void> _applyHoverVerbosityLevel(
     MonacoHover hover,
     List<int> targets,
-    MonacoHoverVerbosityAction action,
-  ) async {
+    MonacoHoverVerbosityAction action, {
+    int index = -1,
+    bool focus = false,
+  }) async {
     final HoverService? service = widget.hoverService;
     final Position? position = _hoverPosition;
     if (service == null || position == null) return;
     MonacoHover current = hover;
+    bool applied = false;
     for (final int partIndex in targets) {
       final MonacoHover? next = await service.updateHoverVerbosityLevel(
         controller: _controller,
@@ -26299,10 +26796,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // hover then keeps the previous part (`if (!renderedPart) continue`).
       if (next == null || !mounted) continue;
       current = next;
+      applied = true;
       // The hover may have been hidden or re-anchored while the provider ran.
       if (_hoverPosition != position) return;
       // `_updateRenderedHoverPart`: replace the row in place.
       setState(() => _hover = next);
+    }
+    if (!focus || !applied || !mounted || _hoverPosition != position) return;
+    // The rebuilt rows are laid out on the next frame; the FocusNode request
+    // works on the existing widget tree, and the row FocusNodes stay attached
+    // across the rebuild (indexed by rendered row order).
+    if (index >= 0) {
+      _focusHoverPartWithIndex(index);
+    } else {
+      _focusHoverOrFirstRow();
     }
   }
 
@@ -26352,6 +26859,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
     _hoverPointerOver = false;
+    // `showContentHover(range, HoverStartMode.Immediate, HoverStartSource.
+    // Keyboard, true)` (`hoverActions.ts:144-148`): the preview hover is
+    // started from the keyboard and steals focus.
+    _hoverVisibleFromKeyboard = true;
+    _hoverShouldFocus = true;
     setState(() {
       _definitionPreview = (
         position: position,
@@ -26449,6 +26961,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (service == null) {
       if (!mounted || _hoverPosition != position) return;
       ++_hoverRequest;
+      _hoverMarkerPartsAnchor = range;
+      _hoverMarkerParts = _markerHoverPartsAt(range);
+      _hoverMarkerStatusKey = null;
+      _hoverMarkerCodeActionsOutcome = null;
       setState(() {
         _hover = null;
         _hoverLoading = false;
@@ -26481,6 +26997,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (!mounted || request != _hoverRequest || _hoverPosition != position) {
       return;
     }
+    _hoverMarkerPartsAnchor = range;
+    _hoverMarkerParts = _markerHoverPartsAt(range);
     setState(() {
       _hover = result;
       _hoverLoading = false;
@@ -26528,7 +27046,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         !definitionPreview && _hoverAnswerPosition == position
         ? _unicodeHoverEntriesAt(anchorRange)
         : const <UnicodeHighlightHoverEntry>[];
-    if (hover == null && inlayParts.isEmpty && unicodeEntries.isEmpty) {
+    // The marker hover participant (`MarkerHoverParticipant`, `hoverOrdinal:
+    // 1`) is synchronous too: its rows join once the operation answered (the
+    // same delay gate), sorted by severity, and a marker under the anchor
+    // opens the hover even without any provider or hoverService.
+    final List<MarkerHover> markerParts = _answeredMarkerHoverParts(
+      position,
+      definitionPreview,
+    );
+    if (hover == null &&
+        inlayParts.isEmpty &&
+        unicodeEntries.isEmpty &&
+        markerParts.isEmpty) {
       if (definitionPreview) {
         // fall through: the definition preview rows render below
       } else {
@@ -26542,7 +27071,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       hover: hover,
       unicodeEntries: unicodeEntries,
       inlayParts: inlayParts,
+      markerParts: markerParts,
     );
+    // One Flutter FocusNode per rendered row, in row order, before the rows
+    // are built: `ContentHoverRendered._createListenersForPart` gives every
+    // `.hover-row` `element.tabIndex = 0` (`contentHoverRendered.ts:338-350`),
+    // so the DOM focus ring walks the rows in DOM order (`_hoverRowFocusNodes`
+    // is sized to the rendered row count).
+    _syncHoverRowFocusNodes(parts.length);
+    // `ContentHoverWidget.show` (`contentHoverWidget.ts:350-352`): a hover
+    // whose `shouldFocus` is set takes focus when it is painted
+    // (`if (renderedHover.shouldFocus) this._hover.containerDomNode.focus()`).
+    // The FocusNodes are attached in this frame's build, so the focus request
+    // runs after the frame: a single rendered row is focused directly
+    // (`ContentHoverWidgetWrapper.focus()`, `contentHoverWidgetWrapper.ts:
+    // 353-360`), multiple rows focus the `.monaco-hover` container itself.
+    if (_hoverShouldFocus) {
+      _hoverShouldFocus = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_hoverIsVisible) return;
+        _focusHoverOrFirstRow();
+      });
+    }
     // `_renderHoverPart` per row: `hoverSource.supportsVerbosityAction(...)`
     // needs a `HoverSource`, which only a `HoverService` result carries, and
     // the rendered index must map into the provider parts (appended unicode /
@@ -26584,7 +27134,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final int lines = parts.fold<int>(
       0,
       (int total, MonacoHoverPart part) =>
-          total + part.contents.split('\n').length,
+          total +
+          (part.markerHover != null
+              ? _hoverMarkerRowLineEstimate(part.markerHover!)
+              : part.contents.split('\n').length),
     );
     // `.hover-contents { padding: 4px 8px }` with `line-height: 1.5` at the
     // hover's 12px font size gives ~18px per text line.
@@ -26630,6 +27183,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `.monaco-hover { line-height: 1.5em }`.
       height: 1.5,
     );
+    // `_renderMarkerStatusbar(context, sortedHoverParts[0])`
+    // (`markerHoverParticipant.ts:119`): the first sorted marker part drives
+    // one `div.hover-row.status-bar` (`View Problem`, `Quick Fix...` / menu
+    // actions, placeholder text). Nothing renders for a definition preview or
+    // without marker parts.
+    final MarkerHoverStatusBarModel? markerStatusBar = _buildMarkerStatusBarModel(
+      markerParts.isEmpty ? null : markerParts.first,
+    );
     // `hoverAccessibleViews.ts`: while a hover is open its content is exposed
     // to assistive technology through the accessible view providers
     // (`HoverAccessibleViewProvider.provideContent` → `provideContentAtIndex(
@@ -26655,7 +27216,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         },
         onExit: (_) {
           _hoverPointerOver = false;
-          _scheduleHoverHide();
+          // `editor.hover.sticky` keeps a hover visible from the keyboard
+          // open when the pointer leaves (`_shouldKeepCurrentHover`,
+          // `contentHoverController.ts:216-227`).
+          if (!(_hoverOptions.sticky && _hoverVisibleFromKeyboard)) {
+            _scheduleHoverHide();
+          }
         },
         child: Semantics(
           // `HoverAccessibleViewProvider.provideContent` — the hover's
@@ -26671,6 +27237,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               if (_isHoverVerbosityHit(event.position)) {
                 return;
               }
+              // Marker hover action rows (`div.hover-row.status-bar` actions:
+              // `View Problem`, `Quick Fix...`) and related-information links
+              // are `ClickAction`s upstream (`hoverWidget.ts` `ClickAction`
+              // stops the event) — the press must not dismiss the hover before
+              // the action runs.
+              if (_isHoverMarkerActionHit(event.position)) {
+                return;
+              }
               // The row copy buttons (`HoverCopyButton`) are `ClickAction`s too
               // (`hoverWidget.ts` `ClickAction` stops the event). The press is
               // attributed by hit test: the pointer may not have reported the
@@ -26681,63 +27255,209 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               }
               _hideHover();
             },
-            child: Container(
-              key: const ValueKey<String>('monaco-hover'),
-              constraints: BoxConstraints(maxWidth: maxWidth),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: _hoverBackground,
-                border: Border.all(color: _hoverBorder),
-                // `--vscode-cornerRadius-large` (8px, baseSizes.ts).
-                borderRadius: BorderRadius.circular(8),
-                // `box-shadow: var(--vscode-shadow-lg)` = 0 0 12px rgba(0,0,0,.14).
-                boxShadow: const <BoxShadow>[
-                  BoxShadow(color: Color(0x24000000), blurRadius: 12),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  if (definitionPreview)
-                    ..._buildDefinitionPreviewRows(textStyle),
-                  // `_renderHoverPart` renders the row's own
-                  // `div.verbosity-actions` before that row's markdown, so only
-                  // a supporting row gets an actions column, at its true index.
-                  for (int i = 0; i < parts.length; i++)
-                    _buildHoverPartRowWithActions(
-                      index: i,
-                      parts: parts,
-                      textStyle: textStyle,
-                      codeBackground: codeBackground,
-                      linkColor: linkColor,
-                      definitionPreview: definitionPreview,
-                      canIncrease: canIncreaseByIndex[i],
-                      canDecrease: canDecreaseByIndex[i],
-                    ),
-                  // `appendLink(uri, 'Adjust settings', …)` of the unicode
-                  // participant: the span renderer has no link activation, so the
-                  // link is one row of tappable spans, one per participant row.
-                  if (unicodeEntries.isNotEmpty)
-                    Padding(
-                      padding: EdgeInsets.only(top: parts.isNotEmpty ? 8 : 0),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: <Widget>[
-                          for (final UnicodeHighlightHoverEntry entry
-                              in unicodeEntries)
-                            _buildUnicodeHoverAdjustSettings(entry, textStyle),
-                        ],
-                      ),
-                    ),
-                ],
+            child: FocusTraversalGroup(
+              // The hover's own tab order is the DOM order of its
+              // `tabIndex = 0` elements: the `.monaco-hover` container
+              // (`hoverWidget.ts:33-36` `containerDomNode.tabIndex = 0`), then
+              // each `.hover-row` (`contentHoverRendered.ts:338-350`
+              // `element.tabIndex = 0`) followed by its own focusable
+              // descendants (the `.verbosity-actions` icons,
+              // `markdownHoverParticipant.ts:344`, and the copy button,
+              // `SimpleButton` `tabIndex = 0`). The rows sit in a `Column`, so
+              // widget order equals that DOM order; `WidgetOrderTraversalPolicy`
+              // keeps the sorted list from falling back to
+              // `ReadingOrderTraversalPolicy`'s geometry (the absolutely
+              // positioned copy button of row 0 has a higher top edge than
+              // row 1's text).
+              policy: WidgetOrderTraversalPolicy(),
+              child: Focus(
+                // `HoverWidget` (`base/browser/ui/hover/hoverWidget.ts:33-36`):
+                // `this.containerDomNode.tabIndex = 0; role="tooltip"` — the
+                // `.monaco-hover` container itself is in the tab order, and
+                // `ContentHoverWidget.focus()` (`contentHoverWidget.ts:432-434`)
+                // focuses it (the multi-row `ContentHoverWidgetWrapper.focus()`
+                // path, `contentHoverWidgetWrapper.ts:353-360`). The rows are
+                // built in row order under it, so the traversal order is the
+                // container first, then row 0, its descendants, row 1, ...
+                key: const ValueKey<String>('monaco-hover-focus'),
+                focusNode: _hoverFocusNode,
+                includeSemantics: false,
+                onKeyEvent: (FocusNode node, KeyEvent event) =>
+                    _handleHoverContainerKeyEvent(node, event),
+                child: Container(
+                  key: const ValueKey<String>('monaco-hover'),
+                  constraints: BoxConstraints(maxWidth: maxWidth),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _hoverBackground,
+                    border: Border.all(color: _hoverBorder),
+                    // `--vscode-cornerRadius-large` (8px, baseSizes.ts).
+                    borderRadius: BorderRadius.circular(8),
+                    // `box-shadow: var(--vscode-shadow-lg)` = 0 0 12px rgba(0,0,0,.14).
+                    boxShadow: const <BoxShadow>[
+                      BoxShadow(color: Color(0x24000000), blurRadius: 12),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      if (definitionPreview)
+                        ..._buildDefinitionPreviewRows(textStyle),
+                      // `_renderHoverPart` renders the row's own
+                      // `div.verbosity-actions` before that row's markdown, so only
+                      // a supporting row gets an actions column, at its true index.
+                      for (int i = 0; i < parts.length; i++)
+                        if (parts[i].markerHover != null)
+                          _buildHoverMarkerRowWithActions(
+                            index: i,
+                            markerHover: parts[i].markerHover!,
+                            textStyle: textStyle,
+                            linkColor: linkColor,
+                            topPadding: (definitionPreview || i > 0) ? 8 : 0,
+                          )
+                        else
+                          _buildHoverPartRowWithActions(
+                            index: i,
+                            parts: parts,
+                            textStyle: textStyle,
+                            codeBackground: codeBackground,
+                            linkColor: linkColor,
+                            definitionPreview: definitionPreview,
+                            canIncrease: canIncreaseByIndex[i],
+                            canDecrease: canDecreaseByIndex[i],
+                          ),
+                      if (markerStatusBar != null)
+                        _buildHoverMarkerStatusBar(
+                          markerStatusBar,
+                          textStyle: textStyle,
+                          linkColor: linkColor,
+                        ),
+                      // `appendLink(uri, 'Adjust settings', …)` of the unicode
+                      // participant: the span renderer has no link activation, so the
+                      // link is one row of tappable spans, one per participant row.
+                      // `appendLink(uri, 'Adjust settings', …)` of the unicode
+                      // participant: the span renderer has no link activation, so the
+                      // link is one row of tappable spans, one per participant row.
+                      if (unicodeEntries.isNotEmpty)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            top: parts.isNotEmpty ? 8 : 0,
+                          ),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: <Widget>[
+                              for (final UnicodeHighlightHoverEntry entry
+                                  in unicodeEntries)
+                                _buildUnicodeHoverAdjustSettings(
+                                  entry,
+                                  textStyle,
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// The hover container's or one row's [FocusNode] changed focus state.
+  ///
+  /// `contentHoverRendered.ts:338-350`: a row's `FOCUS_IN` sets
+  /// `_focusedHoverPartIndex = index`, its `FOCUS_OUT` resets it to -1. The
+  /// derivation here looks at *which* node is focused now rather than at the
+  /// order callbacks fire: moving between two rows, or off the hover to
+  /// another widget, runs the losing node's callback after the focus manager
+  /// has already moved primary focus (FocusManager.notify: the new node's
+  /// listeners run before the old node's `onFocusChange`), so
+  /// `_hoverRowFocusNodes.indexWhere(hasFocus)` always names the focused row
+  /// (or -1). Also `dom.trackFocus(this._resizableNode.domNode)`
+  /// (`contentHoverWidget.ts:91-96`) sets the hover widget's `hoverFocused`
+  /// key while any node inside the hover holds focus — a row, the
+  /// `.monaco-hover` container itself, or one of their focusable descendants
+  /// (a copy button, a verbosity icon).
+  void _onHoverFocusNodesChanged() {
+    if (!mounted) return;
+    // The primary node (what hasFocus is derived from) names the focused row
+    // directly: a row's node when the row holds focus, a descendant's node
+    // when a row's copy button / verbosity icon holds focus (the row is its
+    // nearest `_hoverRowFocusNodes` ancestor), or none for the container.
+    final FocusNode? primary = FocusManager.instance.primaryFocus;
+    int focusedRow = -1;
+    if (primary != null) {
+      for (FocusNode? node = primary; node != null; node = node.parent) {
+        final int index = _hoverRowFocusNodes.indexOf(node);
+        if (index >= 0) {
+          focusedRow = index;
+          break;
+        }
+      }
+    }
+    final bool widgetFocused = _hoverFocusInsideOverlay();
+    if (focusedRow == _hoverFocusedPartIndex &&
+        widgetFocused == _hoverWidgetFocused) {
+      return;
+    }
+    setState(() {
+      _hoverFocusedPartIndex = focusedRow;
+      _hoverWidgetFocused = widgetFocused;
+    });
+  }
+
+  /// Whether Flutter focus is anywhere inside the hover widget: the
+  /// `.monaco-hover` container, a rendered row's [Focus] node, or one of
+  /// their descendants (the copy buttons' and the verbosity icons' [Focus]
+  /// nodes).
+  bool _hoverFocusInsideOverlay() {
+    final FocusNode? primary = FocusManager.instance.primaryFocus;
+    if (primary == null) return false;
+    for (FocusNode? node = primary; node != null; node = node.parent) {
+      if (node == _hoverFocusNode) return true;
+    }
+    return false;
+  }
+
+  /// Whether a hover copy button inside rendered row [index] holds focus
+  /// (`hover.css`: `.hover-row-with-copy:focus-within .hover-copy-button { opacity:
+  /// 1 }` — the button is a row descendant, so its own focus is within the
+  /// row).
+  bool _hoverRowFocusesCopyButton(int index) {
+    final FocusNode? primary = FocusManager.instance.primaryFocus;
+    if (primary == null) return false;
+    for (FocusNode? node = primary; node != null; node = node.parent) {
+      if (node == _hoverRowFocusNodes[index]) return true;
+    }
+    return false;
+  }
+
+  /// The `.monaco-hover` container's key handling: Tab/Shift+Tab move to the
+  /// next/previous rendered node through the enclosing traversal policy (the
+  /// container is a `tabIndex = 0` element upstream, so the browser's tab ring
+  /// walks `.hover-row` children in DOM order after it).
+  KeyEventResult _handleHoverContainerKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.tab) {
+      return KeyEventResult.ignored;
+    }
+    if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
+    final FocusTraversalPolicy? policy = FocusTraversalGroup.maybeOfNode(node);
+    if (policy == null) return KeyEventResult.ignored;
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool shift =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    final bool moved = shift ? policy.previous(node) : policy.next(node);
+    return moved ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// Whether the press at [globalPosition] is on a row's copy button.
@@ -26771,6 +27491,42 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     visit(context as Element);
     return hit;
   }
+
+  /// Whether the press at [globalPosition] is on a marker hover action or
+  /// related-information link: those are `ClickAction`s in the hover DOM
+  /// (`hoverWidget.ts` `ClickAction`), which stop the mousedown from reaching
+  /// the content hover's hide handler; the port hit-tests the marker row's
+  /// actions and links because the overlay's `Listener` receives the press
+  /// before the button's tap completes.
+  bool _isHoverMarkerActionHit(Offset globalPosition) {
+    bool hit = false;
+    void visit(Element element) {
+      if (hit) return;
+      final Widget widget = element.widget;
+      final Key? key = widget.key;
+      final RenderObject? renderObject = element.renderObject;
+      if ((widget is GestureDetector || widget is MouseRegion) &&
+          key is ValueKey<String> &&
+          _isHoverMarkerActionKey(key.value) &&
+          renderObject is RenderBox &&
+          renderObject.hasSize) {
+        if ((renderObject.localToGlobal(Offset.zero) & renderObject.size)
+            .contains(globalPosition)) {
+          hit = true;
+          return;
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    visit(context as Element);
+    return hit;
+  }
+
+  static bool _isHoverMarkerActionKey(String value) =>
+      value.startsWith('monaco-hover-status-bar-action-') ||
+      value.startsWith('monaco-hover-marker-related-row-') ||
+      value.startsWith('monaco-hover-marker-code-link');
 
   /// Whether the press at [globalPosition] is on a rendered verbosity actions
   /// column.
@@ -26814,7 +27570,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// rows below the text — the alt text is the accessible label, like
   /// upstream's `getAccessibleContent` for an image.
   static final RegExp _hoverImageMarkdown = RegExp(
-    r'!\[([^\]\r\n]*)\]\(((?:[^()\s<>]|\([^()\s<>]*\))+)\)',
+    r'''!\[([^\]\r\n]*)\]\(((?:[^()\s<>]|\([^()\s<>]*\))+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'))?[ \t]*\)''',
   );
 
   /// The images of one hover part's markdown, in order of appearance.
@@ -26848,7 +27604,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     required bool canDecrease,
   }) {
     final double topPadding = (definitionPreview || index > 0) ? 8 : 0;
-    final Widget row = GestureDetector(
+    final FocusNode? rowFocusNode = index < _hoverRowFocusNodes.length
+        ? _hoverRowFocusNodes[index]
+        : null;
+    // `_createListenersForPart` (`contentHoverRendered.ts:338-350`): the
+    // `.hover-row` is made keyboard focusable (`element.tabIndex = 0`), a
+    // `FOCUS_IN` on it sets `_focusedHoverPartIndex = index` and a `FOCUS_OUT`
+    // resets it to -1. The port's row is a Flutter [Focus] node
+    // (`rowFocusNode`, one per rendered row); the pointer path below keeps the
+    // click-on-row focus behaviour (`onTapDown`).
+    Widget row = GestureDetector(
       // `_createListenersForPart`: hover row `i` becomes the
       // `_focusedHoverPartIndex` when it takes focus; the verbosity actions
       // default their target to it.
@@ -26872,29 +27637,87 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         ],
       ),
     );
-    if (!canIncrease && !canDecrease) return row;
-    return Row(
+    // Upstream the `div.verbosity-actions` column is prepended *inside* the
+    // row's `.hover-row` element (the `.hover-row` is the flex container), so
+    // the column's focusable icons are descendants of the row: the row's
+    // Focus node wraps the flex `Row`, and the row's `:focus-within` covers
+    // the verbosity icons and the copy button alike.
+    final Widget rowContent = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Padding(
-          padding: EdgeInsets.only(top: topPadding),
-          child: SizedBox(
-            // The column's rect is what the overlay's pointer-down hit test
-            // checks (`_isHoverVerbosityHit`).
-            key: ValueKey<String>('monaco-hover-verbosity-column-$index'),
-            width: 22,
-            child: _buildHoverVerbosityRowActions(
-              index: index,
-              canIncrease: canIncrease,
-              canDecrease: canDecrease,
+        if (canIncrease || canDecrease) ...<Widget>[
+          Padding(
+            padding: EdgeInsets.only(top: topPadding),
+            child: SizedBox(
+              // The column's rect is what the overlay's pointer-down hit test
+              // checks (`_isHoverVerbosityHit`).
+              key: ValueKey<String>('monaco-hover-verbosity-column-$index'),
+              width: 22,
+              child: _buildHoverVerbosityRowActions(
+                index: index,
+                canIncrease: canIncrease,
+                canDecrease: canDecrease,
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: 4),
+          const SizedBox(width: 4),
+        ],
         Flexible(child: row),
       ],
     );
+    if (rowFocusNode == null) return rowContent;
+    return Focus(
+      key: ValueKey<String>('monaco-hover-row-focus-$index'),
+      focusNode: rowFocusNode,
+      includeSemantics: false,
+      onKeyEvent: (FocusNode node, KeyEvent event) =>
+          _handleHoverRowKeyEvent(index, event),
+      child: rowContent,
+    );
+  }
+
+  /// Creates one Flutter [FocusNode] per rendered hover row as rows appear;
+  /// the nodes stay in row order. Trailing nodes from a shrinking row list
+  /// stay unattached (they cannot hold focus while detached and are disposed
+  /// with the State).
+  void _syncHoverRowFocusNodes(int count) {
+    while (_hoverRowFocusNodes.length < count) {
+      final int index = _hoverRowFocusNodes.length;
+      final FocusNode node = FocusNode(debugLabel: 'monaco-hover-row-$index');
+      node.addListener(_onHoverFocusNodesChanged);
+      _hoverRowFocusNodes.add(node);
+    }
+  }
+
+  /// A rendered hover row's key handling.
+  ///
+  /// Upstream the `.hover-row` is an ordinary DOM element (`tabIndex = 0`)
+  /// inside the hover container, so the browser's own Tab traversal moves
+  /// between the rows; the port's row [Focus] node is outside the editor's
+  /// Focus key handler, so Tab/Shift+Tab are forwarded to the enclosing
+  /// traversal policy here (the row is focused, so the next node after it is
+  /// the next rendered row, in row order — `.verbosity-actions` buttons and
+  /// the copy button are its descendants). Every other key is ignored so the
+  /// default actions (`ActivateIntent` etc.) and the host's key handling run.
+  KeyEventResult _handleHoverRowKeyEvent(int index, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.tab) {
+      return KeyEventResult.ignored;
+    }
+    final FocusNode? node = index < _hoverRowFocusNodes.length
+        ? _hoverRowFocusNodes[index]
+        : null;
+    if (node == null || !node.hasPrimaryFocus) return KeyEventResult.ignored;
+    final FocusTraversalPolicy? policy = FocusTraversalGroup.maybeOfNode(node);
+    if (policy == null) return KeyEventResult.ignored;
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool shift =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    final bool moved = shift ? policy.previous(node) : policy.next(node);
+    return moved ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// [_buildHoverVerbosityRowActions] in the overlay's actions column.
@@ -27038,13 +27861,30 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       size: 16,
       color: _hoverForeground,
     );
-    // `hover.css` only reveals the button on row hover / row focus
-    // (`.hover-row-with-copy:hover .hover-copy-button`), so the port shows it
-    // while the pointer is over the row (`_hoverRowUnderPointer`) or over the
-    // button itself (`_hoverCopyButtonUnderPointer`).
-    // `hover.css` `.hover-row-with-copy:hover .hover-copy-button`: revealed by
-    // the positive hover test that records the row under the pointer.
-    final bool revealed = _hoverRowUnderPointer == index;
+    // `hover.css`: `.hover-row-with-copy:hover .hover-copy-button,
+    // .hover-row-with-copy:focus-within .hover-copy-button { opacity: 1 }`.
+    // The port reveals the button while the pointer is over the row
+    // (`_hoverRowUnderPointer`, the `:hover` half) or while the row is the
+    // focused one (`_hoverFocusedPartIndex == index`, the `:focus-within`
+    // half — a row [Focus] node is focused, or its copy button once it is
+    // focusable).
+    final bool revealed =
+        _hoverRowUnderPointer == index ||
+        (_hoverOverlayOnScreen &&
+            (_hoverFocusedPartIndex == index ||
+                _hoverRowFocusesCopyButton(index)));
+    // `hover.css`: `.hover-copy-button:focus { outline: 1px solid
+    // var(--vscode-focusBorder); outline-offset: -1px; }` — the keyboard
+    // focus outline inside the button's box.
+    final Color focusColor = _theme.color(
+      'focusBorder',
+      fallback: const Color(0xFF007ACC),
+    );
+    // `HoverCopyButton` -> `SimpleButton` (`findWidget.ts:1397-1440`): the
+    // button is a `tabIndex = 0` DOM node with `role="button"` and
+    // `aria-label="Copy"`, activated by click and by Space/Enter
+    // (`onkeydown`). `GestureDetector` only handles the click; a focusable
+    // `Focus` wrapper adds the tab stop and the keyboard activation here.
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _copyButtonUnderPointer = true),
@@ -27052,28 +27892,60 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         if (!_copyButtonUnderPointer) return;
         setState(() => _copyButtonUnderPointer = false);
       },
-      child: GestureDetector(
-        key: ValueKey<String>('monaco-hover-copy-$index'),
-        // Hovering the button must not move the hover's focused row, which the
-        // verbosity actions target (`_createListenersForPart` only sets it on
-        // row focus).
-        excludeFromSemantics: true,
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _copyHoverPart(index),
-        child: Semantics(
-          // `SimpleButton`: `role='button'` with the `Copy` label as its
-          // `aria-label` (`hoverCopyButton.ts`).
-          button: true,
-          label: monacoHoverCopyLabel,
-          onTap: () => _copyHoverPart(index),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(3),
-              color: _hoverCopyButtonBackground,
-            ),
-            child: Opacity(opacity: revealed ? 1 : 0, child: icon),
-          ),
+      child: Focus(
+        canRequestFocus: true,
+        includeSemantics: false,
+        onKeyEvent: (FocusNode node, KeyEvent event) {
+          if (event is! KeyDownEvent ||
+              (event.logicalKey != LogicalKeyboardKey.enter &&
+                  event.logicalKey != LogicalKeyboardKey.space)) {
+            return KeyEventResult.ignored;
+          }
+          _copyHoverPart(index);
+          return KeyEventResult.handled;
+        },
+        child: Builder(
+          builder: (BuildContext context) {
+            // `Focus.of` rebuilds this subtree when the button's own Focus
+            // state changes (the outline follows `.hover-copy-button:focus`).
+            final bool focused = Focus.of(context).hasFocus;
+            return GestureDetector(
+              key: ValueKey<String>('monaco-hover-copy-$index'),
+              // Hovering the button must not move the hover's focused row, which
+              // the verbosity actions target (`_createListenersForPart` only sets
+              // it on row focus).
+              excludeFromSemantics: true,
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _copyHoverPart(index),
+              child: Semantics(
+                // `SimpleButton`: `role='button'` with the `Copy` label as its
+                // `aria-label` (`hoverCopyButton.ts`).
+                button: true,
+                label: monacoHoverCopyLabel,
+                onTap: () => _copyHoverPart(index),
+                child: Container(
+                  key: ValueKey<String>('monaco-hover-copy-box-$index'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(3),
+                    color: _hoverCopyButtonBackground,
+                  ),
+                  // `.hover-copy-button:focus { outline: 1px solid
+                  // var(--vscode-focusBorder); outline-offset: -1px }`
+                  // (drawn inside the box).
+                  foregroundDecoration: focused
+                      ? BoxDecoration(
+                          border: Border.all(color: focusColor, width: 1),
+                        )
+                      : null,
+                  child: Opacity(opacity: revealed ? 1 : 0, child: icon),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -27118,15 +27990,513 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       range: _hoverAnchorRangeFor(position),
                     )
                   : null);
+    final Range anchorRange = _hoverAnchorRangeFor(position);
     return _hoverRenderParts(
       hover: hover,
       unicodeEntries: !definitionPreview && _hoverAnswerPosition == position
-          ? _unicodeHoverEntriesAt(_hoverAnchorRangeFor(position))
+          ? _unicodeHoverEntriesAt(anchorRange)
           : const <UnicodeHighlightHoverEntry>[],
       inlayParts: !definitionPreview && _hoverAnswerPosition == position
           ? _inlayHoverParts()
           : const <MonacoHoverPart>[],
+      markerParts: !definitionPreview && _hoverAnswerPosition == position
+          ? _markerHoverPartsFor(anchorRange)
+          : const <MarkerHover>[],
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // Marker hover participant rows (`markerHoverParticipant.ts:131-338`).
+  // -------------------------------------------------------------------------
+
+  /// Rough line count of one marker row for the overlay's height estimate: the
+  /// message (+ details), related-information rows and the status bar row.
+  int _hoverMarkerRowLineEstimate(MarkerHover hoverPart) {
+    final MarkerData marker = hoverPart.marker;
+    int lines = marker.message.split('\n').length;
+    if (markerHoverDetails(marker).visible) lines += 1;
+    lines += markerHoverRelatedRows(marker).length;
+    return lines + 1;
+  }
+
+  /// The `div.hover-row` of one marker hover part (`_renderMarkerHover`,
+  /// `markerHoverParticipant.ts:131-208`):
+  ///
+  /// ```text
+  /// div.hover-row
+  ///   div.marker.hover-contents
+  ///     span.marker-severity       (codicon by severity, role=img, aria-label)
+  ///     div.marker-message
+  ///       span                     (message, white-space: pre-wrap)
+  ///       span                     (source/code at opacity .6, padding-left 6)
+  ///       div                      (related information: a + span, margin-top 8)
+  /// ```
+  ///
+  /// The severity icon is `SeverityIcon.className(MarkerSeverity.toSeverity(
+  /// severity))` (`:138-141`) with `getSeverityLabel` as `aria-label`; a
+  /// `{ value, target }` code object renders `a.code-link` (`:149-169`) whose
+  /// click opens `code.target`; a related-information `a` (`:185-195`) opens
+  /// the related resource at its start position. Both opener hooks are the
+  /// port's `onOpenLink` / `onMarkerHoverRelatedInformation` seams.
+  Widget _buildHoverMarkerRowWithActions({
+    required int index,
+    required MarkerHover markerHover,
+    required TextStyle textStyle,
+    required Color? linkColor,
+    required double topPadding,
+  }) {
+    return GestureDetector(
+      // The marker row takes the hover focus like any rendered row
+      // (`_createListenersForPart`), so `editorHoverFocused` and the
+      // pointer/focus bookkeeping match the rendered index space.
+      key: ValueKey<String>('monaco-hover-marker-row-$index'),
+      onTapDown: (_) => _hoverFocusedPartIndex = index,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: EdgeInsets.only(top: topPadding, right: _hoverCopyButtonRowPadding),
+        child: _HoverRowStack(
+          key: ValueKey<String>('monaco-hover-row-$index'),
+          onInnerText: (int row, String innerText) {
+            if (_hoverRowInnerText[row] == innerText) return;
+            _hoverRowInnerText[row] = innerText;
+          },
+          children: <Widget>[
+            _HoverRowInnerText(
+              index: index,
+              innerText: markerHoverRowInnerText(markerHover),
+              child: _buildHoverMarkerContents(
+                markerHover,
+                textStyle,
+                linkColor,
+              ),
+            ),
+            _HoverRowPositioned(
+              top: 4,
+              right: 4,
+              child: _buildHoverCopyButton(index),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// `div.marker.hover-contents` of one marker row.
+  Widget _buildHoverMarkerContents(
+    MarkerHover markerHover,
+    TextStyle textStyle,
+    Color? linkColor,
+  ) {
+    final MarkerData marker = markerHover.marker;
+    final MarkerSeverity severity = marker.severity;
+    final String severityLabel = markerHoverSeverityLabel(severity);
+    final Color severityColor = _markerColor(severity);
+    final Color hoverLink = linkColor ?? const Color(0xFF3794FF);
+    final MarkerHoverDetails details = markerHoverDetails(marker);
+    final List<MarkerHoverRelatedRow> relatedRows = markerHoverRelatedRows(
+      marker,
+    );
+    return Row(
+      key: const ValueKey<String>('monaco-hover-marker-contents'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        // `span.marker-severity` with `SeverityIcon.className(
+        // MarkerSeverity.toSeverity(severity))` (`:138-141`): role=img and the
+        // severity label as aria-label. `markerNavigationSeverityColor` gives
+        // the same `problems*Icon.foreground` colour the marker popup uses.
+        Padding(
+          padding: const EdgeInsets.only(top: 2, right: 6),
+          child: Semantics(
+            key: const ValueKey<String>('monaco-hover-marker-severity'),
+            image: true,
+            label: severityLabel,
+            child: CodiconIcon.byName(
+              markerHoverSeverityCodicon(severity),
+              size: 14,
+              color: severityColor,
+            ),
+          ),
+        ),
+        Flexible(
+          child: Column(
+            key: const ValueKey<String>('monaco-hover-marker-message'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              // `div.marker-message > span` with `white-space: pre-wrap`
+              // (`:144-145`): newlines are kept, long lines wrap.
+              Text(
+                marker.message,
+                key: const ValueKey<String>('monaco-hover-marker-text'),
+                softWrap: true,
+                style: textStyle,
+              ),
+              if (details.visible)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Opacity(
+                    key: const ValueKey<String>(
+                      'monaco-hover-marker-details',
+                    ),
+                    // `detailsElement.style.opacity = '0.6';
+                    // paddingLeft = '6px'` (`:168-174`).
+                    opacity: 0.6,
+                    child: details.codeLink != null
+                        ? _buildHoverMarkerCodeLink(
+                            details,
+                            hoverLink,
+                            textStyle,
+                          )
+                        : Text(
+                            details.text,
+                            key: const ValueKey<String>(
+                              'monaco-hover-marker-details-text',
+                            ),
+                            style: textStyle,
+                          ),
+                  ),
+                ),
+              for (int i = 0; i < relatedRows.length; i++)
+                Padding(
+                  // `relatedInfoContainer.style.marginTop = '8px'` (`:181`).
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _buildHoverMarkerRelatedRow(
+                    index: i,
+                    row: relatedRows[i],
+                    hoverLink: hoverLink,
+                    textStyle: textStyle,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// `source` + `a.code-link` of a marker whose code is `{ value, target }`
+  /// (`markerHoverParticipant.ts:149-169`): the link shows `code.value` and
+  /// clicking it opens `code.target` (`a.code-link` href =
+  /// `code.target.toString(true)`).
+  Widget _buildHoverMarkerCodeLink(
+    MarkerHoverDetails details,
+    Color hoverLink,
+    TextStyle textStyle,
+  ) {
+    final MarkerCode code = details.codeLink!;
+    final String source = details.text;
+    final Widget link = GestureDetector(
+      key: const ValueKey<String>('monaco-hover-marker-code-link'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openMarkerHoverCodeTarget(code.target),
+      child: Semantics(
+        link: true,
+        label: code.value,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Text(
+            code.value,
+            style: textStyle.copyWith(
+              color: hoverLink,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ),
+      ),
+    );
+    if (source.isEmpty) return link;
+    return Row(
+      key: const ValueKey<String>('monaco-hover-marker-code-details'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          source,
+          key: const ValueKey<String>('monaco-hover-marker-code-source'),
+          style: textStyle,
+        ),
+        link,
+      ],
+    );
+  }
+
+  /// One related-information row (`:178-200`): the clickable
+  /// `basename(line, column): ` label followed by the entry's message
+  /// (`a` then `span` inside the `div` with `margin-top: 8px`).
+  Widget _buildHoverMarkerRelatedRow({
+    required int index,
+    required MarkerHoverRelatedRow row,
+    required Color hoverLink,
+    required TextStyle textStyle,
+  }) {
+    return GestureDetector(
+      key: ValueKey<String>('monaco-hover-marker-related-row-$index'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openMarkerHoverRelatedInformation(row.related),
+      child: Text.rich(
+        TextSpan(
+          style: textStyle,
+          children: <InlineSpan>[
+            TextSpan(
+              text: row.label,
+              style: TextStyle(color: hoverLink),
+            ),
+            TextSpan(text: row.message),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// `openerService.open(code.target)` of a code-link click
+  /// (`markerHoverParticipant.ts:158-162`): the host's `onOpenLink` seam
+  /// (shared with `_openLinkOccurrence` and the marker popup's code link).
+  void _openMarkerHoverCodeTarget(Object? target) {
+    if (target == null) return;
+    final String href = target.toString();
+    if (href.isEmpty) return;
+    widget.onOpenLink?.call(href);
+  }
+
+  /// `openerService.open(resource, { editorOptions: { selection: {
+  /// startLineNumber, startColumn } } })` of a related-information click
+  /// (`markerHoverParticipant.ts:185-195`): the host's
+  /// `onMarkerHoverRelatedInformation` seam, falling back to the controller's
+  /// related-information callback (`MarkerRelatedInformation` carries the
+  /// collapsed target as its range start).
+  void _openMarkerHoverRelatedInformation(MarkerRelatedInformation related) {
+    final void Function(MarkerRelatedInformation)? opener =
+        widget.onMarkerHoverRelatedInformation ??
+        _controller.onOpenMarkerRelatedInformation;
+    opener?.call(related);
+  }
+
+  /// The `MarkerHoverStatusBarModel` of the first sorted marker part
+  /// (`_renderMarkerStatusbar`, `markerHoverParticipant.ts:210-338`).
+  ///
+  /// Upstream resolves quick fixes asynchronously
+  /// (`getCodeActions(marker)`); the port asks the `CodeActionService` for the
+  /// marker's quick fixes when the part changes (cancelling the previous
+  /// request) and renders the model computed by [markerHoverStatusBarModel]
+  /// from the outcome. `View Problem` and the placeholder state are available
+  /// synchronously from the model.
+  MarkerHoverStatusBarModel? _buildMarkerStatusBarModel(MarkerHover? firstPart) {
+    if (firstPart == null) return null;
+    final MarkerData marker = firstPart.marker;
+    String? markerKey;
+    try {
+      markerKey = marker.makeKey();
+    } on ArgumentError {
+      markerKey = null;
+    }
+    final bool sameMarker = markerKey != null &&
+        markerKey == _hoverMarkerStatusKey;
+    _ensureMarkerHoverCodeActions(marker, markerKey, sameMarker: sameMarker);
+    final MarkerHoverCodeActionsOutcome outcome = sameMarker
+        ? (_hoverMarkerCodeActionsOutcome ??
+              const MarkerHoverCodeActionsOutcome())
+        : const MarkerHoverCodeActionsOutcome();
+    return markerHoverStatusBarModel(
+      showStatusBar: true,
+      firstPart: firstPart,
+      readOnly: _controller.readOnly,
+      menuActions: _markerHoverMenuActions,
+      outcome: outcome,
+    );
+  }
+
+  /// Asks `CodeActionService` for the marker's quick fixes
+  /// (`MarkerHoverParticipant.getCodeActions`, `markerHoverParticipant.ts:
+  /// 340-350`: `getCodeActions(codeActionProvider, model, Range(marker),
+  /// markerCodeActionTrigger, Progress.None, token)` with
+  /// `filter: { include: CodeActionKind.QuickFix }`).
+  ///
+  /// The result is cached by the marker key
+  /// (`recentMarkerCodeActionsInfo`, `:68`) and only stored when the hover is
+  /// still on the same marker; `onContentsChanged` becomes the `setState` that
+  /// adds the `Quick Fix...` / AI actions to the rendered hover.
+  void _ensureMarkerHoverCodeActions(
+    MarkerData marker,
+    String? markerKey, {
+    required bool sameMarker,
+  }) {
+    if (sameMarker) return;
+    _hoverMarkerStatusKey = markerKey;
+    _hoverMarkerCodeActionsOutcome = null;
+    _hoverMarkerCodeActionsToken?.cancel();
+    _hoverMarkerCodeActionsToken = null;
+    if (_controller.readOnly) return;
+    final CodeActionService? service = widget.codeActionService;
+    if (service == null ||
+        !service.registry.hasProvidersFor(_controller.languageId)) {
+      return;
+    }
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _hoverMarkerCodeActionsToken = tokenSource;
+    final Range markerRange = marker.range;
+    unawaited(
+      () async {
+        List<CodeAction> actions;
+        try {
+          actions = await service.provideCodeActions(
+            controller: _controller,
+            range: markerRange,
+            token: tokenSource.token,
+            onlyKind: 'quickfix',
+          );
+        } catch (_) {
+          actions = const <CodeAction>[];
+        }
+        if (!mounted ||
+            tokenSource.token.isCancelled ||
+            !identical(_hoverMarkerCodeActionsToken, tokenSource)) {
+          return;
+        }
+        // `validActions`: disabled actions never add `Quick Fix...`
+        // (`markerHoverParticipant.ts:273`).
+        final List<CodeAction> valid = actions
+            .where((CodeAction action) => action.disabled == null)
+            .toList();
+        final CodeAction? preferred = sortCodeActionsForMenu(valid).isEmpty
+            ? null
+            : sortCodeActionsForMenu(valid).first;
+        setState(() {
+          _hoverMarkerCodeActionsOutcome = MarkerHoverCodeActionsOutcome(
+            hasCodeActions: valid.isNotEmpty,
+            aiActionLabel: preferred?.title,
+            aiActionCommandId: preferred?.command,
+          );
+        });
+      }(),
+    );
+  }
+
+  /// `EditorHoverStatusBar`'s `div.hover-row.status-bar` (`contentHoverStatusBar.ts`):
+  /// one row of hover actions (`View Problem`, `Quick Fix...`, AI action or
+  /// the `MarkerHoverStatusBar` menu actions) and the placeholder text
+  /// (`Checking for quick fixes...` / `No quick fixes available`).
+  Widget _buildHoverMarkerStatusBar(
+    MarkerHoverStatusBarModel model, {
+    required TextStyle textStyle,
+    required Color? linkColor,
+  }) {
+    final Color hoverLink = linkColor ?? const Color(0xFF3794FF);
+    final Color? linkBackground = _theme.colorOrNull(
+      'toolbar.hoverBackground',
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        key: const ValueKey<String>('monaco-hover-status-bar'),
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          for (int i = 0; i < model.actions.length; i++)
+            _buildHoverStatusBarAction(
+              index: i,
+              action: model.actions[i],
+              textStyle: textStyle,
+              linkColor: hoverLink,
+              linkBackground: linkBackground,
+            ),
+          if (model.placeholderText != null)
+            Text(
+              model.placeholderText!,
+              key: const ValueKey<String>('monaco-hover-marker-placeholder'),
+              style: textStyle.copyWith(
+                color: _hoverForeground.withValues(alpha: 0.6),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHoverStatusBarAction({
+    required int index,
+    required MarkerHoverStatusBarAction action,
+    required TextStyle textStyle,
+    required Color linkColor,
+    required Color? linkBackground,
+  }) {
+    final Widget label = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (action.iconName != null) ...<Widget>[
+            CodiconIcon.byName(
+              action.iconName!,
+              size: 14,
+              color: linkColor,
+            ),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            action.label,
+            style: textStyle.copyWith(color: linkColor),
+          ),
+        ],
+      ),
+    );
+    return GestureDetector(
+      key: ValueKey<String>('monaco-hover-status-bar-action-$index'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _runMarkerHoverStatusBarAction(action),
+      child: Semantics(
+        button: true,
+        label: action.label,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: linkBackground ?? const Color(0x00000000),
+              borderRadius: BorderRadius.circular(3),
+            ),
+            child: label,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Runs one status-bar action:
+  ///
+  ///   * `View Problem` (`markerHoverParticipant.ts:215-223`):
+  ///     `context.hide(); markerController.showAtMarker(marker); editor.focus()`;
+  ///   * `Quick Fix...` (`:294-308`): opens the code-action picker at the
+  ///     marker range (`CodeActionController.showCodeActions`);
+  ///   * an AI code action (`:312-320`) or a menu action (`:242-246`):
+  ///     `context.hide(); editor.setSelection(Range.lift(markerHover.range));
+  ///     action.run()`.
+  void _runMarkerHoverStatusBarAction(MarkerHoverStatusBarAction action) {
+    final MarkerHover? firstPart = _hoverFirstMarkerPart;
+    if (action.isViewProblem) {
+      if (firstPart == null) return;
+      _hideHover();
+      _controller.showMarkerAt(firstPart.marker);
+      _focus.requestFocus();
+      return;
+    }
+    if (action.isQuickFix) {
+      if (firstPart == null) return;
+      final Range range = firstPart.range;
+      _openCodeActionPickerAt(range: range, onlyKind: 'quickfix');
+      return;
+    }
+    if (firstPart != null) {
+      _hideHover();
+      _controller.setSelections(<Selection>[
+        Selection.collapsed(
+          Position(firstPart.range.startLineNumber, firstPart.range.startColumn),
+        ),
+      ]);
+    }
+    if (action.commandId.isNotEmpty) {
+      _controller.executeCommand(action.commandId, null);
+    }
   }
 
   Widget _buildHoverVerbosityRowActions({
@@ -27191,11 +28561,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
     final Key key = ValueKey<String>('monaco-hover-verbosity-$suffix-$index');
     if (!enabled) {
-      // `.disabled { opacity: 0.6 }` and no click handler: upstream returns
-      // before it installs the `ClickAction`. The button keeps the 22px
-      // actions column width.
-      return KeyedSubtree(
+      // `.disabled { opacity: 0.6 }` and no click handler: upstream
+      // `_renderHoverExpansionAction` returns before it installs the
+      // `ClickAction` / `KeyDownAction`, but the element still has
+      // `actionElement.tabIndex = 0` (`markdownHoverParticipant.ts:344`) —
+      // it stays a focus stop (inert to activation, like `aria-disabled`).
+      return Focus(
         key: key,
+        canRequestFocus: true,
+        includeSemantics: false,
         child: Opacity(
           opacity: 0.6,
           child: SizedBox(width: 11, height: 16, child: Center(child: glyph)),
@@ -27210,6 +28584,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       label: label,
       child: SizedBox(width: 11, height: 16, child: Center(child: glyph)),
     );
+    void run() {
+      // `executeCommand(..., { focus: true })`.
+      _controller.executeCommand(
+        action == MonacoHoverVerbosityAction.increase
+            ? MonacoViewCommands.increaseHoverVerbosity
+            : MonacoViewCommands.decreaseHoverVerbosity,
+        <String, Object?>{'index': index, 'focus': true},
+      );
+    }
+
+    // `_renderHoverExpansionAction` (`markdownHoverParticipant.ts:340-356`):
+    // `actionElement.tabIndex = 0`, `ClickAction` + `KeyDownAction` on
+    // Enter / Space. The hover rows' focusable descendants include the
+    // verbosity icons, so they are a tab stop with keyboard activation.
     return SizedBox(
       width: 11,
       height: 16,
@@ -27221,19 +28609,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               : Tooltip(message: label, child: semantics);
           return MouseRegion(
             cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              key: key,
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                // `executeCommand(..., { focus: true })`.
-                _controller.executeCommand(
-                  action == MonacoHoverVerbosityAction.increase
-                      ? MonacoViewCommands.increaseHoverVerbosity
-                      : MonacoViewCommands.decreaseHoverVerbosity,
-                  <String, Object?>{'index': index, 'focus': true},
-                );
+            child: Focus(
+              canRequestFocus: true,
+              includeSemantics: false,
+              onKeyEvent: (FocusNode node, KeyEvent event) {
+                if (event is! KeyDownEvent ||
+                    (event.logicalKey != LogicalKeyboardKey.enter &&
+                        event.logicalKey != LogicalKeyboardKey.space)) {
+                  return KeyEventResult.ignored;
+                }
+                run();
+                return KeyEventResult.handled;
               },
-              child: labelled,
+              child: GestureDetector(
+                key: key,
+                behavior: HitTestBehavior.opaque,
+                onTap: run,
+                child: labelled,
+              ),
             ),
           );
         },
@@ -31859,8 +33252,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                           if (_hover != null ||
                               _hoverLoading ||
                               _inlayHoverVisible ||
-                              // A synchronous hover participant (the unicode
-                              // one) shows without any provider result.
+                              // A synchronous hover participant (the unicode /
+                              // marker one) shows without any provider result.
                               _hoverAnswerPosition != null)
                             Positioned.fill(
                               child: Stack(

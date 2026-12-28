@@ -38,6 +38,7 @@ import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'language_features.dart';
+import 'marker_hover.dart';
 
 /// 1:1: `editor.hover.enabled` (`'on' | 'off' | 'onKeyboardModifier'`).
 enum MonacoHoverEnabled { on, off, onKeyboardModifier }
@@ -165,6 +166,7 @@ class MonacoHoverPart {
     this.canIncreaseVerbosity = false,
     this.canDecreaseVerbosity = false,
     this.copyContent,
+    this.markerHover,
   });
 
   /// Markdown/plain text shown to the user.
@@ -204,6 +206,17 @@ class MonacoHoverPart {
   /// Null for provider-built rows (a `Hover` has no `copyContent`); a host
   /// that builds a part directly may set it, like upstream's participants.
   final String? copyContent;
+
+  /// The marker hover part this row renders (`MarkerHover`), when the row
+  /// comes from the synchronous marker hover participant
+  /// (`MarkerHoverParticipant.computeSync`, `markerHoverParticipant.ts:79-106`).
+  ///
+  /// Provider rows, the unicode participant rows and inlay-hint rows leave it
+  /// null. The overlay builds a `div.marker.hover-contents` row
+  /// (`_renderMarkerHover`) for a non-null value instead of markdown, and
+  /// `getAccessibleContent` for such a row is
+  /// `markerHoverAccessibleContent(markerHover)` (`:123-129`).
+  final MarkerHover? markerHover;
 
   /// 1:1: `HoverSource.supportsVerbosityAction`
   /// (`markdownHoverParticipant.ts`).
