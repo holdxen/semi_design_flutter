@@ -174,6 +174,9 @@ bool applyDiffRevertEdits(
     selectionAnchorOffset: mappedAnchor,
     selectionExtentOffset: mappedExtent,
     closeUndoGroup: true,
+    // Upstream revert uses `executeEdits` (`diffEditorWidget.ts:673`), which
+    // is programmatic and never fires keyboard `onWillType`.
+    captureOvertyping: false,
   );
   return applied;
 }

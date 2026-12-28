@@ -64,7 +64,8 @@ abstract final class MonacoUnicodeHighlightCommands {
   static const String disableHighlightingInStrings =
       'editor.action.unicodeHighlight.disableHighlightingInStrings';
 
-  /// The three `registerAction2` actions, in registration order.
+  /// The four `registerAction2` actions (three disable actions plus
+  /// `ShowExcludeOptions`), in registration order.
   static const List<String> allIds = <String>[
     disableHighlightingOfAmbiguousCharacters,
     disableHighlightingOfInvisibleCharacters,

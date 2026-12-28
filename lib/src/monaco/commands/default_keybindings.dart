@@ -818,6 +818,34 @@ List<KeybindingRule> defaultMonacoKeybindings({
     weight: 1300,
   );
 
+  // `contrib/snippet/browser/snippetController2.ts:378-390` `leaveSnippet`:
+  // `EditorCommand` with precondition `SnippetController2.InSnippetMode`
+  // (`inSnippetMode`) and `kbOpts.kbExpr` `EditorContextKeys.textInputFocus`
+  // (`textInputFocus`). Upstream `Command.register`
+  // (`editorExtensions.ts:136-141`) folds `precondition && kbExpr` into the
+  // keybinding `when`, and `kbOpts` declares `primary: KeyCode.Escape` and
+  // `secondary: [KeyMod.Shift | KeyCode.Escape]`, producing both rules here.
+  // Upstream weight is `KeybindingWeight.EditorContrib + 30` (upstream 100+30;
+  // this port's 1000-based contrib scale uses EditorContrib = 1100, so 1130).
+  // That outranks core Escape `removeSecondaryCursors` (1001) and
+  // `cancelSelection` (1000) and stays below `closeParameterHints` (1175,
+  // upstream EditorContrib + 75) and suggest `hideSuggestWidget` (upstream
+  // EditorContrib + 90 = 190; handled before keymap in SemiCodeEditor).
+  // `acceptSnippet` is deliberately NOT bound: upstream's `kbOpts` for it is
+  // commented out (`snippetController2.ts:393-398`).
+  addWhen(
+    _c(EditorKey.escape),
+    'leaveSnippet',
+    'inSnippetMode && textInputFocus',
+    weight: 1130,
+  );
+  addWhen(
+    _c(EditorKey.escape, shift: true),
+    'leaveSnippet',
+    'inSnippetMode && textInputFocus',
+    weight: 1130,
+  );
+
   // Escape first removes secondary cursors (higher priority) and then
   // collapses the remaining selection, matching Monaco's core commands.
   addWhen(

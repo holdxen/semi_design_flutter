@@ -1176,9 +1176,9 @@ void main() {
             'ambiguousCharacters': false,
             'includeComments': false,
             'includeStrings': 'inUntrustedWorkspace',
-            // Upstream uses Object.keys for both maps: a key with value false
-            // still counts as allowed.
-            'allowedCharacters': <String, Object?>{'а': false, 'é': true},
+            // Upstream validateBooleanMap (editorOptions.ts:4579-4589) keeps
+            // only `value === true` entries before Object.keys is read.
+            'allowedCharacters': <String, Object?>{'а': true, 'é': false},
             'allowedLocales': <String, Object?>{'ru': true, '_os': false},
             'severity': 'error',
           });
@@ -1190,22 +1190,28 @@ void main() {
         options.includeStrings,
         UnicodeHighlightToggle.inUntrustedWorkspace,
       );
-      expect(options.allowedCharacters, <String>{'а', 'é'});
-      expect(options.allowedLocales, <String>{'ru', '_os'});
+      expect(options.allowedCharacters, <String>{'а'});
+      expect(options.allowedLocales, <String>{'ru'});
       expect(options.severity, UnicodeHighlightSeverity.error);
 
       expect(options.resolve().includeStrings, isFalse);
       expect(options.resolve(workspaceTrusted: false).includeStrings, isTrue);
-      expect(options.resolve(osLocale: 'de').allowedLocales, <String>[
-        'ru',
-        'de',
-      ]);
-      expect(options.resolve().allowedCodePoints, <int>{0x0430, 0xE9});
+      expect(options.resolve(osLocale: 'de').allowedLocales, <String>['ru']);
+      expect(options.resolve().allowedCodePoints, <int>{0x0430});
 
-      // The parsed options drive highlighting and severity.
+      // The parsed options drive highlighting and severity: 'а' is allowed
+      // while 'é' (value false) is not, so non-basic ASCII flags 'é'.
       final UnicodeHighlightsResult result = _scan('aа', options: options);
-      expect(result.highlights, isEmpty); // а is allowed; non-basic is on but
-      // only ASCII 'a' plus allowed 'а' remain -> nothing non-basic is left.
+      expect(result.highlights, isEmpty);
+      final UnicodeHighlightsResult rejectedFalse = _scan(
+        'aé',
+        options: options,
+      );
+      expect(
+        rejectedFalse.highlights.map((UnicodeHighlight h) => h.codePoint),
+        <int>[0xE9],
+        reason: 'é has allowedCharacters value false, so it is highlighted',
+      );
 
       final UnicodeHighlightsResult severity = _scan(
         'aа',

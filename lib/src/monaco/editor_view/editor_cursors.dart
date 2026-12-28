@@ -141,6 +141,7 @@ class EditorCursorsWidget extends LeafRenderObjectWidget {
     required this.carets,
     required this.color,
     this.style = EditorCursorStyle.line,
+    this.cursorBackground,
     this.caretWidth = 2,
     this.visible = true,
     this.scrollTop = 0,
@@ -153,6 +154,10 @@ class EditorCursorsWidget extends LeafRenderObjectWidget {
   final List<EditorCaret> carets;
   final Color color;
   final EditorCursorStyle style;
+
+  /// 1:1: `editorCursor.background` — the character colour inside a block caret
+  /// (`viewCursors.ts:461-466`). When null, `caret.opposite()` is used.
+  final Color? cursorBackground;
 
   /// `editor.cursorWidth`.
   final double caretWidth;
@@ -186,6 +191,7 @@ class EditorCursorsWidget extends LeafRenderObjectWidget {
         carets: carets,
         color: color,
         style: style,
+        cursorBackground: cursorBackground,
         caretWidth: caretWidth,
         visible: visible,
         scrollTop: scrollTop,
@@ -204,6 +210,7 @@ class EditorCursorsWidget extends LeafRenderObjectWidget {
       ..carets = carets
       ..color = color
       ..style = style
+      ..cursorBackground = cursorBackground
       ..caretWidth = caretWidth
       ..visible = visible
       ..scrollTop = scrollTop
@@ -220,6 +227,7 @@ class RenderEditorCursors extends RenderBox {
     required List<EditorCaret> carets,
     required Color color,
     EditorCursorStyle style = EditorCursorStyle.line,
+    Color? cursorBackground,
     double caretWidth = 2,
     bool visible = true,
     double scrollTop = 0,
@@ -230,6 +238,8 @@ class RenderEditorCursors extends RenderBox {
   }) : _carets = carets,
        _color = color,
        _style = style,
+       // ignore: prefer_initializing_formals
+       _cursorBackground = cursorBackground,
        _caretWidth = caretWidth,
        _visible = visible,
        _scrollTop = scrollTop,
@@ -260,6 +270,14 @@ class RenderEditorCursors extends RenderBox {
   set style(EditorCursorStyle value) {
     if (value == _style) return;
     _style = value;
+    markNeedsPaint();
+  }
+
+  Color? _cursorBackground;
+  Color? get cursorBackground => _cursorBackground;
+  set cursorBackground(Color? value) {
+    if (value == _cursorBackground) return;
+    _cursorBackground = value;
     markNeedsPaint();
   }
 
@@ -458,17 +476,20 @@ class RenderEditorCursors extends RenderBox {
         final String text = caret.text;
         final TextStyle? textStyle = caret.textStyle;
         if (text.isNotEmpty && textStyle != null) {
-          final bool isBlock =
-              _style == EditorCursorStyle.block ||
-              _style == EditorCursorStyle.blockOutline;
+          // 1:1 `ViewCursor._prepareRender` (`viewCursor.ts:209-212,222-224`):
+          // textContent is set only for `Block` and `Line` with `width > 2`;
+          // `BlockOutline` is a transparent 1px border with no textContent.
+          final bool isBlock = _style == EditorCursorStyle.block;
           final bool isWideLine =
-              _style == EditorCursorStyle.line && _caretWidth >= 2;
+              _style == EditorCursorStyle.line && _caretWidth > 2;
           if (!isBlock && !isWideLine) continue;
 
           final TextPainter painter = TextPainter(
             text: TextSpan(
               text: text,
-              style: textStyle.copyWith(color: cursorGlyphColor(_color)),
+              style: textStyle.copyWith(
+                color: cursorGlyphColor(_color, background: _cursorBackground),
+              ),
             ),
             textDirection: TextDirection.ltr,
             maxLines: 1,

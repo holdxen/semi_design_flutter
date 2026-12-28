@@ -1,7 +1,9 @@
 // 括号对着色（Monaco 的 bracket pair colorization / "rainbow brackets"）。
 //
 // 思路和 [SyntaxHighlighter] 一样是「按行顺序、有状态、带缓存」：
-//   * 一个括号的嵌套深度决定它的颜色槽位（depth % palette.length）；
+//   * 默认按总嵌套深度取色槽（`nestingLevel`）；当
+//     [BracketColorizer.independentColorPoolPerBracketType] 为 true 时按同类
+//     开括号的独立嵌套层级取色槽（`nestingLevelOfEqualBracketType`）；
 //   * 与它配对的闭括号复用开括号的颜色，于是同一对括号同色、不同层不同色；
 //   * 跨行成立，因为深度会跨行累积。
 //
@@ -73,6 +75,23 @@ class BracketColorizer {
         _ => -1,
       };
 
+  bool _independentColorPoolPerBracketType = false;
+
+  /// `editor.bracketPairColorization.independentColorPoolPerBracketType`（默认 false）。
+  ///
+  /// false：按总嵌套深度取色槽（upstream `BracketInfo.nestingLevel`）；
+  /// true：按相同开括号类型的嵌套层级取色槽（upstream
+  /// `BracketInfo.nestingLevelOfEqualBracketType`，0 起算），使 `(`、`[`、`{`
+  /// 各自拥有独立的颜色池。切换时清空行缓存以便下一帧整体重算。
+  bool get independentColorPoolPerBracketType =>
+      _independentColorPoolPerBracketType;
+
+  set independentColorPoolPerBracketType(bool value) {
+    if (_independentColorPoolPerBracketType == value) return;
+    _independentColorPoolPerBracketType = value;
+    invalidateAll();
+  }
+
   /// 每行结束时的括号栈（1-based；索引 0 占位）。
   final List<List<_OpenBracket>?> _lineEndStack = <List<_OpenBracket>?>[null];
 
@@ -134,20 +153,44 @@ class BracketColorizer {
           previous == null ? <_OpenBracket>[] : List<_OpenBracket>.of(previous);
       final List<_OpenBracket>? previousEnd = _lineEndStack[line];
       final Map<int, int> colors = <int, int>{};
+      // 同类开括号计数（仅 independentColorPoolPerBracketType 为 true 时使用）。
+      // 计数只取决于栈内各开括号的 char 序列，因此 `_sameStack`（比较 char 与
+      // colorIndex）相等时也必然有相同的 per-type 计数，提前结束缓存依然正确。
+      final Map<int, int>? openCountByChar = _independentColorPoolPerBracketType
+          ? <int, int>{}
+          : null;
+      if (openCountByChar != null) {
+        for (final _OpenBracket b in stack) {
+          openCountByChar[b.char] = (openCountByChar[b.char] ?? 0) + 1;
+        }
+      }
 
       for (int i = 0; i < text.length; i++) {
         final int c = text.codeUnitAt(i);
         if (_isOpen(c)) {
-          final int colorIndex = stack.length;
+          final int colorIndex = openCountByChar != null
+              ? (openCountByChar[c] ?? 0)
+              : stack.length;
           colors[i] = colorIndex;
           stack.add(_OpenBracket(c, colorIndex));
+          if (openCountByChar != null) {
+            openCountByChar[c] = colorIndex + 1;
+          }
         } else if (_isClose(c)) {
           final int open = _matchingOpen(c);
           if (stack.isNotEmpty && stack.last.char == open) {
             colors[i] = stack.removeLast().colorIndex;
+            if (openCountByChar != null) {
+              final int next = (openCountByChar[open] ?? 1) - 1;
+              openCountByChar[open] = next < 0 ? 0 : next;
+            }
           } else {
-            // 没有配对的闭括号：用当前深度取色，避免它「无色」。
-            colors[i] = stack.length;
+            // 没有配对的闭括号：用当前深度（或当前同类深度）取色，避免它「无色」。
+            // 与 upstream 的 UnexpectedClosingBracket 专用 unexpected-closing-bracket
+            // 色不同，port 沿用既有「栈不弹栈」模型给未配对闭括号分配色槽。
+            colors[i] = openCountByChar != null
+                ? (openCountByChar[open] ?? 0)
+                : stack.length;
           }
         }
       }

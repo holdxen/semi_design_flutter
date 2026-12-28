@@ -1737,6 +1737,25 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       // is no snippet picker yet, so running this from a palette is a no-op.
       showInQuickAccess: false,
     ),
+    // `snippetController2.ts:378-400`: `leaveSnippet` and `acceptSnippet` are
+    // `EditorCommand`s (not `EditorAction`s, no `menuOpts` upstream) with
+    // precondition `inSnippetMode` and no `writable` precondition. They only
+    // act on the controller-owned session, so availability follows that
+    // context key and both are read-only safe.
+    _d(
+      'leaveSnippet',
+      '离开代码片段模式',
+      _edit,
+      when: 'inSnippetMode',
+      aliases: <String>['Leave Snippet', 'Cancel Snippet Mode', '退出代码片段'],
+    ),
+    _d(
+      'acceptSnippet',
+      '接受代码片段',
+      _edit,
+      when: 'inSnippetMode',
+      aliases: <String>['Accept Snippet', 'Finish Snippet', '完成代码片段'],
+    ),
     _d(
       'deleteLeft',
       '删除左侧字符',

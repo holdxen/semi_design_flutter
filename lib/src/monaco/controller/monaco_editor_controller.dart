@@ -1864,12 +1864,12 @@ abstract interface class MonacoEditorController {
   /// (`SnippetSession.start` / `chooseOption` / `_applyTransforms`, and the
   /// controller's `insertSnippet` / `_insertDroppedText`); the widget's
   /// plain-text suggestion accept is covered by the suggest-session lock held
-  /// across `_acceptSuggestion`. Remaining programmatic callers that do not
-  /// pass the flag are outside the snippet layer: find replace
-  /// (`find/find_controller.dart`), diff revert
+  /// across `_acceptSuggestion`. Programmatic callers outside the snippet
+  /// layer also pass the opt-out: find replace
+  /// (`find/find_controller.dart` `replace`), diff revert
   /// (`diff/editor/diff_revert.dart`) and drag/drop text insertion
   /// (`editor_view/monaco_editor_view.dart`); upstream fires `onWillType` only
-  /// for keyboard `_type`, so they should pass the opt-out. The widget's
+  /// for keyboard `_type`. The widget's
   /// snippet-accept paths pass this capturer as the explicit
   /// `overtypingCapturer` (`semi_code_editor.dart` `_acceptSuggestion`), and
   /// its suggest lifecycle calls [lock]/[unlock] (`_requestSuggestions` /
@@ -1885,6 +1885,25 @@ abstract interface class MonacoEditorController {
   /// Clears [activeSnippetSession] and disposes [session] when [session] is
   /// the controller's current snippet session. Returns whether it was owned.
   bool releaseSnippetSession(SnippetSession session);
+
+  /// Upstream `leaveSnippet` command (`snippetController2.ts:378-390`):
+  /// `cancel(true)` while `inSnippetMode` (disposes the controller-owned
+  /// session and reduces selections to `[primarySelection]`).
+  void leaveSnippet();
+
+  /// Upstream `SnippetController2.cancel(resetSelection)`
+  /// (`snippetController2.ts:296-315`) on the controller-owned session; with
+  /// `resetSelection: true` reduces selections to `[primarySelection]`.
+  void cancelSnippet({bool resetSelection = false});
+
+  /// Upstream `acceptSnippet` command (`snippetController2.ts:391-399`):
+  /// `finish()` while `inSnippetMode`. Has no default keybinding upstream.
+  void acceptSnippet();
+
+  /// Upstream `SnippetController2.finish` (`snippetController2.ts:290-294`):
+  /// advances `next()` through remaining placeholders to the final tab stop
+  /// and ends snippet mode (`cancel(false)`).
+  void finishSnippet();
 
   void addListener(MonacoEditorListener listener);
   void removeListener(MonacoEditorListener listener);
@@ -3309,6 +3328,11 @@ class _MonacoEditorController implements MonacoEditorController {
   void applyContextKeys(ContextKeyService context) {
     final bool readOnly = _options.readOnly;
     final List<Selection> selections = _cursors.selections;
+    final SnippetSession? snippetSession = _snippetSession;
+    final SnippetModeState snippetMode =
+        snippetSession != null && snippetSession.isActive
+        ? snippetSession.modeState
+        : SnippetModeState.none;
     context.setAll(<String, Object?>{
       'editorReadOnly': readOnly,
       'editorReadonly': readOnly,
@@ -3338,6 +3362,16 @@ class _MonacoEditorController implements MonacoEditorController {
       'LinkedEditingInputVisible': linkedEditingInputVisible,
       'markersNavigationVisible': markersNavigationVisible,
       'messageVisible': _messageController.isVisible,
+      // `SnippetController2` context keys (`snippetController2.ts:58-61`,
+      // `:253-256`) for the controller-owned session (`_snippetSession`).
+      // `SnippetSession.modeState` is all-false when the session is no longer
+      // in snippet mode (`cancel`/`finish`/dispose clears `_snippetSession`,
+      // which also makes all four keys false). The widget and drop/paste
+      // holders' sessions are not visible to this controller method.
+      'inSnippetMode': snippetMode.inSnippetMode,
+      'hasPrevTabstop': snippetMode.hasPrevTabstop,
+      'hasNextTabstop': snippetMode.hasNextTabstop,
+      'inSnippetChoice': snippetMode.inSnippetChoice,
     });
   }
 
@@ -3820,9 +3854,9 @@ class _MonacoEditorController implements MonacoEditorController {
     // `snippetController.insert`/`executeEdits` is not a keyboard `_type` and
     // therefore never fires `onWillType`: the snippet session's own
     // `applyTextInput` calls, the controller's `insertSnippet` and
-    // `_insertDroppedText`. Callers outside this layer that do not opt out
-    // (find replace, diff revert, drag/drop text insertion) still capture;
-    // see [snippetOvertypingCapturer].
+    // `_insertDroppedText`, and non-keyboard callers outside this layer
+    // (find replace, diff revert, drag/drop text insertion); see
+    // [snippetOvertypingCapturer].
     if (newText != oldValue && captureOvertyping) {
       _snippetOvertypingCapturer.onWillType(_document, _cursors.selections);
     }
@@ -4630,6 +4664,24 @@ class _MonacoEditorController implements MonacoEditorController {
       'editor.action.insertSnippet',
       _insertSnippetCommand,
       allowReadOnly: false,
+    );
+    // `contrib/snippet/browser/snippetController2.ts:378-400`: `EditorCommand`s
+    // whose precondition is `SnippetController2.InSnippetMode` (`inSnippetMode`),
+    // with no `writable` precondition. Upstream `EditorCommand.runCommand`
+    // (`editorExtensions.ts:314-326`) checks the precondition before invoking
+    // the contribution handler (so an out-of-mode `executeCommand` no-ops while
+    // the command itself is still registered and resolves), and folds the
+    // precondition into the keybinding `when`. `leaveSnippet`/`acceptSnippet`
+    // public methods apply the same precondition check.
+    _register(
+      'leaveSnippet',
+      (Object? _) => leaveSnippet(),
+      allowReadOnly: true,
+    );
+    _register(
+      'acceptSnippet',
+      (Object? _) => acceptSnippet(),
+      allowReadOnly: true,
     );
 
     _register(
@@ -6743,6 +6795,84 @@ class _MonacoEditorController implements MonacoEditorController {
     final bool wasActive = session.isActive;
     session.dispose();
     return wasActive;
+  }
+
+  /// Leaves snippet mode like upstream's `leaveSnippet` command
+  /// (`snippetController2.ts:378-390`): runs `ctrl.cancel(true)` while the
+  /// `inSnippetMode` precondition holds (`modeState.inSnippetMode` on the
+  /// controller-owned session). The session is disposed, the snippet mode
+  /// context keys reset to false, and the editor selections are reduced to
+  /// `[getSelection()]` (primary selection only, range/direction preserved).
+  /// The inserted snippet text stays in place (this is not an undo).
+  @override
+  void leaveSnippet() {
+    _checkNotDisposed();
+    final SnippetSession? session = _snippetSession;
+    if (session == null || !session.modeState.inSnippetMode) return;
+    cancelSnippet(resetSelection: true);
+  }
+
+  /// Port of `SnippetController2.cancel(resetSelection)` (`snippetController2.ts:296-315`)
+  /// for the controller-owned session: clears `_snippetSession` and
+  /// `_modelVersionId`, disposes the session (which resets `inSnippetMode`,
+  /// `hasPrevTabstop`, `hasNextTabstop` and `inSnippetChoice` to false through
+  /// [applyContextKeys] / `SnippetSession.modeState`), and, when
+  /// [resetSelection] is true, runs upstream's
+  /// `this._editor.setSelections([this._editor.getSelection()!])` (`:309-314`),
+  /// keeping only the primary selection object unchanged.
+  ///
+  /// Like upstream `cancel`, this method itself is not gated on `inSnippetMode`;
+  /// pass `resetSelection: false` for upstream `cancel()` (the default), which
+  /// leaves selections untouched. [leaveSnippet] and the `leaveSnippet` command
+  /// use `resetSelection: true`.
+  @override
+  void cancelSnippet({bool resetSelection = false}) {
+    _checkNotDisposed();
+    final SnippetSession? session = _snippetSession;
+    _snippetSession = null;
+    _snippetModelVersionId = -1;
+    session?.dispose();
+    if (resetSelection) {
+      final Selection primary = _cursors.primarySelection;
+      setSelections(<Selection>[primary]);
+    }
+  }
+
+  /// Accepts snippet mode like upstream's `acceptSnippet` command
+  /// (`snippetController2.ts:391-399`): runs `ctrl.finish()` while
+  /// `SnippetController2.InSnippetMode` holds. Upstream has no keybinding for
+  /// `acceptSnippet` (its `kbOpts` is commented out); only the command id is
+  /// registered. See [finishSnippet].
+  @override
+  void acceptSnippet() => finishSnippet();
+
+  /// Port of `SnippetController2.finish` (`snippetController2.ts:290-294`):
+  /// `while (this._inSnippet.get()) { this.next(); }` for the controller-owned
+  /// session.
+  ///
+  /// Upstream `next()` calls `session.next()` and then `_updateState()`
+  /// (`:319-322`); arriving at the final placeholder makes `_updateState`
+  /// (`:248-251`) call `model.pushStackElement()` and `cancel()` (`cancel(false)`
+  /// by default, so selections land on and stay at `$0`). In this port
+  /// `SnippetSession.next()` moves onto the last group (`$0` sorts last in
+  /// `_orderedStops`) and leaves `modeState.inSnippetMode` false there, so the
+  /// loop stops after `$0` is selected and runs the same stack-element push +
+  /// session cancel here. Each `session.next()` increments `_active` by one
+  /// bounded by `_orderedStops.length`, so the loop is provably finite; a
+  /// defensive `!session.next()` break covers a session that refuses to move.
+  @override
+  void finishSnippet() {
+    _checkNotDisposed();
+    final SnippetSession? session = _snippetSession;
+    if (session == null || !session.modeState.inSnippetMode) return;
+    while (identical(_snippetSession, session) &&
+        session.modeState.inSnippetMode) {
+      if (!session.next()) break;
+    }
+    if (identical(_snippetSession, session)) {
+      if (!session.modeState.inSnippetMode) _document.pushStackElement();
+      _cancelSnippetSession(session);
+    }
   }
 
   /// Clears [activeSnippetSession] and disposes [session] when [session] is

@@ -73,6 +73,7 @@ import 'editor_line_metrics.dart';
 import 'editor_inlay_hint.dart';
 import 'inlay_hints_layer.dart'
     show InlayHintCssProperties, injectedTextCellsForRun;
+import 'editor_line_horizontal_geometry.dart';
 import 'editor_scroll_state.dart';
 import 'editor_scrollbar.dart';
 import 'bracket_pair_colorizer.dart';
@@ -724,10 +725,59 @@ class MonacoEditorView extends StatefulWidget {
       kDefaultHorizontalScrollbarSize;
 
   @override
-  State<MonacoEditorView> createState() => _MonacoEditorViewState();
+  MonacoEditorViewStateOf createState() => _MonacoEditorViewState();
 }
 
-class _MonacoEditorViewState extends State<MonacoEditorView>
+/// Public typed facade of [MonacoEditorView]'s state.
+///
+/// The concrete state class is private; hosts can obtain this facade with a
+/// `GlobalKey<MonacoEditorViewStateOf>` and tests with
+/// `tester.state<MonacoEditorViewStateOf>(find.byType(MonacoEditorView))`.
+abstract class MonacoEditorViewStateOf extends State<MonacoEditorView> {
+  /// The vertical layout used on the last build (tests / diagnostics).
+  ViewLayout? get debugLayout;
+
+  /// 1:1 `ICodeEditor.getOffsetForColumn` (`editorBrowser.ts:1221-1226`,
+  /// `codeEditorWidget.ts:1687-1692`, `view.ts:683-695`).
+  ///
+  /// Returns the horizontal offset in CSS pixels of [column] on model line
+  /// [lineNumber] relative to the beginning of the rendered VIEW line's content
+  /// (unscrolled content coordinates). It excludes the gutter
+  /// (`glyphMarginWidth + lineNumbersWidth + decorationsWidth`) and does NOT
+  /// subtract `scrollLeft`; to convert to an editor-local DOM x offset use
+  /// upstream `codeEditorWidget.ts:1678`:
+  /// `offset + glyphMarginWidth + lineNumbersWidth + decorationsWidth - scrollLeft`.
+  ///
+  /// [lineNumber] and [column] are clamped via `model.validatePosition` before
+  /// converting model position to view position (so under word wrap an EOL
+  /// position maps to the last wrapped segment and its x is relative to that
+  /// segment's start). Returns `-1` when view geometry is unavailable or the
+  /// resolved view line is outside the currently rendered viewport range, or
+  /// when the resulting position is unresolvable (`viewLines.ts:482-486`).
+  ///
+  /// Only meaningful for lines currently rendered in the viewport (`viewLines.ts`
+  /// / `editorBrowser.ts:1222-1224` "Use this method with caution").
+  double getOffsetForColumn(int lineNumber, int column);
+
+  /// 1:1 `ICodeEditor.getWidthOfLine` (`editorBrowser.ts:1228`,
+  /// `codeEditorWidget.ts:1694-1699`, `view.ts:697-705`). Upstream's public name
+  /// `getWidthOfLine` delegates to internal `view.getLineWidth`.
+  ///
+  /// Converts the model end-of-line position to a view position first, so under
+  /// word wrap this returns the pixel width of the LAST view line (wrapped
+  /// segment) containing the model line's EOL — not the sum of segments and not
+  /// the full logical line width (`viewLines.getLineWidth(viewLine)`).
+  ///
+  /// Returns `-1` when view geometry is unavailable or that view line is outside
+  /// the currently rendered viewport range `[rendStartLineNumber,
+  /// rendEndLineNumber]` (`viewLines.ts:400-405`). For rendered lines the width
+  /// is the shaped row content width (`RenderEditorLine.size.width`), with a
+  /// monospace visual-column estimate only if a rendered row has no render
+  /// object; result is rounded like upstream `viewLine.getWidth`.
+  double getWidthOfLine(int lineNumber);
+}
+
+class _MonacoEditorViewState extends MonacoEditorViewStateOf
     with TickerProviderStateMixin {
   EditorScrollState? _ownedScroll;
   EditorScrollState get _scroll =>
@@ -1126,6 +1176,102 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     );
   }
 
+  /// Equivalent of upstream `_modelData.hasRealView` (`codeEditorWidget.ts:1688`)
+  /// for a non-null `document` view: the view has completed at least one layout
+  /// with a non-empty viewport height.
+  bool get _hasRealViewGeometry =>
+      _lastLayout != null && _scroll.viewportHeight > 0;
+
+  @override
+  double getOffsetForColumn(int lineNumber, int column) {
+    if (!_hasRealViewGeometry) return -1;
+    final Document document = widget.document;
+    final ViewModel? viewModel = widget.viewModel;
+    final Position modelPosition = EditorLineHorizontalGeometry.validateModelPosition(
+      document: document,
+      model: viewModel?.model,
+      lineNumber: lineNumber,
+      column: column,
+    );
+    final Position viewPosition =
+        viewModel?.modelToViewPosition(modelPosition) ?? modelPosition;
+    final int viewLineCount =
+        viewModel?.viewLineCount ?? document.getLineCount();
+    if (viewPosition.lineNumber < 1 ||
+        viewPosition.lineNumber > viewLineCount) {
+      return -1;
+    }
+    final ViewLayout layout = _currentLayout();
+    final String rawViewLineText = viewModel != null
+        ? viewModel.getLine(viewPosition.lineNumber).content
+        : document.getLineContent(viewPosition.lineNumber);
+    return EditorLineHorizontalGeometry.offsetInRenderedViewLine(
+      viewPosition: viewPosition,
+      viewLineCount: viewLineCount,
+      rendStartLineNumber: layout.firstVisibleLine,
+      rendEndLineNumber: layout.lastVisibleLine,
+      rawViewLineText: rawViewLineText,
+      stopRenderingLineAfter: _stopRenderingLineAfter,
+      columnOffset: _columnOffsetFor,
+      renderedLineWidth: _renderedLineWidthForViewLine,
+    );
+  }
+
+  @override
+  double getWidthOfLine(int lineNumber) {
+    if (!_hasRealViewGeometry) return -1;
+    final Document document = widget.document;
+    final ViewModel? viewModel = widget.viewModel;
+    final Position eolModelPosition =
+        EditorLineHorizontalGeometry.endOfLineModelPosition(
+          document: document,
+          model: viewModel?.model,
+          lineNumber: lineNumber,
+        );
+    final Position viewPosition =
+        viewModel?.modelToViewPosition(eolModelPosition) ?? eolModelPosition;
+    final int viewLineCount =
+        viewModel?.viewLineCount ?? document.getLineCount();
+    final ViewLayout layout = _currentLayout();
+    return EditorLineHorizontalGeometry.widthInRenderedViewLine(
+      viewLineNumber: viewPosition.lineNumber,
+      viewLineCount: viewLineCount,
+      rendStartLineNumber: layout.firstVisibleLine,
+      rendEndLineNumber: layout.lastVisibleLine,
+      renderedLineWidth: _renderedLineWidthForViewLine,
+    );
+  }
+
+  /// Content-space pixel width of a rendered view line: the shaped
+  /// `RenderEditorLine` width when materialised (same source as the line
+  /// hit-test at `:2076`), falling back to the monospace visual-column estimate
+  /// when a line inside the visible range has no render object.
+  double _renderedLineWidthForViewLine(int viewLineNumber) {
+    final RenderEditorLine? row = _rowRenderObjects[viewLineNumber];
+    if (row != null && row.hasSize) return row.size.width;
+    final ViewModel? viewModel = widget.viewModel;
+    final ViewLine? viewLine =
+        viewModel != null &&
+            viewLineNumber >= 1 &&
+            viewLineNumber <= viewModel.viewLineCount
+        ? viewModel.getLine(viewLineNumber)
+        : null;
+    final int lineCount = widget.document.getLineCount();
+    final int safeLine = viewLineNumber.clamp(1, lineCount < 1 ? 1 : lineCount);
+    final String rowText =
+        viewLine?.content ?? widget.document.getLineContent(safeLine);
+    return EditorLineHorizontalGeometry.estimateViewLineWidth(
+      rawViewLineText: rowText,
+      indent: viewLine?.indent ?? 0,
+      modelLine: viewLine?.modelLineNumber ?? safeLine,
+      startColumn: viewLine?.startColumn ?? 1,
+      tabSize: widget.tabSize,
+      charWidth: widget.metrics.charWidth,
+      inlayWidthThrough: _inlayWidthThrough,
+      stopRenderingLineAfter: _stopRenderingLineAfter,
+    );
+  }
+
   /// Layers painted below the glyphs this frame.
   List<EditorLayer> _underlayLayers = const <EditorLayer>[];
 
@@ -1181,6 +1327,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   _contentWidgetHitRegions = <String, ({Rect rect, bool suppressMouseDown})>{};
 
   /// The vertical layout used on the last build (tests / diagnostics).
+  @override
   ViewLayout? get debugLayout => _lastLayout;
 
   /// Builds the vertical layout for a set of viewport inputs.
@@ -3271,6 +3418,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       selectionAnchorOffset: insert,
       selectionExtentOffset: insert + payload.text.length,
       closeUndoGroup: true,
+      // Drop insertion is programmatic, not keyboard `_type`.
+      captureOvertyping: false,
     );
     return true;
   }
@@ -3320,6 +3469,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         selectionAnchorOffset: caret,
         selectionExtentOffset: caret,
         closeUndoGroup: true,
+        captureOvertyping: false,
       );
       return;
     }
@@ -3360,6 +3510,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       selectionAnchorOffset: insert,
       selectionExtentOffset: insert + selected.length,
       closeUndoGroup: true,
+      captureOvertyping: false,
     );
   }
 
@@ -4657,6 +4808,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                   thumbHoverColor: thumbHover,
                   thumbActiveColor: thumbActive,
                   arrowColor: arrow,
+                  trackColor: widget.colors.scrollbarBackground,
                   thickness: verticalThickness,
                   sliderThickness: widget.verticalSliderSize,
                   hasArrows: widget.verticalHasArrows,
@@ -4705,6 +4857,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                   thumbHoverColor: thumbHover,
                   thumbActiveColor: thumbActive,
                   arrowColor: arrow,
+                  trackColor: widget.colors.scrollbarBackground,
                   thickness: horizontalThickness,
                   sliderThickness: widget.horizontalSliderSize,
                   hasArrows: widget.horizontalHasArrows,

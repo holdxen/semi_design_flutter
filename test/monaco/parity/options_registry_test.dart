@@ -216,9 +216,9 @@ void main() {
     int exceptions(Iterable<MonacoOptionSpec> specs) =>
         count(specs, MonacoOptionStatus.explicitException);
 
-    // 180 editor options: 86 implemented / 17 partial / 77 exceptions.
-    expect(implemented(monacoOptionSpecs), 86);
-    expect(partial(monacoOptionSpecs), 17);
+    // 180 editor options: 90 implemented / 13 partial / 77 exceptions.
+    expect(implemented(monacoOptionSpecs), 90);
+    expect(partial(monacoOptionSpecs), 13);
     expect(exceptions(monacoOptionSpecs), 77);
     // 7 model-level options: 4 implemented / 1 partial / 2 exceptions.
     expect(implemented(monacoModelOptionSpecs), 4);
@@ -240,8 +240,8 @@ void main() {
       ...monacoConfigOptionSpecs,
     ];
     expect(all, hasLength(190));
-    expect(implemented(all), 92);
-    expect(partial(all), 19);
+    expect(implemented(all), 96);
+    expect(partial(all), 15);
     expect(exceptions(all), 79);
   });
 
@@ -282,6 +282,7 @@ void main() {
       'renderLineHighlight',
       'renderLineHighlightOnlyWhenFocus',
       'renderFinalNewline',
+      'rulers',
       'wordWrap',
       'fontSize',
       'matchBrackets',
@@ -298,6 +299,11 @@ void main() {
       'autoClosingDelete',
       'comments',
       'copyWithSyntaxHighlighting',
+      // wave169: banner/hover/exclude commands/locale auto-detect all wired.
+      'unicodeHighlight',
+      // wave170: block opposite/glyph widths and fold hover modes verified.
+      'cursorStyle',
+      'showFoldingControls',
     ]) {
       expect(implemented, contains(key), reason: key);
     }
@@ -307,15 +313,12 @@ void main() {
     };
     for (final String key in <String>[
       'bracketPairGuides',
-      'cursorStyle',
       'find',
       'inlayHints',
       'lineNumbers',
       'minimap',
       'tabCompletion',
-      'rulers',
       'scrollbar',
-      'showFoldingControls',
       'stickyScroll',
       'suggest',
     ]) {

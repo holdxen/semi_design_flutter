@@ -170,8 +170,8 @@
 //      placement approximates the upstream content-hover widget; typed
 //      `inlineSuggest.edits` sub-options / Action2 toggled menu metadata, NES
 //      inline-edit/rename-symbol state, and forward-stability/Hydrated/
-//      snippetInfo/additionalTextEdits/list-level suppressSuggestions remain
-//      unported.
+//      snippetInfo/additionalTextEdits remain
+//      unported (list-level suppressSuggestions ported in wave169).
 
 import 'dart:async';
 import 'dart:math' as math;

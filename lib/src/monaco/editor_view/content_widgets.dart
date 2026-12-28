@@ -41,9 +41,14 @@
 //     viewport for fit decisions; the horizontal `_layoutHorizontalSegmentInPage`
 //     clamp is omitted (the host decides where overflow may go). Non-overflow
 //     widgets still use the exact `_layoutBoxInViewport` clamp.
-//   * `PositionAffinity` is accepted and stored for API parity. The port's
-//     `ViewModel.modelToViewPosition` has no affinity parameter yet (same
-//     limitation `viewZones.dart` documents), so it does not change the anchor.
+//   * `positionAffinity` drives content-widget placement: the view position
+//     comes from `ViewModel.modelToViewPosition(..., affinity:)` (wrap
+//     boundary affinity) and `_getAnchorsCoordinates` left-aligns a widget to
+//     content-space `0` when `viewPosition.column == 1` and affinity is
+//     `PositionAffinity.leftOfInjectedText` (`contentWidgets.ts:432`).
+//     Injected-text pixel offsets inside a line come from `columnOffset`, as
+//     before (`leftOfInjectedText` itself only changes the column-1 rule and
+//     wrap boundary choice here).
 //   * `fixedOverflowWidgets` has no Flutter counterpart; overflowing widgets
 //     are always placed in the host's non-clipped overlay layer.
 import 'dart:math' as math;
@@ -77,8 +82,9 @@ enum ContentWidgetPositionPreference {
 /// [position] is the anchor. [secondaryPosition] must be on the same line as
 /// the primary anchor; if the widget can touch it as well, it is placed so
 /// that it does (`_reduceAnchorCoordinates`). [preference] is in order of
-/// preference. [positionAffinity] is the upstream injected-text affinity
-/// (stored; see the file comment for the current port limitation).
+  /// preference. [positionAffinity] is the upstream injected-text affinity;
+  /// it selects wrap-boundary view placement and (for `leftOfInjectedText` at
+  /// view column 1) left-aligns the anchor to content-space `0`.
 @immutable
 class EditorContentWidgetPosition {
   const EditorContentWidgetPosition({
@@ -102,7 +108,9 @@ class EditorContentWidgetPosition {
   /// Placement preference, in order of preference. Empty means hidden.
   final List<ContentWidgetPositionPreference> preference;
 
-  /// Upstream `positionAffinity`; stored, forwarded in [toString] only today.
+  /// Upstream `positionAffinity`. When `leftOfInjectedText`, an anchor whose
+  /// view position is at column 1 is left-aligned to content-space `0`
+  /// (`contentWidgets.ts:432`); `left`/`null` keep normal horizontal position.
   final PositionAffinity? positionAffinity;
 
   /// Returns a copy with the given fields replaced.
@@ -554,17 +562,17 @@ class ContentWidgetViewportGeometry {
 
   /// The view line a model position lands on, or `null` when the position is
   /// not visible (out of the model, or hidden by a fold / hidden area).
-  int? viewLineFor(Position? modelPosition) {
+  int? viewLineFor(Position? modelPosition, {PositionAffinity? affinity}) {
     if (modelPosition == null) return null;
     final Position validated = _validate(modelPosition);
     final ViewModel? vm = viewModel;
     if (vm == null) {
       return validated.lineNumber;
     }
-    final int viewLine = vm.modelToViewLine(
-      validated.lineNumber,
-      validated.column,
-    );
+    final int viewLine = vm.modelToViewPosition(
+      validated,
+      affinity: affinity,
+    ).lineNumber;
     if (viewLine < 1 || viewLine > vm.viewLineCount) return null;
     // Collapsed/hidden model lines map to a view line that stands for another
     // model line: `modelPositionIsVisible` is false upstream, so the widget is
@@ -581,7 +589,10 @@ class ContentWidgetViewportGeometry {
   /// outside the viewport — the three cases upstream `_getAnchorsCoordinates`
   /// reports as "off viewport" / not visible.
   ContentWidgetAnchor? primaryAnchor(EditorContentWidgetPosition position) {
-    final _ResolvedAnchor? primary = _resolve(position.position);
+    final _ResolvedAnchor? primary = _resolve(
+      position.position,
+      affinity: position.positionAffinity,
+    );
     return primary?.anchor;
   }
 
@@ -602,14 +613,20 @@ class ContentWidgetViewportGeometry {
         position.preference;
     if (preference.isEmpty) return null;
 
-    final _ResolvedAnchor? primary = _resolve(position.position);
+    final _ResolvedAnchor? primary = _resolve(
+      position.position,
+      affinity: position.positionAffinity,
+    );
     if (primary == null) return null;
 
     final double anchorTop = primary.anchor.top;
     double anchorLeft = primary.anchor.left;
     final double anchorHeight = primary.anchor.height;
 
-    final _ResolvedAnchor? secondary = _resolve(position.secondaryPosition);
+    final _ResolvedAnchor? secondary = _resolve(
+      position.secondaryPosition,
+      affinity: position.positionAffinity,
+    );
     if (secondary != null && secondary.viewLine == primary.viewLine) {
       anchorLeft = _reduceLeft(
         primaryLeft: primary.anchor.left,
@@ -701,10 +718,13 @@ class ContentWidgetViewportGeometry {
     return Position(line, column);
   }
 
-  _ResolvedAnchor? _resolve(Position? modelPosition) {
+  _ResolvedAnchor? _resolve(
+    Position? modelPosition, {
+    PositionAffinity? affinity,
+  }) {
     if (modelPosition == null) return null;
     final Position validated = _validate(modelPosition);
-    final int? viewLine = viewLineFor(validated);
+    final int? viewLine = viewLineFor(validated, affinity: affinity);
     if (viewLine == null) return null;
     if (layout.viewLineCount <= 0 ||
         viewLine < 1 ||
@@ -720,11 +740,24 @@ class ContentWidgetViewportGeometry {
     int viewColumn = validated.column;
     final ViewModel? vm = viewModel;
     if (vm != null) {
-      viewColumn = vm.modelToViewPosition(validated).column;
+      viewColumn = vm.modelToViewPosition(
+        validated,
+        affinity: affinity,
+      ).column;
     }
     final double top = layout.lineTop(viewLine) - layout.scrollTop;
     final double height = layout.lineHeightFor(viewLine);
-    final double x = columnOffset(viewLine, viewColumn) - scrollLeft;
+    // Upstream `getCoordinates` (`contentWidgets.ts:421-437`) receives the VIEW
+    // position and computes `left = position.column === 1 && affinity ===
+    // PositionAffinity.LeftOfInjectedText ? 0 : horizontalPosition.left` in
+    // content space (before subtracting `ctx.scrollLeft`; see `_layoutBoxInPage`
+    // :384 and `_layoutBoxInViewport` :338-342). Our `ContentWidgetAnchor.left`
+    // is already viewport-local (`horizontalPosition.left - scrollLeft`), so
+    // upstream's content-space `0` corresponds to `-scrollLeft` here.
+    final double x = viewColumn == 1 &&
+            affinity == PositionAffinity.leftOfInjectedText
+        ? -scrollLeft
+        : columnOffset(viewLine, viewColumn) - scrollLeft;
     return _ResolvedAnchor(
       viewLine: viewLine,
       anchor: ContentWidgetAnchor(top: top, left: x, height: height),

@@ -949,6 +949,9 @@ class FindController {
         selectionAnchorOffset: newCaret,
         selectionExtentOffset: newCaret,
         closeUndoGroup: true,
+        // Upstream `replace` executes `ReplaceCommand` (`findModel.ts:494-496`),
+        // not keyboard `_type`, so `onWillType` never fires.
+        captureOvertyping: false,
       );
       // 1:1: `decorations.setStartPosition(...)` + `research(true)`: the
       // content change listener already re-researched; move to the next match

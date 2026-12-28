@@ -88,6 +88,7 @@ class EditorScrollbar extends StatefulWidget {
     required this.thumbHoverColor,
     this.thumbActiveColor,
     this.arrowColor,
+    this.trackColor,
     required this.onScrollTo,
     this.thickness = 14,
     this.sliderThickness,
@@ -140,6 +141,20 @@ class EditorScrollbar extends StatefulWidget {
   /// therefore never apply to the arrows. Falls back to [thumbColor] when
   /// `null` (direct constructions that predate the separate colour).
   final Color? arrowColor;
+
+  /// Optional scrollbar track background colour painted behind the thumb,
+  /// markers and arrows across the full track box.
+  ///
+  /// 1:1: `scrollbar.background` (`registerColor('scrollbar.background', null,
+  /// "Scrollbar track background color.")`,
+  /// `platform/theme/common/colors/miscColors.ts:68-70`), applied by
+  /// `.monaco-scrollable-element > .scrollbar { background:
+  /// var(--vscode-scrollbar-background); }` (`scrollbars.css:67-69`).
+  /// Upstream puts the background on the `.scrollbar` node itself and toggles
+  /// `.visible` / `.invisible` on that same node (`scrollbars.css:12-28`,
+  /// `abstractScrollbar.ts:66-74`), so the track fill shares the slider's
+  /// opacity fade. Defaults to `null` (transparent) like upstream.
+  final Color? trackColor;
 
   /// Called with the absolute offset the editor should scroll to.
   final ValueChanged<double> onScrollTo;
@@ -617,6 +632,7 @@ class _EditorScrollbarState extends State<EditorScrollbar> {
                                 in widget.markers)
                               marker.color,
                           ],
+                          trackColor: widget.trackColor,
                         ),
                       ),
                     ),
@@ -640,6 +656,7 @@ class _EditorScrollbarThumbPainter extends CustomPainter {
     required this.radius,
     required this.markerBars,
     required this.markerColors,
+    this.trackColor,
   });
 
   final Rect thumbRect;
@@ -647,9 +664,14 @@ class _EditorScrollbarThumbPainter extends CustomPainter {
   final Radius radius;
   final List<Rect> markerBars;
   final List<Color> markerColors;
+  final Color? trackColor;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final Color? track = trackColor;
+    if (track != null && track.a > 0) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = track);
+    }
     if (thumbRect.isEmpty) return;
     canvas.drawRRect(
       RRect.fromRectAndRadius(thumbRect, radius),
@@ -664,6 +686,7 @@ class _EditorScrollbarThumbPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_EditorScrollbarThumbPainter oldDelegate) =>
+      oldDelegate.trackColor != trackColor ||
       oldDelegate.thumbRect != thumbRect ||
       oldDelegate.color != color ||
       oldDelegate.radius != radius ||

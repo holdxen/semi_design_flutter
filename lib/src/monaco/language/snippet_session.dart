@@ -137,17 +137,28 @@
 //    snippet completion during a controller/drop session likewise cancels
 //    instead of merging). A new drop/paste cancels the controller and widget
 //    sessions. Upstream's single controller would merge string inserts.
-//  * The snippet context keys are not published to a keybinding context
-//    service; the widget handles snippet Tab/Shift+Tab/Escape directly before
-//    the keymap. Controller-level
-//    `executeCommand('tab'/'outdent'/'editor.action.insertSnippet')` sees only
-//    the controller-owned session, so widget-completion and drop/paste
+//  * Controller-owned snippet context keys (`inSnippetMode`, `hasPrevTabstop`,
+//    `hasNextTabstop`, `inSnippetChoice`) are published to `ContextKeyService`
+//    by `MonacoEditorController.applyContextKeys` from `_snippetSession`'s
+//    `modeState`; widget-completion and drop/paste sessions are not published
+//    through that controller method. Controller-level
+//    `executeCommand('tab'/'outdent'/'editor.action.insertSnippet')` also sees
+//    only the controller-owned session, so widget-completion and drop/paste
 //    sessions respond only to the mounted `SemiCodeEditor` key handling.
-//    There is no `leaveSnippet` command or keybinding; Escape handling is
-//    widget-only (`cancel(true)` reset to the primary selection is
-//    implemented there). Pre-existing ordering: the widget snippet Tab branch
-//    runs before `_handleSuggestKeyEvent`, so with the suggest widget visible
-//    in snippet mode Tab walks placeholders (upstream suggest accept weight
+//    The `leaveSnippet` (`cancel(true)`) and `acceptSnippet` (`finish()`)
+//    commands are now registered on `MonacoEditorController` (with public
+//    `leaveSnippet`/`cancelSnippet` and `acceptSnippet`/`finishSnippet`
+//    methods), gated on `inSnippetMode` and operating on the controller-owned
+//    session (`leaveSnippet` reduces selections to the primary cursor,
+//    `acceptSnippet` steps `next()` to `$0` and keeps multi-cursor selections
+//    there). `leaveSnippet` has `Escape` and `Shift+Escape` default rules at
+//    weight 1130 (port `EditorContrib` 1100 + 30) with `when`:
+//    `inSnippetMode && textInputFocus`; `acceptSnippet` has no default keybinding
+//    (upstream `kbOpts` commented out). On a mounted `SemiCodeEditor`, its
+//    hardcoded snippet branch still handles Escape/Tab for all three session
+//    holders before keymap resolution (`leaveSnippet` keymap rules drive
+//    `MonacoEditorView` and headless resolvers); `SemiCodeEditor` snippet Tab
+//    also runs before `_handleSuggestKeyEvent` (upstream suggest accept weight
 //    +90 > snippet +30).
 //  * `fromSource`, `merge` and `applyEdits` resolve variables from the explicit
 //    `variables` map and a host [SnippetVariableResolver] (for example

@@ -75,6 +75,7 @@ class SemiCodeView extends StatefulWidget {
     this.decorations = const <EditorDecoration>[],
     this.theme,
     this.lineNumberPadding = 12,
+    this.lineDecorationsWidth = 10,
     this.minGutterWidth = 40,
     this.scrollState,
     this.lineHeights,
@@ -153,8 +154,19 @@ class SemiCodeView extends StatefulWidget {
 
   final SemiCodeTheme? theme;
 
-  /// Space between the gutter and the code.
+  /// Historical gap field. The gutter's trailing strip now follows upstream
+  /// `lineDecorationsWidth` (+16 folding column) computed by the state rather
+  /// than `lineNumberPadding * 2 + 2`.
   final double lineNumberPadding;
+
+  /// `editor.lineDecorationsWidth` (`editorOptions.ts:3446-3470`), default `10`.
+  ///
+  /// Accepts the same inputs as `MonacoEditorOptions.lineDecorationsWidth`
+  /// (pixels such as `20` or `'20px'`, or `'Nch'` multiples). Together with
+  /// the folding column (`+16` when folding is shown) it forms the trailing
+  /// margin column reserved before the code (`editorOptions.ts:3050-3053,
+  /// 3066-3069`).
+  final Object lineDecorationsWidth;
 
   /// Gutter width floor, so 1-digit files do not look cramped.
   ///
@@ -298,6 +310,8 @@ class _SemiCodeViewState extends State<SemiCodeView> {
   void _syncBracketColorizer() {
     if (widget.bracketPairColorization) {
       _bracketColorizer ??= BracketColorizer();
+      _bracketColorizer!.independentColorPoolPerBracketType =
+          _editorOptions().independentColorPoolPerBracketType;
     } else {
       _bracketColorizer = null;
     }
@@ -334,6 +348,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     wordWrapColumn: widget.wrapColumn > 0 ? widget.wrapColumn : 80,
     scrollBeyondLastLine: widget.scrollBeyondLastLine,
     lineNumbers: widget.showLineNumbers,
+    lineDecorationsWidth: widget.lineDecorationsWidth,
     showIndentGuides: widget.showIndentGuides,
     showCurrentLine: widget.showCurrentLine,
     renderLineHighlightOnlyWhenFocus: widget.renderLineHighlightOnlyWhenFocus,
@@ -715,12 +730,14 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     );
   }
 
-  /// 1:1: `LineNumbersOverlay`'s digits-based width.
+  /// 1:1: `LineNumbersOverlay`'s digits-based width plus upstream's
+  /// `lineDecorationsWidth` column.
   ///
-  /// `max(digits, lineNumbersMinChars) * maxDigitWidth + padding`.
-  ///
-  /// The trailing space covers `lineDecorationsWidth` (10px) plus the folding
-  /// controls column (16px); with the default padding of 12 that is 26px.
+  /// `max(minGutterWidth, max(digits, 5) * maxDigitWidth + lineDecorationsWidth)`
+  /// where `lineDecorationsWidth` already includes the 16px folding column when
+  /// shown (`editorOptions.ts:3050-3059, 3066-3069`). With the default
+  /// `lineDecorationsWidth: 10` and default folding shown that trailing column
+  /// is 26px (`10 + 16`), matching the viewer's historical default layout.
   double _gutterWidth() {
     final int digits = _document.getLineCount().toString().length;
     final int digitCount = digits < 5 ? 5 : digits;
@@ -738,11 +755,31 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       fontFamily: resolved.family,
       fontFamilyFallback: resolved.fallback.isEmpty ? null : resolved.fallback,
     );
-    final double width = digitCount * perDigit + _gutterTrailingWidth;
+    final double width = digitCount * perDigit + _lineDecorationsColumnWidth();
     return width < widget.minGutterWidth ? widget.minGutterWidth : width;
   }
 
-  double get _gutterTrailingWidth => widget.lineNumberPadding * 2 + 2;
+  /// Upstream `EditorLayoutInfoComputer` `lineDecorationsWidth` in `layoutInfo`
+  /// (`editorOptions.ts:3050-3053, 3139`): the configured
+  /// `lineDecorationsWidth` resolved against the measured `_metrics.charWidth`
+  /// (live font and zoom, `editorOptions.ts:3446-3470`), plus 16 when
+  /// `folding && showFoldingControls !== 'never'`.
+  ///
+  /// Upstream reserves this lane between `decorationsLeft` and `contentLeft`
+  /// regardless of `lineNumbers` (`editorOptions.ts:3066-3069`), so
+  /// `SemiCodeView` uses it for both the line-number gutter's trailing padding
+  /// and the reserved strip when `showLineNumbers` is false.
+  double _lineDecorationsColumnWidth() {
+    final MonacoEditorOptions options = _controller.options;
+    final double baseWidth = options
+        .lineDecorationsWidthInPixels(_metrics.charWidth)
+        .toDouble();
+    return baseWidth +
+        (options.folding &&
+                options.showFoldingControls != MonacoShowFoldingControls.never
+            ? 16
+            : 0);
+  }
 
   void _zoomBy(double steps) {
     final int next = (_zoomLevel + steps.round()).clamp(-5, 20);
@@ -761,6 +798,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     _syncFolding();
 
     final double gutterWidth = _gutterWidth();
+    final double lineDecorationsColumnWidth = _lineDecorationsColumnWidth();
 
     return Semantics(
       label:
@@ -786,7 +824,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               metrics: _metrics,
               scroll: _scroll,
               width: gutterWidth,
-              padding: _gutterTrailingWidth,
+              padding: lineDecorationsColumnWidth,
               colors: _theme.colors,
               textStyle: _textStyle,
               viewModel: _viewModel,
@@ -801,6 +839,16 @@ class _SemiCodeViewState extends State<SemiCodeView> {
                 'editorLineNumber.activeForeground',
                 fallback: _theme.colors.foreground,
               ),
+            ),
+          // Upstream `lineNumbers: 'off'`: `lineNumbersWidth` is 0 while
+          // `lineDecorationsWidth` is still reserved before `contentLeft`
+          // (`editorOptions.ts:3055-3059, 3066-3069`).
+          if (!widget.showLineNumbers)
+            SizedBox(
+              key: const ValueKey<String>(
+                'semi-code-view-line-decorations-margin',
+              ),
+              width: lineDecorationsColumnWidth,
             ),
           Expanded(
             child: MonacoEditorView(
@@ -1003,6 +1051,12 @@ class SemiCodeTheme {
         scrollbarSliderActive:
             fromKey('scrollbarSlider.activeBackground') ??
             fb?.scrollbarSliderActive,
+        // 1:1: `scrollbar.background` (`miscColors.ts:68-70`, upstream default
+        // null; the built-in tables omit the key because their value is null)
+        // paints `.monaco-scrollable-element > .scrollbar`
+        // (`scrollbars.css:67-69`). Absent key → fallback palette → null.
+        scrollbarBackground:
+            fromKey('scrollbar.background') ?? fb?.scrollbarBackground,
         minimapSlider: fromKey('minimapSlider.background') ?? fb?.minimapSlider,
         // `minimap.background` (upstream `minimapBackground`, default null):
         // the minimap canvas background override; absent from the built-in

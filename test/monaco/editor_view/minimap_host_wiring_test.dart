@@ -613,8 +613,12 @@ void main() {
         final Rect foldHoverRect = tester.getRect(
           find.byKey(const ValueKey<String>('monaco-fold-controls-hover')),
         );
-        expect(foldHoverRect.left, closeTo(gutterRect.left, 0.01));
-        expect(foldHoverRect.width, closeTo(gutter.width, 0.01));
+        // Upstream `.margin-view-overlays:hover .codicon` covers the whole
+        // margin strip (`contentLeft` = glyph margin + line numbers + line
+        // decorations), starting at the glyph margin right after the left
+        // minimap — not just the line-number gutter.
+        expect(foldHoverRect.left, closeTo(glyphRect.left, 0.01));
+        expect(foldHoverRect.width, closeTo(glyph.width + gutter.width, 0.01));
         expect(
           find.byKey(const ValueKey<String>('monaco-fold-toggle-1')),
           findsOneWidget,

@@ -13,8 +13,9 @@
 //   * `common/languages/modesRegistry.ts` — the `[plaintext]` language default
 //     disables `ambiguousCharacters` and `invisibleCharacters`.
 //
-// This port scans synchronously (no worker) and withholds decorations when
-// `hasMore` is set; the banner itself is still a documented gap.
+// This port scans asynchronously in cancellable line chunks (no worker) and,
+// like upstream `DocumentUnicodeHighlighter._update`, withholds decorations
+// when `hasMore` is set and shows the `unicodeHighlightBanner` instead.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
@@ -102,9 +103,9 @@ List<EditorDecoration> _unicodeDecorations(WidgetTester tester) {
 }
 
 void main() {
-  test('options_registry reports unicodeHighlight as wired', () {
+  test('options_registry reports unicodeHighlight as implemented', () {
     final MonacoOptionSpec spec = monacoOptionSpecByKey['unicodeHighlight']!;
-    expect(spec.status, MonacoOptionStatus.partial);
+    expect(spec.status, MonacoOptionStatus.implemented);
     expect(spec.note, contains('SemiCodeEditor'));
     expect(spec.note, contains('plaintext'));
     expect(

@@ -336,8 +336,11 @@ class UnicodeHighlightOptions {
   /// ```
   ///
   /// Missing or malformed entries fall back to [UnicodeHighlightOptions]
-  /// defaults.  Like upstream (`Object.keys`), `allowedCharacters` and
-  /// `allowedLocales` use map keys regardless of their boolean value.
+  /// defaults.  Like upstream `UnicodeHighlight.validate`
+  /// (`validateBooleanMap`, `editorOptions.ts:4574-4589`), `allowedCharacters`
+  /// and `allowedLocales` keep only map entries whose value is boolean `true`
+  /// (upstream `value === true`); `_updateHighlighter` then reads `Object.keys`
+  /// of that validated map (`unicodeHighlighter.ts:164-165`).
   factory UnicodeHighlightOptions.fromConfig(Map<String, Object?> config) {
     const UnicodeHighlightOptions defaults = UnicodeHighlightOptions();
     return UnicodeHighlightOptions(
@@ -498,7 +501,13 @@ class UnicodeHighlightOptions {
 
   static Set<String> _keysFromConfig(Object? value) {
     if (value is Map) {
-      return Set<String>.unmodifiable(value.keys.whereType<String>());
+      return Set<String>.unmodifiable(<String>[
+        for (final MapEntry<Object?, Object?> entry in value.entries)
+          if (entry.key is String &&
+              entry.value is bool &&
+              (entry.value as bool))
+            entry.key! as String,
+      ]);
     }
     return const <String>{};
   }
@@ -571,10 +580,18 @@ class ResolvedUnicodeHighlightOptions {
       return current;
     }
 
+    // Upstream `validateBooleanMap` (`editorOptions.ts:4579-4589`): only
+    // boolean `true` values survive into the effective configuration map.
     Set<String> stringKeys(String key, Set<String> current) {
       final Object? value = overrides[key];
       if (value is Map) {
-        return Set<String>.unmodifiable(value.keys.whereType<String>());
+        return Set<String>.unmodifiable(<String>[
+          for (final MapEntry<Object?, Object?> entry in value.entries)
+            if (entry.key is String &&
+                entry.value is bool &&
+                (entry.value as bool))
+              entry.key! as String,
+        ]);
       }
       return current;
     }
@@ -582,7 +599,13 @@ class ResolvedUnicodeHighlightOptions {
     List<String> localeList(String key, List<String> current) {
       final Object? value = overrides[key];
       if (value is Map) {
-        return List<String>.unmodifiable(value.keys.whereType<String>());
+        return List<String>.unmodifiable(<String>[
+          for (final MapEntry<Object?, Object?> entry in value.entries)
+            if (entry.key is String &&
+                entry.value is bool &&
+                (entry.value as bool))
+              entry.key! as String,
+        ]);
       }
       if (value is Iterable) {
         return List<String>.unmodifiable(value.whereType<String>());

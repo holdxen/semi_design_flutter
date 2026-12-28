@@ -1252,6 +1252,49 @@ enum MonacoColorDecoratorActivatedOn {
   }
 }
 
+/// Upstream `IRulerOption` (`editorOptions.ts:4101-4104`): a vertical ruler at
+/// [column] monospace characters (`0..10000` after `EditorRulers.validate`),
+/// with an optional per-ruler CSS color string (`null` uses the default
+/// `editorRuler.foreground` theme colour).
+class MonacoRulerOption {
+  const MonacoRulerOption({required this.column, this.color});
+
+  /// Monospace character column (`ruler.column * typicalHalfwidthCharacterWidth`
+  /// positions the ruler inside the text content layer, `rulers.ts:95`).
+  final int column;
+
+  /// Raw color string from `rulers` input, or `null` for numeric column entries
+  /// and omitted `color` fields (`EditorRulers.validate`, `editorOptions.ts:4120`).
+  final String? color;
+
+  MonacoRulerOption copyWith({int? column, Object? color = _unset}) =>
+      MonacoRulerOption(
+        column: column ?? this.column,
+        color: identical(color, _unset) ? this.color : color as String?,
+      );
+
+  /// Upstream-shaped `{ column, color }` map (`IRulerOption`).
+  Map<String, Object?> toMap() => <String, Object?>{
+    'column': column,
+    'color': color,
+  };
+
+  Map<String, Object?> toJson() => toMap();
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MonacoRulerOption &&
+          other.column == column &&
+          other.color == color;
+
+  @override
+  int get hashCode => Object.hash(column, color);
+
+  @override
+  String toString() => 'MonacoRulerOption(column: $column, color: $color)';
+}
+
 class MonacoEditorOptions {
   MonacoEditorOptions({
     this.readOnly = false,
@@ -1311,7 +1354,7 @@ class MonacoEditorOptions {
     this.autoClosingOvertype = MonacoAutoClosingOvertype.auto,
     this.autoSurround = MonacoAutoSurround.languageDefined,
     this.placeholder,
-    this.rulers = const <int>[],
+    Object? rulers = const <int>[],
     this.minimap = true,
     this.glyphMargin = false,
     this.renderWhitespace = MonacoRenderWhitespace.selection,
@@ -1374,6 +1417,11 @@ class MonacoEditorOptions {
            : (showCurrentLine
                  ? MonacoRenderLineHighlight.line
                  : MonacoRenderLineHighlight.none),
+       rulerOptions = validateRulers(rulers),
+       rulers = List<int>.unmodifiable(<int>[
+         for (final MonacoRulerOption ruler in validateRulers(rulers))
+           ruler.column,
+       ]),
        fontFamily = identical(fontFamily, _unset)
            ? _defaultFontFamily()
            : fontFamily as String?,
@@ -1718,8 +1766,78 @@ class MonacoEditorOptions {
   /// `editor.placeholder`: shown while the document is empty (M6).
   final String? placeholder;
 
-  /// Vertical ruler columns, 1-based character columns (M6).
+  /// Normalized ruler columns sorted ascending (`0..10000`), for callers
+  /// reading column-only lists. Derived from [rulerOptions]; equal columns are
+  /// kept (upstream `EditorRulers.validate` sorts but never deduplicates).
   final List<int> rulers;
+
+  /// Upstream computed `options.get(EditorOption.rulers)` value
+  /// (`IRulerOption[]`, `editorOptions.ts:4101-4162`): normalized entries
+  /// `{column, color}` sorted ascending by `column` (stable for ties), with
+  /// `color: null` for numeric entries and non-array inputs yielding `const []`.
+  final List<MonacoRulerOption> rulerOptions;
+
+  /// Effective upstream-validated rulers: `extraOptions['rulers']` (raw map /
+  /// mixed-list input from generic hosts) overrides [rulerOptions] when set,
+  /// matching the `extraOptions['lineDecorationsWidth']` convention.
+  List<MonacoRulerOption> get effectiveRulerOptions =>
+      extraOptions.containsKey('rulers')
+      ? validateRulers(extraOptions['rulers'])
+      : rulerOptions;
+
+  /// 1:1 port of `EditorRulers.validate` (`editorOptions.ts:4112-4133`).
+  ///
+  /// - Non-`List` input → `defaultValue` (`const <MonacoRulerOption>[]`).
+  /// - Numeric element → `{column: clampedInt(v, 0, 0, 10000), color: null}`.
+  /// - Map / [MonacoRulerOption] element → `column` via `clampedInt` (`parseInt`
+  ///   base-10 for strings like `'80px'`→80, non-number/NaN→0, clamp `0..10000`,
+  ///   integer truncation) and `color` string-or-null. Non-string `color`
+  ///   values normalize to `null` (upstream keeps them verbatim, where any
+  ///   non-CSS color is rejected by the browser and falls back to
+  ///   `editorRuler.foreground` — same rendered result).
+  /// - Other elements (`null`, bool, string) are skipped, not pushed.
+  /// - Result is sorted ascending by `column`; ties keep input order (JS
+  ///   `Array.prototype.sort` is stable; Dart `List.sort` alone is not).
+  static List<MonacoRulerOption> validateRulers(Object? input) {
+    if (input is! List) return const <MonacoRulerOption>[];
+    int clampColumn(Object? raw) => _lineDecorationsClampedInt(
+      raw is String
+          ? _jsParseInt10(raw)
+          : (raw is num ? raw : null),
+      0,
+      0,
+      10000,
+    );
+    final List<MonacoRulerOption> rulers = <MonacoRulerOption>[];
+    for (final Object? element in input) {
+      if (element is num) {
+        rulers.add(MonacoRulerOption(column: clampColumn(element)));
+      } else if (element is MonacoRulerOption) {
+        rulers.add(
+          MonacoRulerOption(
+            column: clampColumn(element.column),
+            color: element.color,
+          ),
+        );
+      } else if (element is Map) {
+        final Object? rawColor = element['color'];
+        rulers.add(
+          MonacoRulerOption(
+            column: clampColumn(element['column']),
+            color: rawColor is String ? rawColor : null,
+          ),
+        );
+      }
+    }
+    final List<int> order = List<int>.generate(rulers.length, (int i) => i);
+    order.sort((int a, int b) {
+      final int byColumn = rulers[a].column.compareTo(rulers[b].column);
+      return byColumn != 0 ? byColumn : a.compareTo(b);
+    });
+    return List<MonacoRulerOption>.unmodifiable(<MonacoRulerOption>[
+      for (final int i in order) rulers[i],
+    ]);
+  }
 
   /// Whether the editor shows a minimap on the right (M6).
   final bool minimap;
@@ -1975,7 +2093,7 @@ class MonacoEditorOptions {
     MonacoAutoClosingOvertype? autoClosingOvertype,
     MonacoAutoSurround? autoSurround,
     Object? placeholder = _unset,
-    List<int>? rulers,
+    Object? rulers = _unset,
     bool? minimap,
     bool? glyphMargin,
     MonacoRenderWhitespace? renderWhitespace,
@@ -2113,7 +2231,7 @@ class MonacoEditorOptions {
       placeholder: identical(placeholder, _unset)
           ? this.placeholder
           : placeholder as String?,
-      rulers: rulers ?? this.rulers,
+      rulers: identical(rulers, _unset) ? rulerOptions : rulers,
       minimap: minimap ?? this.minimap,
       glyphMargin: glyphMargin ?? this.glyphMargin,
       renderWhitespace: renderWhitespace ?? this.renderWhitespace,
@@ -2311,7 +2429,10 @@ class MonacoEditorOptions {
       case 'placeholder':
         return placeholder;
       case 'rulers':
-        return rulers;
+        return <Map<String, Object?>>[
+          for (final MonacoRulerOption ruler in effectiveRulerOptions)
+            ruler.toMap(),
+        ];
       case 'minimap':
         return <String, Object?>{...sub('minimap'), 'enabled': minimap};
       case 'glyphMargin':
@@ -2526,7 +2647,7 @@ class MonacoEditorOptions {
         other.autoClosingOvertype == autoClosingOvertype &&
         other.autoSurround == autoSurround &&
         other.placeholder == placeholder &&
-        _sameIntList(other.rulers, rulers) &&
+        _sameRulerOptions(other.rulerOptions, rulerOptions) &&
         other.minimap == minimap &&
         other.glyphMargin == glyphMargin &&
         other.renderWhitespace == renderWhitespace &&
@@ -2610,7 +2731,7 @@ class MonacoEditorOptions {
     autoIndent,
     autoClosingBrackets,
     placeholder,
-    Object.hashAll(rulers),
+    Object.hashAll(rulerOptions),
     minimap,
     glyphMargin,
     renderWhitespace,
@@ -2700,7 +2821,7 @@ class MonacoEditorOptions {
       'maxTokenizationLineLength: $maxTokenizationLineLength)';
 }
 
-bool _sameIntList(List<int> a, List<int> b) {
+bool _sameRulerOptions(List<MonacoRulerOption> a, List<MonacoRulerOption> b) {
   if (identical(a, b)) return true;
   if (a.length != b.length) return false;
   for (int i = 0; i < a.length; i++) {

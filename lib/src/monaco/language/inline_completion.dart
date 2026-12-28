@@ -553,9 +553,19 @@ class MonacoInlineCompletion {
 
   final String? filterText;
 
-  /// `InlineCompletion.suppressSuggestions`: while this suggestion is visible
-  /// the suggest widget is not shown automatically
-  /// (`canShowQuickSuggest` in `contrib/suggest/browser/suggestModel.ts`).
+  /// Legacy source-compatibility field: upstream `languages.ts`
+  /// `InlineCompletion` does **not** declare `suppressSuggestions` (the only
+  /// `languages.ts` occurrence is `InlineCompletions.suppressSuggestions`,
+  /// `editor/common/languages.ts:935`). Upstream reads
+  /// `state.inlineSuggestion.source.inlineSuggestions.suppressSuggestions`
+  /// (`inlineCompletionsController.ts:391`) — i.e.
+  /// [InlineCompletionList.suppressSuggestions] of the answering list.
+  ///
+  /// Kept so existing callers and `dev.extractReproSample` serialization
+  /// (`inline_suggest_remaining_commands_test.dart`) keep compiling and
+  /// behaving as before; production suggest suppression and the
+  /// `inlineSuggestionSuppressSuggestions` context key use the list-level
+  /// field via [InlineSuggestionSuggestGate].
   final bool suppressSuggestions;
 
   /// `InlineCompletion.warning` (`editor/common/languages.ts:896`): the
@@ -566,16 +576,23 @@ class MonacoInlineCompletion {
   final InlineCompletionWarning? warning;
 }
 
-/// `InlineCompletions` (`editor/common/languages.ts:953-964`): the provider's
-/// answer. In upstream the plural `commands` lives on the *list* (not on an
-/// item) and becomes `InlineCompletionsModel.activeCommands` for the selected
-/// completion's source list (`inlineCompletionsModel.ts:575-577`); per-item
-/// state is [MonacoInlineCompletion.warning].
+/// `InlineCompletions` (`editor/common/languages.ts:928-941`, `monaco.d.ts:7718`):
+/// the provider's answer. In upstream plural `commands` (`:933`) and
+/// `suppressSuggestions` (`:935`) live on the *list* (not on an item).
+/// `commands` becomes `InlineCompletionsModel.activeCommands` for the selected
+/// completion's source list (`inlineCompletionsModel.ts:575-577`), and
+/// `suppressSuggestions` feeds the `inlineSuggestionSuppressSuggestions`
+/// context key (`inlineCompletionsController.ts:388-392`) read by
+/// `suggestModel.ts` `canShowQuickSuggest` / `canShowSuggestOnTriggerCharacters`.
+/// Per-item state is [MonacoInlineCompletion.warning].
 class InlineCompletionList {
   const InlineCompletionList({
     required this.items,
     this.commands = const <InlineCompletionCommand>[],
+    this.suppressSuggestions,
   });
+
+  static const Object _unset = Object();
 
   final List<MonacoInlineCompletion> items;
 
@@ -583,6 +600,232 @@ class InlineCompletionList {
   /// completion in this list. They are shown as extra actions in the hints
   /// toolbar's more-actions dropdown (`updateExtraCommands`).
   final List<InlineCompletionCommand> commands;
+
+  /// `InlineCompletions.suppressSuggestions` (`languages.ts:935`,
+  /// `monaco.d.ts:7724`): optional, tri-state — `null` corresponds to JS
+  /// `undefined` (provider omitted it). While an inline suggestion from this
+  /// list has ghost text, this value is published to the
+  /// `inlineSuggestionSuppressSuggestions` context key
+  /// (`inlineCompletionsController.ts:388-392`):
+  /// * `true`: suppress automatic suggest even when editor option
+  ///   `inlineSuggest.suppressSuggestions` is `false`.
+  /// * `false`: allow automatic suggest (explicit `false` overrides editor
+  ///   option `inlineSuggest.suppressSuggestions: true`).
+  /// * `null` (`undefined`): fall back to `editor.inlineSuggest.suppressSuggestions`
+  ///   (`suggestModel.ts:115-119,127-131`).
+  ///
+  /// Note: extension-facing `vscode.InlineCompletions` does not expose this
+  /// field (`vscode.d.ts` has no occurrence); upstream's extension-host
+  /// adapter therefore normalizes extension answers to `false`
+  /// (`extHostLanguageFeatures.ts:1553`). Core `languages.InlineCompletions`
+  /// providers — which port [InlineCompletionProvider] mirrors — may return
+  /// `true`, `false` or `undefined` (`null`).
+  final bool? suppressSuggestions;
+
+  /// Copy with new values. Pass `suppressSuggestions: null` explicitly to
+  /// clear a non-null value back to JS `undefined`; omit the argument to keep
+  /// the current value.
+  InlineCompletionList copyWith({
+    List<MonacoInlineCompletion>? items,
+    List<InlineCompletionCommand>? commands,
+    Object? suppressSuggestions = _unset,
+  }) => InlineCompletionList(
+    items: items ?? this.items,
+    commands: commands ?? this.commands,
+    suppressSuggestions: identical(suppressSuggestions, _unset)
+        ? this.suppressSuggestions
+        : suppressSuggestions as bool?,
+  );
+
+  /// JSON-shaped map of this list. `suppressSuggestions` is written only when
+  /// non-null, matching its optional `boolean | undefined` upstream shape
+  /// (an omitted key round-trips back to `null` via [fromJson]).
+  Map<String, Object?> toJson() => <String, Object?>{
+    'items': <Map<String, Object?>>[
+      for (final MonacoInlineCompletion item in items)
+        <String, Object?>{
+          'insertText': item.insertText,
+          if (item.range != null)
+            'range': <String, Object?>{
+              'startLineNumber': item.range!.startLineNumber,
+              'startColumn': item.range!.startColumn,
+              'endLineNumber': item.range!.endLineNumber,
+              'endColumn': item.range!.endColumn,
+            },
+          if (item.filterText != null) 'filterText': item.filterText,
+        },
+    ],
+    if (commands.isNotEmpty)
+      'commands': <Map<String, Object?>>[
+        for (final InlineCompletionCommand command in commands)
+          <String, Object?>{
+            'id': command.id,
+            'title': command.title,
+            if (command.tooltip.isNotEmpty) 'tooltip': command.tooltip,
+            if (command.arguments.isNotEmpty) 'arguments': command.arguments,
+            if (command.icon != null) 'icon': command.icon,
+          },
+      ],
+    if (suppressSuggestions != null) 'suppressSuggestions': suppressSuggestions,
+  };
+
+  /// Alias of [toJson].
+  Map<String, Object?> toMap() => toJson();
+
+  /// Rebuilds a list from [toJson] / [toMap]; an absent `suppressSuggestions`
+  /// key deserializes to `null` (upstream `undefined`).
+  factory InlineCompletionList.fromJson(Map<String, Object?> json) {
+    final List<Object?> rawItems =
+        (json['items'] as List<Object?>?) ?? const <Object?>[];
+    final List<Object?> rawCommands =
+        (json['commands'] as List<Object?>?) ?? const <Object?>[];
+    return InlineCompletionList(
+      items: <MonacoInlineCompletion>[
+        for (final Object? raw in rawItems)
+          if (raw is Map)
+            MonacoInlineCompletion(
+              insertText: raw['insertText'] as String? ?? '',
+              range: raw['range'] is Map
+                  ? Range(
+                      (raw['range'] as Map)['startLineNumber'] as int? ?? 1,
+                      (raw['range'] as Map)['startColumn'] as int? ?? 1,
+                      (raw['range'] as Map)['endLineNumber'] as int? ?? 1,
+                      (raw['range'] as Map)['endColumn'] as int? ?? 1,
+                    )
+                  : null,
+              filterText: raw['filterText'] as String?,
+            ),
+      ],
+      commands: <InlineCompletionCommand>[
+        for (final Object? raw in rawCommands)
+          if (raw is Map)
+            InlineCompletionCommand(
+              id: raw['id'] as String? ?? '',
+              title: raw['title'] as String? ?? '',
+              tooltip: raw['tooltip'] as String? ?? '',
+              arguments:
+                  (raw['arguments'] as List<Object?>?) ?? const <Object?>[],
+              icon: raw['icon'] as String?,
+            ),
+      ],
+      suppressSuggestions: json['suppressSuggestions'] as bool?,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is InlineCompletionList &&
+      other.suppressSuggestions == suppressSuggestions &&
+      _listEquals(other.items, items) &&
+      _listEquals(other.commands, commands);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(items),
+    Object.hashAll(commands),
+    suppressSuggestions,
+  );
+}
+
+/// Context-key names from `InlineCompletionContextKeys`
+/// (`contrib/inlineCompletions/browser/controller/inlineCompletionContextKeys.ts`).
+abstract final class InlineCompletionContextKeys {
+  InlineCompletionContextKeys._();
+
+  /// `InlineCompletionContextKeys.inlineSuggestionVisible.key`
+  /// (`inlineCompletionContextKeys.ts:12`, `RawContextKey<boolean>` default
+  /// `false`). Bound at `inlineCompletionsController.ts:399-403`:
+  /// `!!state?.inlineSuggestion && state?.primaryGhostText !== undefined &&
+  /// !state?.primaryGhostText.isEmpty()`.
+  static const String inlineSuggestionVisible = 'inlineSuggestionVisible';
+
+  /// `InlineCompletionContextKeys.suppressSuggestions.key`
+  /// (`inlineCompletionContextKeys.ts:16`,
+  /// `RawContextKey<boolean | undefined>` default `undefined` — Dart `null`).
+  static const String suppressSuggestions =
+      'inlineSuggestionSuppressSuggestions';
+}
+
+/// Upstream suggest-widget gating against visible inline suggestions
+/// (`contrib/suggest/browser/suggestModel.ts:110-132`) and the context-key
+/// binding that feeds it
+/// (`contrib/inlineCompletions/browser/controller/inlineCompletionsController.ts:388-392`).
+abstract final class InlineSuggestionSuggestGate {
+  InlineSuggestionSuggestGate._();
+
+  /// `inlineCompletionsController.ts:388-392`:
+  ///
+  /// ```ts
+  /// return state?.primaryGhostText && state?.inlineSuggestion
+  ///     ? state.inlineSuggestion.source.inlineSuggestions.suppressSuggestions
+  ///     : undefined;
+  /// ```
+  ///
+  /// [hasPrimaryGhostText] models truthy `state?.primaryGhostText` (in the
+  /// widget host, a non-null active ghost text — `primaryGhostText` is a
+  /// model object upstream, so presence rather than string emptiness is the
+  /// JS truthy condition), [hasInlineSuggestion] models `state?.inlineSuggestion`,
+  /// and [listSuppressSuggestions] is the source list's
+  /// `InlineCompletions.suppressSuggestions` (nullable). Returns `null`
+  /// (upstream `undefined`) when either is missing or when the list omitted
+  /// the property.
+  static bool? resolveSuppressSuggestionsContextKey({
+    required bool hasPrimaryGhostText,
+    required bool hasInlineSuggestion,
+    bool? listSuppressSuggestions,
+  }) {
+    return hasPrimaryGhostText && hasInlineSuggestion
+        ? listSuppressSuggestions
+        : null;
+  }
+
+  /// 1:1 `canShowQuickSuggest` (`suggestModel.ts:110-120`):
+  ///
+  /// ```ts
+  /// if (!Boolean(contextKeyService.getContextKeyValue(InlineCompletionContextKeys.inlineSuggestionVisible.key))) {
+  ///     return true; // Allow if there is no inline suggestion.
+  /// }
+  /// const suppressSuggestions = contextKeyService.getContextKeyValue<boolean | undefined>(InlineCompletionContextKeys.suppressSuggestions.key);
+  /// if (suppressSuggestions !== undefined) {
+  ///     return !suppressSuggestions;
+  /// }
+  /// return !editor.getOption(EditorOption.inlineSuggest).suppressSuggestions;
+  /// ```
+  ///
+  /// [contextKeySuppressSuggestions] is the `inlineSuggestionSuppressSuggestions`
+  /// context value (`null` = JS `undefined`); [optionSuppressSuggestions] is
+  /// `editor.inlineSuggest.suppressSuggestions` (default `false`,
+  /// `editorOptions.ts:4692`). Returns `true` when quick suggest may show.
+  static bool canShowQuickSuggest({
+    required bool inlineSuggestionVisible,
+    required bool? contextKeySuppressSuggestions,
+    required bool optionSuppressSuggestions,
+  }) {
+    if (!inlineSuggestionVisible) {
+      // Allow if there is no inline suggestion.
+      return true;
+    }
+    if (contextKeySuppressSuggestions != null) {
+      return !contextKeySuppressSuggestions;
+    }
+    return !optionSuppressSuggestions;
+  }
+
+  /// 1:1 `canShowSuggestOnTriggerCharacters` (`suggestModel.ts:122-132`):
+  /// upstream's body is identical to `canShowQuickSuggest` (`:110-120`), so
+  /// this delegates to [canShowQuickSuggest] to keep them identical by
+  /// construction. Upstream reads `'inlineSuggestionVisible'` by string
+  /// literal at `:123` — the same key as
+  /// [InlineCompletionContextKeys.inlineSuggestionVisible].
+  static bool canShowSuggestOnTriggerCharacters({
+    required bool inlineSuggestionVisible,
+    required bool? contextKeySuppressSuggestions,
+    required bool optionSuppressSuggestions,
+  }) => canShowQuickSuggest(
+    inlineSuggestionVisible: inlineSuggestionVisible,
+    contextKeySuppressSuggestions: contextKeySuppressSuggestions,
+    optionSuppressSuggestions: optionSuppressSuggestions,
+  );
 }
 
 abstract interface class InlineCompletionProvider {
@@ -713,7 +956,8 @@ class InlineCompletionService {
   final LanguageFeatureRegistry<InlineCompletionProvider> registry;
 
   /// The winning provider's [InlineCompletionList] — keeping list-level data
-  /// such as `commands` (`InlineCompletions.commands`) — or null when no
+  /// such as `commands` (`InlineCompletions.commands`) and `suppressSuggestions`
+  /// (`InlineCompletions.suppressSuggestions`) — or null when no
   /// provider returned a non-empty list. [provideCompletions] is the
   /// items-only convenience.
   Future<InlineCompletionList?> provideCompletionsList({

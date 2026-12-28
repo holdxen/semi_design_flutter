@@ -5,7 +5,8 @@
 // sits on top of the glyphs.
 //
 // What the skeleton keeps from `ViewCursor`:
-//   * caret styles: line / block / underline, and the `line-thin` variant;
+//   * caret styles: line / line-thin / block / block-outline / underline /
+//     underline-thin;
 //   * blinking (driven by a phase the host supplies, not a timer here, so the
 //     layer stays pure and testable);
 //   * hiding the caret when the editor is not focused;
@@ -123,21 +124,21 @@ class EditorViewCursorsLayer extends EditorLayer {
     switch (style) {
       case EditorCursorStyle.line:
         context.canvas.drawRect(
-          Rect.fromLTWH(left, top, caretWidth, rowHeight),
+          Rect.fromLTWH(left, top, caretWidth < 1 ? 2 : caretWidth, rowHeight),
           paint,
         );
       case EditorCursorStyle.lineThin:
         context.canvas.drawRect(
-          Rect.fromLTWH(left, top, caretWidth / 2, rowHeight),
+          Rect.fromLTWH(left, top, 1, rowHeight),
           paint,
         );
       case EditorCursorStyle.underline:
         context.canvas.drawRect(
           Rect.fromLTWH(
             left,
-            top + rowHeight - caretWidth,
+            top + rowHeight - 2,
             g.charWidth,
-            caretWidth,
+            2,
           ),
           paint,
         );
@@ -145,9 +146,9 @@ class EditorViewCursorsLayer extends EditorLayer {
         context.canvas.drawRect(
           Rect.fromLTWH(
             left,
-            top + rowHeight - caretWidth / 2,
+            top + rowHeight - 1,
             g.charWidth,
-            caretWidth / 2,
+            1,
           ),
           paint,
         );

@@ -27,6 +27,7 @@ import '../textbuffer/document.dart' show DocumentContentChange;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'text_model.dart';
+import 'view_zones.dart' show PositionAffinity;
 
 // `FoldingRegion` is re-exported so a caller that only touches the view layer does not
 // have to import the buffer package for it. There is exactly one class: the folding
@@ -543,12 +544,35 @@ class ViewModel {
     return Range(start.lineNumber, start.column, end.lineNumber, end.column);
   }
 
-  /// 1:1: `convertModelPositionToViewPosition(position)`.
-  Position modelToViewPosition(Position modelPosition) {
-    final int viewLine = modelToViewLine(
+  /// 1:1: `convertModelPositionToViewPosition(position, affinity)`.
+  ///
+  /// Without [affinity] (or with `PositionAffinity.left`), a wrap boundary
+  /// keeps this port's default and stays on the preceding row. With
+  /// `PositionAffinity.right` or `PositionAffinity.leftOfInjectedText`, a wrap
+  /// boundary moves to column 1 of the following wrapped row, matching
+  /// `modelLineProjectionData.ts:142-145` (`offsetInInputWithInjectionsToOutput
+  /// Position` checks `affinity === PositionAffinity.Left` strictly; other
+  /// affinities fall into the `else` branch). Injected-text offsets inside an
+  /// unwrapped line are handled by the host column metrics, not here.
+  Position modelToViewPosition(
+    Position modelPosition, {
+    PositionAffinity? affinity,
+  }) {
+    int viewLine = modelToViewLine(
       modelPosition.lineNumber,
       modelPosition.column,
     );
+    if (affinity != null &&
+        affinity != PositionAffinity.left &&
+        modelPosition.column > 1 &&
+        viewLine < viewLineCount) {
+      final ViewLine current = _lineAt(viewLine);
+      final ViewLine next = _lineAt(viewLine + 1);
+      if (next.modelLineNumber == current.modelLineNumber &&
+          current.endColumn + 1 == modelPosition.column) {
+        viewLine += 1;
+      }
+    }
     final ViewLine line = _lineAt(viewLine);
     final int columnOffset = (modelPosition.column - line.startColumn).clamp(
       0,

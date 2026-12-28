@@ -50,20 +50,26 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show WidgetBuilder;
 
-/// Which wrapped row owns a zone's `afterColumn` when the column falls on a
-/// wrap boundary.
+/// Position affinity for view anchors.
 ///
-/// Mirrors upstream `PositionAffinity` for view zone anchors: `left` keeps a
-/// boundary with the previous row (Monaco's default conversion), `right` moves
-/// it to the next row. [ViewModel] does not expose a general affinity parameter
-/// yet (WP3 P2 follow-up); zones implement the boundary rule locally so
-/// `afterColumn` is well-defined now.
+/// For [ViewZoneSpec] anchors, `left` keeps a wrap boundary with the previous
+/// row (Monaco's default conversion) and `right` moves it to the next row
+/// (`view_layout.dart` decides zones locally). [leftOfInjectedText] corresponds
+/// to upstream `PositionAffinity.LeftOfInjectedText = 3` (`common/model.ts:1485`,
+/// `standalone/standaloneEnums.ts:830`); content widgets consume it for
+/// `:before` left-alignment (`contentWidgets.ts:432`). It is appended after
+/// `right` so `left`/`right` enum indices stay unchanged.
 enum PositionAffinity {
   /// A wrap boundary belongs to the preceding row (default).
   left,
 
   /// A wrap boundary belongs to the following row.
   right,
+
+  /// Upstream `PositionAffinity.LeftOfInjectedText` (`= 3`): prefers the
+  /// position left of injected text and left-aligns content widgets to `0`
+  /// when the view position is at column 1.
+  leftOfInjectedText,
 }
 
 /// What produced a zone; used by the viewport for default rendering decisions

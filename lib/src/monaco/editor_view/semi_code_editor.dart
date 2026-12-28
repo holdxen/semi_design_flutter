@@ -174,6 +174,7 @@ import 'content_widgets.dart'
         EditorContentWidget,
         EditorContentWidgetPosition;
 import 'display_text.dart';
+import 'folding_controls_visibility.dart';
 import 'editor_decoration.dart';
 import 'editor_cursor_style.dart';
 import 'editor_glyph_margin.dart';
@@ -2679,6 +2680,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   List<InlineCompletionCommand> _inlineCompletionCommands =
       const <InlineCompletionCommand>[];
 
+  /// `InlineCompletions.suppressSuggestions` (`languages.ts:935`) of the
+  /// answering source list (`state.inlineSuggestion.source.inlineSuggestions
+  /// .suppressSuggestions`, `inlineCompletionsController.ts:391`). Null when
+  /// the list omitted it (`undefined`) or when the ghost is an inline quick
+  /// suggestion not backed by the provider list; cleared with the list on hide
+  /// / empty answer. Kept across typing/partial-accept remainders because
+  /// upstream keeps `source.inlineSuggestions` for derived ghost text.
+  bool? _inlineCompletionListSuppressSuggestions;
+
   /// The request that produced the stored list (`UpdateRequest` cache,
   /// `inlineCompletionsSource.ts:170-174`); clear it with the list.
   InlineCompletionUpdateRequest? _inlineCompletionLastRequest;
@@ -3175,6 +3185,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// preview keeps pointing at the same stack slot when the row it labels is
   /// re-rendered with the scope's end line.
   int? _stickyHoveredIndex;
+
+  /// Upstream `StickyScrollWidget._isOnGlyphMargin`
+  /// (`stickyScrollWidget.ts:67,290-297`): true while the pointer is inside
+  /// `_lineNumbersDomNode` (the sticky margin strip spanning `contentLeft`),
+  /// driving global sticky fold-icon visibility in `'mouseover'` mode. Kept
+  /// separate from `_stickyHoveredIndex` (which tracks the hovered row for the
+  /// sticky row background and Shift end-line preview).
+  bool _stickyGlyphMarginHovered = false;
 
   /// Index into the current sticky rows whose scope end line is being
   /// previewed, or null when no preview is active.
@@ -7605,6 +7623,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _syncBracketColorizer() {
     if (_options.bracketPairColorization) {
       _bracketColorizer ??= BracketColorizer();
+      _bracketColorizer!.independentColorPoolPerBracketType =
+          _options.independentColorPoolPerBracketType;
     } else {
       _bracketColorizer = null;
     }
@@ -8136,15 +8156,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   if (top < -rowHeight || top > _scroll.viewportHeight) {
                     return const SizedBox.shrink();
                   }
-                  // Upstream CSS: collapsed icons are always opaque, expanded
-                  // icons only while `.margin-view-overlays` is hovered
-                  // (`mouseover`) or always (`always`). The widget stays in the
-                  // tree (opacity 0 still hit-tests), which keeps tap-driven
-                  // folding working exactly like the visible icon.
-                  final bool visible =
-                      showControls == MonacoShowFoldingControls.always ||
-                      fold.isCollapsed ||
-                      _foldControlsHovered;
+                  // Upstream `foldingDecorations.ts` `getDecorationOption` +
+                  // `folding.css:5-31`: collapsed icons are always opaque,
+                  // expanded icons only while `.margin-view-overlays` is
+                  // hovered (`mouseover`) or always (`always`). The widget
+                  // stays in the tree (opacity 0 still hit-tests), which keeps
+                  // tap-driven folding working like upstream's CSS icon.
+                  final bool visible = mainFoldIconVisible(
+                    showControls: showControls,
+                    isCollapsed: fold.isCollapsed,
+                    marginHovered: _foldControlsHovered,
+                  );
                   // `foldingDecorations.ts` `linesDecorationsTooltip`:
                   // `localize('linesCollapsed', "Click to expand the range.")`
                   // for a collapsed range, `linesExpanded` ("Click to collapse
@@ -8201,14 +8223,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                     ),
                   );
                 }(),
-              // Upstream `.margin-view-overlays:hover .codicon`: hovering the
-              // gutter (glyph margin + line numbers + line decorations) reveals
-              // the expanded icons. `opaque: false` keeps the region from
-              // blocking gutter taps while still tracking the pointer.
+              // Upstream `.margin-view-overlays:hover .codicon`
+              // (`folding.css:26`): `Margin` / `.margin-view-overlays` spans
+              // the margin strip (`contentLeft`: glyph margin + line numbers +
+              // line decorations, `margin.ts:89`, `viewOverlays.ts:266`).
+              // `leftInset` is the minimap-left offset so the strip runs from
+              // `leftInset` (margin start after a left minimap) to
+              // `leftInset + glyphWidth + gutterWidth` (the right edge of the
+              // decoration column = `contentLeft`, flush with the main text
+              // `Expanded` start), covering `glyphMargin` as upstream does.
+              // `opaque: false` keeps the region from blocking gutter taps
+              // while still tracking the pointer.
               Positioned(
-                left: leftInset + glyphWidth,
+                left: leftInset,
                 top: 0,
-                width: gutterWidth,
+                width: glyphWidth + gutterWidth,
                 bottom: 0,
                 child: MouseRegion(
                   key: const ValueKey<String>('monaco-fold-controls-hover'),
@@ -9068,16 +9097,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final Document document = _controller.model;
     // Upstream's decoration layer hides ranges in comments/strings through
     // token metadata; the core applies the same rule through a context
-    // provider. Only tokenize when one of the two filters is active.
+    // provider. Compute context for hover's `inComment`/`inString` args too
+    // (upstream `getDecorationInfo` reads tokens regardless of include flags).
     TokenizedUnicodeHighlightContext? context;
-    if (!resolved.includeComments || !resolved.includeStrings) {
-      final TokenizedDocument? tokenized = _monaco.tokenizers.tokenize(
-        _controller.value,
-        languageId: languageId,
-      );
-      if (tokenized != null) {
-        context = TokenizedUnicodeHighlightContext.fromDocument(tokenized);
-      }
+    final TokenizedDocument? tokenized = _monaco.tokenizers.tokenize(
+      _controller.value,
+      languageId: languageId,
+    );
+    if (tokenized != null) {
+      context = TokenizedUnicodeHighlightContext.fromDocument(tokenized);
     }
     final UnicodeHighlightsResult result = await UnicodeHighlightScanner(
       DocumentUnicodeCharacterSearcherTarget(document),
@@ -12824,12 +12852,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       bool startsWithIndentationLessThanTabSize,
     })
     info = _inlineIndentationInfo();
+    final MonacoInlineCompletion? item = _inlineCompletion;
     return <String, Object?>{
-      'inlineSuggestionVisible': _inlineCompletion != null,
-      if (_inlineCompletion != null)
-        'inlineSuggestionSuppressSuggestions':
-            _inlineCompletion!.suppressSuggestions ||
-            _options.inlineSuggest.suppressSuggestions,
+      InlineCompletionContextKeys.inlineSuggestionVisible: item != null,
+      // `InlineCompletionContextKeys.suppressSuggestions` bound at
+      // `inlineCompletionsController.ts:388-392`: source list's
+      // `suppressSuggestions` while ghost text + inline suggestion are active,
+      // else `null` (JS `undefined`). Published unconditionally so the map
+      // never holds a stale boolean; `ContextKeyService.get` returns `null`
+      // for a null value, matching `getContextKeyValue` returning `undefined`.
+      InlineCompletionContextKeys.suppressSuggestions:
+          InlineSuggestionSuggestGate.resolveSuppressSuggestionsContextKey(
+            hasPrimaryGhostText: item != null,
+            hasInlineSuggestion: item != null,
+            listSuppressSuggestions: _inlineCompletionListSuppressSuggestions,
+          ),
       'cursorBeforeGhostText': _cursorBeforeGhostText,
       'inlineSuggestionHasIndentation': info.startsWithIndentation,
       'inlineSuggestionHasIndentationLessThanTabSize':
@@ -21751,6 +21788,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _inlineCompletionItems = const <MonacoInlineCompletion>[];
       _inlineCompletionIndex = 0;
       _inlineCompletionCommands = const <InlineCompletionCommand>[];
+      _inlineCompletionListSuppressSuggestions = null;
       _inlineCompletionLastRequest = null;
       _inlineCompletionListCurrent = false;
       _inlineCompletionListExplicit = false;
@@ -21774,6 +21812,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _inlineCompletionListCurrent = true;
       _inlineCompletion = visible.first;
       _inlineCompletionCommands = list!.commands;
+      _inlineCompletionListSuppressSuggestions = list.suppressSuggestions;
       _inlineCompletionLastRequest = incoming;
       _inlineBaseValue = _controller.value;
     });
@@ -21851,6 +21890,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _inlineCompletionItems = const <MonacoInlineCompletion>[];
     _inlineCompletionIndex = 0;
     _inlineCompletionCommands = const <InlineCompletionCommand>[];
+    _inlineCompletionListSuppressSuggestions = null;
     _inlineCompletionLastRequest = null;
     _inlineCompletionListExplicit = false;
     _inlineCompletionListCurrent = false;
@@ -22783,13 +22823,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     });
   }
 
-  /// `canShowQuickSuggest` / `canShowSuggestOnTriggerCharacters`: an inline
-  /// suggestion that suppressed the suggest widget blocks automatic triggers.
+  /// `canShowQuickSuggest` (`suggestModel.ts:110-120`) and
+  /// `canShowSuggestOnTriggerCharacters` (`:122-132`, identical upstream body):
+  /// an inline suggestion blocks automatic triggers per its source list's
+  /// `suppressSuggestions` tri-state context key, falling back to
+  /// `editor.inlineSuggest.suppressSuggestions` only when that key is null.
+  /// Shared by both the trigger-character and quick-suggest gates in
+  /// `_scheduleSuggest`.
   bool _suggestSuppressedByInline() {
-    final MonacoInlineCompletion? item = _inlineCompletion;
-    if (item == null) return false;
-    return item.suppressSuggestions ||
-        _options.inlineSuggest.suppressSuggestions;
+    final Map<String, Object?> inlineKeys = _inlineSuggestionContextKeys();
+    return !InlineSuggestionSuggestGate.canShowQuickSuggest(
+      inlineSuggestionVisible:
+          inlineKeys[InlineCompletionContextKeys.inlineSuggestionVisible] ==
+          true,
+      contextKeySuppressSuggestions:
+          inlineKeys[InlineCompletionContextKeys.suppressSuggestions] as bool?,
+      optionSuppressSuggestions: _options.inlineSuggest.suppressSuggestions,
+    );
   }
 
   /// `LineContext.shouldAutoTrigger` (`suggestModel.ts`): the caret must be at
@@ -22950,6 +23000,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _inlineCompletionItems = const <MonacoInlineCompletion>[];
         _inlineCompletionListCurrent = false;
         _inlineCompletionCommands = const <InlineCompletionCommand>[];
+        _inlineCompletionListSuppressSuggestions = null;
         _inlineCompletionLastRequest = null;
         _inlineCompletion = MonacoInlineCompletion(insertText: tail);
         _inlineBaseValue = _controller.value;
@@ -24523,6 +24574,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           selectionAnchorOffset: caretAfter,
           selectionExtentOffset: caretAfter,
           closeUndoGroup: true,
+          // Upstream plain-text suggestion accept runs through
+          // `snippetController.insert` (`suggestController.ts:444-451`), which
+          // is programmatic and never fires keyboard `onWillType`.
+          captureOvertyping: false,
         );
       } finally {
         _suppressSuggest = false;
@@ -31301,21 +31356,54 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                           height: lineHeight,
                           child: FocusTraversalOrder(
                             order: NumericFocusOrder(i.toDouble()),
-                            child: _buildStickyLine(
-                              entry: lines[i],
-                              displayLine: displayLines[i],
-                              index: i,
-                              doc: doc,
-                              totalLines: totalLines,
-                              layout: layout,
-                              gutterWidth: gutterWidth,
-                              glyphWidth: glyphWidth,
-                              lineNumberColor: lineNumberColor,
-                              foreground: fg,
-                              focusNode: _stickyRowFocusNodes[i],
-                            ),
+                          child: _buildStickyLine(
+                            entry: lines[i],
+                            displayLine: displayLines[i],
+                            index: i,
+                            doc: doc,
+                            totalLines: totalLines,
+                            layout: layout,
+                            gutterWidth: gutterWidth,
+                            glyphWidth: glyphWidth,
+                            lineNumberColor: lineNumberColor,
+                            foreground: fg,
+                            focusNode: _stickyRowFocusNodes[i],
                           ),
                         ),
+                      ),
+                    // Upstream `_setFoldingHoverListeners`
+                    // (`stickyScrollWidget.ts:282-300`) attaches listeners on
+                    // `_lineNumbersDomNode` (width `layoutInfo.contentLeft`,
+                    // `_updateWidgetWidth` `:189-191`) — the sticky margin
+                    // strip (glyph margin + line numbers + line decorations),
+                    // not the sticky line text. Entering it makes all sticky
+                    // fold icons visible (`_setFoldingIconsVisibility(true)`).
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: glyphWidth + gutterWidth,
+                      child: MouseRegion(
+                        key: const ValueKey<String>(
+                          'monaco-sticky-fold-controls-hover',
+                        ),
+                        opaque: false,
+                        onEnter: (_) {
+                          if (!_stickyGlyphMarginHovered) {
+                            setState(
+                              () => _stickyGlyphMarginHovered = true,
+                            );
+                          }
+                        },
+                        onExit: (_) {
+                          if (_stickyGlyphMarginHovered) {
+                            setState(
+                              () => _stickyGlyphMarginHovered = false,
+                            );
+                          }
+                        },
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -31472,17 +31560,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       ),
                     SizedBox(
                       width: _lineDecorationsWidth(_options),
-                      child: fold == null
+                      // Upstream `_renderFoldingIconForLine`
+                      // (`stickyScrollWidget.ts:539`): with
+                      // `showFoldingControls: 'never'` (or no folding model)
+                      // no `StickyFoldingIcon` DOM node is created at all —
+                      // leave no invisible hit-testable target behind.
+                      child: fold == null ||
+                              !stickyFoldIconMaterialized(
+                                folding: _options.folding,
+                                showControls: _options.showFoldingControls,
+                                isFoldingScope: true,
+                              )
                           ? null
                           : Align(
                               alignment: Alignment.centerRight,
                               child: MouseRegion(
-                                cursor: _stickyFoldingIconVisible(fold, index)
+                                cursor: _stickyFoldingIconVisible(fold)
                                     ? SystemMouseCursors.click
                                     : SystemMouseCursors.basic,
                                 child: Opacity(
-                                  opacity:
-                                      _stickyFoldingIconVisible(fold, index)
+                                  key: ValueKey<String>(
+                                    'monaco-sticky-fold-visible-${entry.line}',
+                                  ),
+                                  opacity: _stickyFoldingIconVisible(fold)
                                       ? 1
                                       : 0,
                                   child: GestureDetector(
@@ -31548,19 +31648,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
-  /// Upstream shows the folding icon for collapsed regions unconditionally,
-  /// and for expanded regions only with `showFoldingControls: 'always'` or
-  /// while the pointer is over the line's gutter.
-  bool _stickyFoldingIconVisible(FoldingRegion fold, int index) {
-    if (!_options.folding) return false;
-    switch (_options.showFoldingControls) {
-      case MonacoShowFoldingControls.never:
-        return false;
-      case MonacoShowFoldingControls.always:
-        return true;
-      case MonacoShowFoldingControls.mouseover:
-        return fold.isCollapsed || _stickyHoveredIndex == index;
-    }
+  /// Upstream `StickyFoldingIcon.setVisible` visibility policy
+  /// (`stickyScrollWidget.ts:200-208,282-300,551,565-568`): `'never'` has no
+  /// icon, `'always'` is always visible, and `'mouseover'` shows collapsed
+  /// icons plus every sticky fold icon while the pointer is inside
+  /// `_lineNumbersDomNode` (the sticky margin strip, `_isOnGlyphMargin`).
+  bool _stickyFoldingIconVisible(FoldingRegion fold) {
+    return stickyFoldIconVisible(
+      folding: _options.folding,
+      showControls: _options.showFoldingControls,
+      isCollapsed: fold.isCollapsed,
+      marginHovered: _stickyGlyphMarginHovered,
+    );
   }
 
   /// Sticky folding-icon click: toggle the region like the gutter icon, then
@@ -31716,8 +31815,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final String content = doc.getLineContent(line);
     final int maxColumn = doc.getLineMaxColumn(line);
     // The row always reserves the folding-icon slot
-    // (`_lineDecorationsWidth`); with `lineNumbers: 'off'` `_gutterWidth()` is
-    // 0 but the slot stays, so the text still starts after it.
+    // (`_lineDecorationsWidth`); with `lineNumbers: 'off'` `_gutterWidth()`
+    // itself equals `_lineDecorationsWidth`, so the text starts after it in
+    // both modes (`textLeft` = `glyphWidth + lineDecorationsWidth` when off).
     final double textLeft =
         glyphWidth +
         (_options.lineNumbersEnabled
@@ -31856,8 +31956,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final MonacoEditorOptions options = _options;
     // Upstream `EditorLayoutInfoComputer`: `lineNumbersWidth` stays 0 unless
     // `renderType !== RenderLineNumbersType.Off` (`editorOptions.ts:3035,
-    // 3055-3059`).
-    if (!options.lineNumbersEnabled) return 0;
+    // 3055-3059`), while `lineDecorationsWidth` (plus folding `+16`,
+    // `editorOptions.ts:3050-3053`) is still reserved before `contentLeft`
+    // (`editorOptions.ts:3066-3069`). With `lineNumbers: 'off'` the margin
+    // column after the glyph margin is therefore just that decoration column.
+    if (!options.lineNumbersEnabled) return _lineDecorationsWidth(options);
     final int digits = _controller.model.getLineCount().toString().length;
     // Upstream `EditorLayoutInfoComputer`:
     // `digitCount = Math.max(lineNumbersDigitCount, lineNumbersMinChars)`
@@ -32993,6 +33096,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   fastScrollSensitivity: options.fastScrollSensitivity,
                   scrollPredominantAxis: options.scrollPredominantAxis,
                 ),
+              // Upstream `contentLeft = decorationsLeft + lineDecorationsWidth`
+              // (`editorOptions.ts:3068-3069`) always reserves
+              // `lineDecorationsWidth` (`layoutInfo.decorationsWidth`,
+              // `editorOptions.ts:3139`), even with `lineNumbers: 'off'` where
+              // `lineNumbersWidth` is 0. Reserve it here as a plain column (not
+              // `EditorLineNumberGutter`) so `Expanded`/`MonacoEditorView`
+              // starts at `glyphMarginWidth + lineDecorationsWidth`.
+              if (!options.lineNumbersEnabled)
+                SizedBox(
+                  key: const ValueKey<String>(
+                    'monaco-line-decorations-margin',
+                  ),
+                  width: gutterWidth,
+                ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints constraints) {
@@ -33481,7 +33598,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                 children: <Widget>[_buildLightbulbOverlay()],
                               ),
                             ),
-                          if (options.rulers.isNotEmpty)
+                          if (options.effectiveRulerOptions.isNotEmpty)
                             Positioned.fill(
                               child: IgnorePointer(
                                 child: ListenableBuilder(
@@ -33493,16 +33610,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                             'monaco-rulers',
                                           ),
                                           painter: _RulerPainter(
-                                            rulers: options.rulers,
+                                            rulers:
+                                                options.effectiveRulerOptions,
                                             charWidth: _metrics.charWidth,
                                             scrollLeft: _scroll.scrollLeft,
                                             scrollTop: _scroll.scrollTop,
                                             contentHeight:
                                                 _scroll.contentHeight,
-                                            color: _theme.color(
-                                              'editorRuler.foreground',
-                                              fallback: _theme.colors.foreground
-                                                  .withValues(alpha: 0.14),
+                                            defaultColor: defaultEditorRulerColor(
+                                              _theme,
                                             ),
                                           ),
                                         );
@@ -33870,10 +33986,9 @@ class _InlineHintsContentWidget extends EditorContentWidget {
               ContentWidgetPositionPreference.below,
               ContentWidgetPositionPreference.above,
             ],
-      // Upstream `PositionAffinity.LeftOfInjectedText`; the port's
-      // `PositionAffinity` only models the wrap-boundary affinities
-      // (`content_widgets.dart` stores it for API parity).
-      positionAffinity: PositionAffinity.left,
+      // Upstream `PositionAffinity.LeftOfInjectedText`
+      // (`inlineCompletionsHintsWidget.ts:321`).
+      positionAffinity: PositionAffinity.leftOfInjectedText,
     );
   }
 
@@ -34327,6 +34442,48 @@ class _HoverRowInnerTextData extends ContainerBoxParentData<RenderBox> {
   double? height;
 }
 
+/// Upstream `editorRuler.foreground` default (`editorColorRegistry.ts:53`:
+/// dark `#5A5A5A`, light `#D3D3D3`, hcDark `#FFFFFF`, hcLight `#292929`),
+/// preferring the resolved theme color map's `editorRuler.foreground` entry.
+Color defaultEditorRulerColor(SemiCodeTheme theme) {
+  final Color? themed = theme.colorOrNull('editorRuler.foreground');
+  if (themed != null) return themed;
+  final bool dark = theme.colors.background.computeLuminance() < 0.5;
+  if (theme.isHighContrast) return Color(dark ? 0xFFFFFFFF : 0xFF292929);
+  return Color(dark ? 0xFF5A5A5A : 0xFFD3D3D3);
+}
+
+/// Upstream `rulers.ts:95` x position inside `_linesContent`:
+/// `ruler.column * typicalHalfwidthCharacterWidth` (`_linesContent` itself is
+/// offset by `-scrollLeft`, `viewLines.ts:676`; this painter's Stack already
+/// sits to the right of the gutter). Upstream does not skip `column == 0` or
+/// rulers past the right viewport edge (`rulers.ts:89-97`).
+double monacoRulerOffsetX(
+  MonacoRulerOption ruler, {
+  required double typicalHalfwidthCharacterWidth,
+  required double scrollLeft,
+}) => ruler.column * typicalHalfwidthCharacterWidth - scrollLeft;
+
+/// Upstream `rulers.ts:94` `ruler.color ? '1px 0 0 0 ... inset' : ''` plus
+/// `rulers.css:9` fallback: JS-falsy (`null`/`''`) colors or CSS color strings
+/// that fail parsing (where the browser drops the invalid inline `box-shadow`)
+/// fall back to the default `editorRuler.foreground` color.
+Color resolveRulerPaintColor(MonacoRulerOption ruler, Color defaultColor) {
+  final String? raw = ruler.color;
+  if (raw == null || raw.isEmpty) return defaultColor;
+  final MonacoColor? parsed = MonacoColorFormat.parse(raw);
+  return parsed == null ? defaultColor : Color(parsed.argb);
+}
+
+bool _sameMonacoRulers(List<MonacoRulerOption> a, List<MonacoRulerOption> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 class _RulerPainter extends CustomPainter {
   const _RulerPainter({
     required this.rulers,
@@ -34334,29 +34491,33 @@ class _RulerPainter extends CustomPainter {
     required this.scrollLeft,
     required this.scrollTop,
     required this.contentHeight,
-    required this.color,
+    required this.defaultColor,
   });
 
-  final List<int> rulers;
+  final List<MonacoRulerOption> rulers;
   final double charWidth;
   final double scrollLeft;
   final double scrollTop;
   final double contentHeight;
-  final Color color;
+  final Color defaultColor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (charWidth <= 0) return;
-    final Paint paint = Paint()
-      ..color = color
-      ..strokeWidth = 1;
+    if (charWidth <= 0 || rulers.isEmpty) return;
     final double top = math.max(0, -scrollTop);
     final double bottom = math.min(size.height, contentHeight - scrollTop);
     if (bottom <= top) return;
-    for (final int column in rulers) {
-      final double x = column * charWidth - scrollLeft;
-      if (x < 0 || x > size.width) continue;
-      canvas.drawLine(Offset(x, top), Offset(x, bottom), paint);
+    for (final MonacoRulerOption ruler in rulers) {
+      final double x = monacoRulerOffsetX(
+        ruler,
+        typicalHalfwidthCharacterWidth: charWidth,
+        scrollLeft: scrollLeft,
+      );
+      // CSS `box-shadow: 1px 0 0 0 <color> inset` fills [x, x + 1] solidly.
+      canvas.drawRect(
+        Rect.fromLTWH(x, top, 1, bottom - top),
+        Paint()..color = resolveRulerPaintColor(ruler, defaultColor),
+      );
     }
   }
 
@@ -34366,8 +34527,8 @@ class _RulerPainter extends CustomPainter {
       oldDelegate.scrollLeft != scrollLeft ||
       oldDelegate.scrollTop != scrollTop ||
       oldDelegate.contentHeight != contentHeight ||
-      oldDelegate.color != color ||
-      oldDelegate.rulers != rulers;
+      oldDelegate.defaultColor != defaultColor ||
+      !_sameMonacoRulers(oldDelegate.rulers, rulers);
 }
 
 /// The suggest widget's completion-kind codicon name: upstream

@@ -180,6 +180,7 @@ class EditorLayerColors {
     this.scrollbarSlider,
     this.scrollbarSliderHover,
     this.scrollbarSliderActive,
+    this.scrollbarBackground,
     this.minimapSlider,
     this.minimapBackground,
     this.buttonForeground,
@@ -249,6 +250,14 @@ class EditorLayerColors {
   final ui.Color? scrollbarSlider;
   final ui.Color? scrollbarSliderHover;
   final ui.Color? scrollbarSliderActive;
+
+  /// 1:1: `scrollbar.background` — the scrollbar track background colour
+  /// (`platform/theme/common/colors/miscColors.ts:68-70`, registered with
+  /// `null` default so the built-in themes leave the track transparent),
+  /// painted on `.monaco-scrollable-element > .scrollbar`
+  /// (`base/browser/ui/scrollbar/media/scrollbars.css:67-69`). Null keeps the
+  /// track transparent.
+  final ui.Color? scrollbarBackground;
   final ui.Color? minimapSlider;
 
   /// 1:1: `minimap.background` — the minimap canvas background override.
