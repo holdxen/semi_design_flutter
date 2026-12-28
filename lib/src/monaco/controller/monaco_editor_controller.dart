@@ -2184,6 +2184,18 @@ class _MonacoEditorController implements MonacoEditorController {
   final List<void Function()> _attemptReadOnlyEditListeners =
       <void Function()>[];
   SnippetSession? _snippetSession;
+  /// Port of upstream `SnippetController2._modelVersionId`
+  /// (`snippetController2.ts:72,154,236-240`): the model's alternative version
+  /// id when the current session started. When a later selection/content
+  /// state re-reads the same id (undo back to the "before" state), the session
+  /// is cancelled. `-1` mirrors upstream's "no session" sentinel.
+  int _snippetModelVersionId = -1;
+  /// Upstream `_doInsert` clears `_snippetListener` while inserting so the
+  /// in-flight edits/selection updates do not cancel the session
+  /// (`snippetController2.ts:140-142`). This counter ports that: greater than
+  /// zero while a snippet insertion (merge or fresh start) is applying its
+  /// edits, so [_updateSnippetStateOnChange] is a no-op.
+  int _snippetStateUpdatesSuspended = 0;
   /// Controller-owned port of upstream's `SuggestController`-owned
   /// `OvertypingCapturer`; see [snippetOvertypingCapturer].
   final SnippetOvertypingCapturer _snippetOvertypingCapturer =
@@ -2608,6 +2620,13 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     _wordHighlighter.stop();
     _linkedEditing.cancel();
+    // Upstream `SnippetController2` listens to `onDidChangeModel(() =>
+    // this.cancel())` (`snippetController2.ts:226`): switching the model
+    // cancels the active snippet session.
+    if (_snippetSession != null) {
+      final SnippetSession session = _snippetSession!;
+      _cancelSnippetSession(session);
+    }
     _messageController.closeMessage();
     _inPlaceReplaceHighlightTimer?.cancel();
     _inPlaceReplaceHighlightTimer = null;
@@ -6559,30 +6578,39 @@ class _MonacoEditorController implements MonacoEditorController {
       // (`snippetController2.ts:153-160`). Arrays/`ISnippetEdit[]` cancel the
       // session first (`:148-151`); the port's apply-edits path
       // (`SnippetSession.applyEdits`, used by drop/paste) disposes its previous
-      // session itself.
-      active.merge(
-        source,
-        variables: variables,
-        // `merge` builds one `SnippetVariableContext` per selection
-        // (upstream `createEditsAndSnippetsFromSelections`,
-        // `snippetSession.ts:554-575`), so `$CURSOR_INDEX`/`$TM_*` vary per
-        // cursor like upstream's per-selection composite resolver. The
-        // caller's snapshot override must reach that per-selection factory so
-        // a nested `$CLIPBOARD` resolves from the awaited text too (upstream
-        // `merge` builds its `ClipboardBasedVariableResolver` with the same
-        // `readClipboardText` as a fresh insert, `snippetSession.ts:554-575`).
-        resolverFactory: snippetVariableResolverFactory(
-          hostResolver: resolver,
-          readClipboardText: readClipboardText,
-        ),
-      );
+      // session itself. The listeners are suspended during the merge, like
+      // `_doInsert`'s `this._snippetListener.clear()` (`:140-142`), and the
+      // state is re-evaluated once after it (upstream `_updateState`, `:223`).
+      _snippetStateUpdatesSuspended++;
+      try {
+        active.merge(
+          source,
+          variables: variables,
+          // `merge` builds one `SnippetVariableContext` per selection
+          // (upstream `createEditsAndSnippetsFromSelections`,
+          // `snippetSession.ts:554-575`), so `$CURSOR_INDEX`/`$TM_*` vary per
+          // cursor like upstream's per-selection composite resolver. The
+          // caller's snapshot override must reach that per-selection factory so
+          // a nested `$CLIPBOARD` resolves from the awaited text too (upstream
+          // `merge` builds its `ClipboardBasedVariableResolver` with the same
+          // `readClipboardText` as a fresh insert, `snippetSession.ts:554-575`).
+          resolverFactory: snippetVariableResolverFactory(
+            hostResolver: resolver,
+            readClipboardText: readClipboardText,
+          ),
+        );
+      } finally {
+        _snippetStateUpdatesSuspended--;
+      }
       if (!active.modeState.inSnippetMode) {
         active.dispose();
         _snippetSession = null;
+        _snippetModelVersionId = -1;
       }
       return active;
     }
     _snippetSession?.dispose();
+    _snippetModelVersionId = -1;
     // A fresh `insertSnippet` inserts at every editor selection, like upstream
     // `SnippetSession.createEditsAndSnippetsFromSelections`
     // (`snippetSession.ts:505-583`): `start()` parses, whitespace-adjusts and
@@ -6610,15 +6638,27 @@ class _MonacoEditorController implements MonacoEditorController {
       ),
     );
     _snippetSession = session;
-    session.start();
-    if (!session.modeState.inSnippetMode) {
-      // Upstream `_doInsert` ends with `_updateState`, which cancels a snippet
-      // without placeholders or one that starts at its final tab stop
-      // (`snippetController2.ts:242-251`). The returned session stays readable
-      // but is no longer the controller's active snippet session.
-      session.dispose();
-      _snippetSession = null;
+    // Upstream `_doInsert` (`snippetController2.ts:153-155`): a fresh session
+    // records the model's alternative version id as `_modelVersionId`, so a
+    // later undo back to the "before" state cancels snippet mode
+    // (`_updateState`, `:236-240`). Recorded before `start()` so the state the
+    // insertion begins from is the compared one.
+    _snippetModelVersionId = _document.getAlternativeVersionId();
+    // The listeners are suspended while `start()` applies the snippet edit
+    // and selects the first placeholder group, like `_doInsert`'s
+    // `this._snippetListener.clear()` (`snippetController2.ts:140-142`); the
+    // state is re-evaluated once afterwards (`:223`, `_updateState`).
+    _snippetStateUpdatesSuspended++;
+    try {
+      session.start();
+    } finally {
+      _snippetStateUpdatesSuspended--;
     }
+    // Upstream `_doInsert` ends with `_updateState`, which cancels a snippet
+    // without placeholders or one that starts at its final tab stop
+    // (`snippetController2.ts:242-251`). The returned session stays readable
+    // but is no longer the controller's active snippet session.
+    if (_snippetSession != null) _updateSnippetState();
     return session;
   }
 
@@ -6699,6 +6739,7 @@ class _MonacoEditorController implements MonacoEditorController {
     final SnippetSession? session = _snippetSession;
     if (session == null) return false;
     _snippetSession = null;
+    _snippetModelVersionId = -1;
     final bool wasActive = session.isActive;
     session.dispose();
     return wasActive;
@@ -6712,6 +6753,7 @@ class _MonacoEditorController implements MonacoEditorController {
   bool releaseSnippetSession(SnippetSession session) {
     if (!identical(_snippetSession, session)) return false;
     _snippetSession = null;
+    _snippetModelVersionId = -1;
     session.dispose();
     return true;
   }
@@ -6767,9 +6809,11 @@ class _MonacoEditorController implements MonacoEditorController {
       // Upstream `SnippetController2._updateState` cancels as soon as snippet
       // mode ends (`snippetController2.ts:230-261`); a session left at the
       // final placeholder or outside its placeholders must not become active
-      // again if a later selection re-enters a placeholder.
-      snippet.dispose();
-      _snippetSession = null;
+      // again if a later selection re-enters a placeholder. (Selection-driven
+      // cancels now run from the controller notifier; this stays as the
+      // before-insert guard, like upstream `_doInsert` clears its listeners
+      // and re-evaluates state.)
+      _cancelSnippetSession(snippet);
     }
     if (snippet != null && snippet.modeState.inSnippetMode) {
       // Upstream `jumpToNextSnippetPlaceholder` (`snippetController2.ts:348-357`)
@@ -6777,9 +6821,12 @@ class _MonacoEditorController implements MonacoEditorController {
       // tab stop cancels snippet mode (`_updateState`, `:248-251`), so a later
       // Tab indents normally.
       snippet.next();
-      if (!snippet.modeState.inSnippetMode) {
-        snippet.dispose();
-        _snippetSession = null;
+      // `next()` moved the selection synchronously; the notifier's
+      // `_updateState` already cancelled the session when the final placeholder
+      // was reached, so `_snippetSession` is null here. Re-check defensively.
+      if (identical(_snippetSession, snippet) &&
+          !snippet.modeState.inSnippetMode) {
+        _cancelSnippetSession(snippet);
       }
       return;
     }
@@ -10887,8 +10934,7 @@ class _MonacoEditorController implements MonacoEditorController {
     if (snippet != null && !snippet.modeState.inSnippetMode) {
       // Same cancel-on-mode-end as in `_insertTab` (upstream
       // `SnippetController2._updateState`, `snippetController2.ts:230-261`).
-      snippet.dispose();
-      _snippetSession = null;
+      _cancelSnippetSession(snippet);
     }
     if (!indent &&
         lines == null &&
@@ -10899,9 +10945,9 @@ class _MonacoEditorController implements MonacoEditorController {
       // requires `InSnippetMode && HasPrevTabstop`; Shift+Tab at the first
       // placeholder therefore falls through to outdent.
       snippet.previous();
-      if (!snippet.modeState.inSnippetMode) {
-        snippet.dispose();
-        _snippetSession = null;
+      if (identical(_snippetSession, snippet) &&
+          !snippet.modeState.inSnippetMode) {
+        _cancelSnippetSession(snippet);
       }
       return;
     }
@@ -12969,12 +13015,102 @@ class _MonacoEditorController implements MonacoEditorController {
     // Linked editing handles option/language/selection changes here; content
     // changes were already delivered through `_handleDocumentChanged`.
     _linkedEditing.handleChange(change);
+    // `SnippetController2` listens to `onDidChangeCursorSelection` (selection
+    // changes, `snippetController2.ts:227`), `onDidChangeModel` (`:226`) and
+    // the flush content change (`:225`): every one of those re-runs
+    // `_updateState` (`:230-261`).
+    _updateSnippetStateOnChange(change);
     // Copy: a listener may add/remove listeners while handling the event.
     for (final MonacoEditorListener listener in List<MonacoEditorListener>.of(
       _listeners,
     )) {
       listener(change);
     }
+  }
+
+  /// `SnippetController2._doInsert`'s listeners (`snippetController2.ts:225-227`):
+  /// `onDidChangeModelContent(e => e.isFlush && this.cancel())`,
+  /// `onDidChangeModel(() => this.cancel())` and
+  /// `onDidChangeCursorSelection(() => this._updateState())`. The port has no
+  /// content listener installed by the session, so the session's own
+  /// `_cancelSnippetSession` on the other paths is not repeated here; a plain
+  /// content edit (typing into a placeholder) keeps the session, a content
+  /// change that also moves the selection and the model switch re-run
+  /// `_updateState` (the undo back-to-before comparison lives there).
+  ///
+  /// Like upstream `_doInsert` clearing `_snippetListener` while the insertion
+  /// is in flight (`snippetController2.ts:140-142`), no state update runs
+  /// while a snippet insertion is applying its edits or moving the selection
+  /// (`_snippetStateUpdatesSuspended > 0`).
+  void _updateSnippetStateOnChange(MonacoEditorChange change) {
+    final SnippetSession? session = _snippetSession;
+    if (session == null) return;
+    if (_snippetStateUpdatesSuspended > 0) return;
+    // The session's own `next()`/`previous()`/`merge()`/`chooseOption()`
+    // selection moves are not external selection changes: the port keeps
+    // `next()`'s contract that arriving at the final group leaves it active
+    // (the controller's Tab handler cancels that session itself, see
+    // `_insertTab`/`_changeLineIndent`).
+    if (session.isSelectingPlaceholder) return;
+    if (!change.model && !change.selection && !change.content) return;
+    _updateSnippetState();
+  }
+
+  /// Port of upstream `SnippetController2._updateState` (`snippetController2.ts:230-261`)
+  /// for the controller-owned session (`_snippetSession`). Upstream cancels
+  /// when:
+  ///
+  ///  * there is no session or the editor has no model (`:231-234`) — the port
+  ///    controller always wraps a [Document], so the `hasModel` guard is the
+  ///    null-document check `_snippetSession == null`;
+  ///  * the model's alternative version id equals the id recorded when the
+  ///    session started (`:236-240`, `_modelVersionId`) — undo back to the
+  ///    "before" state cancels snippet mode;
+  ///  * the session has no placeholder (`:242-246`) — plain-text snippets
+  ///    never stay in snippet mode;
+  ///  * the final tab-stop group is active or the selections are no longer
+  ///    within the placeholder groups (`:248-251`); upstream also calls
+  ///    `pushStackElement()` (`:249`) so the next undo cannot merge into the
+  ///    snippet edit group.
+  ///
+  /// Otherwise the session is in snippet mode; the context keys are derived
+  /// from [SnippetSession.modeState] and the choice state from
+  /// [SnippetSession.activeChoices] (the `_handleChoice` flag), and nothing
+  /// changes.
+  void _updateSnippetState() {
+    final SnippetSession? session = _snippetSession;
+    if (session == null) return;
+    // `:236-240`: undo back to the "before" state cancels snippet mode.
+    if (_snippetModelVersionId >= 0 &&
+        _snippetModelVersionId == _document.getAlternativeVersionId()) {
+      _cancelSnippetSession(session);
+      return;
+    }
+    // `:242-246`: plain-text snippets never stay in snippet mode.
+    if (!session.hasPlaceholder) {
+      _cancelSnippetSession(session);
+      return;
+    }
+    // `:248-251`: the final tab-stop group is active or the selections left
+    // the placeholder groups; push the stack element before cancelling.
+    if (session.isAtLastPlaceholder ||
+        !session.isSelectionWithinPlaceholders()) {
+      _document.pushStackElement();
+      _cancelSnippetSession(session);
+      return;
+    }
+    // `:253-258`: still in snippet mode; the port's `modeState` derives the
+    // same context keys and `activeChoices` is the `_handleChoice` flag.
+  }
+
+  /// Port of upstream `SnippetController2.cancel` (`snippetController2.ts:296-315`)
+  /// for the controller-owned session: dispose the session, clear the holder
+  /// and reset `_modelVersionId` (`:306-308`).
+  void _cancelSnippetSession(SnippetSession session) {
+    if (!identical(_snippetSession, session)) return;
+    _snippetSession = null;
+    _snippetModelVersionId = -1;
+    session.dispose();
   }
 
   void _checkNotDisposed() {
@@ -13010,6 +13146,7 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     _snippetSession?.dispose();
     _snippetSession = null;
+    _snippetModelVersionId = -1;
     _smartSelectState = null;
     _smartSelectPositions = null;
     _cursorConfiguration?.dispose();

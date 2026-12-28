@@ -2551,6 +2551,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   String? _pendingSignatureTriggerCharacter;
   SnippetSession? _snippetSession;
 
+  /// Upstream `_doInsert` clears `_snippetListener` while inserting so the
+  /// in-flight edits/selection updates do not cancel the session
+  /// (`snippetController2.ts:140-142`). Greater than zero while the widget's
+  /// snippet-accept path is applying its edits or restoring the caller
+  /// selection order, so [_updateWidgetSnippetState] stays quiet.
+  int _snippetStateUpdatesSuspended = 0;
+
   /// Caller-order main replacement ranges for a multi-cursor snippet
   /// completion accepted through the `applyEdits` additions batch. The batch
   /// merges fragments in document order, so the active placeholder
@@ -8472,6 +8479,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _onControllerChanged(MonacoEditorChange change) {
     if (!mounted) return;
     _syncControllerSnippetSession();
+    // `SnippetController2._updateState` runs from the editor's
+    // `onDidChangeCursorSelection`/`onDidChangeModelContent` listeners
+    // (`snippetController2.ts:225-227,230-261`); the widget-owned snippet
+    // session and the drop/paste session are not the controller's session, so
+    // re-evaluate them here like the controller does for its own session.
+    _updateWidgetSnippetState(change);
+    _dropController.handleControllerChange(change, _controller.model);
     // A prompt resolved outside the built-in dialog (a host confirmation
     // service, the host callback, or the option switching to `auto`/`off`)
     // must not leave the dialog on screen.
@@ -18896,6 +18910,56 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
   }
 
+  /// Selection/content-driven cancel for the widget-owned snippet session
+  /// (the session started by a snippet completion accept), mirroring
+  /// `SnippetController2._updateState`'s selection-change listener
+  /// (`snippetController2.ts:227,230-261`). The controller handles its own
+  /// session and the drop/paste controller handles its own; this hook covers
+  /// the widget's own holder so a selection that leaves a placeholder (or a
+  /// Tab that arrives at the final placeholder) ends snippet mode without
+  /// waiting for a key event.
+  ///
+  /// The widget session does not track an undo-to-before `_modelVersionId`
+  /// (that only exists on the controller and drop/paste sessions); the
+  /// widget's `_snippetSession` is disposed without a version comparison.
+  /// Content edits that type into a placeholder keep the session (the
+  /// selection stays inside the placeholder); `modeState` derived from the
+  /// session decides every other case.
+  void _updateWidgetSnippetState(MonacoEditorChange change) {
+    final SnippetSession? own = _snippetSession;
+    if (own == null) return;
+    if (_snippetStateUpdatesSuspended > 0) return;
+    // The session's own `next()`/`previous()` selection moves keep the `next()`
+    // contract (arriving at the final group leaves it active; the Tab handler
+    // cancels it).
+    if (own.isSelectingPlaceholder) return;
+    if (!change.model && !change.selection && !change.content) return;
+    _applyWidgetSnippetState(own);
+  }
+
+  /// The `_updateState` cancel conditions for the widget-owned session
+  /// (`snippetController2.ts:242-251`). Called after a suspended insertion
+  /// finishes too, mirroring `_doInsert`'s trailing `_updateState` (`:223`).
+  void _applyWidgetSnippetState(SnippetSession own) {
+    if (!own.hasPlaceholder) {
+      _endSnippetSession(own);
+      return;
+    }
+    if (own.isAtLastPlaceholder || !own.isSelectionWithinPlaceholders()) {
+      _controller.model.pushStackElement();
+      _endSnippetSession(own);
+    }
+  }
+
+  /// Re-runs [_applyWidgetSnippetState] after a suspended snippet insertion
+  /// ended, like upstream `_doInsert`'s trailing
+  /// `this._updateState()` (`snippetController2.ts:223`).
+  void _updateWidgetSnippetStateAfterInsert() {
+    if (_snippetStateUpdatesSuspended > 0) return;
+    final SnippetSession? own = _snippetSession;
+    if (own != null) _applyWidgetSnippetState(own);
+  }
+
   /// Ends [session] and clears whichever holder owns it, like upstream
   /// `SnippetController2.cancel` (`snippetController2.ts:296-315`).
   void _endSnippetSession(SnippetSession session) {
@@ -23954,6 +24018,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _snippetSession?.dispose();
         SnippetSession? session;
         _suppressSuggest = true;
+        // Upstream `SnippetController2._doInsert` clears `_snippetListener`
+        // while inserting (`snippetController2.ts:140-142`): no state update
+        // runs while `applyEdits` applies the snippet edits and selects the
+        // first placeholder group, nor while the post-insert selection order
+        // is adjusted below.
+        _snippetStateUpdatesSuspended++;
         try {
           session = SnippetSession.applyEdits(
             _controller,
@@ -23989,114 +24059,119 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         } finally {
           _suppressSuggest = false;
         }
-        _snippetSession = session;
-        _snippetCallerOrderRanges =
-            session != null && session.isActive && mainCount > 1
-            ? mainRanges
-            : null;
-        if (session != null && !session.isActive) {
-          // Without placeholders `applyEdits` selects the end of EVERY edit;
-          // keep only the main edit carets so an additional edit does not add
-          // a secondary cursor.
-          if (mainCount > 1) {
-            // `applyEdits` returns the edit-end selections in range-sorted
-            // order; map them back to the caller's selection order (primary
-            // first), so all main cursors survive and additions add none.
-            final List<({int start, int end, int order})> sortedOps =
-                <({int start, int end, int order})>[
-                  for (int i = 0; i < mainRanges.length; i++)
-                    (
-                      start: mainRanges[i].start,
-                      end: mainRanges[i].end,
-                      order: i,
-                    ),
-                  for (final ({
-                        MonacoTextEdit edit,
-                        int start,
-                        int end,
-                        int order,
-                      })
-                      entry
-                      in additions)
-                    (
-                      start: entry.start,
-                      end: entry.end,
-                      order: mainCount + entry.order,
-                    ),
-                ]..sort((
-                  ({int start, int end, int order}) a,
-                  ({int start, int end, int order}) b,
-                ) {
-                  final int byStart = a.start.compareTo(b.start);
-                  if (byStart != 0) return byStart;
-                  final int byEnd = a.end.compareTo(b.end);
-                  return byEnd != 0 ? byEnd : a.order.compareTo(b.order);
-                });
-            final List<Selection> selections = _controller.selections;
-            if (selections.length == sortedOps.length) {
-              final List<Selection?> mainSelections = List<Selection?>.filled(
-                mainCount,
-                null,
-              );
-              for (int i = 0; i < sortedOps.length; i++) {
-                final int order = sortedOps[i].order;
-                if (order < mainCount) {
-                  mainSelections[order] = selections[i];
+        try {
+          _snippetSession = session;
+          _snippetCallerOrderRanges =
+              session != null && session.isActive && mainCount > 1
+              ? mainRanges
+              : null;
+          if (session != null && !session.isActive) {
+            // Without placeholders `applyEdits` selects the end of EVERY edit;
+            // keep only the main edit carets so an additional edit does not add
+            // a secondary cursor.
+            if (mainCount > 1) {
+              // `applyEdits` returns the edit-end selections in range-sorted
+              // order; map them back to the caller's selection order (primary
+              // first), so all main cursors survive and additions add none.
+              final List<({int start, int end, int order})> sortedOps =
+                  <({int start, int end, int order})>[
+                    for (int i = 0; i < mainRanges.length; i++)
+                      (
+                        start: mainRanges[i].start,
+                        end: mainRanges[i].end,
+                        order: i,
+                      ),
+                    for (final ({
+                          MonacoTextEdit edit,
+                          int start,
+                          int end,
+                          int order,
+                        })
+                        entry
+                        in additions)
+                      (
+                        start: entry.start,
+                        end: entry.end,
+                        order: mainCount + entry.order,
+                      ),
+                  ]..sort((
+                    ({int start, int end, int order}) a,
+                    ({int start, int end, int order}) b,
+                  ) {
+                    final int byStart = a.start.compareTo(b.start);
+                    if (byStart != 0) return byStart;
+                    final int byEnd = a.end.compareTo(b.end);
+                    return byEnd != 0 ? byEnd : a.order.compareTo(b.order);
+                  });
+              final List<Selection> selections = _controller.selections;
+              if (selections.length == sortedOps.length) {
+                final List<Selection?> mainSelections = List<Selection?>.filled(
+                  mainCount,
+                  null,
+                );
+                for (int i = 0; i < sortedOps.length; i++) {
+                  final int order = sortedOps[i].order;
+                  if (order < mainCount) {
+                    mainSelections[order] = selections[i];
+                  }
+                }
+                if (mainSelections.every(
+                  (Selection? selection) => selection != null,
+                )) {
+                  _controller.setSelections(mainSelections.cast<Selection>());
                 }
               }
-              if (mainSelections.every(
-                (Selection? selection) => selection != null,
-              )) {
-                _controller.setSelections(mainSelections.cast<Selection>());
+            } else {
+              final List<({int start, int order})> starts =
+                  <({int start, int order})>[
+                    for (final ({
+                          MonacoTextEdit edit,
+                          int start,
+                          int end,
+                          int order,
+                        })
+                        entry
+                        in additions)
+                      (start: entry.start, order: entry.order),
+                    (start: startOffset, order: additions.length),
+                  ]..sort((
+                    ({int start, int order}) a,
+                    ({int start, int order}) b,
+                  ) {
+                    final int byStart = a.start.compareTo(b.start);
+                    return byStart != 0 ? byStart : a.order.compareTo(b.order);
+                  });
+              final int mainIndex = starts.indexWhere(
+                (({int start, int order}) entry) =>
+                    entry.order == additions.length,
+              );
+              final List<Selection> selections = _controller.selections;
+              if (mainIndex >= 0 && mainIndex < selections.length) {
+                _controller.setSelections(<Selection>[selections[mainIndex]]);
               }
             }
-          } else {
-            final List<({int start, int order})> starts =
-                <({int start, int order})>[
-                  for (final ({
-                        MonacoTextEdit edit,
-                        int start,
-                        int end,
-                        int order,
-                      })
-                      entry
-                      in additions)
-                    (start: entry.start, order: entry.order),
-                  (start: startOffset, order: additions.length),
-                ]..sort((
-                  ({int start, int order}) a,
-                  ({int start, int order}) b,
-                ) {
-                  final int byStart = a.start.compareTo(b.start);
-                  return byStart != 0 ? byStart : a.order.compareTo(b.order);
-                });
-            final int mainIndex = starts.indexWhere(
-              (({int start, int order}) entry) =>
-                  entry.order == additions.length,
+          } else if (session != null && mainCount > 1) {
+            // `applyEdits` merges fragments in range order, so it emits the
+            // active placeholder occurrences in document order. Upstream keeps
+            // one `OneSnippet` per caller selection (`snippets[idx]`), so the
+            // primary cursor stays first even when it is not the left-most one
+            // (`snippetSession.ts:532-534,577`). Restore that caller order.
+            final List<Selection> reordered = _reorderSnippetSelectionsByCaller(
+              _controller.selections,
+              mainRanges,
             );
-            final List<Selection> selections = _controller.selections;
-            if (mainIndex >= 0 && mainIndex < selections.length) {
-              _controller.setSelections(<Selection>[selections[mainIndex]]);
+            if (!Selection.selectionsArrEqual(
+              reordered,
+              _controller.selections,
+            )) {
+              _controller.setSelections(reordered);
             }
           }
-        } else if (session != null && mainCount > 1) {
-          // `applyEdits` merges fragments in range order, so it emits the
-          // active placeholder occurrences in document order. Upstream keeps
-          // one `OneSnippet` per caller selection (`snippets[idx]`), so the
-          // primary cursor stays first even when it is not the left-most one
-          // (`snippetSession.ts:532-534,577`). Restore that caller order.
-          final List<Selection> reordered = _reorderSnippetSelectionsByCaller(
-            _controller.selections,
-            mainRanges,
-          );
-          if (!Selection.selectionsArrEqual(
-            reordered,
-            _controller.selections,
-          )) {
-            _controller.setSelections(reordered);
-          }
+          break accept;
+        } finally {
+          _snippetStateUpdatesSuspended--;
+          _updateWidgetSnippetStateAfterInsert();
         }
-        break accept;
       }
       if (additions.isNotEmpty) {
         // Plain insertion with additional edits: one
@@ -24313,10 +24388,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           );
           _snippetSession = session;
           _suppressSuggest = true;
+          _snippetStateUpdatesSuspended++;
           try {
             session.start();
           } finally {
             _suppressSuggest = false;
+            _snippetStateUpdatesSuspended--;
+            _updateWidgetSnippetStateAfterInsert();
           }
           if (resolveLateAdditionalEdits) {
             _scheduleAcceptedSuggestionResolve(
@@ -24395,10 +24473,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           adjustWhitespace: false,
         );
         _suppressSuggest = true;
+        _snippetStateUpdatesSuspended++;
         try {
           _snippetSession!.start();
         } finally {
           _suppressSuggest = false;
+          _snippetStateUpdatesSuspended--;
+          _updateWidgetSnippetStateAfterInsert();
         }
         if (resolveLateAdditionalEdits) {
           _scheduleAcceptedSuggestionResolve(
@@ -32878,12 +32959,26 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   // Upstream `currentLineHighlight.ts:184-189`
                   // (`_shouldRenderInMargin`): the margin background follows
                   // `renderLineHighlight` independently of the active-line
-                  // number class.
+                  // number class, and is gated on
+                  // `!renderLineHighlightOnlyWhenFocus || focused`
+                  // (`currentLineHighlight.ts:188`). The port reads the live
+                  // `_hadFocus` (the focus node is the editor's own `Focus`
+                  // node, so this matches upstream's `_focused`).
                   showLineHighlight:
-                      options.renderLineHighlight ==
-                          MonacoRenderLineHighlight.gutter ||
-                      options.renderLineHighlight ==
-                          MonacoRenderLineHighlight.all,
+                      (options.renderLineHighlight ==
+                              MonacoRenderLineHighlight.gutter ||
+                          options.renderLineHighlight ==
+                              MonacoRenderLineHighlight.all) &&
+                      (!options.renderLineHighlightOnlyWhenFocus || _hadFocus),
+                  // 1:1: `currentLineHighlight.ts:237-251`: the margin fill is
+                  // `editor.lineHighlightBackground` while focused and
+                  // `editor.inactiveLineHighlightBackground` while unfocused
+                  // (default = the active colour, `editorColorRegistry.ts:15`).
+                  // `EditorGutterPainter` picks the fill from `highlightColor`
+                  // / `inactiveLineHighlightColor` by `focused`.
+                  focused: _hadFocus,
+                  inactiveLineHighlightColor:
+                      _theme.colors.inactiveLineHighlight,
                   onLineTap: _handleGutterLineTap,
                   wheelSensitivity: options.mouseWheelScrollSensitivity,
                   fastScrollSensitivity: options.fastScrollSensitivity,
@@ -32979,6 +33074,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                                       .line ||
                                               options.renderLineHighlight ==
                                                   MonacoRenderLineHighlight.all,
+                                          // 1:1: `editor.renderLineHighlightOnlyWhenFocus`
+                                          // (`currentLineHighlight.ts:116-123,191-198`):
+                                          // the content highlight is painted only
+                                          // while focused when true; when false
+                                          // (upstream default) it stays painted with
+                                          // `editor.inactiveLineHighlightBackground`
+                                          // (`currentLineHighlight.ts:237-251`).
+                                          renderLineHighlightOnlyWhenFocus: options
+                                              .renderLineHighlightOnlyWhenFocus,
                                           cursorStyle: _editorCursorStyle(
                                             options.cursorStyle,
                                           ),

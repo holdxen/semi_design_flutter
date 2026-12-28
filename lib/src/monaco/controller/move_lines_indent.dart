@@ -20,10 +20,37 @@
 //    is used, like the other controller indentation helpers.
 //  * `isCheapToTokenize` and mixed-language checks from
 //    `MoveLinesCommand.shouldAutoIndent` collapse into "autoIndent is full and
-//    the language has `indentationRules`".
+//    the language has `indentationRules`" (wave166: verified 1:1 against
+//    VS Code HEAD bfbf12b35b9 — `moveLinesCommand.ts:367-383` returns false at
+//    line 368 when `_autoIndent < EditorAutoIndentStrategy.Full`, so `advanced`
+//    never reaches `matchEnterRule` / `getGoodIndentForLine`; the
+//    `getInheritIndentForLine` / `getGoodIndentForLine` early returns
+//    (`autoIndent.ts:82,227`) and the `OnEnterSupport` thresholds
+//    `>= Advanced` for onEnterRules (`onEnter.ts:54`) and `>= Brackets` for
+//    the bracket branches (`onEnter.ts:82,95`) match the port's checks:
+//    `enabled` (line 102), onEnterRules (line 452), bracket branches (line 485),
+//    `_getInheritIndentForLine` (line 647) and `_getGoodIndentForLine`
+//    (line 729)).
+//  * `autoIndent` default difference (recorded, not changed): VS Code desktop
+//    registers `autoIndent` with default `'full'` (`editorOptions.ts:6272-6274`
+//    → `EditorAutoIndentStrategy.Full`); the port keeps
+//    `MonacoAutoIndent.advanced` (3) to follow the captured Monaco standalone
+//    value (`docs/monaco_parity/reference/defaults.json` → 3;
+//    `options_registry.dart` `autoIndent` note). With the default the
+//    move-lines auto-indentation path is off until a caller selects `full`;
+//    `test/monaco/controller/move_lines_auto_indent_levels_test.dart` pins
+//    every level.
 //  * The upstream tests use the language configuration `indentationRules`,
 //    `brackets` and `onEnterRules`; all three are read from the registered
 //    [LanguageConfiguration].
+//  * Upstream `ResolvedLanguageConfiguration.onEnter` returns null when the
+//    language has none of `brackets` / `indentationRules` / `onEnterRules`
+//    (`languageConfigurationRegistry.ts:373-378`, `_onEnterSupport` null).
+//    The port's `onEnterSupport` still applies the default brackets
+//    (`onEnter.ts:30-34`) for a configuration that declares none of the
+//    three; only reachable through the direct `onEnterSupport` probe, since
+//    `MoveLinesCommand` gates on `shouldAutoIndent` (needs `indentationRules`)
+//    and `EnterOperation` always supplies brackets.
 import '../language/language_configuration.dart';
 import 'reindent_operations.dart';
 import 'editor_options.dart';
@@ -63,6 +90,14 @@ class MoveLinesIndentSupport {
   /// `MoveLinesCommand.shouldAutoIndent`: only `autoIndent: full` honours
   /// indentation / onEnter rules, and only when the language defines
   /// `indentationRules` (upstream `indentRulesSupport !== null`).
+  ///
+  /// Upstream `moveLinesCommand.ts:367-383`: the first check is
+  /// `this._autoIndent < EditorAutoIndentStrategy.Full` (line 368), i.e.
+  /// `advanced` and below skip the whole move-lines indentation path even
+  /// though `OnEnterSupport` would honour `onEnterRules` at `advanced`
+  /// (`onEnter.ts:54`). The port's `== full` is equivalent for the five-value
+  /// enum (`MonacoAutoIndent.index` mirrors `EditorAutoIndentStrategy`,
+  /// `editorOptions.ts:42-48`).
   bool get enabled =>
       autoIndent == MonacoAutoIndent.full && _rules != null;
 

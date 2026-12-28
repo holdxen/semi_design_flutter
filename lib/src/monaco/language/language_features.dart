@@ -119,10 +119,21 @@ class CancellationTokenSource {
 /// string and filter arms with the single-filter constructors
 /// [LanguageSelector.language] (the filter's `language` field, which is also
 /// the `string` shorthand) and [LanguageSelector.pattern] (the filter's
-/// `pattern` field), and the array arm with [LanguageSelector.any], which
-/// wraps several selectors into one composite selector. The remaining filter
-/// fields (`scheme`, `notebookType`, `hasAccessToAllModels`, `exclusive`) are
-/// not modelled.
+/// `pattern` field), a complete filter with [LanguageSelector.filter] (any
+/// subset of `language`, `scheme`, `pattern`, `notebookType`,
+/// `hasAccessToAllModels`, `exclusive`), and the array arm with
+/// [LanguageSelector.any], which wraps several selectors into one composite
+/// selector.
+///
+/// All `LanguageFilter` fields (`languageSelector.ts:10-25`) are modelled:
+/// `language` / `scheme` / `pattern` / `notebookType` / `hasAccessToAllModels`
+/// / `exclusive` / `isBuiltin`. The boolean [matches] entry point keeps the
+/// legacy language-id/pattern matching the port's services call; the numeric
+/// [score] mirrors upstream `score(selector, candidateUri, candidateLanguage,
+/// candidateIsSynchronized, candidateNotebookUri, candidateNotebookType)`
+/// (`languageSelector.ts:29-133`) with its 10 / 5 / 0 values, `'*'` wildcards
+/// and array-max semantics. A registration's effective `_score` is[priority]
+/// or the computed selector [score], see `LanguageFeatureRegistry`.
 ///
 /// [isBuiltin] is the filter's `isBuiltin` flag (`languageSelector.ts:21-24`:
 /// "This provider comes from a builtin extension"). It defaults to `false`,
@@ -132,17 +143,59 @@ class CancellationTokenSource {
 /// `some` element is builtin (`isBuiltinSelector`'s array arm); an empty
 /// array is therefore not builtin.
 class LanguageSelector {
+  /// The `string` shorthand: upstream desugars `'fooLang'` to
+  /// `{ language: 'fooLang' }` and `'*'` to `{ language: '*' }`
+  /// (`languageSelector.ts:51-53`).
+  ///
+  /// A `'*'` language filter scores 5 upstream (a string `'*'` also scores 5,
+  /// `languageSelector.ts:54-57`, `:91-92`); every other id scores 10 on an
+  /// exact match and 0 otherwise.
   const LanguageSelector.language(
     String this.languageId, {
     bool isBuiltin = false,
+    this.scheme,
+    this.notebookType,
+    this.hasAccessToAllModels = false,
+    this.exclusive = false,
   }) : pattern = null,
        selectors = null,
        _explicitBuiltin = isBuiltin;
 
-  const LanguageSelector.pattern(RegExp this.pattern, {bool isBuiltin = false})
-    : languageId = null,
-      selectors = null,
-      _explicitBuiltin = isBuiltin;
+  /// The filter's `pattern` arm (`languageSelector.ts:13`).
+  ///
+  /// Upstream matches `pattern` against the candidate URI's `fsPath` with a
+  /// glob; the port's `pattern` is a [RegExp] matched against the candidate's
+  /// fs path (or against the language id in [matches] — the legacy API).
+  const LanguageSelector.pattern(
+    RegExp this.pattern, {
+    bool isBuiltin = false,
+    String? language,
+    this.scheme,
+    this.notebookType,
+    this.hasAccessToAllModels = false,
+    this.exclusive = false,
+  }) : languageId = language,
+       selectors = null,
+       _explicitBuiltin = isBuiltin;
+
+  /// A complete `LanguageFilter` (`languageSelector.ts:10-25`): any subset of
+  /// its fields. A filter with no `language`, `scheme`, `notebookType` or
+  /// `pattern` is `{}` upstream, which scores 0 (`languageSelector.ts:20-21`).
+  ///
+  /// [pattern] is the filter's `pattern` field (a `RegExp` in the port,
+  /// matched against the candidate's fs path — see [LanguageSelector.pattern]);
+  /// [language] is the filter's `language` field (also exposed as `languageId`).
+  const LanguageSelector.filter({
+    String? language,
+    this.scheme,
+    this.pattern,
+    this.notebookType,
+    this.hasAccessToAllModels = false,
+    this.exclusive = false,
+    bool isBuiltin = false,
+  }) : languageId = language,
+       selectors = null,
+       _explicitBuiltin = isBuiltin;
 
   /// Upstream's array arm: `ReadonlyArray<string | LanguageFilter>`
   /// (`languageSelector.ts:27`). Each element is a complete selector (the
@@ -154,22 +207,59 @@ class LanguageSelector {
   /// (upstream `isBuiltinSelector(array)` is `selector.some(isBuiltinSelector)`,
   /// `languageFeatureRegistry.ts:238-240`).
   ///
-  /// Upstream `score(array)` takes the maximum individual score; the port's
-  /// selection is boolean plus a registration-level priority, so the
-  /// registration's [LanguageFeatureRegistry.register] `priority` applies
-  /// whenever any filter matches.
+  /// [score] takes the maximum individual score, like upstream
+  /// `score(array)` (`languageSelector.ts:31-43`): an empty array scores 0,
+  /// and a filter scoring 10 short-circuits the walk.
   ///
   /// The list is stored as given (the constructor is `const`), so callers
-  /// should treat it as a read-only `ReadonlyArray` like upstream.
+  /// should treat it as a read-only `ReadonlyArray` like upstream. An array is
+  /// exclusive only when `every` element is exclusive (upstream
+  /// `isExclusive(array)` = `selector.every(isExclusive)`,
+  /// `languageFeatureRegistry.ts:19-27`); an empty array therefore is
+  /// exclusive (vacuous `every`).
   const LanguageSelector.any(List<LanguageSelector> this.selectors)
     : languageId = null,
+      scheme = null,
       pattern = null,
+      notebookType = null,
+      hasAccessToAllModels = false,
+      exclusive = false,
       _explicitBuiltin = false;
 
-  /// The single-filter fields: exactly one of these is non-null for the
-  /// single-filter constructors, and both are null for [LanguageSelector.any].
+  /// The single-filter fields: `languageId`/`pattern` are the filter's
+  /// `language`/`pattern` fields; `scheme`, `notebookType`,
+  /// `hasAccessToAllModels` and `exclusive` are the remaining `LanguageFilter`
+  /// fields (`languageSelector.ts:10-25`). All are null/false for
+  /// [LanguageSelector.any].
   final String? languageId;
+
+  /// The filter's `pattern` field (`languageSelector.ts:13`). Upstream's
+  /// pattern is a glob or `IRelativePattern`; the port models it as a [RegExp]
+  /// (matching by regex rather than glob — a documented port difference).
   final RegExp? pattern;
+
+  /// The filter's `scheme` field (`languageSelector.ts:12`): `'file'`,
+  /// `'untitled'`, `'*'` (any scheme, score 5) or null (no scheme constraint).
+  final String? scheme;
+
+  /// The filter's `notebookType` field (`languageSelector.ts:14`): the
+  /// notebook type the provider targets, or `'*'` (any notebook whose type is
+  /// known, score 5). A selector with a `notebookType` is a notebook target
+  /// (`targetsNotebooks`, `languageSelector.ts:136-144`).
+  final String? notebookType;
+
+  /// The filter's `hasAccessToAllModels` field (`languageSelector.ts:15-18`):
+  /// "This provider is implemented in the UI thread". Such a filter is scored
+  /// even when the candidate model is not synchronized
+  /// (`languageSelector.ts:66-68`: `!candidateIsSynchronized &&
+  /// !hasAccessToAllModels` → 0).
+  final bool hasAccessToAllModels;
+
+  /// The filter's `exclusive` field (`languageSelector.ts:19`). A matching
+  /// exclusive selector takes over the whole registry: every other matching
+  /// entry's score is zeroed and the exclusive entry is raised to 1000
+  /// (`languageFeatureRegistry.ts:191-203`).
+  final bool exclusive;
 
   /// The array elements for [LanguageSelector.any]; null for a single filter.
   final List<LanguageSelector>? selectors;
@@ -199,12 +289,58 @@ class LanguageSelector {
     return selectors.any((LanguageSelector selector) => selector.isBuiltin);
   }
 
-  /// Whether this selector applies to [id].
+  /// Effective exclusive flag, mirroring upstream `isExclusive`
+  /// (`languageFeatureRegistry.ts:19-27`): a single filter is exclusive when
+  /// its `exclusive` flag is set, and an array is exclusive when `every`
+  /// element is exclusive (an empty array is vacuously exclusive).
+  bool get isExclusive {
+    final List<LanguageSelector>? selectors = this.selectors;
+    if (selectors != null) {
+      return selectors.every(
+        (LanguageSelector selector) => selector.isExclusive,
+      );
+    }
+    return exclusive;
+  }
+
+  /// Whether this selector targets notebooks, mirroring upstream
+  /// `targetsNotebooks` (`languageSelector.ts:136-144`): an array is a
+  /// notebook target when `some` element is, and a single filter when its
+  /// `notebookType` is set.
+  bool get targetsNotebooks {
+    final List<LanguageSelector>? selectors = this.selectors;
+    if (selectors != null) {
+      return selectors.any(
+        (LanguageSelector selector) => selector.targetsNotebooks,
+      );
+    }
+    return notebookType != null;
+  }
+
+  /// The language ids this selector names, mirroring upstream
+  /// `selectLanguageIds` (`languageSelector.ts:146-159`): the string arm adds
+  /// the id, an array recurses into its elements, a filter adds its
+  /// `language` when non-null. Used for `LanguageFeatureRegistry
+  /// .registeredLanguageIds`.
+  void collectLanguageIds(Set<String> into) {
+    final List<LanguageSelector>? selectors = this.selectors;
+    if (selectors != null) {
+      for (final LanguageSelector selector in selectors) {
+        selector.collectLanguageIds(into);
+      }
+      return;
+    }
+    final String? language = languageId;
+    if (language != null) into.add(language);
+  }
+
+  /// Whether this selector applies to [id] (the legacy boolean API).
   ///
-  /// A single filter matches by exact language id or pattern; an array
-  /// selector matches when any element matches (`score(array)` is the maximum
-  /// of the individual scores, so it is positive iff some filter is positive);
-  /// an empty array matches nothing.
+  /// A single filter with a `languageId` matches by exact language id; a
+  /// pattern filter matches its regex against the id; an array selector
+  /// matches when any element matches. Note that the numeric [score] of a
+  /// filter that constrains `scheme`/`notebookType` can be 0 even when the id
+  /// matches; use [score] for candidate-aware selection.
   bool matches(String id) {
     final List<LanguageSelector>? selectors = this.selectors;
     if (selectors != null) {
@@ -213,6 +349,242 @@ class LanguageSelector {
     if (languageId != null) return languageId == id;
     return pattern?.hasMatch(id) ?? false;
   }
+
+  static String? _nonEmpty(String? value) =>
+      value == null || value.isEmpty ? null : value;
+
+  /// 1:1: upstream `score(selector, candidateUri, candidateLanguage,
+  /// candidateIsSynchronized, candidateNotebookUri, candidateNotebookType)`
+  /// (`languageSelector.ts:29-133`).
+  ///
+  /// * array → the maximum individual score, short-circuiting on 10, 0 when
+  ///   empty (`:31-43`);
+  /// * string filter: 0 when not synchronized, 5 for `'*'`, 10 when equal to
+  ///   the candidate language, else 0 (`:45-60`);
+  /// * filter: 0 when not synchronized and !hasAccessToAllModels (`:66-68`);
+  ///   a `notebookType` filter scores against [candidateNotebookUri] (`:72-74`);
+  ///   `scheme` equal → 10, `'*'` → 5, else 0 (`:78-86`); `language` equal /
+  ///   `'*'` → max(ret, 5) / else 0 (`:88-96`); `notebookType` equal / `'*'`
+  ///   when the candidate has a notebook type → max(ret, 5) / else 0
+  ///   (`:98-106`); `pattern` matching the candidate fs path → 10 / else 0
+  ///   (`:108-126`); return `ret` (0 when nothing matched).
+  ///
+  /// Dart differences (documented port deltas):
+  /// * [candidateUri] is a nullable [Uri] (null when the port has no URI for
+  ///   the document, e.g. a bare `Document`): a `scheme` filter or a `pattern`
+  ///   filter against a null URI scores 0, so only language/notebook-only
+  ///   filters can match (a host supplies the controller's `documentUri`);
+  /// * `pattern` is a [RegExp] matched against the fs path via
+  ///   `hasMatch(path)`, and an exact `path == pattern` string is represented
+  ///   by the caller as a regex that matches it;
+  /// * a `LanguageSelector.language('foo')` filter matches a string `'foo'`
+  ///   with the same 10 score, and a `LanguageSelector.pattern` without a
+  ///   `language` scores 10 when the regex matches the path (`:121-122`).
+  ///
+  /// Candidate inputs:
+  /// * [candidateLanguage]: the model's language id (upstream
+  ///   `candidateLanguage`);
+  /// * [candidateIsSynchronized]: upstream `shouldSynchronizeModel(model)`
+  ///   (`model.ts:1629-1633`); defaults to `true`;
+  /// * [candidateUri]: the model's URI (`model.uri` upstream);
+  /// * [candidateNotebookUri] / [candidateNotebookType]: the notebook info
+  ///   resolved by the registry's notebook resolver (`:100,:173`);
+  /// * [candidatePath]: the candidate URI's `fsPath` used for `pattern`
+  ///   matching; when null the path is derived from [candidateUri] (its path
+  ///   component without query/fragment).
+  int score({
+    required String candidateLanguage,
+    Uri? candidateUri,
+    bool candidateIsSynchronized = true,
+    Uri? candidateNotebookUri,
+    String? candidateNotebookType,
+    String? candidatePath,
+  }) {
+    final List<LanguageSelector>? selectors = this.selectors;
+    if (selectors != null) {
+      // array -> take max individual value (`languageSelector.ts:31-43`)
+      int ret = 0;
+      for (final LanguageSelector filter in selectors) {
+        final int value = filter.score(
+          candidateLanguage: candidateLanguage,
+          candidateUri: candidateUri,
+          candidateIsSynchronized: candidateIsSynchronized,
+          candidateNotebookUri: candidateNotebookUri,
+          candidateNotebookType: candidateNotebookType,
+          candidatePath: candidatePath,
+        );
+        if (value == 10) return value;
+        if (value > ret) ret = value;
+      }
+      return ret;
+    }
+
+    // Filter arm (the port's `languageId`-only/`pattern`-only constructors are
+    // the string/filter desugaring, `languageSelector.ts:51-53`). Upstream
+    // tests each field as truthy (`if (scheme)` etc., `languageSelector.ts:78,
+    // 88, 98, 108`), so an empty string is the same as absent: `{ language:
+    // 'farboo', scheme: '' }` scores 10 for a `git:` URI
+    // (`languageSelector.test.ts:42`).
+    final String? language = _nonEmpty(languageId);
+    final String? schemeFilter = _nonEmpty(scheme);
+    final String? notebookTypeFilter = _nonEmpty(notebookType);
+    final RegExp? patternFilter = pattern;
+
+    // A filter with no fields at all is `{}` upstream -> 0.
+    if (language == null &&
+        schemeFilter == null &&
+        notebookTypeFilter == null &&
+        patternFilter == null) {
+      return 0;
+    }
+
+    if (!candidateIsSynchronized && !hasAccessToAllModels) return 0;
+
+    Uri? uri = candidateUri;
+    // selector targets a notebook -> use the notebook uri instead of the
+    // "normal" document uri (`languageSelector.ts:70-74`).
+    if (notebookTypeFilter != null && candidateNotebookUri != null) {
+      uri = candidateNotebookUri;
+    }
+
+    int ret = 0;
+
+    if (schemeFilter != null) {
+      final String? candidateScheme = uri?.scheme;
+      if (candidateScheme == null) return 0;
+      if (schemeFilter == candidateScheme) {
+        ret = 10;
+      } else if (schemeFilter == '*') {
+        ret = 5;
+      } else {
+        return 0;
+      }
+    }
+
+    if (language != null) {
+      if (language == candidateLanguage) {
+        ret = 10;
+      } else if (language == '*') {
+        ret = ret > 5 ? ret : 5;
+      } else {
+        return 0;
+      }
+    }
+
+    if (notebookTypeFilter != null) {
+      if (candidateNotebookType != null &&
+          notebookTypeFilter == candidateNotebookType) {
+        ret = 10;
+      } else if (notebookTypeFilter == '*' && candidateNotebookType != null) {
+        ret = ret > 5 ? ret : 5;
+      } else {
+        return 0;
+      }
+    }
+
+    if (patternFilter != null) {
+      final String? path = candidatePath ?? _fsPathOf(uri);
+      if (path != null && patternFilter.hasMatch(path)) {
+        ret = 10;
+      } else {
+        return 0;
+      }
+    }
+
+    return ret;
+  }
+
+  /// The fs path used for `pattern` scoring when [score]'s `candidatePath` is
+  /// omitted: upstream `URI.fsPath` / `uriToFsPath` (`base/common/uri.ts:209,
+  /// 636-661`) for the port's [Uri]:
+  ///
+  /// * a `file` URI with an authority and a path longer than one character is
+  ///   a UNC path (`//host/share`);
+  /// * `/c:/...` loses its leading slash and lowercases the drive letter
+  ///   (`c:/...`, upstream `keepDriveLetterCasing === false`).
+  ///
+  /// Upstream replaces `/` with `\` on Windows; the port has no platform
+  /// separator dependency (matching the controller's `documentPath`
+  /// convention).
+  static String? _fsPathOf(Uri? uri) {
+    if (uri == null) return null;
+    final String path = uri.path;
+    final String authority = uri.host;
+    if (uri.scheme == 'file' && authority.isNotEmpty && path.length > 1) {
+      return '//$authority$path';
+    }
+    if (path.length >= 3 &&
+        path.codeUnitAt(0) == 0x2F &&
+        ((path.codeUnitAt(1) >= 0x41 && path.codeUnitAt(1) <= 0x5A) ||
+            (path.codeUnitAt(1) >= 0x61 && path.codeUnitAt(1) <= 0x7A)) &&
+        path.codeUnitAt(2) == 0x3A) {
+      return path.substring(1, 2).toLowerCase() + path.substring(2);
+    }
+    return path;
+  }
+}
+
+/// The scoring candidate for a selector: the port's counterpart of upstream
+/// `score(selector, candidateUri, candidateLanguage, candidateIsSynchronized,
+/// candidateNotebookUri, candidateNotebookType)`'s arguments
+/// (`languageSelector.ts:29`) and the registry's `MatchCandidate`
+/// (`languageFeatureRegistry.ts:38-54`).
+///
+/// A service that knows the model (its language id, the controller's
+/// `documentUri`, and optionally a notebook's URI/type) passes one of these to
+/// the registry's candidate-aware selection methods
+/// (`LanguageFeatureRegistry.providersForCandidate` and friends); the legacy
+/// `providersFor(languageId)` methods keep their language-id-only behaviour.
+class LanguageFeatureCandidate {
+  const LanguageFeatureCandidate({
+    required this.languageId,
+    this.uri,
+    this.isSynchronized = true,
+    this.notebookUri,
+    this.notebookType,
+    this.path,
+  });
+
+  /// `candidateLanguage` (`languageSelector.ts:29`): the model's language id.
+  final String languageId;
+
+  /// `candidateUri` (`languageSelector.ts:29`): the model's URI; null when the
+  /// port has no URI for the document (the selector's `scheme`/`pattern`
+  /// filters then score 0, and only language/notebook-only filters can match).
+  final Uri? uri;
+
+  /// `candidateIsSynchronized` (`languageSelector.ts:29`): upstream
+  /// `shouldSynchronizeModel(model)` (`model.ts:1629-1633`: `!model
+  /// .isTooLargeForSyncing() && !model.isForSimpleWidget`). Defaults to `true`.
+  final bool isSynchronized;
+
+  /// `candidateNotebookUri` (`languageSelector.ts:29`): the notebook's URI when
+  /// the model is a notebook cell.
+  final Uri? notebookUri;
+
+  /// `candidateNotebookType` (`languageSelector.ts:29`): the notebook's type
+  /// (for example `'jupyter'`).
+  final String? notebookType;
+
+  /// The candidate's fs path used for `pattern` scoring; when null the path is
+  /// derived from [uri] (see `LanguageSelector.score`).
+  final String? path;
+
+  /// The upstream `MatchCandidate` identity used by the registry's
+  /// `_lastCandidate` cache: the notebook type, language id, URI, notebook URI
+  /// (`languageFeatureRegistry.ts:47-53`). The port has no recursive flag on
+  /// its selection, so `recursive` is fixed at `false`.
+  bool sameAs(LanguageFeatureCandidate other) =>
+      notebookType == other.notebookType &&
+      languageId == other.languageId &&
+      uri?.toString() == other.uri?.toString() &&
+      notebookUri?.toString() == other.notebookUri?.toString() &&
+      path == other.path;
+
+  @override
+  String toString() =>
+      'LanguageFeatureCandidate(languageId: $languageId, uri: $uri, '
+      'isSynchronized: $isSynchronized, notebookType: $notebookType)';
 }
 
 class _RegisteredProvider<T> {
@@ -227,7 +599,13 @@ class _RegisteredProvider<T> {
 
   final LanguageSelector selector;
   final T provider;
+
+  /// The port's legacy explicit priority (`register(priority:)`), kept as the
+  /// upstream selector-score replacement for registrations that predate the
+  /// scoring model, and as an additive/override input to the candidate-aware
+  /// `_score` computation (see [LanguageFeatureRegistry._effectiveScore]).
   final int priority;
+
   final int order;
 
   /// Effective builtin flag: [LanguageSelector.isBuiltin] (some over the
@@ -255,6 +633,13 @@ class _RegisteredProvider<T> {
 /// (`LanguageFeatureRegistry._compareByScoreAndTime`,
 /// `languageFeatureRegistry.ts:210-232`).
 ///
+/// [score] is the upstream-faithful numeric selector score computed for a
+/// candidate (`LanguageSelector.score`, 10 / 5 / 0, or 1000 for a matching
+/// exclusive selector, `languageFeatureRegistry.ts:189-200`). It is null on
+/// the legacy language-id-only selection path (`priority` then serves as the
+/// score); the candidate-aware selection methods
+/// (`providersForCandidate`, `orderedEntriesForCandidate`, …) fill it.
+///
 /// Consumers that must merge two registries of different provider types into
 /// one upstream-ordered list (the document-symbol hierarchical and legacy
 /// registries, see `DocumentSymbolService.orderedOutlineProviders`) read these
@@ -266,6 +651,7 @@ class LanguageFeatureEntry<T> {
     required this.registrationOrder,
     this.isBuiltin = false,
     this.label,
+    this.score,
   });
 
   final T provider;
@@ -297,10 +683,119 @@ class LanguageFeatureEntry<T> {
   /// `mainThreadLanguageFeatures.ts:179-185` stores it on the registered
   /// provider). See `documentSymbolProviderLabel` for the resolution order.
   final String? label;
+
+  /// The upstream selector `_score` for the candidate this entry was selected
+  /// for (`LanguageSelector.score`, raised to 1000 when an exclusive selector
+  /// wins), or null on the legacy language-id-only path.
+  final int? score;
+}
+
+/// The notebook info of a candidate, upstream `NotebookInfo`
+/// (`languageFeatureRegistry.ts:29-32`): the notebook's URI and notebook type,
+/// returned by the `NotebookInfoResolver` (`:34-36`).
+class LanguageFeatureNotebookInfo {
+  const LanguageFeatureNotebookInfo({required this.uri, required this.type});
+
+  final Uri uri;
+  final String type;
+}
+
+/// Internal: a matching entry with the score used for ordering and the raw
+/// selector score (`LanguageSelector.score`).
+class _ScoredEntry<T> {
+  _ScoredEntry(this.entry, this.score, this.selectorScore);
+
+  final _RegisteredProvider<T> entry;
+
+  /// The ordering score (upstream `_score` after the port's priority
+  /// combination).
+  final int score;
+
+  /// The raw upstream selector score (`LanguageSelector.score`).
+  final int selectorScore;
+
+  T get provider => entry.provider;
+}
+
+/// Internal: a registration's raw score before the exclusive takeover filters
+/// the candidates.
+class _RawScore<T> {
+  _RawScore(this.entry, this.score, this.selectorScore)
+    : priority = entry.priority;
+
+  final _RegisteredProvider<T> entry;
+
+  /// Legacy registration priority (0 when not explicitly configured).
+  final int priority;
+
+  /// The effective ordering score (after the priority combination and the
+  /// exclusive takeover).
+  int score;
+
+  /// The raw upstream selector score (`LanguageSelector.score`); 0 when the
+  /// selector did not match the candidate.
+  final int selectorScore;
+
+  /// Whether the exclusive-selector takeover zeroed this entry's score.
+  bool zeroed = false;
 }
 
 /// A priority-ordered set of providers selected by language id.
+///
+/// Upstream `LanguageFeatureRegistry<T>` (`languageFeatureRegistry.ts:56-232`)
+/// computes every entry's `_score = score(selector, candidate…)` per query,
+/// applies the exclusive-selector takeover (`:191-203`) and sorts by
+/// `_compareByScoreAndTime` (`:210-232`: score desc, non-builtin before
+/// builtin, `_time` desc).
+///
+/// The port keeps the existing boolean/priority API (`register(priority:)`,
+/// `providersFor(languageId)`, `highestPriorityGroupFor(languageId)`,
+/// `topPriorityProvidersFor(languageId)`, `orderedEntriesFor(languageId)`,
+/// `hasProvidersFor(languageId)`) unchanged for every existing caller, and
+/// adds the upstream scoring path:
+///
+/// * [LanguageSelector.score] implements `score(...)` (10 / 5 / 0, `'*'`
+///   wildcards, `hasAccessToAllModels`, `notebookType`, `scheme`, `pattern`,
+///   array max);
+/// * [providersForCandidate] / [orderedEntriesForCandidate] /
+///   [highestPriorityGroupForCandidate] / [topPriorityProvidersForCandidate] /
+///   [hasProvidersForCandidate] select and order by that score (with exclusive
+///   takeover), using the same comparator;
+/// * [LanguageFeatureCandidate] is the scoring candidate (language id, URI,
+///   synchronized flag, notebook URI/type, path) — upstream's
+///   `score(selector, candidateUri, candidateLanguage, candidateIsSynchronized,
+///   candidateNotebookUri, candidateNotebookType)` arguments;
+/// * [notebookInfoResolver] is upstream's `NotebookInfoResolver`
+///   (`languageFeatureRegistry.ts:34-36,64`), and a candidate's
+///   `synchronized` flag mirrors `shouldSynchronizeModel(model)`
+///   (`model.ts:1629-1633`).
+///
+/// How the port's legacy registration `priority` combines with the computed
+/// selector score: when `priority` is `0` (the default, no explicit priority)
+/// the upstream selector score is the score; a positive explicit `priority`
+/// (the pre-scoring callers: LSP `100`, JSON mode, …) stays the score when the
+/// selector matched (`selectorScore > 0`) and 0 when it did not; a negative
+/// explicit priority (the port's "lowest / fallback last" convention for the
+/// default color and textual highlight providers) stays when matched and 0
+/// otherwise. See `_effectiveScore`.
+///
+/// On the legacy language-id-only API (`providersFor(languageId)` etc.) the
+/// score remains the registration `priority` and matching remains
+/// [LanguageSelector.matches]; the candidate-aware API is additive, so every
+/// existing caller and test keeps its behaviour.
 class LanguageFeatureRegistry<T> {
+  /// [notebookInfoResolver] is upstream's `NotebookInfoResolver`
+  /// (`languageFeatureRegistry.ts:34-36`): given the candidate/model URI it
+  /// returns the notebook's `(uri, type)` when the candidate is a notebook cell
+  /// (`languageFeatureRegistry.ts:100,173`). The port's resolver returns a
+  /// [LanguageFeatureNotebookInfo] (URI + type).
+  LanguageFeatureRegistry({this.notebookInfoResolver});
+
+  /// Upstream `LanguageFeatureRegistry._notebookInfoResolver`
+  /// (`languageFeatureRegistry.ts:34-36,64`): given a candidate URI, returns the
+  /// notebook's URI/type when the candidate is a notebook cell, else null.
+  final LanguageFeatureNotebookInfo? Function(Uri uri)? notebookInfoResolver;
+
   final List<_RegisteredProvider<T>> _entries = <_RegisteredProvider<T>>[];
   final List<void Function()> _changeListeners = <void Function()>[];
 
@@ -410,12 +905,12 @@ class LanguageFeatureRegistry<T> {
   /// orders members inside the bucket but does not split the group. Upstream's
   /// semantic-token driver only asks that group (`getSemanticTokens.ts:41-44`).
   List<T> highestPriorityGroupFor(String languageId) {
-    final List<_RegisteredProvider<T>> matched = _matchingSorted(languageId);
+    final List<_ScoredEntry<T>> matched = _matchingSorted(languageId);
     if (matched.isEmpty) return <T>[];
-    final int highest = matched.first.priority;
+    final int highest = matched.first.score;
     return <T>[
-      for (final _RegisteredProvider<T> entry in matched)
-        if (entry.priority == highest) entry.provider,
+      for (final _ScoredEntry<T> entry in matched)
+        if (entry.score == highest) entry.provider,
     ];
   }
 
@@ -426,13 +921,14 @@ class LanguageFeatureRegistry<T> {
   /// `LanguageFeatureRegistry.ordered(model)`.
   List<LanguageFeatureEntry<T>> orderedEntriesFor(String languageId) {
     return <LanguageFeatureEntry<T>>[
-      for (final _RegisteredProvider<T> entry in _matchingSorted(languageId))
+      for (final _ScoredEntry<T> entry in _matchingSorted(languageId))
         LanguageFeatureEntry<T>(
           provider: entry.provider,
-          priority: entry.priority,
-          registrationOrder: entry.order,
-          isBuiltin: entry.isBuiltin,
-          label: entry.label,
+          priority: entry.entry.priority,
+          registrationOrder: entry.entry.order,
+          isBuiltin: entry.entry.isBuiltin,
+          label: entry.entry.label,
+          score: entry.score,
         ),
     ];
   }
@@ -441,11 +937,11 @@ class LanguageFeatureRegistry<T> {
   /// `LanguageFeatureRegistry.ordered(model)` sorts higher scores first; for
   /// equal scores, non-builtin providers before builtin providers, then later
   /// registrations first via `_compareByScoreAndTime`
-  /// (`languageFeatureRegistry.ts:210-232`). The port's selector `score`
-  /// counterpart is the registration [priority].
+  /// (`languageFeatureRegistry.ts:210-232`). On this legacy language-id-only
+  /// path the selector score counterpart is the registration [priority].
   List<T> providersFor(String languageId) {
     return <T>[
-      for (final _RegisteredProvider<T> entry in _matchingSorted(languageId))
+      for (final _ScoredEntry<T> entry in _matchingSorted(languageId))
         entry.provider,
     ];
   }
@@ -462,6 +958,74 @@ class LanguageFeatureRegistry<T> {
   List<T> topPriorityProvidersFor(String languageId) =>
       highestPriorityGroupFor(languageId);
 
+  /// Candidate-aware counterpart of [providersFor]: computes each matching
+  /// registration's upstream selector score for [candidate] (`score(...)`,
+  /// `languageFeatureRegistry.ts:189`), applies the exclusive-selector takeover
+  /// when a matching exclusive selector scores > 0 (`:191-203`), and returns
+  /// the providers in `_compareByScoreAndTime` order
+  /// (`languageFeatureRegistry.ts:210-232`: score desc, non-builtin before
+  /// builtin, later registration first). Providers whose score is 0 are
+  /// filtered out (only `_score > 0` entries are returned, `:112-120,162-166`).
+  ///
+  /// This is the port counterpart of upstream `registry.ordered(model)` used
+  /// with a model URI/notebook candidate. The notebook info is resolved with
+  /// the registry's `notebookInfoResolver` when [candidate]'s
+  /// [LanguageFeatureCandidate.notebookType] is null, like upstream
+  /// `_updateScores` (`:171-179`).
+  List<T> providersForCandidate(LanguageFeatureCandidate candidate) {
+    return <T>[
+      for (final _ScoredEntry<T> entry in _matchingSortedForCandidate(
+        candidate,
+      ))
+        entry.provider,
+    ];
+  }
+
+  /// Candidate-aware counterpart of [orderedEntriesFor], exposing the computed
+  /// selector [LanguageFeatureEntry.score] for each matching provider.
+  List<LanguageFeatureEntry<T>> orderedEntriesForCandidate(
+    LanguageFeatureCandidate candidate,
+  ) {
+    return <LanguageFeatureEntry<T>>[
+      for (final _ScoredEntry<T> entry in _matchingSortedForCandidate(
+        candidate,
+      ))
+        LanguageFeatureEntry<T>(
+          provider: entry.provider,
+          priority: entry.entry.priority,
+          registrationOrder: entry.entry.order,
+          isBuiltin: entry.entry.isBuiltin,
+          label: entry.entry.label,
+          score: entry.score,
+        ),
+    ];
+  }
+
+  /// Candidate-aware counterpart of [highestPriorityGroupFor]: the providers
+  /// sharing the highest computed selector score for [candidate].
+  List<T> highestPriorityGroupForCandidate(LanguageFeatureCandidate candidate) {
+    final List<_ScoredEntry<T>> matched = _matchingSortedForCandidate(
+      candidate,
+    );
+    if (matched.isEmpty) return <T>[];
+    final int highest = matched.first.score;
+    return <T>[
+      for (final _ScoredEntry<T> entry in matched)
+        if (entry.score == highest) entry.provider,
+    ];
+  }
+
+  /// Candidate-aware counterpart of [topPriorityProvidersFor].
+  List<T> topPriorityProvidersForCandidate(
+    LanguageFeatureCandidate candidate,
+  ) => highestPriorityGroupForCandidate(candidate);
+
+  /// Candidate-aware counterpart of [hasProvidersFor]: whether any
+  /// registration scores > 0 for [candidate] (upstream `has(model)`,
+  /// `languageFeatureRegistry.ts:92-94`, and `hasForResource`, `:99-102`).
+  bool hasProvidersForCandidate(LanguageFeatureCandidate candidate) =>
+      _matchingSortedForCandidate(candidate).isNotEmpty;
+
   /// Matching entries in upstream order: `_compareByScoreAndTime`
   /// (`languageFeatureRegistry.ts:210-232`) sorts by `_score` descending, then
   /// de-prioritises builtin selectors (non-builtin before builtin), then
@@ -470,20 +1034,149 @@ class LanguageFeatureRegistry<T> {
   /// effective builtin flag ([LanguageSelector.isBuiltin], for an array the
   /// `some` over its filters, or `register(isBuiltin:)`). Matching accepts
   /// array selectors through [LanguageSelector.matches]'s `any`.
-  List<_RegisteredProvider<T>> _matchingSorted(String languageId) {
-    final List<_RegisteredProvider<T>> matched = <_RegisteredProvider<T>>[
+  ///
+  /// A registration whose selector matches only through a `scheme` /
+  /// `notebookType` / `pattern` constraint is matched by [LanguageSelector
+  /// .matches] (which only knows the language id) and ranked by [priority],
+  /// preserving every pre-scoring caller; the candidate-aware path uses
+  /// [LanguageSelector.score] instead. A registration whose selector is a
+  /// wildcard language `'*'` matches any language id and therefore participates
+  /// here too (upstream scores it 5; on this legacy path it keeps its
+  /// [priority]).
+  List<_ScoredEntry<T>> _matchingSorted(String languageId) {
+    final List<_ScoredEntry<T>> matched = <_ScoredEntry<T>>[
       for (final _RegisteredProvider<T> entry in _entries)
-        if (entry.selector.matches(languageId)) entry,
+        if (entry.selector.matches(languageId))
+          _ScoredEntry<T>(entry, entry.priority, entry.priority),
     ];
-    matched.sort((_RegisteredProvider<T> a, _RegisteredProvider<T> b) {
-      final int priority = b.priority.compareTo(a.priority);
-      if (priority != 0) return priority;
-      // De-prioritize built-in providers (`languageFeatureRegistry.ts:217-223`).
-      if (a.isBuiltin && !b.isBuiltin) return 1;
-      if (!a.isBuiltin && b.isBuiltin) return -1;
-      return b.order.compareTo(a.order);
-    });
+    matched.sort(_compareByScoreAndTime);
     return matched;
+  }
+
+  /// _compareByScoreAndTime (`languageFeatureRegistry.ts:210-232`): higher
+  /// score first, then non-builtin before builtin, then later `_time` first.
+  static int _compareByScoreAndTime<T>(_ScoredEntry<T> a, _ScoredEntry<T> b) {
+    final int score = b.score.compareTo(a.score);
+    if (score != 0) return score;
+    // De-prioritize built-in providers (`languageFeatureRegistry.ts:217-223`).
+    if (a.entry.isBuiltin && !b.entry.isBuiltin) return 1;
+    if (!a.entry.isBuiltin && b.entry.isBuiltin) return -1;
+    return b.entry.order.compareTo(a.entry.order);
+  }
+
+  /// Candidate-aware scoring path: upstream `_updateScores(model)`'s loop
+  /// (`languageFeatureRegistry.ts:188-207`) plus the `_score > 0` filter of
+  /// `all(model)` / `ordered(model)` (`:112-120,162-166`).
+  ///
+  /// Every entry gets `entry._score = score(selector, candidate…)`; a matching
+  /// exclusive selector (`isExclusive(selector) && _score > 0`) zeroes every
+  /// other entry and takes 1000 (`:191-203`). The port has no `recursive`
+  /// flag, so the exclusive-takeover runs on every candidate selection.
+  List<_ScoredEntry<T>> _matchingSortedForCandidate(
+    LanguageFeatureCandidate candidate,
+  ) {
+    final Uri? uri = candidate.uri;
+    // Upstream `_updateScores` resolves the notebook info from the candidate
+    // URI via the registry's `NotebookInfoResolver`
+    // (`languageFeatureRegistry.ts:173-179`). The port also lets the candidate
+    // carry notebook info directly (a service that knows it); it wins over the
+    // resolver.
+    final LanguageFeatureNotebookInfo? notebook = uri == null
+        ? null
+        : notebookInfoResolver?.call(uri);
+    final Uri? notebookUri = candidate.notebookUri ?? notebook?.uri;
+    final String? notebookType = candidate.notebookType ?? notebook?.type;
+    // Upstream replaces the candidate URI with the notebook URI when the
+    // selector targets a notebook (`languageSelector.ts:72-74`); the port
+    // models that per filter in `LanguageSelector.score` (via
+    // `candidateNotebookUri`), so both are passed through unchanged.
+
+    final List<_RawScore<T>> raw = <_RawScore<T>>[];
+    int exclusiveIndex = -1;
+    for (int i = 0; i < _entries.length; i++) {
+      final _RegisteredProvider<T> entry = _entries[i];
+      final int selectorScore = entry.selector.score(
+        candidateLanguage: candidate.languageId,
+        candidateUri: uri,
+        candidateIsSynchronized: candidate.isSynchronized,
+        candidateNotebookUri: notebookUri,
+        candidateNotebookType: notebookType,
+        candidatePath: candidate.path,
+      );
+      final int score = _effectiveScore(entry, selectorScore);
+      raw.add(_RawScore<T>(entry, score, selectorScore));
+      // Upstream `isExclusive(entry.selector) && entry._score > 0`
+      // (`languageFeatureRegistry.ts:191`): the first matching exclusive
+      // registration (in registration order, which is `_entries` order until
+      // the sort) takes the registry over.
+      if (entry.selector.isExclusive && score > 0 && exclusiveIndex < 0) {
+        exclusiveIndex = i;
+      }
+    }
+
+    if (exclusiveIndex >= 0) {
+      // `languageFeatureRegistry.ts:191-203`: one matching exclusive selector
+      // overwrites every other selector: all other scores become 0 and the
+      // exclusive entry takes 1000.
+      for (int i = 0; i < raw.length; i++) {
+        if (i == exclusiveIndex) {
+          raw[i].score = 1000;
+        } else {
+          raw[i].score = 0;
+          raw[i].zeroed = true;
+        }
+      }
+    }
+
+    // Upstream includes entries with `_score > 0` (`languageFeatureRegistry
+    // .ts:112-120,162-166`). The port's legacy negative priorities (the
+    // "fallback last" convention) are included when their selector matched and
+    // were not zeroed by the takeover, with the negative priority as ordering
+    // score, so the candidate-aware path preserves the default color /
+    // textual highlight providers.
+    final List<_ScoredEntry<T>> matched = <_ScoredEntry<T>>[
+      for (final _RawScore<T> r in raw)
+        if (r.score > 0 || (!r.zeroed && r.priority < 0 && r.selectorScore > 0))
+          _ScoredEntry<T>(r.entry, r.score, r.selectorScore),
+    ];
+    matched.sort(_compareByScoreAndTime);
+    return matched;
+  }
+
+  /// How the port combines its legacy registration [priority] with the
+  /// upstream selector score for a candidate:
+  ///
+  /// * when no legacy priority was supplied (`priority == 0`), the upstream
+  ///   selector [selectorScore] is the score (10 / 5 / 0, or 1000 after the
+  ///   exclusive takeover); this is the faithful upstream `_score`;
+  /// * when a positive legacy priority was supplied (`register(priority: n)`,
+  ///   `n > 0`, the pre-scoring callers such as the LSP binding's 100 and
+  ///   JSON's priority), the legacy priority stays the score (the port's
+  ///   design §4.4 "LSP 100, built-in 0" ordering) so existing registrations
+  ///   keep their relative order;
+  /// * a negative legacy priority (the port's "lowest, fallback last"
+  ///   convention for the default color/textual highlight providers) is kept
+  ///   when the selector matched (upstream score > 0), and 0 otherwise.
+  ///
+  /// This keeps `register(priority:)` as the documented override, while a
+  /// plain `register(selector: ...)` uses the upstream numeric selector score.
+  int _effectiveScore(_RegisteredProvider<T> entry, int selectorScore) {
+    if (entry.priority == 0) return selectorScore;
+    if (entry.priority > 0) return selectorScore > 0 ? entry.priority : 0;
+    return selectorScore > 0 ? entry.priority : 0;
+  }
+
+  /// The language ids named by every registered selector (upstream
+  /// `LanguageFeatureRegistry.registeredLanguageIds`,
+  /// `languageFeatureRegistry.ts:126-132`, via `selectLanguageIds`,
+  /// `languageSelector.ts:146-159`): a `'*'` selector contributes the literal
+  /// `'*'`, a scheme-only/pattern-only filter contributes nothing.
+  Set<String> get registeredLanguageIds {
+    final Set<String> result = <String>{};
+    for (final _RegisteredProvider<T> entry in _entries) {
+      entry.selector.collectLanguageIds(result);
+    }
+    return result;
   }
 
   bool hasProvidersFor(String languageId) =>

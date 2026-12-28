@@ -83,20 +83,31 @@
 // Escape. Reaching the final placeholder disposes the session; the widget
 // consumes the Tab that lands on `$0` and the next Tab indents.
 //
+// Selection-driven cancellation (wave166, upstream `SnippetController2`'s
+// `onDidChangeCursorSelection`/`onDidChangeModel`/flush listeners,
+// `snippetController2.ts:225-227,230-261`): the port's controller notifier
+// re-runs `_updateState` on every emitted selection/model/content change for
+// the session it owns (`MonacoEditorController._updateSnippetState`), and the
+// widget re-runs the same conditions for its completion session
+// (`SemiCodeEditor._updateWidgetSnippetState`) and the drop/paste session
+// (`DropIntoEditorController.handleControllerChange`). All three cancel on
+// the same conditions as `modeState` (no placeholder; final tab-stop group;
+// selections outside the placeholder groups — with `model.pushStackElement()`
+// before the cancel like `snippetController2.ts:249`).
+// The two sessions that record a start point (`MonacoEditorController`'s
+// `_snippetModelVersionId` and the drop/paste controller's) also cancel when
+// the model's alternative version id returns to the id recorded at
+// `insertSnippet`/drop-paste time (undo back to the "before" state,
+// `snippetController2.ts:236-240`). The widget completion session has no
+// version id (it is started by the suggest accept path, not through the
+// controller's `insertSnippet`). Edits applied while a snippet insertion is in
+// flight are not seen by the state update, like `_doInsert`'s
+// `_snippetListener.clear()` (`snippetController2.ts:140-142`); the state is
+// re-evaluated once after the insertion (`:223`). The port's controller always
+// wraps a `Document`, so upstream's `hasModel` guard (`:231-234`) is the
+// null-session check.
+//
 // Known gaps (they need editor/suggest/controller layers outside this file):
-//  * Cancellation is lazy, not selection-driven: upstream re-runs
-//    `_updateState` from `onDidChangeCursorSelection`
-//    (`snippetController2.ts:227`) and cancels immediately. Here
-//    [SnippetSession.modeState] is computed on demand; `SemiCodeEditor`
-//    prunes stale sessions on every KeyDownEvent before the snippet branch,
-//    and `MonacoEditorController` prunes a stale `_snippetSession` at the
-//    start of `_insertTab`/`_changeLineIndent` (`insertSnippet` also cancels
-//    a non-mode session before starting). A selection that leaves and
-//    re-enters a placeholder with no key/command in between can therefore
-//    still read `modeState.inSnippetMode == true`; upstream would have
-//    cancelled at the selection change. The `_modelVersionId`
-//    undo-to-before-to-the-insertion check (`snippetController2.ts:236-240`)
-//    and the `hasModel` guard are not ported.
 //  * The choice suggest widget is not ported: `_handleChoice` /
 //    `InSnippetChoice` only surface through [SnippetSession.modeState]'s
 //    `inSnippetChoice` flag, which no snippet choice completion provider
@@ -979,6 +990,7 @@ class SnippetSession {
   int _nestingLevel = 1;
   bool _started = false;
   bool _finished = false;
+  int _selectingPlaceholderDepth = 0;
 
   bool get isActive => _started && !_finished;
 
@@ -1652,25 +1664,35 @@ class SnippetSession {
   /// mode as soon as it arrives there (`snippetController2.ts:248-251`).
   bool next() {
     if (!isActive) return false;
-    _applyTransforms();
-    if (_active + 1 >= _orderedStops.length) {
-      finish();
-      return false;
+    _selectingPlaceholderDepth++;
+    try {
+      _applyTransforms();
+      if (_active + 1 >= _orderedStops.length) {
+        finish();
+        return false;
+      }
+      _active++;
+      _refreshStickiness();
+      _selectCurrent();
+      return true;
+    } finally {
+      _selectingPlaceholderDepth--;
     }
-    _active++;
-    _refreshStickiness();
-    _selectCurrent();
-    return true;
   }
 
   /// Moves back to the previous tab-stop group.
   bool previous() {
     if (!isActive || _active <= 0) return false;
-    _applyTransforms();
-    _active--;
-    _refreshStickiness();
-    _selectCurrent();
-    return true;
+    _selectingPlaceholderDepth++;
+    try {
+      _applyTransforms();
+      _active--;
+      _refreshStickiness();
+      _selectCurrent();
+      return true;
+    } finally {
+      _selectingPlaceholderDepth--;
+    }
   }
 
   /// Port of upstream `SnippetSession.merge` (`snippetSession.ts:728-765`) and
@@ -1721,6 +1743,27 @@ class SnippetSession {
     bool adjustWhitespace = true,
   }) {
     if (!isActive || controller.readOnly) return false;
+    _selectingPlaceholderDepth++;
+    try {
+      return _mergeBody(
+        template,
+        variables: variables,
+        resolver: resolver,
+        resolverFactory: resolverFactory,
+        adjustWhitespace: adjustWhitespace,
+      );
+    } finally {
+      _selectingPlaceholderDepth--;
+    }
+  }
+
+  bool _mergeBody(
+    String template, {
+    required Map<String, String> variables,
+    SnippetVariableResolver? resolver,
+    SnippetVariableResolverFactory? resolverFactory,
+    required bool adjustWhitespace,
+  }) {
     final int activeIndex = activeStopIndex;
     final List<_SnippetOccurrence> activeOccurrences =
         _groups[activeIndex] ?? const <_SnippetOccurrence>[];
@@ -2020,6 +2063,15 @@ class SnippetSession {
   /// option text). Returns false when the value is not one of the options.
   bool chooseOption(String value) {
     if (!isActive) return false;
+    _selectingPlaceholderDepth++;
+    try {
+      return _chooseOptionBody(value);
+    } finally {
+      _selectingPlaceholderDepth--;
+    }
+  }
+
+  bool _chooseOptionBody(String value) {
     final List<_SnippetOccurrence>? occurrences = _groups[activeStopIndex];
     if (occurrences == null || occurrences.isEmpty) return false;
     final _SnippetOccurrence occurrence = occurrences.first;
@@ -2154,8 +2206,27 @@ class SnippetSession {
           occurrence.range.end,
         ),
     ];
-    controller.setSelections(selections);
+    _selectingPlaceholderDepth++;
+    try {
+      controller.setSelections(selections);
+    } finally {
+      _selectingPlaceholderDepth--;
+    }
   }
+
+  /// Whether the session is currently moving the editor selection to a
+  /// placeholder group itself ([next], [previous], [merge], [chooseOption]).
+  ///
+  /// The controller's selection-change re-evaluation (port of upstream
+  /// `SnippetController2._updateState`, `snippetController2.ts:230-261`) and
+  /// the widget/drop holders skip [modeState]'s cancel conditions while this
+  /// is true: the port keeps `next()`'s contract that arriving at the final
+  /// group leaves it active (see the file header), and the controller's Tab
+  /// handler cancels that session itself (`_insertTab`/`_changeLineIndent`).
+  /// An external selection change (mouse, arrow key, command, programmatic
+  /// `setSelections`) runs the state update and cancels immediately, like
+  /// upstream `onDidChangeCursorSelection` (`snippetController2.ts:227`).
+  bool get isSelectingPlaceholder => _selectingPlaceholderDepth > 0;
 
   /// Builds occurrences for [stops] at [base] (absolute text offsets), wiring
   /// each occurrence's [SnippetTabStop.enclosingStops] to the occurrences

@@ -1544,6 +1544,12 @@ class DropIntoEditorController {
   _SelectorSession? _rememberedSelectorSession;
   final List<void Function()> _selectorListeners = <void Function()>[];
   SnippetSession? _snippetSession;
+  /// Port of upstream `SnippetController2._modelVersionId`
+  /// (`snippetController2.ts:72,154,236-240`) for the drop/paste session: the
+  /// model's alternative version id when the session started, used to cancel
+  /// on undo back to the "before" state. `-1` mirrors upstream's no-session
+  /// sentinel.
+  int _snippetModelVersionId = -1;
   final List<void Function()> _snippetSessionListeners =
       <void Function()>[];
 
@@ -1592,6 +1598,7 @@ class DropIntoEditorController {
 
   void _setSnippetSession(SnippetSession? session) {
     _snippetSession = session;
+    if (session == null) _snippetModelVersionId = -1;
     _notifySnippetSessionListeners();
   }
 
@@ -1604,9 +1611,41 @@ class DropIntoEditorController {
     final SnippetSession? session = _snippetSession;
     if (session == null) return false;
     _setSnippetSession(null);
+    _snippetModelVersionId = -1;
     final bool wasActive = session.isActive;
     session.dispose();
     return wasActive;
+  }
+
+  /// Port of upstream `SnippetController2._updateState` (`snippetController2.ts:230-261`)
+  /// for the drop/paste session: called when the editor's selection or model
+  /// changes. The session is cancelled when the model's alternative version id
+  /// returns to the id recorded at insertion (`:236-240`, undo back to the
+  /// "before" state), when the session has no placeholder (`:242-246`), or when
+  /// the final tab-stop group is active / the selections left the placeholder
+  /// groups (`:248-251`, after `pushStackElement()` `:249`).
+  void handleControllerChange(
+    MonacoEditorChange change,
+    Document document,
+  ) {
+    final SnippetSession? session = _snippetSession;
+    if (session == null) return;
+    if (session.isSelectingPlaceholder) return;
+    if (!change.model && !change.selection && !change.content) return;
+    if (_snippetModelVersionId >= 0 &&
+        _snippetModelVersionId == document.getAlternativeVersionId()) {
+      cancelActiveSnippetSession();
+      return;
+    }
+    if (!session.hasPlaceholder) {
+      cancelActiveSnippetSession();
+      return;
+    }
+    if (session.isAtLastPlaceholder ||
+        !session.isSelectionWithinPlaceholders()) {
+      document.pushStackElement();
+      cancelActiveSnippetSession();
+    }
   }
 
   /// Clears [activeSnippetSession] and disposes [session] when [session] is
@@ -1617,6 +1656,7 @@ class DropIntoEditorController {
   bool releaseSnippetSession(SnippetSession session) {
     if (!identical(_snippetSession, session)) return false;
     _setSnippetSession(null);
+    _snippetModelVersionId = -1;
     session.dispose();
     return true;
   }
@@ -2940,6 +2980,14 @@ class DropIntoEditorController {
     // session when a new snippet edit applies).
     _snippetSession?.dispose();
     _setSnippetSession(null);
+    _snippetModelVersionId = -1;
+    // Upstream `SnippetController2._doInsert` records the model's alternative
+    // version id before the insertion (`snippetController2.ts:153-155`) so an
+    // undo back to the "before" state cancels snippet mode
+    // (`_updateState`, `:236-240`). Recorded before the combined edit's
+    // edits run; a drop/paste edit is a sequence of editor text groups, and
+    // the first group's before-state is what undo returns to.
+    final int modelVersionBeforeEdit = document.getAlternativeVersionId();
     // Applying snippet edits (`EditorEditTask.apply` -> `SnippetController2.apply`,
     // `snippetController2.ts:148-160`) also cancels the editor controller's
     // session from an earlier `editor.action.insertSnippet`.
@@ -3021,6 +3069,9 @@ class DropIntoEditorController {
       // group; or the end of each inserted text without placeholders) and is
       // exposed to the host on the controller/result.
       _setSnippetSession(startedSession);
+      // The before-state version id the session compares against
+      // (`snippetController2.ts:153-155,236-240`).
+      _snippetModelVersionId = modelVersionBeforeEdit;
     } else if (insertEdits.isNotEmpty) {
       final List<MonacoTextEdit>? editorEdits = appliedEditorEdits;
       final List<({int start, int end})>? editorOffsets = appliedEditorOffsets;

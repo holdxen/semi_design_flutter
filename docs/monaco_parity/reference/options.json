@@ -175,7 +175,7 @@
         3,
         4
       ],
-      "note": "已接入五值枚举；typing（decreaseIndentPattern）/Enter/moveLines/AutoIndentOnPaste 均读 cursorConfiguration.autoIndent（wave134）。默认 advanced(3) 遵循 Monaco standalone `monaco-editor-core/esm/vs/editor/editor.api.js:14` 的 defaultValue 覆盖（VS Code desktop `editorOptions.ts:6272-6274` 为 full(4)）；捕获的 options.json 默认值同为 3，因此保持 advanced 以对齐所移植的 Monaco standalone API，不改默认。见 auto_indent_test.dart、auto_indent_cursor_configuration_test.dart。 wave158：`indentationRules` 四个 flags、`onEnterRules` 三个 flags 与 `autoClosingPairs.beforeText` flags 已由 language configuration 携带并消费（move_lines_indent/onEnter/reindent IndentRulesSupport）；`lineComment.noIndent` / `colorizedBracketPairs` / `__electricCharacterSupport` 仍未建模。",
+      "note": "已接入五值枚举；typing（decreaseIndentPattern）/Enter/moveLines/AutoIndentOnPaste 均读 cursorConfiguration.autoIndent（wave134）。默认 advanced(3) 遵循 Monaco standalone `monaco-editor-core/esm/vs/editor/editor.api.js:14` 的 defaultValue 覆盖（VS Code desktop `editorOptions.ts:6272-6274` 为 full(4)）；捕获的 options.json 默认值同为 3，因此保持 advanced 以对齐所移植的 Monaco standalone API，不改默认。见 auto_indent_test.dart、auto_indent_cursor_configuration_test.dart。 wave166：`autoIndent` 五级阶梯与 VS Code HEAD bfbf12b35b9 逐项核对（`moveLinesCommand.ts:368` 的 `shouldAutoIndent` 仅 full、`autoIndent.ts:82,227` 的 `getInheritIndentForLine`/`getGoodIndentForLine` 仅 full、`onEnter.ts:54,82,95` 的 `>= advanced`/`>= brackets` 阈值）；默认保持 advanced 的差异（VS Code desktop 为 full）已在 `MonacoAutoIndent` 注释与 `test/monaco/controller/move_lines_auto_indent_levels_test.dart` 记录。 wave158：`indentationRules` 四个 flags、`onEnterRules` 三个 flags 与 `autoClosingPairs.beforeText` flags 已由 language configuration 携带并消费（move_lines_indent/onEnter/reindent IndentRulesSupport）；`lineComment.noIndent` / `colorizedBracketPairs` / `__electricCharacterSupport` 仍未建模。",
       "coveredBy": "test/monaco/controller/auto_indent_test.dart（none/keep/brackets/full）+ test/monaco/controller/auto_indent_cursor_configuration_test.dart（缓存快照刷新/语言切换/消费者）+ test/monaco/controller/cursor_configuration_test.dart（快照默认）"
     },
     {
@@ -1167,9 +1167,9 @@
       "key": "renderLineHighlightOnlyWhenFocus",
       "type": "boolean",
       "default": false,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "wave166：typed 字段 `MonacoEditorOptions.renderLineHighlightOnlyWhenFocus`（默认 false；copyWith/optionValue/==/hashCode/toString 同步）。上游 `AbstractLineHighlightOverlay`（`currentLineHighlight.ts:41,68,116-123,184-198`）：`_shouldRenderInContent` = `(line|all) && selectionIsEmpty && (!onlyWhenFocus || focused)`，`_shouldRenderInMargin` = `(gutter|all) && (!onlyWhenFocus || focused)`；`onFocusChanged` 仅在 `onlyWhenFocus` 开启时记录 `_focused`（初始 false）。端口接线：`EditorCurrentLineLayer` 新增 `inactiveColor`（`EditorLayerColors.inactiveLineHighlight`，来自 `editor.inactiveLineHighlightBackground`，缺键/null 回退 `currentLine`，`editorColorRegistry.ts:15`）、`renderOnFocus` 接 `MonacoEditorView.renderLineHighlightOnlyWhenFocus`；`MonacoEditorView` 监听 focus node 变化重画图层栈（focus 变化即 `ViewFocusChangedEvent`，`viewModelImpl.ts:246-251`）；紧贴主题规则 `currentLineHighlight.ts:237-263`：focused 用 `editor.lineHighlightBackground`、unfocused 用 `editor.inactiveLineHighlightBackground`（默认同活动色），所以 onlyWhenFocus=false 失焦仍绘制。`SemiCodeEditor` 边栏（`EditorLineNumberGutter`/`EditorGutterPainter` 新增 `focused`/`inactiveLineHighlightColor`）：`showLineHighlight = (gutter|all) && (!onlyWhenFocus || _hadFocus)`，fill 随焦点取活动/非活动色。测试：`test/monaco/editor_view/render_line_highlight_focus_test.dart`。残余：UP 的 `editorLineHighlightBorder` 边框规则（`!lineHighlight || lineHighlight.isTransparent() || theme.defines(editorLineHighlightBorder)` → 2px 边框 / HC 1px）端口当前只要 `currentLineBorder` 非空就画 2px（端口既有行为，未按主题 defines 条件收窄）；HC 1px 变体未区分。",
+      "coveredBy": "test/monaco/editor_view/render_line_highlight_focus_test.dart（wave166：内容区/边栏高亮随焦点切换、inactiveLineHighlightBackground、renderLineHighlight 四模式矩阵）+ options_behavior_test.dart（renderLineHighlight）"
     },
     {
       "key": "renderValidationDecorations",

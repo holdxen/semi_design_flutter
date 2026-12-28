@@ -877,6 +877,10 @@ class SemiCodeTheme {
         // half opacity (`transparent(editorSelectionBackground, 0.5)`).
         inactiveSelection: selection.withValues(alpha: 0.5),
         currentLine: const Color(0x00000000),
+        // `editor.inactiveLineHighlightBackground` defaults to
+        // `editor.lineHighlightBackground` (`editorColorRegistry.ts:15`), so
+        // the hand-built palette follows `currentLine` (transparent).
+        inactiveLineHighlight: const Color(0x00000000),
         currentLineBorder: isDark
             ? const Color(0xFF282828)
             : const Color(0xFFEEEEEE),
@@ -933,6 +937,15 @@ class SemiCodeTheme {
             fromKey('editor.inactiveSelectionBackground') ??
             fb?.inactiveSelection,
         currentLine: fromKey('editor.lineHighlightBackground') ?? transparent,
+        // 1:1: `editor.inactiveLineHighlightBackground` — the unfocused
+        // current-line fill (`currentLineHighlight.ts:241-251`). The built-in
+        // tables carry the key with a null value (default = active colour:
+        // `editorColorRegistry.ts:15` registers it with `editorLineHighlight`),
+        // so an absent key falls through to the fallback palette and then to
+        // null, meaning "same as currentLine".
+        inactiveLineHighlight:
+            fromKey('editor.inactiveLineHighlightBackground') ??
+            fb?.inactiveLineHighlight,
         currentLineBorder:
             fromKey('editor.lineHighlightBorder') ?? fb?.currentLineBorder,
         indentGuide:
@@ -1034,6 +1047,7 @@ class SemiCodeTheme {
       selection: Color(0xFFADD6FF),
       inactiveSelection: Color(0xFFE5EBF1),
       currentLine: Color(0x00000000),
+      inactiveLineHighlight: Color(0x00000000),
       currentLineBorder: Color(0xFFEEEEEE),
       indentGuide: Color(0xFFD3D3D3),
       indentGuideActive: Color(0xFF939393),
@@ -1063,6 +1077,7 @@ class SemiCodeTheme {
       selection: Color(0xFF264F78),
       inactiveSelection: Color(0xFF3A3D41),
       currentLine: Color(0x00000000),
+      inactiveLineHighlight: Color(0x00000000),
       currentLineBorder: Color(0xFF282828),
       indentGuide: Color(0xFF404040),
       indentGuideActive: Color(0xFF707070),
@@ -1092,6 +1107,7 @@ class SemiCodeTheme {
       selection: Color(0xFFF3F518),
       inactiveSelection: Color(0xB3F3F518),
       currentLine: Color(0x00000000),
+      inactiveLineHighlight: Color(0x00000000),
       currentLineBorder: Color(0xFFF38518),
       indentGuide: Color(0xFFFFFFFF),
       indentGuideActive: Color(0xFFFFFFFF),
@@ -1116,6 +1132,7 @@ class SemiCodeTheme {
       selection: Color(0xFF0F4A85),
       inactiveSelection: Color(0x800F4A85),
       currentLine: Color(0x00000000),
+      inactiveLineHighlight: Color(0x00000000),
       currentLineBorder: Color(0xFF0F4A85),
       indentGuide: Color(0xFF292929),
       indentGuideActive: Color(0xFF292929),

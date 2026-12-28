@@ -216,10 +216,10 @@ void main() {
     int exceptions(Iterable<MonacoOptionSpec> specs) =>
         count(specs, MonacoOptionStatus.explicitException);
 
-    // 180 editor options: 84 implemented / 17 partial / 79 exceptions.
-    expect(implemented(monacoOptionSpecs), 84);
+    // 180 editor options: 85 implemented / 17 partial / 78 exceptions.
+    expect(implemented(monacoOptionSpecs), 85);
     expect(partial(monacoOptionSpecs), 17);
-    expect(exceptions(monacoOptionSpecs), 79);
+    expect(exceptions(monacoOptionSpecs), 78);
     // 7 model-level options: 4 implemented / 1 partial / 2 exceptions.
     expect(implemented(monacoModelOptionSpecs), 4);
     expect(partial(monacoModelOptionSpecs), 1);
@@ -240,9 +240,9 @@ void main() {
       ...monacoConfigOptionSpecs,
     ];
     expect(all, hasLength(190));
-    expect(implemented(all), 90);
+    expect(implemented(all), 91);
     expect(partial(all), 19);
-    expect(exceptions(all), 81);
+    expect(exceptions(all), 80);
   });
 
   test('every key has a status and matches the captured default', () {
@@ -280,6 +280,7 @@ void main() {
       'domReadOnly',
       'readOnlyMessage',
       'renderLineHighlight',
+      'renderLineHighlightOnlyWhenFocus',
       'renderFinalNewline',
       'wordWrap',
       'fontSize',

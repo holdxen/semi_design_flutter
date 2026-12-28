@@ -60,7 +60,21 @@ enum MonacoAutoClosingOvertype { auto, always, never }
 
 enum MonacoAutoSurround { languageDefined, quotes, brackets, never }
 
-/// Mirrors `editor.autoIndent`.
+/// Mirrors `editor.autoIndent` (`EditorAutoIndentStrategy` in
+/// `editorOptions.ts:42-48`: None 0, Keep 1, Brackets 2, Advanced 3, Full 4).
+///
+/// The numeric ladder is load-bearing: consumers compare
+/// `autoIndent.index >= MonacoAutoIndent.advanced.index` for onEnterRules and
+/// `>= brackets` for bracket rules (`onEnter.ts:54,82,95`), and `< full` for
+/// `getGoodIndentForLine` / `getInheritIndentForLine` (`autoIndent.ts:82,227`)
+/// and `MoveLinesCommand.shouldAutoIndent` (`moveLinesCommand.ts:368`).
+///
+/// Default: the port follows the captured Monaco standalone value
+/// (`docs/monaco_parity/reference/defaults.json` → 3, i.e. `advanced`),
+/// whereas VS Code desktop registers `autoIndent` with default `'full'`
+/// (`editorOptions.ts:6272-6274`, `EditorAutoIndentStrategy.Full`). This is a
+/// recorded difference (options_registry.dart `autoIndent` note); do not
+/// change the default without updating the reference snapshot tests.
 enum MonacoAutoIndent { none, keep, brackets, advanced, full }
 
 /// Mirrors `editor.renderWhitespace`.
@@ -1285,6 +1299,7 @@ class MonacoEditorOptions {
     bool? showCurrentLine,
     MonacoRenderLineHighlight renderLineHighlight =
         MonacoRenderLineHighlight.line,
+    this.renderLineHighlightOnlyWhenFocus = false,
     Object? renderFinalNewline = MonacoRenderFinalNewline.on,
     this.showScrollbars = true,
     this.bracketPairColorization = true,
@@ -1533,6 +1548,14 @@ class MonacoEditorOptions {
 
   /// `editor.renderLineHighlight` (four modes).
   final MonacoRenderLineHighlight renderLineHighlight;
+
+  /// `editor.renderLineHighlightOnlyWhenFocus` (default `false`):
+  /// `AbstractLineHighlightOverlay._renderLineHighlightOnlyWhenFocus`
+  /// (`currentLineHighlight.ts:41,68,116-123,184-198`): when true, the margin
+  /// and content current-line highlights are painted only while the editor
+  /// is focused (`_shouldRenderInMargin` / `_shouldRenderInContent` gate on
+  /// `!onlyWhenFocus || _focused`).
+  final bool renderLineHighlightOnlyWhenFocus;
 
   /// `editor.renderFinalNewline` (`'on' | 'off' | 'dimmed'`, default `'on'`):
   /// how the line-number gutter renders the final line when the file ends
@@ -1814,6 +1837,7 @@ class MonacoEditorOptions {
     MonacoHighlightActiveIndentation? highlightActiveIndentation,
     bool? showCurrentLine,
     MonacoRenderLineHighlight? renderLineHighlight,
+    bool? renderLineHighlightOnlyWhenFocus,
     Object? renderFinalNewline,
     bool? showScrollbars,
     bool? bracketPairColorization,
@@ -1939,6 +1963,9 @@ class MonacoEditorOptions {
               : (showCurrentLine
                     ? MonacoRenderLineHighlight.line
                     : MonacoRenderLineHighlight.none)),
+      renderLineHighlightOnlyWhenFocus:
+          renderLineHighlightOnlyWhenFocus ??
+          this.renderLineHighlightOnlyWhenFocus,
       renderFinalNewline: renderFinalNewline == null
           ? this.renderFinalNewline
           : MonacoRenderFinalNewline.fromValue(renderFinalNewline),
@@ -2117,6 +2144,8 @@ class MonacoEditorOptions {
         };
       case 'renderLineHighlight':
         return renderLineHighlight.name;
+      case 'renderLineHighlightOnlyWhenFocus':
+        return renderLineHighlightOnlyWhenFocus;
       case 'renderFinalNewline':
         return renderFinalNewline.key;
       case 'scrollbar':
@@ -2349,6 +2378,8 @@ class MonacoEditorOptions {
         other.highlightActiveBracketPair == highlightActiveBracketPair &&
         other.highlightActiveIndentation == highlightActiveIndentation &&
         other.renderLineHighlight == renderLineHighlight &&
+        other.renderLineHighlightOnlyWhenFocus ==
+            renderLineHighlightOnlyWhenFocus &&
         other.renderFinalNewline == renderFinalNewline &&
         other.showScrollbars == showScrollbars &&
         other.bracketPairColorization == bracketPairColorization &&
@@ -2433,6 +2464,7 @@ class MonacoEditorOptions {
     highlightActiveBracketPair,
     highlightActiveIndentation,
     showCurrentLine,
+    renderLineHighlightOnlyWhenFocus,
     renderFinalNewline,
     showScrollbars,
     bracketPairColorization,
@@ -2516,6 +2548,7 @@ class MonacoEditorOptions {
       'highlightActiveBracketPair: $highlightActiveBracketPair, '
       'highlightActiveIndentation: ${highlightActiveIndentation.name}, '
       'showCurrentLine: $showCurrentLine, '
+      'renderLineHighlightOnlyWhenFocus: $renderLineHighlightOnlyWhenFocus, '
       'renderFinalNewline: ${renderFinalNewline.key}, '
       'showScrollbars: $showScrollbars, '
       'bracketPairColorization: $bracketPairColorization, '

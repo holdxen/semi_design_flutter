@@ -181,6 +181,7 @@ class MonacoEditorView extends StatefulWidget {
     this.cursorBlinking = EditorCursorBlinking.blink,
     this.cursorWidth = 2,
     this.showCurrentLine = true,
+    this.renderLineHighlightOnlyWhenFocus = false,
     this.unfoldOnClickAfterEndOfLine = false,
     this.showIndentGuides = true,
     this.tabSize = 4,
@@ -301,6 +302,15 @@ class MonacoEditorView extends StatefulWidget {
 
   final bool showCurrentLine;
 
+  /// 1:1: `editor.renderLineHighlightOnlyWhenFocus` (default `false`).
+  ///
+  /// `AbstractLineHighlightOverlay._shouldRenderInContent`
+  /// (`currentLineHighlight.ts:191-198`): gated on `!onlyWhenFocus || _focused`.
+  /// When false (upstream default) an unfocused editor still paints the
+  /// current-line highlight, with `editor.inactiveLineHighlightBackground`
+  /// (`currentLineHighlight.ts:247-251`); when true the layer is skipped while
+  /// unfocused.
+  final bool renderLineHighlightOnlyWhenFocus;
   /// 1:1: `editor.unfoldOnClickAfterEndOfLine`.
   ///
   /// A left press in the empty content at or after the end of a **collapsed**
@@ -1361,6 +1371,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     TextDropRegistry.register(_dropSurface);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
     _scroll.addListener(_onScrollChanged);
+    // Upstream's focus change is a view event (`ViewFocusChangedEvent`,
+    // `viewModelImpl.ts:246-251`) that DynamicViewOverlay parts observe — the
+    // current-line highlight repaints with the active/inactive colour
+    // (`currentLineHighlight.ts:116-123,237-251`) and the caret hides on blur.
+    // The layer stack reads `context.focused` at build time, so a focus change
+    // must schedule a build.
+    _focus.addListener(_onFocusChangedForLayers);
     widget.document.addContentListener(_onDocumentContentChanged);
     widget.scrollbarHoverListenable?.addListener(
       _onScrollbarHoverListenableChanged,
@@ -1426,6 +1443,18 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       if (!_isDragging) _revealCaret();
     }
     setState(() {});
+  }
+
+  /// Repaints the layer stack when the focus node changes.
+  ///
+  /// `context.focused` is read while building the stack (`_focus.hasFocus`);
+  /// without a listener a focus change would only be picked up by the next
+  /// unrelated build. Upstream emits `ViewFocusChangedEvent` on every
+  /// `setHasFocus` (`viewModelImpl.ts:246-251`), and the current-line
+  /// highlight's `onFocusChanged` repaints when
+  /// `renderLineHighlightOnlyWhenFocus` is on (`currentLineHighlight.ts:116-123`).
+  void _onFocusChangedForLayers() {
+    if (mounted) setState(() {});
   }
 
   /// Scrolls the minimum amount needed to keep the active caret in view.
@@ -1559,6 +1588,14 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   @override
   void didUpdateWidget(MonacoEditorView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.focusNode, widget.focusNode)) {
+      // `_focus` resolves to the new node (or a lazily created owned one);
+      // move the layer-repaint listener with it.
+      (oldWidget.focusNode ?? _ownedFocus)?.removeListener(
+        _onFocusChangedForLayers,
+      );
+      _focus.addListener(_onFocusChangedForLayers);
+    }
     if (!identical(oldWidget.document, widget.document)) {
       oldWidget.document.removeContentListener(_onDocumentContentChanged);
       widget.document.addContentListener(_onDocumentContentChanged);
@@ -1660,6 +1697,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
   @override
   void dispose() {
+    (widget.focusNode ?? _ownedFocus)?.removeListener(_onFocusChangedForLayers);
     widget.document.removeContentListener(_onDocumentContentChanged);
     widget.scrollbarHoverListenable?.removeListener(
       _onScrollbarHoverListenableChanged,
@@ -3857,6 +3895,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           if (widget.showCurrentLine)
             EditorCurrentLineLayer(
               color: widget.colors.currentLine,
+              inactiveColor: widget.colors.inactiveLineHighlight,
+              renderOnFocus: widget.renderLineHighlightOnlyWhenFocus,
               borderColor: widget.colors.currentLineBorder,
             ),
           EditorSelectionsLayer(

@@ -112,6 +112,8 @@ class EditorLineNumberGutter extends StatelessWidget {
     this.activeLineNumberColor,
     this.relativeCurrentLineColor,
     this.showLineHighlight = false,
+    this.focused = true,
+    this.inactiveLineHighlightColor,
     this.lineNumbersMode = MonacoLineNumbers.on,
     this.renderFinalNewline = MonacoRenderFinalNewline.on,
     this.dimmedLineNumberColor,
@@ -163,6 +165,20 @@ class EditorLineNumberGutter extends StatelessWidget {
   /// color this is independent of the active-line class and follows
   /// `currentLineHighlight.ts:184-189` (`_shouldRenderInMargin`).
   final bool showLineHighlight;
+
+  /// 1:1: editor focus state for the margin highlight fill
+  /// (`currentLineHighlight.ts:237-251`): `.monaco-editor.focused
+  /// .margin-view-overlays .current-line-margin` uses
+  /// `editor.lineHighlightBackground`; the unfocused rule uses
+  /// `editor.inactiveLineHighlightBackground` (default = the active colour).
+  /// `showLineHighlight` is the caller-gated `_shouldRenderInMargin()`
+  /// (`currentLineHighlight.ts:184-189`), which already folds
+  /// `renderLineHighlightOnlyWhenFocus` into the decision.
+  final bool focused;
+
+  /// 1:1: `editor.inactiveLineHighlightBackground`; null falls back to
+  /// [EditorLayerColors.currentLine] (`editorColorRegistry.ts:15`).
+  final Color? inactiveLineHighlightColor;
 
   /// `editor.lineNumbers`; `relative`/`interval` need [cursorLine].
   final MonacoLineNumbers lineNumbersMode;
@@ -260,6 +276,8 @@ class EditorLineNumberGutter extends StatelessWidget {
                     relativeCurrentLineColor:
                         relativeCurrentLineColor ?? numberColor,
                     showLineHighlight: showLineHighlight,
+                    focused: focused,
+                    inactiveLineHighlightColor: inactiveLineHighlightColor,
                     lineNumbersMode: lineNumbersMode,
                     renderFinalNewline: renderFinalNewline,
                     dimmedLineNumberColor: dimmedLineNumberColor,
@@ -342,6 +360,8 @@ class EditorGutterPainter extends CustomPainter {
     required this.activeColor,
     this.relativeCurrentLineColor,
     this.showLineHighlight = false,
+    this.focused = true,
+    this.inactiveLineHighlightColor,
     this.lineNumbersMode = MonacoLineNumbers.on,
     this.renderFinalNewline = MonacoRenderFinalNewline.on,
     this.dimmedLineNumberColor,
@@ -377,6 +397,17 @@ class EditorGutterPainter extends CustomPainter {
   /// Color of the cursor line in `relative` mode; null uses [textStyle]'s.
   final Color? relativeCurrentLineColor;
   final bool showLineHighlight;
+
+  /// 1:1: editor focus state for the margin highlight fill
+  /// (`currentLineHighlight.ts:237-251`): focused uses [highlightColor]
+  /// (`editor.lineHighlightBackground`), unfocused uses
+  /// [inactiveLineHighlightColor] falling back to [highlightColor]
+  /// (`editor.inactiveLineHighlightBackground`, default = active).
+  final bool focused;
+
+  /// 1:1: `editor.inactiveLineHighlightBackground`; null falls back to
+  /// [highlightColor].
+  final Color? inactiveLineHighlightColor;
 
   /// `editor.lineNumbers`; governs which model lines paint a label.
   final MonacoLineNumbers lineNumbersMode;
@@ -561,8 +592,16 @@ class EditorGutterPainter extends CustomPainter {
 
   void _paintHighlight(Canvas canvas, Size size, double top, double height) {
     final Rect rect = Rect.fromLTWH(0, top, size.width, height);
-    if (highlightColor.a > 0) {
-      canvas.drawRect(rect, Paint()..color = highlightColor);
+    // 1:1: `currentLineHighlight.ts:237-251` — `.monaco-editor.focused
+    // .margin-view-overlays .current-line-margin { background-color:
+    // <editor.lineHighlightBackground> }`, `.monaco-editor
+    // .margin-view-overlays .current-line-margin { background-color:
+    // <editor.inactiveLineHighlightBackground> }` (default = the active one).
+    final Color fill = focused
+        ? highlightColor
+        : (inactiveLineHighlightColor ?? highlightColor);
+    if (fill.a > 0) {
+      canvas.drawRect(rect, Paint()..color = fill);
     }
     final Color? border = highlightBorder;
     if (border != null) {
@@ -586,6 +625,8 @@ class EditorGutterPainter extends CustomPainter {
       old.activeColor != activeColor ||
       old.relativeCurrentLineColor != relativeCurrentLineColor ||
       old.showLineHighlight != showLineHighlight ||
+      old.focused != focused ||
+      old.inactiveLineHighlightColor != inactiveLineHighlightColor ||
       old.lineNumbersMode != lineNumbersMode ||
       old.renderFinalNewline != renderFinalNewline ||
       old.dimmedLineNumberColor != dimmedLineNumberColor ||

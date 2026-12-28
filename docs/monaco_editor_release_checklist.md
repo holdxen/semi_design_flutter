@@ -1,11 +1,11 @@
 # Monaco 编辑器发布检查清单（M9 / 0.1.0；2026-12-16 快照 + 2026-12-27 当前计数）
 
-> **当前状态（2026-12-28，wave165 后；验证记录）**：`flutter test test/monaco` = **23357 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave165.log`）；options **190 spec = 90 implemented / 19 partial / 81 explicitException**（180 editor 84/17/79 + 7 model 4/1/2 + 2 standalone 1/1/0 + 1 config-schema 1/0/0）；独立审计 **86 条：29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE**（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry **36 verified / 42 partial / 0 open**（`gaps_report.py`）。
-> 下方“已验证/发布前”清单与 2026-12-16 的测试基线、analyze 计数为 **M9 发布候选快照（历史）**；本轮（wave165）复跑了 `test/monaco` 全量日志、`flutter analyze`（exit 0；0 errors；12 warnings / 271 infos，均为既有，非致命；wave165 无新增）、options/parity 报告、`test/monaco/parity` 12 与 gaps/漂移检查，以及 CSS 目录（7587；hover 918 / completion 5024）与 LSP 目录（312，wave162 无变更）；全仓 `flutter test`、`tool/monaco_ci.sh` 与 benchmark 未复跑。
+> **当前状态（2026-12-28，wave166 后；验证记录）**：`flutter test test/monaco` = **23448 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave166.log`）；options **190 spec = 91 implemented / 19 partial / 80 explicitException**（180 editor 85/17/78 + 7 model 4/1/2 + 2 standalone 1/1/0 + 1 config-schema 1/0/0）；独立审计 **86 条：29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE**（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry **36 verified / 42 partial / 0 open**（`gaps_report.py`）。
+> 下方“已验证/发布前”清单与 2026-12-16 的测试基线、analyze 计数为 **M9 发布候选快照（历史）**；本轮（wave166）复跑了 `test/monaco` 全量日志、`flutter analyze`（exit 0；0 errors；12 warnings / 271 infos，均为既有，非致命；wave166 无新增）、options/parity 报告、`test/monaco/parity` 12 与 gaps/漂移检查，以及 CSS 目录（7587；hover 918 / completion 5024）与 LSP 目录（312，wave162 无变更）；全仓 `flutter test`、`tool/monaco_ci.sh` 与 benchmark 未复跑。
 >
-> 更新：2026-12-16（M9 基线快照）；选项计数于 2026-12-25 按当前注册表同步（wave154 新增 config-schema `editor.stablePeek`）；2026-12-27–28（wave158–wave162）复核测试/分析/CSS/LSP/options/parity 计数。
+> 更新：2026-12-16（M9 基线快照）；选项计数于 2026-12-25 按当前注册表同步（wave154 新增 config-schema `editor.stablePeek`）；2026-12-27–28（wave158–wave166）复核测试/分析/CSS/LSP/options/parity 计数。
 > 测试基线（2026-12-16 快照）：`flutter test` 全仓 **4484 passed / 118 skipped / 0 failed**；`flutter test test/monaco` **1123 passed / 118 skipped**；`flutter analyze lib/src/monaco test/monaco` **0 errors / 0 warnings**（158 infos）。
-> 选项（当前，2026-12-27 复核）：180/180 key 默认值 0 diff（84 implemented / 17 partial / 79 explicit exceptions；另有 7 个模型/派生 spec：4 implemented / 1 partial / 2 explicit exceptions、2 个 standalone spec：1 implemented / 1 partial / 0 exceptions 与 1 个 config-schema spec：1 implemented / 0 partial / 0 exceptions，合计 190 spec：88 / 19 / 83，见 `docs/monaco_parity/options_matrix.md`）。
+> 选项（当前，2026-12-27 复核）：180/180 key 默认值 0 diff（85 implemented / 17 partial / 78 explicit exceptions；另有 7 个模型/派生 spec：4 implemented / 1 partial / 2 explicit exceptions、2 个 standalone spec：1 implemented / 1 partial / 0 exceptions 与 1 个 config-schema spec：1 implemented / 0 partial / 0 exceptions，合计 190 spec：91 / 19 / 80，见 `docs/monaco_parity/options_matrix.md`）。
 > Gaps（旧 78 条 registry）：36 verified / 42 partial / 0 in_progress / 0 open（`docs/monaco_parity/gaps.md` / `gaps_report.py`；2026-12-16 快照曾为 78 verified / 0 open）。
 > 上游漂移：`check_drift.py`（2026-12-27 复核）显示 VS Code `bfbf12b35b9` / monaco `85549d055d7` 与 manifest 一致。
 
@@ -30,7 +30,7 @@
 
 ## 已知例外（随发布说明保留）
 
-- 81 个选项为显式例外（存值/`extraOptions`；190 = 180 editor + 7 model + 2 standalone + 1 config-schema，见 `options_matrix.md`）。
+- 80 个选项为显式例外（存值/`extraOptions`；190 = 180 editor + 7 model + 2 standalone + 1 config-schema，见 `options_matrix.md`）。
 - 颜色取色器、CodeLens 按行 view zone、InlayHint 折行续行注入、可编辑 diff（组件已移除）、触摸长按/选区手柄、LSP adapter 未实现。
 - 默认键位仅核心子集，未与 379 条快照做全量 diff。
 - `createWebWorker` / `colorizeElement` 显式抛 `UnsupportedError`。
@@ -51,4 +51,4 @@ flutter test benchmark/monaco_interaction_benchmark_test.dart --reporter expande
 
 ## 结论
 
-**发布候选 0.1.0 的自动化门槛全部通过**（2026-12-16 M9 记录；2026-12-28 复核确认 `test/monaco` 23141/137（wave162 日志）、options 190=90/19/81、flutter analyze exit 0 与旧 gaps 36/42，其余门禁沿用 M9 记录）；真实设备矩阵与 IME 人工验证尚未执行，按计划 §8 列为发布前必须人工完成的例外项。是否在未完成真机签字前对外发布由发布负责人决定。
+**发布候选 0.1.0 的自动化门槛全部通过**（2026-12-16 M9 记录；2026-12-28 复核确认 `test/monaco` 23141/137（wave162 日志）、options 190=91/19/80、flutter analyze exit 0 与旧 gaps 36/42，其余门禁沿用 M9 记录）；真实设备矩阵与 IME 人工验证尚未执行，按计划 §8 列为发布前必须人工完成的例外项。是否在未完成真机签字前对外发布由发布负责人决定。

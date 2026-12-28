@@ -103,7 +103,7 @@
 | O2 | P1 | B | Editor 命令式 API 与细粒度事件缺失 | WP7 | open |  |  |
 | O3 | P1 | B | Model/URI API 不完整 | WP7 | open |  |  |
 | O4 | P1 | A | `controller.value =` 与上游 `setValue` 语义不同 | WP7 | open |  |  |
-| O5 | P1 | A | 大量 `implemented` 选项只是窄化实现/仅存值 | WP7 | verified | options_registry_test + options_matrix.md | 190 specs = 180 editor (82 implemented / 17 partial / 81 explicitException) + 7 model (4/1/2) + 2 standalone (1/1/0) + 1 config-schema (1/0/0) = 88 / 19 / 83; generator emits standalone and config-schema specs |
+| O5 | P1 | A | 大量 `implemented` 选项只是窄化实现/仅存值 | WP7 | verified | options_registry_test + options_matrix.md | 190 specs = 180 editor (85 implemented / 17 partial / 78 explicitException) + 7 model (4/1/2) + 2 standalone (1/1/0) + 1 config-schema (1/0/0) = 91 / 19 / 80; generator emits standalone and config-schema specs |
 | O6 | P2 | B | 语言注册 API 不完整 | WP7 | open |  |  |
 | O7 | P2 | A | 值域校验与参考元数据仍有错 | WP7 | open |  |  |
 | O8 | P2 | A | 运行时通过 controller 更新 options 的刷新路径不全 | WP7 | open |  |  |
