@@ -5,17 +5,26 @@
 // `bfbf12b35b9`):
 //
 //   * tokenize the current line, carrying the tokenizer state from line 1
-//     (`_getStateBeforeLine` / `_getTokensAtLine`), falling back to upstream's
-//     `nullTokenize` when the language has no registered tokenizer;
-//   * pick the token under the caret (`token1Index`: the last token whose
-//     `startIndex <= position.column - 1`, or no token on an empty token
-//     stream);
+//     (`_getStateBeforeLine` / `_getTokensAtLine`, `inspectTokens.ts:292-315`),
+//     falling back to upstream's `nullTokenize` when the language has no
+//     registered tokenizer;
+//   * pick the single token under the caret (`token1Index` / `token2Index`, the
+//     last token whose `startIndex <= position.column - 1`, or none when the
+//     tokenizer produced no token for the line; `inspectTokens.ts:182-197`);
 //   * render the token text for display: tab → `→` (U+2192), space → `·`
-//     (U+00B7), other code units verbatim (`renderTokenText`);
+//     (U+00B7), other code units verbatim (`renderTokenText`,
+//     `inspectTokens.ts:108-126`);
 //   * classify the token type (`Other`/`Comment`/`String`/`RegEx`) and format
 //     the font-style bitmask (`italic `, `bold `, `underline `,
 //     `strikethrough `, or `---`), matching `_tokenTypeToString` and
-//     `_fontStyleToString`.
+//     `_fontStyleToString` (`inspectTokens.ts:262-290`);
+//   * label the token type shown below the second separator: upstream prints
+//     its raw scope name, `tokens1[token1Index].type` (`inspectTokens.ts:240`).
+//
+// The widget shows only the token under the caret: the heading (rendered text
+// and its character count), the metadata table (language, token type, font
+// style, foreground, background), a separator and the token type again. There
+// is no whole-line list and no token range row (`inspectTokens.ts:206-241`).
 //
 // The Dart tokenization layer (`lib/src/monaco/language/tokenization`) carries
 // the token scope and postfix rather than Monaco's encoded metadata, so the
@@ -24,8 +33,8 @@
 // view from the TextMate `SyntaxSpan`s (or falls back to the editor theme's
 // default foreground/background when no highlighter is configured). This is
 // the one deliberate simplification versus upstream's encoded `tokens2`
-// attributes; the readable output (type, language, font style, colours, range,
-// rendered text) is preserved.
+// attributes; the readable output (rendered text, character count, language,
+// token type, font style, colours, scope name) is preserved.
 //
 // Pure Dart: no Flutter imports, so the selection/classification rules can be
 // unit-tested without a widget.
@@ -33,10 +42,9 @@
 import '../language/tokenization/line_limit.dart';
 import '../language/tokenization/null_tokenize.dart';
 import '../language/tokenization/tokenization_types.dart';
-import '../textbuffer/range.dart';
 
 /// The four `StandardTokenType` labels upstream renders
-/// (`_tokenTypeToString`).
+/// (`_tokenTypeToString`, `inspectTokens.ts:262-270`).
 abstract final class InspectTokenTypes {
   static const String other = 'Other';
   static const String comment = 'Comment';
@@ -47,8 +55,8 @@ abstract final class InspectTokenTypes {
   static const String unknown = '??';
 }
 
-/// One token of the inspected line, with the display values the inspector
-/// shows.
+/// The single token under the caret, with the display values the inspector
+/// shows (`InspectTokensWidget._compute`, `inspectTokens.ts:179-244`).
 class InspectTokenEntry {
   const InspectTokenEntry({
     required this.lineNumber,
@@ -59,9 +67,6 @@ class InspectTokenEntry {
     required this.tokenType,
     required this.scope,
     required this.languageId,
-    required this.startColumn,
-    required this.endColumn,
-    required this.isActive,
   });
 
   /// 1-based line number.
@@ -80,42 +85,32 @@ class InspectTokenEntry {
   /// `Other` / `Comment` / `String` / `RegEx`.
   final String tokenType;
 
-  /// Upstream token type / scope (`keyword.ts`, `string.key.json`, `` for
-  /// unscoped text).
+  /// Upstream token scope name printed below the metadata table
+  /// (`tokens1[token1Index].type`, `inspectTokens.ts:240`), e.g.
+  /// `keyword.ts`, `string.key.json`, or empty for unscoped text.
   final String scope;
 
   /// Language shown in the metadata table: the editor's language id for host
   /// tokens, or the embedded language postfix for embedded tokens.
   final String languageId;
 
-  /// 1-based inclusive start / exclusive end column. Upstream displays token
-  /// ranges as `startColumn..endColumn`; `endColumn - startColumn` is the
-  /// token length in UTF-16 code units.
-  final int startColumn;
-  final int endColumn;
-
-  /// Whether the caret currently sits in this token.
-  final bool isActive;
-
-  /// The token's range (endColumn is exclusive, matching Monaco token offsets
-  /// and `Range`).
-  Range get range => Range(lineNumber, startColumn, lineNumber, endColumn);
-
-  /// UTF-16 length of the token text.
+  /// UTF-16 length of the token text — the `tm-token-length` count
+  /// (`inspectTokens.ts:208`).
   int get length => text.length;
 
   @override
   String toString() =>
-      'InspectTokenEntry($lineNumber:$startColumn-$endColumn, '
+      'InspectTokenEntry($lineNumber:$startIndex-$endIndex, '
       '"$renderedText", $tokenType, $languageId)';
 }
 
-/// Result of inspecting the line that contains the caret.
+/// Result of inspecting the line that contains the caret: the token under the
+/// caret, or null when the tokenizer produced no token for the line.
 class InspectTokensLineResult {
   const InspectTokensLineResult({
     required this.lineNumber,
     required this.lineText,
-    required this.tokens,
+    required this.activeToken,
   });
 
   /// 1-based line number.
@@ -124,23 +119,9 @@ class InspectTokensLineResult {
   /// Raw line content without its terminator.
   final String lineText;
 
-  /// Every token of the line, in order.
-  final List<InspectTokenEntry> tokens;
-
-  /// Index into [tokens] of the token under the caret, or -1 when the
-  /// tokenizer produced no tokens for this line.
-  int get activeIndex {
-    for (int i = 0; i < tokens.length; i++) {
-      if (tokens[i].isActive) return i;
-    }
-    return -1;
-  }
-
-  /// The token under the caret, or null when there is none.
-  InspectTokenEntry? get activeToken {
-    final int index = activeIndex;
-    return index < 0 ? null : tokens[index];
-  }
+  /// The token under the caret, or null when there is none (upstream renders
+  /// `-?-` for every metadata value in that case, `inspectTokens.ts:212-234`).
+  final InspectTokenEntry? activeToken;
 
   /// Raw text of the token under the caret ('' when there is none).
   String get activeTokenText => activeToken?.text ?? '';
@@ -223,7 +204,8 @@ InspectTokenStyle resolveInspectTokenStyle({
   );
 }
 
-/// Upstream `renderTokenText`: tabs become `→`, spaces become `·`.
+/// Upstream `renderTokenText` (`inspectTokens.ts:108-126`): tabs become `→`,
+/// spaces become `·`.
 String renderInspectTokenText(String tokenText) {
   final StringBuffer result = StringBuffer();
   for (int i = 0; i < tokenText.length; i++) {
@@ -242,7 +224,8 @@ String renderInspectTokenText(String tokenText) {
   return result.toString();
 }
 
-/// Upstream `_tokenTypeToString` derived from a token scope.
+/// Upstream `_tokenTypeToString` derived from a token scope
+/// (`inspectTokens.ts:262-270`).
 ///
 /// Monaco's encoded metadata marks comments, strings and regular expressions
 /// with `StandardTokenType`; every other scope (keywords, numbers, delimiters,
@@ -260,9 +243,10 @@ String inspectTokenTypeForScope(String type, String scope) {
   return InspectTokenTypes.other;
 }
 
-/// Upstream `_fontStyleToString`: `FontStyle` bitmask (1 italic, 2 bold,
-/// 4 underline, 8 strikethrough) to the readable label. Returns `---` when no
-/// flag is set and keeps upstream's trailing space after each flag.
+/// Upstream `_fontStyleToString` (`inspectTokens.ts:272-290`): `FontStyle`
+/// bitmask (1 italic, 2 bold, 4 underline, 8 strikethrough) to the readable
+/// label. Returns `---` when no flag is set and keeps upstream's trailing space
+/// after each flag.
 String inspectFontStyleLabel(int fontStyle) {
   String result = '';
   if (fontStyle & 1 != 0) result += 'italic ';
@@ -298,12 +282,13 @@ String inspectTokenLanguage(
 }
 
 /// Tokenizes the line at [lineNumber] with [support], carrying state from
-/// line 1 (upstream `_getStateBeforeLine` + `_getTokensAtLine`).
+/// line 1 (upstream `_getStateBeforeLine` + `_getTokensAtLine`,
+/// `inspectTokens.ts:292-315`).
 ///
 /// When [support] is null (the language has no registered tokenizer), the
 /// upstream `nullTokenize` fallback runs:
 /// `_tokenizationSupport = getSafeTokenizationSupport(languageIdCodec,
-/// languageId)` (`inspectTokens.ts`), whose tokenizer is
+/// languageId)` (`inspectTokens.ts:128-139,164`), whose tokenizer is
 /// `nullTokenize(languageId, state)`. It emits one unscoped `Other` token
 /// covering the whole line, even when the line is empty (offset 0, length 0).
 ///
@@ -351,11 +336,20 @@ List<TokenizedToken> inspectTokensForLine({
   ).tokens;
 }
 
-/// Builds the inspector data for one line.
+/// Builds the inspector data for one line: the single token under the caret.
 ///
 /// [column] is the caret's 1-based active column (`editor.getPosition()`).
 /// The active token is the last one whose `startIndex <= column - 1`, exactly
-/// like upstream `InspectTokensWidget._compute`.
+/// like upstream `InspectTokensWidget._compute` (`inspectTokens.ts:182-197`).
+/// The token text ends at the next token's start or the end of the line
+/// (`tokenText = lineContent.substring(tokenStartIndex, tokenEndIndex)`,
+/// `inspectTokens.ts:199-205`), and its rendered form, character count,
+/// language, token type and scope name are exposed on the result's
+/// [InspectTokensLineResult.activeToken].
+///
+/// With no token under the caret (an empty token stream, or a caret before the
+/// first token), the result's active token is null and the view shows `-?-` for
+/// every metadata value, like upstream.
 InspectTokensLineResult inspectTokensOnLine({
   required int lineNumber,
   required String lineText,
@@ -365,36 +359,33 @@ InspectTokensLineResult inspectTokensOnLine({
   String tokenPostfix = '',
 }) {
   final int activeIndex = _activeTokenIndex(tokens, column);
-  final List<InspectTokenEntry> entries = <InspectTokenEntry>[];
-  for (int i = 0; i < tokens.length; i++) {
-    final TokenizedToken token = tokens[i];
+  InspectTokenEntry? active;
+  if (activeIndex >= 0) {
+    final TokenizedToken token = tokens[activeIndex];
     final int startIndex = token.startIndex.clamp(0, lineText.length);
-    final int endIndex = token.endIndex.clamp(startIndex, lineText.length);
+    final int endIndex = activeIndex + 1 < tokens.length
+        ? tokens[activeIndex + 1].startIndex.clamp(startIndex, lineText.length)
+        : lineText.length;
     final String text = lineText.substring(startIndex, endIndex);
-    entries.add(
-      InspectTokenEntry(
-        lineNumber: lineNumber,
-        startIndex: startIndex,
-        endIndex: endIndex,
-        text: text,
-        renderedText: renderInspectTokenText(text),
-        tokenType: inspectTokenTypeForScope(token.type, token.scope),
-        scope: token.scope,
-        languageId: inspectTokenLanguage(
-          token,
-          languageId: languageId,
-          tokenPostfix: tokenPostfix,
-        ),
-        startColumn: startIndex + 1,
-        endColumn: endIndex + 1,
-        isActive: i == activeIndex,
+    active = InspectTokenEntry(
+      lineNumber: lineNumber,
+      startIndex: startIndex,
+      endIndex: endIndex,
+      text: text,
+      renderedText: renderInspectTokenText(text),
+      tokenType: inspectTokenTypeForScope(token.type, token.scope),
+      scope: token.scope,
+      languageId: inspectTokenLanguage(
+        token,
+        languageId: languageId,
+        tokenPostfix: tokenPostfix,
       ),
     );
   }
   return InspectTokensLineResult(
     lineNumber: lineNumber,
     lineText: lineText,
-    tokens: entries,
+    activeToken: active,
   );
 }
 

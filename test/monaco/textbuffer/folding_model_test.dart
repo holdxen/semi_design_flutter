@@ -13,8 +13,14 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/model_types.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
 /// Applies a single edit, the way an editor would.
-void _edit(Document doc, int startLine, int startColumn, int endLine,
-    int endColumn, String text) {
+void _edit(
+  Document doc,
+  int startLine,
+  int startColumn,
+  int endLine,
+  int endColumn,
+  String text,
+) {
   doc.applyEdits(<ValidAnnotatedEditOperation>[
     ValidAnnotatedEditOperation(
       null,
@@ -52,7 +58,10 @@ void main() {
         FoldingRegion(startLine: 3, endLine: 5),
         FoldingRegion(startLine: 1, endLine: 2),
       ]);
-      expect(folds.regions().map((FoldingRegion r) => r.startLine), <int>[1, 3]);
+      expect(folds.regions().map((FoldingRegion r) => r.startLine), <int>[
+        1,
+        3,
+      ]);
     });
 
     test('single-line regions are dropped', () {
@@ -60,20 +69,28 @@ void main() {
         FoldingRegion(startLine: 2, endLine: 2),
         FoldingRegion(startLine: 1, endLine: 3),
       ]);
-      expect(folds.regions(), hasLength(1),
-          reason: 'a one-line "fold" hides nothing');
+      expect(
+        folds.regions(),
+        hasLength(1),
+        reason: 'a one-line "fold" hides nothing',
+      );
       expect(folds.regions().single.startLine, 1);
     });
 
-    test('a region past the end is clamped', () {
-      // A provider can be stale by one edit; clamping keeps the decoration legal rather
-      // than throwing inside `Range`.
+    test('a region past the end is dropped', () {
+      // Upstream `FoldingModel.update` passes the model line count to
+      // `FoldingRegions.sanitizeAndMerge` (`foldingModel.ts:132-136`) and the
+      // merge discards `endLineNumber > maxLineNumber` (`foldingRanges.ts:375-379`)
+      // instead of shortening it. A stale provider range must not hide real lines
+      // under a shorter fold.
       folds.setRegions(const <FoldingRegion>[
         FoldingRegion(startLine: 2, endLine: 99),
       ]);
-      expect(folds.regions().single.endLine, 5,
-          reason: 'the fold must stop at the last real line');
-      expect(folds.regions().single.startLine, 2);
+      expect(
+        folds.regions(),
+        isEmpty,
+        reason: 'the stale range is dropped, not clamped to the last line',
+      );
     });
   });
 
@@ -100,8 +117,11 @@ void main() {
       expect(doc.getLineCount(), 6);
 
       final FoldingRegion region = folds.regions().single;
-      expect(region.startLine, 3,
-          reason: 'the fold must follow its text, not stay at line 2');
+      expect(
+        region.startLine,
+        3,
+        reason: 'the fold must follow its text, not stay at line 2',
+      );
       expect(region.endLine, 5);
     });
 
@@ -111,8 +131,11 @@ void main() {
 
       final FoldingRegion region = folds.regions().single;
       expect(region.startLine, 2);
-      expect(region.endLine, 5,
-          reason: 'a line added inside the region belongs to it');
+      expect(
+        region.endLine,
+        5,
+        reason: 'a line added inside the region belongs to it',
+      );
     });
 
     test('inserting a line below leaves the fold alone', () {
@@ -127,8 +150,11 @@ void main() {
       expect(folds.isCollapsed(2), isTrue);
 
       _edit(doc, 3, 1, 3, 2, 'X');
-      expect(folds.collapsedRegions(), hasLength(1),
-          reason: 'typing inside a collapsed fold must not expand it');
+      expect(
+        folds.collapsedRegions(),
+        hasLength(1),
+        reason: 'typing inside a collapsed fold must not expand it',
+      );
     });
 
     test('the fold survives a re-declaration from a provider', () {
@@ -138,8 +164,11 @@ void main() {
       final List<FoldingRegion> current = folds.regions();
       folds.setRegions(current);
 
-      expect(folds.collapsedRegions(), hasLength(1),
-          reason: 're-declaring a region must not forget that it was collapsed');
+      expect(
+        folds.collapsedRegions(),
+        hasLength(1),
+        reason: 're-declaring a region must not forget that it was collapsed',
+      );
     });
   });
 
@@ -200,10 +229,16 @@ void main() {
       _edit(doc, 1, 1, 1, 1, 'header\n');
 
       final List<FoldingRegion> collapsed = folds.collapsedRegions();
-      expect(collapsed, hasLength(1),
-          reason: 'the flag is keyed by decoration id, which survives the move');
-      expect(collapsed.single.startLine, 2,
-          reason: 'the collapsed region followed the text to line 2');
+      expect(
+        collapsed,
+        hasLength(1),
+        reason: 'the flag is keyed by decoration id, which survives the move',
+      );
+      expect(
+        collapsed.single.startLine,
+        2,
+        reason: 'the collapsed region followed the text to line 2',
+      );
     });
   });
 

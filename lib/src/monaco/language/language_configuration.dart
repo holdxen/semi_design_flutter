@@ -21,10 +21,46 @@ class BlockCommentConfig {
   final String end;
 }
 
+/// Upstream `CommentRule`
+/// (`common/languages/languageConfiguration.ts:26-40`, VS Code 1.148.0).
+///
+/// Upstream `lineComment` is `string | LineCommentConfig | null`, where
+/// `LineCommentConfig` is `{ comment: string; noIndent?: boolean }`
+/// (`languageConfiguration.ts:14-24`). The port keeps the token in the plain
+/// [lineComment] string and carries the optional `noIndent` flag next to it
+/// as [lineCommentNoIndent] (default `false`, upstream "Defaults to false"),
+/// so every existing `CommentRule(lineComment: ...)` call site stays a const
+/// string-form declaration. The JSON object form `{comment, noIndent}` is
+/// parsed into these two fields by
+/// `MonacoLanguageConfiguration.fromJson` (`standalone/monaco.dart`).
+///
+/// Upstream's registry flattens both forms into `ICommentsConfiguration`
+/// (`languageConfigurationRegistry.ts:28-33`):
+/// `lineCommentToken` / `lineCommentNoIndent`
+/// (`_handleComments`, `languageConfigurationRegistry.ts:452-478`).
+/// Consumers in the port: `LineCommentCommand._analyzeLines`
+/// (`contrib/comment/browser/lineCommentCommand.ts:115-190`) reads
+/// [lineCommentNoIndent] to place the token in the first column; snippet
+/// `LINE_COMMENT` (`snippetVariables.ts:261`) and section headers only read
+/// the token.
 class CommentRule {
-  const CommentRule({this.lineComment, this.blockComment});
+  const CommentRule({
+    this.lineComment,
+    this.lineCommentNoIndent = false,
+    this.blockComment,
+  });
 
+  /// Upstream `ICommentsConfiguration.lineCommentToken` (the string form, or
+  /// `LineCommentConfig.comment` in the object form).
   final String? lineComment;
+
+  /// Upstream `ICommentsConfiguration.lineCommentNoIndent`:
+  /// `LineCommentConfig.noIndent ?? false` — "Whether the comment token should
+  /// not be indented and placed at the first column" (`languageConfiguration.ts:20-24`).
+  /// Only meaningful when [lineComment] is non-null; the string form has no
+  /// `noIndent` and keeps the default `false`.
+  final bool lineCommentNoIndent;
+
   final BlockCommentConfig? blockComment;
 }
 
@@ -563,9 +599,10 @@ class LanguageConfigurationRegistry {
 /// each later defined field replaces the earlier one; `null` means "not
 /// declared" and keeps the earlier value. Each field is replaced as a whole
 /// (upstream `entry.comments || result.comments`): a higher-priority
-/// [CommentRule] does not merge its `lineComment` with a lower-priority
-/// `blockComment`. Lists compare by presence, not length: an explicit `[]`
-/// overrides a lower list because `[]` is truthy upstream.
+/// [CommentRule] does not merge its `lineComment` (or its
+/// `lineCommentNoIndent`) with a lower-priority `blockComment`. Lists compare
+/// by presence, not length: an explicit `[]` overrides a lower list because
+/// `[]` is truthy upstream.
 LanguageConfiguration _combineLanguageConfigurations(
     List<LanguageConfiguration> configurations) {
   CommentRule? comments;

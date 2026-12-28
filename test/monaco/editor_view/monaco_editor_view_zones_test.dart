@@ -494,7 +494,12 @@ void main() {
       await tester.pump();
       // The viewport reports the zone width through `onContentWidthMeasured`;
       // the view also folds `layout.minZoneWidth` into the extent directly.
-      expect(scroll.contentWidth, 500);
+      // `showScrollbars: false` only hides the overlay bars: upstream
+      // `ViewLayout._computeContentWidth` (`viewLayout.ts:332`) still reserves
+      // `layoutInfo.verticalScrollbarWidth` = `scrollbar.verticalScrollbarSize`
+      // (14, `editorOptions.ts:3042`), so the extent is the zone min width plus
+      // the reservation.
+      expect(scroll.contentWidth, 500 + 14);
       expect(_layoutOf(tester).minZoneWidth, 500);
     });
 

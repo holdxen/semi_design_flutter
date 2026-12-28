@@ -18,7 +18,6 @@ import 'package:semi_design_flutter/src/monaco/languages/json_tokenizer.dart';
 import 'package:semi_design_flutter/src/monaco/languages/plaintext_tokenizer.dart';
 import 'package:semi_design_flutter/src/monaco/languages/script_tokenizer.dart'
     show TypeScriptTokenizer;
-import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
 List<TokenizedToken> _tokens() => const <TokenizedToken>[
   TokenizedToken(startIndex: 0, endIndex: 2, type: 'text'),
@@ -152,46 +151,50 @@ void main() {
     });
   });
 
-  group('tokens under the caret', () {
-    test(
-      'picks the last token whose start is at or before the caret offset',
-      () {
-        const String line = '  "hi"  // c';
-        // 0-2 text, 2-6 string, 6-8 text, 8-12 comment.
-        expect(_inspect(line, 1).activeIndex, 0);
-        expect(_inspect(line, 2).activeIndex, 0);
-        expect(_inspect(line, 3).activeIndex, 1);
-        expect(_inspect(line, 5).activeIndex, 1);
-        expect(_inspect(line, 7).activeIndex, 2);
-        expect(_inspect(line, 9).activeIndex, 3);
-        // Caret at the trailing edge of the line (max column 13): last token.
-        expect(_inspect(line, 13).activeIndex, 3);
-      },
-    );
+  group('token under the caret', () {
+    test('picks the last token whose start is at or before the caret offset '
+        '(inspectTokens.ts:182-197)', () {
+      const String line = '  "hi"  // c';
+      // 0-2 text, 2-6 string, 6-8 text, 8-12 comment.
+      expect(_inspect(line, 1).activeToken!.scope, '');
+      expect(_inspect(line, 2).activeToken!.scope, '');
+      expect(_inspect(line, 3).activeToken!.scope, 'string.ts');
+      expect(_inspect(line, 5).activeToken!.scope, 'string.ts');
+      expect(_inspect(line, 7).activeToken!.scope, '');
+      expect(_inspect(line, 9).activeToken!.scope, 'comment.line.ts');
+      // Caret at the trailing edge of the line (max column 13): last token.
+      expect(_inspect(line, 13).activeToken!.scope, 'comment.line.ts');
+      // A column before the first token selects nothing (upstream's
+      // `token1Index = 0` initialiser finds no match).
+      expect(_inspect(line, 0).activeToken, isNull);
+    });
 
-    test('builds columns, ranges and rendered text', () {
+    test('shows only the token under the caret with its display values', () {
       final InspectTokensLineResult result = _inspect('  "hi"  // c', 4);
-      expect(result.tokens, hasLength(4));
       final InspectTokenEntry active = result.activeToken!;
+      expect(active.lineNumber, 1);
+      expect(active.startIndex, 2);
+      expect(active.endIndex, 6);
       expect(active.text, '"hi"');
       expect(active.renderedText, '"hi"');
-      expect(active.startColumn, 3);
-      expect(active.endColumn, 7);
-      expect(active.range, Range(1, 3, 1, 7));
+      expect(active.length, 4);
       expect(active.tokenType, 'String');
       expect(active.languageId, 'typescript');
       expect(active.scope, 'string.ts');
       expect(result.activeTokenText, '"hi"');
-
-      // Whitespace tokens visualise spaces.
-      expect(result.tokens[0].renderedText, '··');
-      expect(result.tokens[2].renderedText, '··');
-      expect(result.tokens[2].tokenType, 'Other');
-      expect(result.tokens[3].tokenType, 'Comment');
-      expect(result.tokens[3].scope, 'comment.line.ts');
+      // The whitespace token under a leading caret visualises spaces.
+      final InspectTokenEntry leading = _inspect(
+        '  "hi"  // c',
+        1,
+      ).activeToken!;
+      expect(leading.renderedText, '··');
+      expect(leading.tokenType, 'Other');
+      // The token text runs to the next token's start (`inspectTokens.ts:203`).
+      expect(leading.startIndex, 0);
+      expect(leading.endIndex, 2);
     });
 
-    test('no tokens means no active token', () {
+    test('no tokens means no active token (metadata renders -?-)', () {
       final InspectTokensLineResult result = inspectTokensOnLine(
         lineNumber: 1,
         lineText: 'abc',
@@ -199,10 +202,9 @@ void main() {
         tokens: const <TokenizedToken>[],
         languageId: 'plaintext',
       );
-      expect(result.tokens, isEmpty);
-      expect(result.activeIndex, -1);
       expect(result.activeToken, isNull);
       expect(result.activeTokenText, '');
+      expect(result.lineText, 'abc');
     });
 
     test('a zero-length fallback token is still selectable', () {
@@ -215,28 +217,44 @@ void main() {
         ],
         languageId: 'dart',
       );
-      expect(result.tokens, hasLength(1));
-      expect(result.activeIndex, 0);
       expect(result.activeToken!.text, '');
       expect(result.activeToken!.renderedText, '');
-      expect(result.activeToken!.startColumn, 1);
-      expect(result.activeToken!.endColumn, 1);
+      expect(result.activeToken!.length, 0);
+      expect(result.activeToken!.startIndex, 0);
+      expect(result.activeToken!.endIndex, 0);
       expect(result.activeToken!.tokenType, 'Other');
       expect(result.activeToken!.languageId, 'dart');
     });
 
-    test('clamps token bounds to the line text', () {
+    test('the token text ends at the next token start or the line end', () {
+      // `tokenEndIndex = token1Index + 1 < data.tokens1.length ?
+      // data.tokens1[token1Index + 1].offset : lineContent.length`
+      // (`inspectTokens.ts:203`): the token's stored endIndex is ignored.
       final InspectTokensLineResult result = inspectTokensOnLine(
         lineNumber: 1,
-        lineText: 'ab',
+        lineText: 'abcdef',
         column: 2,
         tokens: const <TokenizedToken>[
-          TokenizedToken(startIndex: 0, endIndex: 99, type: 'text'),
+          TokenizedToken(startIndex: 0, endIndex: 1, type: 'text'),
+          TokenizedToken(startIndex: 4, endIndex: 99, type: 'text'),
         ],
         languageId: 'plaintext',
       );
-      expect(result.activeToken!.text, 'ab');
-      expect(result.activeToken!.endColumn, 3);
+      expect(result.activeToken!.text, 'abcd');
+      expect(result.activeToken!.endIndex, 4);
+      // The last token runs to the end of the line.
+      final InspectTokensLineResult last = inspectTokensOnLine(
+        lineNumber: 1,
+        lineText: 'abcdef',
+        column: 5,
+        tokens: const <TokenizedToken>[
+          TokenizedToken(startIndex: 0, endIndex: 1, type: 'text'),
+          TokenizedToken(startIndex: 4, endIndex: 99, type: 'text'),
+        ],
+        languageId: 'plaintext',
+      );
+      expect(last.activeToken!.text, 'ef');
+      expect(last.activeToken!.endIndex, 6);
     });
   });
 

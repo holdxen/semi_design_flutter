@@ -11894,6 +11894,7 @@ class _MonacoEditorController implements MonacoEditorController {
     required _CommentLineType type,
     required bool insertSpace,
     required bool ignoreEmptyLines,
+    bool noIndent = false,
   }) {
     final Selection s = plan.trackSelection!;
     final int startLineNumber = s.startLineNumber;
@@ -11906,7 +11907,14 @@ class _MonacoEditorController implements MonacoEditorController {
     bool onlyWhitespaceLines = true;
     bool shouldRemoveComments = type != _CommentLineType.forceAdd;
 
-    // `LineCommentCommand._analyzeLines`.
+    // `LineCommentCommand._analyzeLines`
+    // (`contrib/comment/browser/lineCommentCommand.ts:115-190`): the
+    // `lineCommentNoIndent` flag (`:119`, `config?.lineCommentNoIndent ?? false`)
+    // puts whitespace-only lines' offset at 0 (`:146`) and normal lines' token
+    // offset at 0 instead of the first non-whitespace index (`:151`). Note
+    // upstream keeps using `lineContentStartOffset` (not the offset) for the
+    // token haystack test (`:155`) and for the following-space removal
+    // (`:166-171`), so `insertSpace` leaves the original indentation untouched.
     for (int i = 0; i < lines.length; i++) {
       final _LineCommentLineData lineData = lines[i];
       final int lineNumber = startLineNumber + i;
@@ -11915,17 +11923,21 @@ class _MonacoEditorController implements MonacoEditorController {
         continue;
       }
       final String lineContent = _document.getLineContent(lineNumber);
-      final int firstNonWhitespace = _firstNonWhitespaceIndex(lineContent);
-      if (firstNonWhitespace == -1) {
+      final int lineContentStartOffset = _firstNonWhitespaceIndex(lineContent);
+      if (lineContentStartOffset == -1) {
         lineData.ignore = ignoreEmptyLines;
-        lineData.commentStrOffset = lineContent.length;
+        lineData.commentStrOffset = noIndent ? 0 : lineContent.length;
         continue;
       }
       onlyWhitespaceLines = false;
       lineData.ignore = false;
-      lineData.commentStrOffset = firstNonWhitespace;
+      lineData.commentStrOffset = noIndent ? 0 : lineContentStartOffset;
       if (shouldRemoveComments &&
-          !_haystackHasNeedleAtOffset(lineContent, token, firstNonWhitespace)) {
+          !_haystackHasNeedleAtOffset(
+            lineContent,
+            token,
+            lineContentStartOffset,
+          )) {
         if (type == _CommentLineType.toggle) {
           // Every line so far has been a line comment, but this one is not.
           shouldRemoveComments = false;
@@ -11933,15 +11945,25 @@ class _MonacoEditorController implements MonacoEditorController {
           lineData.ignore = true;
         }
       }
+      // Upstream `lineCommentCommand.ts:166-171`: the following-space check
+      // runs whenever `shouldRemoveComments && insertSpace` (not only for
+      // lines that had the token at `lineContentStartOffset`), and its offset
+      // is `lineContentStartOffset + commentStrLength`, not the token offset.
+      // It only lengthens the removal range, which the remove loop clamps to
+      // the line end.
       if (shouldRemoveComments && insertSpace) {
         final int commentStrEndOffset =
-            firstNonWhitespace + lineData.commentStrLength;
+            lineContentStartOffset + lineData.commentStrLength;
         if (commentStrEndOffset < lineContent.length &&
             lineContent.codeUnitAt(commentStrEndOffset) == 0x20) {
           lineData.commentStrLength += 1;
         }
       }
     }
+
+    // `_analyzeLines` normalizes the token offsets so inserts line up at the
+    // smallest visible indentation (`lineCommentCommand.ts:438-480`);
+    // with `lineCommentNoIndent` every non-ignored offset is already 0.
 
     if (type == _CommentLineType.toggle && onlyWhitespaceLines) {
       // For only whitespace lines, insert comments instead of removing.
@@ -12009,6 +12031,10 @@ class _MonacoEditorController implements MonacoEditorController {
         _commentOptions();
     final CommentRule? rule = _commentRule();
     final String? token = rule?.lineComment;
+    // `ICommentsConfiguration.lineCommentNoIndent` (`lineCommentCommand.ts:119`,
+    // `config?.lineCommentNoIndent ?? false`): the object-form
+    // `{comment, noIndent}` flag carried as `CommentRule.lineCommentNoIndent`.
+    final bool noIndent = rule?.lineCommentNoIndent ?? false;
     final BlockCommentConfig? block = rule?.blockComment;
 
     final List<_CommentCursorPlan> plans = <_CommentCursorPlan>[
@@ -12065,6 +12091,7 @@ class _MonacoEditorController implements MonacoEditorController {
           type: type,
           insertSpace: options.insertSpace,
           ignoreEmptyLines: options.ignoreEmptyLines,
+          noIndent: noIndent,
         );
       }
     }

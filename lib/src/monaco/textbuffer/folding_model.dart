@@ -409,10 +409,19 @@ class FoldingModel {
   ///
   /// Inputs may arrive unsorted (the previous contract); they are sorted by
   /// start line before the merge, which upstream requires of its provider
-  /// list. A stale range past the document end is clamped (the previous
-  /// contract; upstream `sanitizeAndMerge` drops it) so the decoration range
-  /// stays legal; ranges that become single-line after clamping hide nothing
-  /// and are dropped.
+  /// list.
+  ///
+  /// Ranges past the document end are DROPPED, not clamped: upstream
+  /// `update` hands `FoldingRegions.sanitizeAndMerge` the model's line count
+  /// (`foldingModel.ts:132-136`) and the merge rejects any range whose
+  /// `endLineNumber > maxLineNumber` (`foldingRanges.ts:308,375-379`). The
+  /// provider result (`collectSyntaxRanges`,
+  /// `syntaxRangeProvider.ts:68-88`) and the indentation collector
+  /// (`indentRangeProvider.ts`) never report a range past the model, so the
+  /// merge's line-count guard drops the stale entries of list B — a tracked
+  /// range left past EOF by a multi-line delete, or a memento entry — without
+  /// clamping them. A range still accepted by the merge is inside the
+  /// document, so its decoration range is legal.
   void setRegions(
     Iterable<FoldingRegion> newRegions, {
     Iterable<int>? selectionStartLines,
@@ -426,17 +435,15 @@ class FoldingModel {
       selectionStartLines: selection,
     );
 
-    final List<FoldingRegion> incoming = <FoldingRegion>[];
-    for (final FoldingRegion region in newRegions) {
-      if (!region.isFoldable) continue;
-      final FoldingRegion? clamped = _clampIncomingRegion(region, lineCount);
-      if (clamped != null && clamped.isFoldable) incoming.add(clamped);
-    }
-    incoming.sort((FoldingRegion a, FoldingRegion b) {
-      final int byStart = a.startLine.compareTo(b.startLine);
-      if (byStart != 0) return byStart;
-      return b.endLine.compareTo(a.endLine);
-    });
+    // Upstream `update(regions: FoldingRegions, ...)`: the provider result is
+    // already a `FoldingRegions` (`sanitizeRanges` dropped the entries that
+    // were not valid line ranges), so the input is only start-sorted here;
+    // `sanitizeAndMerge` applies the validity rules below.
+    final List<FoldingRegion> incoming = <FoldingRegion>[
+      for (final FoldingRegion region in newRegions)
+        if (region.isFoldable) region,
+    ];
+    incoming.sort(_compareRegionsByStart);
 
     final List<FoldingRegion> merged = sanitizeAndMergeFoldingRegions(
       incoming,
@@ -446,6 +453,15 @@ class FoldingModel {
     );
 
     _installRegions(merged);
+  }
+
+  /// Start-line order with outer before inner for equal starts (upstream
+  /// `sanitizeRanges` sort: `startLineNumber - startLineNumber ||
+  /// endLineNumber - endLineNumber` reversed for the equal-start keep).
+  static int _compareRegionsByStart(FoldingRegion a, FoldingRegion b) {
+    final int byStart = a.startLine.compareTo(b.startLine);
+    if (byStart != 0) return byStart;
+    return b.endLine.compareTo(a.endLine);
   }
 
   /// Upstream `FoldingModel._currentFoldedOrManualRanges(selection?)`
@@ -550,23 +566,24 @@ class FoldingModel {
   /// already merged (the explicit host list after `sanitizeFoldingRanges`,
   /// [addManualRanges], `removeManualRanges`) install the result here.
   ///
-  /// Inputs are normalized defensively: a stale range is clamped to the
-  /// document (a decoration range must stay legal), non-foldable entries and
-  /// duplicate start lines are dropped (outer first, like `sanitizeRanges`).
-  /// A same-level crossing is kept: `sanitizeRanges` can produce one and only
+  /// Upstream `updatePost` does not validate its argument, but its producers
+  /// only hand it in-document ranges (`collectSyntaxRanges` filters
+  /// `start > 0 && end > start && end <= nLines`,
+  /// `syntaxRangeProvider.ts:77-81`; the indentation collector only sees
+  /// model lines). This entry point therefore normalizes defensively: a
+  /// range outside the document is clamped to it (a decoration range must
+  /// stay legal for `deltaDecorations`), non-foldable entries and duplicate
+  /// start lines are dropped (outer first, like `sanitizeRanges`). A
+  /// same-level crossing is kept: `sanitizeRanges` can produce one and only
   /// [setRegions]' merge rejects crossings.
   void updatePost(Iterable<FoldingRegion> regions) {
     final int lineCount = _document.getLineCount();
     final List<FoldingRegion> normalized = <FoldingRegion>[];
     for (final FoldingRegion region in regions) {
-      final FoldingRegion? clamped = _clampIncomingRegion(region, lineCount);
+      final FoldingRegion? clamped = _clampToDocument(region, lineCount);
       if (clamped != null && clamped.isFoldable) normalized.add(clamped);
     }
-    normalized.sort((FoldingRegion a, FoldingRegion b) {
-      final int byStart = a.startLine.compareTo(b.startLine);
-      if (byStart != 0) return byStart;
-      return b.endLine.compareTo(a.endLine);
-    });
+    normalized.sort(_compareRegionsByStart);
     final List<FoldingRegion> out = <FoldingRegion>[];
     int prevStartLine = 0;
     for (final FoldingRegion region in normalized) {
@@ -833,14 +850,19 @@ class FoldingModel {
     return parents;
   }
 
-  /// Clamps a candidate to the document's line bounds (the port's tolerance
-  /// for a stale provider, kept from the previous `setRegions`: upstream
-  /// `sanitizeAndMerge` would drop it, but a decoration range must stay
-  /// legal). Returns null when no line range remains.
-  static FoldingRegion? _clampIncomingRegion(
-    FoldingRegion region,
-    int lineCount,
-  ) {
+  /// Clamps a range to the document's line bounds for the defensive
+  /// normalization of [updatePost]'s input: upstream `updatePost`
+  /// (`foldingModel.ts:138-159`) does not validate its `FoldingRegions`
+  /// argument, but a decoration range must be legal for `deltaDecorations`.
+  /// Upstream's own producers only hand it in-document ranges: a provider
+  /// result is filtered `end <= nLines` (`syntaxRangeProvider.ts:77-81`), the
+  /// indentation collector only sees lines of the model (`RangesCollector`),
+  /// and `removeManualRanges` / `FoldRangeFromSelectionAction` /
+  /// `applyMemento` keep ranges inside the model (`foldingModel.ts:222`,
+  /// `folding.ts:1157-1161`). [setRegions] does NOT clamp: its upstream
+  /// merge drops `end > maxLineNumber` instead (`foldingRanges.ts:375-379`).
+  /// Returns null when no line range remains.
+  static FoldingRegion? _clampToDocument(FoldingRegion region, int lineCount) {
     if (lineCount <= 0) return null;
     final int first = region.startLine < 1 ? 1 : region.startLine;
     final int last = region.endLine > lineCount ? lineCount : region.endLine;

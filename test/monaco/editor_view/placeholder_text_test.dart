@@ -110,20 +110,24 @@ void main() {
     expect(placeholder.left, moreOrLessEquals(viewport.left, epsilon: 0.01));
     // `getTopForLineNumber(0)` clamps to line 1 -> padding.top.
     expect(placeholder.top, moreOrLessEquals(viewport.top + 10, epsilon: 0.01));
-    // Content width minus the vertical scrollbar width (14 when shown).
+    // `placeholderTextContribution.ts:61`: `info.contentWidth -
+    // info.verticalScrollbarWidth`, with `verticalScrollbarWidth` =
+    // `scrollbar.verticalScrollbarSize` (14, `editorOptions.ts:3042`).
     expect(
       placeholder.width,
       moreOrLessEquals(viewport.width - 14, epsilon: 0.01),
     );
 
-    // Hiding the scrollbar removes the 14px reservation.
+    // `showScrollbars: false` only hides the port's overlay bars: upstream
+    // `layoutInfo.verticalScrollbarWidth` stays 14, so the placeholder keeps
+    // the reservation.
     controller.options = controller.options.copyWith(showScrollbars: false);
     await tester.pump();
     final Rect viewportNoScrollbar = _linesViewportRect(tester);
     final Rect placeholderNoScrollbar = tester.getRect(_placeholder);
     expect(
       placeholderNoScrollbar.width,
-      moreOrLessEquals(viewportNoScrollbar.width, epsilon: 0.01),
+      moreOrLessEquals(viewportNoScrollbar.width - 14, epsilon: 0.01),
     );
   });
 

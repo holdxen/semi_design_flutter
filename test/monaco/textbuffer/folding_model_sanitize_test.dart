@@ -531,12 +531,33 @@ void main() {
       ]);
     });
 
-    test('a stale range past EOF still clamps (port tolerance kept)', () {
+    test('a stale incoming range past EOF is dropped, not clamped (upstream '
+        'sanitizeAndMerge maxLineNumber)', () {
+      // Upstream `FoldingModel.update` passes `getLineCount()`
+      // (`foldingModel.ts:132-136`) into `sanitizeAndMerge`, whose acceptance
+      // test rejects `endLineNumber > maxLineNumber`
+      // (`foldingRanges.ts:375-379`); the range is not shortened.
       folds.setRegions(const <FoldingRegion>[
         FoldingRegion(startLine: 3, endLine: 99),
       ]);
+      expect(folds.regions(), isEmpty);
+
+      // A range that ends exactly at the last line is valid.
+      folds.setRegions(const <FoldingRegion>[
+        FoldingRegion(startLine: 3, endLine: 10),
+      ]);
       expect(_shape(folds.regions()), <_Expected>[
         (3, 10, false, FoldingRegionSource.provider, null),
+      ]);
+    });
+
+    test('a stale incoming range with start past EOF is dropped too', () {
+      folds.setRegions(const <FoldingRegion>[
+        FoldingRegion(startLine: 11, endLine: 99),
+        FoldingRegion(startLine: 2, endLine: 4),
+      ]);
+      expect(_shape(folds.regions()), <_Expected>[
+        (2, 4, false, FoldingRegionSource.provider, null),
       ]);
     });
 

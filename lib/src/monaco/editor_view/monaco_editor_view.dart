@@ -125,10 +125,9 @@ const double kHorizontalExtraPx = 30;
 /// boxEndX += this._revealHorizontalRightPadding;
 /// ```
 ///
-/// The viewport end is `scrollLeft + viewportWidth - layoutInfo.verticalScrollbarWidth`;
-/// the port passes `0` for the scrollbar width when its overlay scrollbars are
-/// not drawn (`showScrollbars: false`, e.g. the diff panes' inner views), so the
-/// reveal box can use the whole width.
+/// The viewport end is `scrollLeft + viewportWidth - layoutInfo.verticalScrollbarWidth`
+/// (`viewLines.ts:789`): the scrollbar width is the `scrollbar.verticalScrollbarSize`
+/// option (`editorOptions.ts:3042`), not whether an overlay bar is drawn.
 ///
 /// Returns the new `scrollLeft`, or `null` when the request does not scroll
 /// horizontally (multi-line selection: upstream `_computeScrollLeftToReveal`
@@ -318,7 +317,12 @@ class MonacoEditorView extends StatefulWidget {
   /// Whether overlay scrollbars are drawn on the right and bottom edges.
   ///
   /// They appear only on an axis whose content actually overflows. A host that draws its
-  /// own scrollbars sets this false.
+  /// own scrollbars sets this false. This only governs drawing: the content
+  /// width still reserves [verticalScrollbarSize] like upstream
+  /// `ViewLayout._computeContentWidth` (`viewLayout.ts:332`), which always adds
+  /// `layoutInfo.verticalScrollbarWidth` = `scrollbar.verticalScrollbarSize`
+  /// (`editorOptions.ts:3042`) — so the diff panes' inner views keep the
+  /// upstream inner editors' reservation.
   final bool showScrollbars;
 
   /// Whether the pointer is inside the *whole* editor, when that is larger
@@ -1482,9 +1486,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 multiLine: multiLine,
                 revealHorizontalRightPadding:
                     widget.revealHorizontalRightPadding.toDouble(),
-                verticalScrollbarWidth: widget.showScrollbars
-                    ? widget.verticalScrollbarSize
-                    : 0,
+                // `ViewLines._computeScrollLeftToReveal` (`viewLines.ts:789`)
+                // always subtracts `layoutInfo.verticalScrollbarWidth`
+                // (`scrollbar.verticalScrollbarSize`), independent of whether
+                // the bar is drawn; `showScrollbars: false` only hides the
+                // port's own overlay bars.
+                verticalScrollbarWidth: widget.verticalScrollbarSize,
               )
             : null;
     if (nextTop != null || nextLeft != null) {
@@ -3741,6 +3748,18 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         }
         // 1:1: ViewLayout's content width: widest row + the columns allowed past
         // the last character + the vertical scrollbar width.
+        //
+        // The reservation is `layoutInfo.verticalScrollbarWidth` =
+        // `scrollbar.verticalScrollbarSize` (`editorOptions.ts:3042`, set into
+        // the layout at `:3152`); `ViewLayout._computeContentWidth`
+        // (`viewLayout.ts:313-333`) adds it regardless of whether the scrollbar
+        // is drawn (`auto`/`visible`/`hidden`), and the scrollable viewport is
+        // `width - verticalScrollbarWidth` (the vertical bar's visible size is
+        // always `verticalScrollbarSize`, `verticalScrollbar.ts:86`, `:111`).
+        // `showScrollbars: false` only hides the port's own overlay bars (the
+        // diff panes draw their own over the inner view), so it must NOT drop
+        // the reservation — otherwise the inner diff view's horizontal extent
+        // is 14px narrower than upstream's `getContentWidth()`.
         final double widestRow = math.max(
           math.max(_measuredContentWidth, shapedContentWidth),
           // Zones can demand more horizontal room than any row (`minWidthInPx`);
@@ -3750,7 +3769,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         final double contentWidth =
             widestRow +
             widget.scrollBeyondLastColumn * widget.metrics.charWidth +
-            (widget.showScrollbars ? widget.verticalScrollbarSize : 0);
+            widget.verticalScrollbarSize;
         // 1:1: `ViewLayout._getContentHeight` / `_getHorizontalScrollbarHeight`.
         //
         // * `scrollBeyondLastLine`: add `viewportHeight - lineHeight -

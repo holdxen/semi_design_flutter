@@ -3128,6 +3128,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// (upstream `onFoldingStrategyChanged`).
   MonacoFoldingStrategy _lastFoldingStrategy = MonacoFoldingStrategy.auto;
 
+  /// Line count seen at the previous content change / folding re-projection.
+  /// The explicit host list ([_explicitFoldingRegionsFull]) is shifted by the
+  /// line delta (`lineCount - _lastFoldingLineCount`) so a later
+  /// `foldingMaximumRegions` change or model switch re-installs the host spans
+  /// where the edit moved them.
+  int _lastFoldingLineCount = 0;
+
   /// Upstream `foldingDecorations.ts`: expanded fold icons stay hidden until
   /// the pointer is over the gutter (`mouseover`), collapsed icons are always
   /// visible, `always` shows everything and `never` shows no icons.
@@ -3540,9 +3547,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       boxEndX: boxEndX,
       revealHorizontalRightPadding:
           _options.revealHorizontalRightPadding.toDouble(),
-      verticalScrollbarWidth: _options.showScrollbars
-          ? _verticalScrollbarSize
-          : 0,
+      // `ViewLines._computeScrollLeftToReveal` (`viewLines.ts:789`) subtracts
+      // `layoutInfo.verticalScrollbarWidth` = `scrollbar.verticalScrollbarSize`
+      // regardless of the scrollbar visibility.
+      verticalScrollbarWidth: _verticalScrollbarSize,
     );
     if (target != null && target != _scroll.scrollLeft) {
       _scroll.setScrollPosition(left: target);
@@ -4362,6 +4370,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// of [FoldingModel.applyMemento] / [FoldingModel.setRegions].
   void _setFoldingRegions(List<FoldingRegion> next) {
     if (!_foldingFromComputed) _syncExplicitHostFoldingRegionsFull(next);
+    _lastFoldingLineCount = _controller.model.getLineCount();
     setState(() => _foldingRegions = next);
     if (_hasViewModel) {
       _viewModel.setCollapsedRegions(
@@ -4993,16 +5002,71 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _explicitFoldingRegionsFull = merged;
   }
 
-  /// A content edit may move the folding model's tracked decorations while
-  /// the explicit host list (the host stand-in for a provider result) stays
-  /// at its own line numbers. Re-install the full host list so the model and
-  /// the projection stay on the host's lines, like the former static list
-  /// (the host supplies a new list on rebuild if it wants the folds to move).
-  void _resetExplicitHostFoldingModelAfterEdit() {
+  /// Re-projects the explicit host model after a content edit, without
+  /// re-installing the host list — and shifts [_explicitFoldingRegionsFull]
+  /// by the edit's line delta.
+  ///
+  /// The host list is the editor's folding model on mount
+  /// ([_assignExplicitHostFoldingRegions]); after that its ranges are the
+  /// tracked fold decorations, so they follow the text exactly like a
+  /// provider-driven model does: a line inserted above a fold shifts it down,
+  /// an insert inside grows it and a multi-line delete leaves it clamped to
+  /// the document (upstream `FoldingModel.updatePost` decorations with
+  /// `NeverGrowsWhenTypingAtEdges`, `foldingModel.ts:138-159`, are tracked by
+  /// the text model across edits while the range list is not re-computed).
+  /// Re-installing the host list on every edit (the former behaviour) reset
+  /// the ranges to the host's stale line numbers and opened every fold moved
+  /// by the edit.
+  ///
+  /// The full list moves by the line count delta (`lineCount -
+  /// _lastFoldingLineCount`): a line inserted above every host span shifts it
+  /// down by one, an insert below leaves it alone, a delete above shifts it
+  /// up and a delete that leaves the span past EOF clamps it to the last
+  /// line, like the tracked decoration. A later `foldingMaximumRegions`
+  /// change or controller switch then re-installs the moved spans instead of
+  /// the host's stale lines, and never duplicates a moved fold next to its
+  /// stale copy.
+  void _refreshExplicitHostFoldingProjectionAfterEdit() {
     final List<FoldingRegion>? full = _explicitFoldingRegionsFull;
     if (full == null) return;
-    if (_sameFoldingRegions(_foldingModel.regions(), _foldingRegions)) return;
-    _assignExplicitHostFoldingRegions(full);
+    final int lineCount = _controller.model.getLineCount();
+    final int delta = lineCount - _lastFoldingLineCount;
+    final List<FoldingRegion> live = _foldingModel.regions();
+    if (_sameFoldingRegions(live, _foldingRegions)) {
+      _lastFoldingLineCount = lineCount;
+      return;
+    }
+    if (delta != 0) {
+      _explicitFoldingRegionsFull = <FoldingRegion>[
+        for (final FoldingRegion region in full)
+          _shiftExplicitHostRegion(region, delta, lineCount),
+      ];
+    }
+    _setFoldingRegions(live);
+  }
+
+  /// Shifts one host range by the edit's line delta, clamping it into the
+  /// document like the tracked decoration it stands for.
+  static FoldingRegion _shiftExplicitHostRegion(
+    FoldingRegion region,
+    int delta,
+    int lineCount,
+  ) {
+    int start = region.startLine + delta;
+    int end = region.endLine + delta;
+    if (start < 1) start = 1;
+    if (end < 1) end = 1;
+    if (start > lineCount) start = lineCount;
+    if (end > lineCount) end = lineCount;
+    if (end < start) end = start;
+    if (start == region.startLine && end == region.endLine) return region;
+    return FoldingRegion(
+      startLine: start,
+      endLine: end,
+      isCollapsed: region.isCollapsed,
+      kind: region.kind,
+      source: region.source,
+    );
   }
 
   /// Upstream `FoldingController.onFoldingStrategyChanged`: the
@@ -8776,10 +8840,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       if (_foldingFromComputed) {
         _scheduleFoldingRanges();
       } else if (!change.model) {
-        // The explicit host list is static between host rebuilds; a content
-        // edit may have moved the tracked model decorations, so re-install the
-        // host list to keep model and projection on the host's lines.
-        _resetExplicitHostFoldingModelAfterEdit();
+        // The explicit host list is the model installed on mount: its tracked
+        // fold decorations follow the edit (upstream `FoldingModel`), so the
+        // projection and its hidden areas are re-read from the model instead
+        // of re-installing the host's stale line numbers.
+        _refreshExplicitHostFoldingProjectionAfterEdit();
       }
       // `SectionHeaderDetector.onDidChangeModelContent` (`sectionHeaders.ts:82-84`):
       // `schedule()` uses the scheduler's 250 ms timeout and cancels a pending
@@ -28760,16 +28825,38 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// The `tokens-inspect-widget` content widget: rendered below (or above, when
   /// there is no room) the caret's line.
   ///
-  /// Upstream's widget shows the token under the caret as a heading with its
-  /// character count, a metadata table (language, token type, font style,
-  /// foreground, background) and the token type again below. This port keeps
-  /// that layout, adds the token's range (explicitly requested for the Dart
-  /// debug overlay) and lists every token of the current line so the line can
-  /// be inspected as a whole. Selection/colour metadata comes from the
-  /// controller cursor (the list and metadata update whenever the cursor
-  /// moves) and from the optional TextMate highlighter's `SyntaxSpan`s; without
-  /// a highlighter the theme's default foreground/background are shown with
-  /// font style `---`, like a token with no theme rule upstream.
+  /// Mirrors upstream `InspectTokensWidget._compute`
+  /// (`standalone/browser/inspectTokens/inspectTokens.ts:206-241`):
+  ///
+  ///   * heading `h2.tm-token` — the token under the caret rendered with
+  ///     `renderTokenText` (tab → `→`, space → `·`), followed by
+  ///     `span.tm-token-length` (`N char` / `N chars`);
+  ///   * separator `hr.tokens-inspect-separator`;
+  ///   * metadata table `table.tm-metadata-table` with five rows — `language`,
+  ///     `token type` (`Other`/`Comment`/`String`/`RegEx`), `font style`
+  ///     (`italic `, `bold `, `underline `, `strikethrough ` or `---`),
+  ///     `foreground` and `background` (`#rrggbb`), or `-?-` when no token is
+  ///     under the caret;
+  ///   * separator `hr.tokens-inspect-separator`;
+  ///   * `span.tm-token-type` — the token's raw scope name
+  ///     (`tokens1[token1Index].type`, `inspectTokens.ts:240`, e.g.
+  ///     `keyword.ts`).
+  ///
+  /// There is no token range row and no whole-line token list: upstream only
+  /// ever shows the single token at the cursor position.
+  ///
+  /// The data comes from the controller cursor (the widget recomputes whenever
+  /// the cursor moves) and from the optional TextMate highlighter's
+  /// `SyntaxSpan`s; without a highlighter the theme's default
+  /// foreground/background are shown with font style `---`, like a token with
+  /// no theme rule upstream. Sizes/colours follow `inspectTokens.css`:
+  /// `padding: 10px`, `editorHoverWidget.foreground/background/border` (2px
+  /// border in high contrast), `tm-token` monospace, `tm-token-length` 60%
+  /// font size floated right with normal weight, `tm-metadata-value`
+  /// monospace right-aligned and `tm-token-type` monospace. The close button
+  /// and the `Escape` key close the widget, matching
+  /// `InspectTokensController`'s `onKeyUp(e.keyCode === KeyCode.Escape &&
+  /// this.stop())` (`inspectTokens.ts:50`).
   Widget _buildInspectTokensOverlay() {
     final Position caret = _controller.primarySelection.getPosition();
     final int lineCount = _controller.model.getLineCount();
@@ -28829,14 +28916,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final String backgroundValue = active == null
         ? '-?-'
         : inspectColorHex(activeStyle.background);
-    final String rangeValue = active == null
-        ? '-?-'
-        : '${active.lineNumber}:${active.startColumn}-'
-              '${active.lineNumber}:${active.endColumn}';
 
     final Color background = _hoverBackground;
     final Color border = _hoverBorder;
     final Color foreground = _hoverForeground;
+    // `inspectTokens.css:15-17`: HC themes (`.hc-black`, `.hc-light`) use a
+    // 2px border on `.tokens-inspect-widget`.
+    final bool highContrast =
+        widget.theme == null && MonacoThemes.currentTheme.isHighContrast;
 
     final double viewportWidth = _scroll.viewportWidth;
     final double viewportHeight = _scroll.viewportHeight;
@@ -28844,8 +28931,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       380.0,
       math.max(220.0, viewportWidth - 16),
     );
-    final int visibleRows = inspection.tokens.length.clamp(0, 6);
-    final double estimatedHeight = 118 + visibleRows * 36.0;
+    // Fixed content: heading (~22) + separator + 5 metadata rows (~19 each) +
+    // separator + token type (~18) + padding 20.
+    const double estimatedHeight = 190;
     final int viewLine = _viewModel.modelToViewLine(
       caret.lineNumber,
       caret.column,
@@ -28879,8 +28967,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           width: maxWidth,
           decoration: BoxDecoration(
             color: background,
-            border: Border.all(color: border),
-            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: border, width: highContrast ? 2 : 1),
+            borderRadius: highContrast ? null : BorderRadius.circular(3),
             boxShadow: const <BoxShadow>[
               BoxShadow(
                 color: Color(0x33000000),
@@ -28889,11 +28977,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               ),
             ],
           ),
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+          padding: const EdgeInsets.all(10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
+              // `h2.tm-token` with `span.tm-token-length` floated right.
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -28907,6 +28996,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                         color: foreground,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
+                        height: 1.2,
                       ),
                     ),
                   ),
@@ -28917,8 +29007,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       'monaco-tokens-inspect-token-length',
                     ),
                     style: TextStyle(
-                      color: foreground.withValues(alpha: 0.7),
+                      color: foreground,
                       fontSize: 10,
+                      fontWeight: FontWeight.normal,
+                      height: 1.2,
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -28956,49 +29048,31 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               const SizedBox(height: 6),
               Container(height: 1, color: border),
               const SizedBox(height: 4),
+              // `table.tm-metadata-table`: language, token type, font style,
+              // foreground, background.
               _inspectMetadataRow('language', languageValue, 'language'),
               _inspectMetadataRow('token type', tokenTypeValue, 'token-type'),
               _inspectMetadataRow('font style', fontStyleValue, 'font-style'),
               _inspectMetadataRow('foreground', foregroundValue, 'foreground'),
               _inspectMetadataRow('background', backgroundValue, 'background'),
-              _inspectMetadataRow('range', rangeValue, 'range'),
               const SizedBox(height: 4),
               Container(height: 1, color: border),
               const SizedBox(height: 4),
-              Text(
-                '第 $lineNumber 行 Token（${inspection.tokens.length}）',
-                key: const ValueKey<String>('monaco-tokens-inspect-list-title'),
-                style: TextStyle(
-                  color: foreground.withValues(alpha: 0.78),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              if (inspection.tokens.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text(
-                    '无 Token',
-                    key: const ValueKey<String>('monaco-tokens-inspect-empty'),
-                    style: TextStyle(
-                      color: foreground.withValues(alpha: 0.7),
-                      fontSize: 11,
-                    ),
+              // `span.tm-token-type`: the raw token scope name
+              // (`tokens1[token1Index].type`, `inspectTokens.ts:240`), shown
+              // only when a token is under the caret.
+              if (active != null)
+                Text(
+                  active.scope,
+                  key: const ValueKey<String>(
+                    'monaco-tokens-inspect-token-type-scope',
                   ),
-                )
-              else
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 180),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        for (int i = 0; i < inspection.tokens.length; i++)
-                          _inspectTokenRow(inspection.tokens[i], i, spans),
-                      ],
-                    ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _textStyle.copyWith(
+                    color: foreground,
+                    fontSize: 11,
+                    height: 1.3,
                   ),
                 ),
             ],
@@ -29044,6 +29118,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// One row of the metadata table: `td.tm-metadata-key` (left, 88px) and
+  /// `td.tm-metadata-value` (right, monospace, right-aligned;
+  /// `inspectTokens.css:39-42`).
   Widget _inspectMetadataRow(String label, String value, String keySuffix) {
     final Color foreground = _hoverForeground;
     return Padding(
@@ -29058,6 +29135,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               style: TextStyle(
                 color: foreground.withValues(alpha: 0.72),
                 fontSize: 11,
+                height: 1.3,
               ),
             ),
           ),
@@ -29065,113 +29143,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             child: Text(
               value,
               key: ValueKey<String>('monaco-tokens-inspect-$keySuffix'),
+              textAlign: TextAlign.right,
               style: _textStyle.copyWith(
                 color: foreground,
                 fontSize: 11,
                 height: 1.3,
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _inspectTokenRow(
-    InspectTokenEntry entry,
-    int index,
-    List<SyntaxSpan> spans,
-  ) {
-    final ({int foreground, int background, int fontStyle}) style =
-        _inspectStyleFor(entry, spans);
-    final Color foreground = _hoverForeground;
-    final TextStyle tokenStyle = _textStyle.copyWith(
-      color: Color(style.foreground),
-      fontSize: 12,
-      fontStyle: style.fontStyle & 1 != 0 ? FontStyle.italic : FontStyle.normal,
-      fontWeight: style.fontStyle & 2 != 0 ? FontWeight.w700 : FontWeight.w400,
-      decoration: style.fontStyle & 4 != 0
-          ? TextDecoration.underline
-          : style.fontStyle & 8 != 0
-          ? TextDecoration.lineThrough
-          : TextDecoration.none,
-    );
-    final TextStyle detailStyle = TextStyle(
-      color: foreground.withValues(alpha: 0.72),
-      fontSize: 10,
-    );
-    return Container(
-      key: ValueKey<String>('monaco-tokens-inspect-row-$index'),
-      margin: const EdgeInsets.symmetric(vertical: 1),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      decoration: entry.isActive
-          ? BoxDecoration(
-              color: _selectedWidgetBackground.withValues(alpha: 0.35),
-              border: Border.all(color: _theme.colors.selection),
-              borderRadius: BorderRadius.circular(2),
-            )
-          : null,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  entry.renderedText,
-                  key: ValueKey<String>(
-                    'monaco-tokens-inspect-row-$index-text',
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tokenStyle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                entry.tokenType,
-                key: ValueKey<String>('monaco-tokens-inspect-row-$index-type'),
-                style: detailStyle,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '${entry.startColumn}-${entry.endColumn}',
-                key: ValueKey<String>('monaco-tokens-inspect-row-$index-range'),
-                style: detailStyle,
-              ),
-            ],
-          ),
-          Row(
-            children: <Widget>[
-              Text(
-                entry.languageId,
-                key: ValueKey<String>(
-                  'monaco-tokens-inspect-row-$index-language',
-                ),
-                style: detailStyle,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                inspectFontStyleLabel(style.fontStyle),
-                key: ValueKey<String>('monaco-tokens-inspect-row-$index-font'),
-                style: detailStyle,
-              ),
-              if (entry.scope.isNotEmpty) ...<Widget>[
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    entry.scope,
-                    key: ValueKey<String>(
-                      'monaco-tokens-inspect-row-$index-scope',
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: detailStyle,
-                  ),
-                ),
-              ],
-            ],
           ),
         ],
       ),
@@ -33430,13 +33408,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                             // pointer-events none. Font family/size/line
                             // height are the editor's (`_textStyle`), the
                             // colour is `editor.placeholder.foreground`.
+                            // `placeholderTextContribution.ts:61` computes
+                            // `layoutInfo.contentWidth - layoutInfo.verticalScrollbarWidth`
+                            // where `verticalScrollbarWidth` = `scrollbar.verticalScrollbarSize`
+                            // (`editorOptions.ts:3042`), independent of whether
+                            // the bar is drawn (`showScrollbars: false` only
+                            // hides this port's overlay bars).
                             Positioned(
                               left: 0,
                               top: _viewLayout().lineTop(1),
                               width: math.max(
                                 0.0,
-                                constraints.maxWidth -
-                                    (options.showScrollbars ? 14 : 0),
+                                constraints.maxWidth - _verticalScrollbarSize,
                               ),
                               child: IgnorePointer(
                                 child: Text(

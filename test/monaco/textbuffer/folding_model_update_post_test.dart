@@ -6,11 +6,14 @@
 //  * `updatePost` installs a complete region set (the explicit host list's
 //    capped provider ranges) without merging/recovering against the previous
 //    set; it keeps same-level crossings from `sanitizeRanges` and normalizes
-//    duplicates / stale ranges.
+//    duplicates; a range outside the document is clamped so the decoration
+//    range stays legal (upstream producers already filter `end <= nLines`,
+//    `syntaxRangeProvider.ts:77-81`).
 //  * `addManualRanges` is `sanitizeAndMerge(regions(), manual, lineCount)`:
 //    manual ranges are always `FoldSource.userDefined`, win an equal start and
-//    a crossing past a provider range, keep a containing provider range, are
-//    not clamped by EOF, and keep `isCollapsed`.
+//    a crossing past a provider range, keep a containing provider range,
+//    ranges outside the document are dropped by the merge (`end > lineCount`,
+//    `foldingRanges.ts:375-379`), and `isCollapsed` is kept.
 //  * `_installRegions` adds the tracked decorations with `FoldingModel.ownerId`,
 //    so `removeDecorationsWithOwnerId` / `dispose` really drop the previous
 //    set (a leaked owner-0 decoration tree would accumulate on every refresh).
@@ -104,7 +107,8 @@ void main() {
       },
     );
 
-    test('equal starts keep the outer range and stale ranges are clamped', () {
+    test('equal starts keep the outer range; updatePost clamps out-of-document '
+        'ranges so the decoration range stays legal', () {
       folds.updatePost(const <FoldingRegion>[
         FoldingRegion(startLine: 1, endLine: 4),
         FoldingRegion(startLine: 1, endLine: 6),

@@ -51,11 +51,16 @@ class DiffOverviewRuler extends StatefulWidget {
   ///     option (`MonacoEditorOptions.revealHorizontalRightPadding`) and
   ///     `SemiDiffEditor` applies 45 to its modified / unified panes (the
   ///     original pane keeps the editor option);
-  ///   * `diffEditorEditors.ts` reports
+  ///   * `diffEditorEditors.ts:128-137` reports
   ///     `original.getContentWidth() + modified.getContentWidth() +
-  ///     ENTIRE_DIFF_OVERVIEW_WIDTH` from `onDidContentSizeChange` — still not
-  ///     applicable: the port reports content size from the scroll model
-  ///     instead (documented deviation).
+  ///     ENTIRE_DIFF_OVERVIEW_WIDTH` from `onDidContentSizeChange`. The port's
+  ///     `MonacoDiffEditor.onDidContentSizeChange` is a payload-less
+  ///     `Listenable` over the pane handles (documented deviation, see
+  ///     `standalone/monaco.dart`), and the side-by-side panes share one
+  ///     `EditorScrollState` (only the modified pane writes it), so there is no
+  ///     per-pane `contentWidth` to sum here — the constant stays a pure
+  ///     layout constant (the ruler width and the modified pane's
+  ///     `revealHorizontalRightPadding`).
   static const double entireDiffOverviewWidth = oneOverviewWidth * 2;
 
   final List<DiffRow> rows;

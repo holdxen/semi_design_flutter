@@ -1,8 +1,8 @@
 # Monaco Editor 公开 API 与实现状态
 
-> 最后更新：2026-12-28（wave164 后复核；能力描述基线为 2026-12-16 M7/M8 自评，计数 2026-12-28 复核）
+> 最后更新：2026-12-28（wave165 后复核；能力描述基线为 2026-12-16 M7/M8 自评，计数 2026-12-28 复核）
 > 上游基线：VS Code `bfbf12b35b9`（1.148.0） / monaco-editor `85549d05`（0.57.0）
-> 当前验证（2026-12-28，wave164 后）：`flutter test test/monaco` **23304 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave164.log`）；options 190 spec = 90 implemented / 19 partial / 81 explicitException；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
+> 当前验证（2026-12-28，wave165 后）：`flutter test test/monaco` **23357 passed / 137 skipped**（`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave165.log`）；options 190 spec = 90 implemented / 19 partial / 81 explicitException；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE（`docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry 36 verified / 42 partial / 0 open。
 > 对拍状态见 `docs/monaco_parity/status.md`；旧 backlog 见 `docs/monaco_parity/gaps.md`；Phase 2 剩余差异与逐条状态见 `docs/monaco_upstream_remaining_diff.md` 与 `docs/monaco_parity/phase2_backlog.md`；选项矩阵见 `docs/monaco_parity/options_matrix.md`。
 
 ## 1. 导出入口
@@ -113,7 +113,11 @@ python3 tool/monaco_parity/gaps_report.py
 - hover 诊断（marker hover participant，wave164）：光标/悬停落在 marker 装饰范围内时 hover 顶部先显示诊断行——severity 图标（`role=img`）+ 消息（pre-wrap）+ `source(code)`/`code-link`（走 `onOpenLink`）+ relatedInformation 行（`onMarkerHoverRelatedInformation` 回调）+ 状态栏动作（`View Problem` → 显示 marker 弹窗并聚焦；`Quick Fix...` → 该 marker range 的 quickfix 选择器；只读时仅菜单/`markerHoverActions`）；`markerHoverAccessibleContent` 供可访问文本。
 - hover 键盘焦点（wave164）：hover 浮层支持 Tab 遍历（容器 → 每行 → 行内 verbosity 图标/复制按钮），聚焦行计入 `editorHoverFocused`；复制按钮聚焦时显形并带 `focusBorder` 描边、Enter/Space 复制；`showHover` 命令支持 `{focus}` 选项；`increaseHoverVerbosity`/`decreaseHoverVerbosity` 焦点回到更新后的行；关闭 hover 时焦点回到编辑器。
 - codicon 接入（wave164）：`lib/src/monaco` 不再使用 Material `Icons.*`，unicode 高亮 banner（warning/close）、lightbulb、签名帮助翻页箭头均改用 `CodiconIcon` + 上游同名 codicon（`Codicon.warning`/`close`/`lightBulb`/`chevronUp`/`chevronDown`）。
-当前基线（2026-12-28，wave164 后）：`flutter test test/monaco` **23304 passed / 137 skipped**（跳过项为缺 TextMate 语料；`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave164.log`）；options 190 spec = 180 editor（84/17/79）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 90 implemented / 19 partial / 81 explicitException（180 editor key 默认值 0 diff）；LSP 312（wave164 无 LSP 变更）；CSS 7587（hover 918 / completion 5024）；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE；真实设备矩阵/IME 手测未执行（见发布检查清单）。
+- 折叠模型（wave165）：`FoldingModel.setRegions` 对越过文档末行的范围按上游丢弃（不再夹取）；显式宿主折叠范围随内容编辑平移/伸缩（上方插入 shift、内部 grow、删除 clamp）；`memento` 提供器/行数残余仍在。
+- `comments.lineComment` 对象形式（wave165）：语言配置 `lineComment` 可为 `{ comment, noIndent }`，`CommentRule.lineCommentNoIndent` 为 true 时行注释在第 0 列插入/移除（`lineCommentCommand.ts:115-190`）。
+- 内层编辑器内容宽度（wave165）：`MonacoEditorView` contentWidth 始终预留 `verticalScrollbarSize`（上游 `ViewLayout._computeContentWidth`），`showScrollbars:false` 只隐藏自绘滚动条；reveal 与 placeholder 同步恒减竖条宽；diff pane 把滚动条尺寸转发给内层 view。
+- `inspectTokens` 浮层（wave165）：按上游 `InspectTokensWidget` 结构只显示光标下单个 token（标题+字符数、language/token type/font style/foreground/background 五行、原始 scope），不再有整行 token 列表与 range 行。
+当前基线（2026-12-28，wave165 后）：`flutter test test/monaco` **23357 passed / 137 skipped**（跳过项为缺 TextMate 语料；`docs/porting_audit/runs/2026-12-28-monaco-tests-after-wave165.log`）；options 190 spec = 180 editor（84/17/79）+ 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 90 implemented / 19 partial / 81 explicitException（180 editor key 默认值 0 diff）；LSP 312（wave165 无 LSP 变更）；CSS 7587（hover 918 / completion 5024）；独立审计 86 条 = 29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE / 2 NOT_APPLICABLE；真实设备矩阵/IME 手测未执行（见发布检查清单）。
 2026-12-16 快照（历史）：全仓 `flutter test` 4484 passed / 118 skipped；`test/monaco` 1123 passed / 118 skipped；`flutter analyze` 0 errors/0 warnings；180 个上游 editor option key 默认值 0 diff。
 
 ## 9. 显式例外（摘要）

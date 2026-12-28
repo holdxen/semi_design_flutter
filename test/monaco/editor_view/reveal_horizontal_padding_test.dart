@@ -357,7 +357,7 @@ void main() {
       expect(m.scroll.scrollLeft, 0);
     });
 
-    testWidgets('showScrollbars: false does not subtract the vertical bar', (
+    testWidgets('showScrollbars: false still subtracts the vertical bar', (
       WidgetTester tester,
     ) async {
       final ({MonacoEditorController controller, EditorScrollState scroll}) m =
@@ -366,9 +366,13 @@ void main() {
         Selection.collapsed(const Position(1, 40)),
       ]);
       await tester.pump();
-      // Column 40: left = 390, right = 400, + 15 = 415; viewport end 400
-      // (no vertical bar) -> 15 instead of 29.
-      expect(m.scroll.scrollLeft, 15);
+      // Upstream `ViewLines._computeScrollLeftToReveal` (`viewLines.ts:789`)
+      // subtracts `layoutInfo.verticalScrollbarWidth` =
+      // `scrollbar.verticalScrollbarSize` (14) regardless of whether the bar is
+      // drawn; `showScrollbars: false` only hides the port's overlay bars. So
+      // column 40: right = 400, + 15 = 415; viewport end = 400 - 14 = 386 ->
+      // 29, same as the default mount.
+      expect(m.scroll.scrollLeft, 29);
     });
   });
 
@@ -522,20 +526,26 @@ void main() {
       );
     });
 
-    testWidgets('revealPosition with showScrollbars: false uses the full '
-        'viewport width', (WidgetTester tester) async {
+    testWidgets('revealPosition with showScrollbars: false still subtracts '
+        'the vertical bar', (WidgetTester tester) async {
       final ({
         MonacoEditorController controller,
         EditorScrollState scroll,
         SemiCodeEditorHandle handle,
       })
       m = await mount(tester, showScrollbars: false);
-      final double charWidth = _measureCharWidth(m.scroll, scrollbar: 0);
+      // Upstream `ViewLines._computeScrollLeftToReveal` (`viewLines.ts:789`)
+      // subtracts `layoutInfo.verticalScrollbarWidth` =
+      // `scrollbar.verticalScrollbarSize` (14) regardless of whether the bar is
+      // drawn; the port's `showScrollbars: false` only hides its overlay bars.
+      final double charWidth = _measureCharWidth(m.scroll);
       final double viewport = m.scroll.viewportWidth;
       m.handle.revealPosition(const Position(1, 60));
       await tester.pump();
-      // No vertical scrollbar width subtracted: viewport end = viewport.
-      expect(m.scroll.scrollLeft, closeTo(60 * charWidth + 15 - viewport, 0.5));
+      expect(
+        m.scroll.scrollLeft,
+        closeTo(60 * charWidth + 15 - (viewport - 14), 0.5),
+      );
     });
 
     testWidgets('revealRange on one line reveals the range box', (

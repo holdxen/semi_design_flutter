@@ -514,7 +514,11 @@ class MonacoOnEnterRule {
 ///
 /// Port limitations (documented on the fields below): `colorizedBracketPairs`
 /// and the deprecated `__electricCharacterSupport` have no port model and are
-/// ignored, and `lineComment.noIndent` is not modelled. `notIn`/`beforeText`
+/// ignored. `comments.lineComment` accepts both the string and the object
+/// form; the object form's `noIndent` maps to
+/// [CommentRule.lineCommentNoIndent] (`languageConfiguration.ts:14-40`,
+/// `languageConfigurationRegistry.ts:459-468`) and is consumed by the line
+/// comment command. `notIn`/`beforeText`
 /// are consumed by the auto-closing helpers (`auto_closing.dart`,
 /// `auto_closing_token_type.dart`, controller `canAutoClosePair`/
 /// `_findAutoClosingPairOpen`).
@@ -555,11 +559,18 @@ class MonacoLanguageConfiguration {
     if (rawComments != null) {
       final Map<Object?, Object?> map = _configMap(rawComments, 'comments');
       String? lineComment;
+      bool lineCommentNoIndent = false;
       final Object? rawLine = map['lineComment'];
       if (rawLine != null) {
         if (rawLine is String) {
           lineComment = rawLine;
         } else {
+          // Upstream `CommentRule.lineComment` object form
+          // (`common/languages/languageConfiguration.ts:14-40`):
+          // `LineCommentConfig { comment: string; noIndent?: boolean }`;
+          // `_handleComments` (`languageConfigurationRegistry.ts:459-468`)
+          // sets `lineCommentToken = comment` and `lineCommentNoIndent =
+          // noIndent` (an absent/undefined `noIndent` defaults to false).
           final Map<Object?, Object?> lineMap = _configMap(
             rawLine,
             'comments.lineComment',
@@ -575,7 +586,7 @@ class MonacoLanguageConfiguration {
               '${noIndent.runtimeType}',
             );
           }
-          // Port `CommentRule` has no `noIndent` field (tracked gap).
+          lineCommentNoIndent = noIndent == true;
         }
       }
       BlockCommentConfig? blockComment;
@@ -599,6 +610,7 @@ class MonacoLanguageConfiguration {
       if (lineComment != null || blockComment != null) {
         comments = CommentRule(
           lineComment: lineComment,
+          lineCommentNoIndent: lineCommentNoIndent,
           blockComment: blockComment,
         );
       }
@@ -1857,8 +1869,12 @@ class MonacoLanguageRegistry {
   /// singleton; the port keeps that effective global default while accepting
   /// an explicit registry through the constructor for isolated tests/hosts.
   ///
-  /// Port limitations (tracked gaps): `lineComment.noIndent`,
-  /// `colorizedBracketPairs` and `__electricCharacterSupport` are not modeled.
+  /// Port limitations (tracked gaps): `colorizedBracketPairs` and
+  /// `__electricCharacterSupport` are not modeled. The `comments.lineComment`
+  /// object form `{comment, noIndent}` is parsed and `noIndent` is carried as
+  /// [CommentRule.lineCommentNoIndent] (`languageConfiguration.ts:14-40`);
+  /// the line comment command (`lineCommentCommand.ts:119-151`) places the
+  /// token in the first column when it is true.
   /// Regex `{pattern, flags}` objects are preserved for `wordPattern`,
   /// `indentationRules`, `onEnterRules`, `folding.markers` and
   /// `autoClosingPairs[].beforeText`, and the editing consumers compile them

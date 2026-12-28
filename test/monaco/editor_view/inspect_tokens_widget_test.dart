@@ -2,11 +2,11 @@
 // MON-F-35).
 //
 // Upstream `standalone/browser/inspectTokens/inspectTokens.ts` opens a content
-// widget anchored at the caret when the action runs. The Dart port keeps the
-// debug overlay readable: the token under the caret as a heading with its
-// character count, the metadata table (language, token type, font style,
-// foreground, background), the token range, and the full list of tokens on the
-// current line. Escape, the close button, a language change and a model
+// widget anchored at the caret when the action runs; the widget shows only the
+// token under the caret (`InspectTokensWidget._compute`, lines 206-241): the
+// rendered token text and its character count, the metadata table (language,
+// token type, font style, foreground, background), a separator, and the token
+// type again. Escape, the close button, a language change and a model
 // (controller) switch close the inspector; moving the caret recomputes it.
 import 'dart:io';
 
@@ -30,9 +30,6 @@ const ValueKey<String> _widgetKey = ValueKey<String>(
 );
 const ValueKey<String> _closeKey = ValueKey<String>(
   'monaco-tokens-inspect-close',
-);
-const ValueKey<String> _emptyKey = ValueKey<String>(
-  'monaco-tokens-inspect-empty',
 );
 
 Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
@@ -106,41 +103,41 @@ void main() {
     // Heading: token text and its character count.
     expect(_textOf(tester, 'monaco-tokens-inspect-token'), 'true');
     expect(_textOf(tester, 'monaco-tokens-inspect-token-length'), '4 chars');
-    // Metadata table (upstream rows + the range requested for the port).
+    // Metadata table (the five upstream rows, `inspectTokens.ts:213-236`).
     expect(_textOf(tester, 'monaco-tokens-inspect-language'), 'json');
     expect(_textOf(tester, 'monaco-tokens-inspect-token-type'), 'Other');
     expect(_textOf(tester, 'monaco-tokens-inspect-font-style'), '---');
     expect(_textOf(tester, 'monaco-tokens-inspect-foreground'), '#000000');
     expect(_textOf(tester, 'monaco-tokens-inspect-background'), '#fffffe');
-    expect(_textOf(tester, 'monaco-tokens-inspect-range'), '2:11-2:15');
     expect(find.text('language'), findsOneWidget);
     expect(find.text('token type'), findsOneWidget);
     expect(find.text('font style'), findsOneWidget);
     expect(find.text('foreground'), findsOneWidget);
     expect(find.text('background'), findsOneWidget);
 
-    // The whole line is listed: text visualisation, type, language, style and
-    // range per token.
+    // Upstream shows only the token under the caret (`inspectTokens.ts:239-241`
+    // prints its scope name below the separator); there is no whole-line list
+    // and no range row.
     expect(
-      _textOf(tester, 'monaco-tokens-inspect-list-title'),
-      '第 2 行 Token（5）',
+      _textOf(tester, 'monaco-tokens-inspect-token-type-scope'),
+      isNotEmpty,
     );
     expect(
-      _textOf(tester, 'monaco-tokens-inspect-row-0-text'),
-      '··',
-      reason: 'leading spaces are visualised as ·',
+      find.byKey(const ValueKey<String>('monaco-tokens-inspect-range')),
+      findsNothing,
     );
-    expect(_textOf(tester, 'monaco-tokens-inspect-row-0-type'), 'Other');
-    expect(_textOf(tester, 'monaco-tokens-inspect-row-1-text'), '"name"');
-    expect(_textOf(tester, 'monaco-tokens-inspect-row-1-type'), 'String');
-    expect(_textOf(tester, 'monaco-tokens-inspect-row-1-range'), '3-9');
-    expect(_textOf(tester, 'monaco-tokens-inspect-row-1-language'), 'json');
-    expect(_textOf(tester, 'monaco-tokens-inspect-row-1-font'), '---');
-    expect(_textOf(tester, 'monaco-tokens-inspect-row-4-text'), 'true');
-    expect(_textOf(tester, 'monaco-tokens-inspect-row-4-type'), 'Other');
+    expect(find.text('range'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-tokens-inspect-list-title')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('monaco-tokens-inspect-row-0')),
+      findsNothing,
+    );
   });
 
-  testWidgets('moving the caret recomputes the active token and range', (
+  testWidgets('moving the caret recomputes the active token and metadata', (
     WidgetTester tester,
   ) async {
     final ({MonacoEditorController controller, FocusNode focus}) editor =
@@ -159,7 +156,10 @@ void main() {
     expect(_textOf(tester, 'monaco-tokens-inspect-token'), '"name"');
     expect(_textOf(tester, 'monaco-tokens-inspect-token-length'), '6 chars');
     expect(_textOf(tester, 'monaco-tokens-inspect-token-type'), 'String');
-    expect(_textOf(tester, 'monaco-tokens-inspect-range'), '2:3-2:9');
+    expect(
+      _textOf(tester, 'monaco-tokens-inspect-token-type-scope'),
+      'string.key.json',
+    );
   });
 
   testWidgets('Escape closes the inspector and keeps the cursor', (
@@ -330,20 +330,13 @@ void main() {
     ]);
     await tester.pump();
     await _open(tester, editor.controller);
-    // Spaces are visualised as · in the heading and the token row.
+    // Spaces are visualised as · in the heading.
     expect(_textOf(tester, 'monaco-tokens-inspect-token'), 'void·main()·{}');
     expect(_textOf(tester, 'monaco-tokens-inspect-token-length'), '14 chars');
     expect(_textOf(tester, 'monaco-tokens-inspect-language'), 'dart');
     expect(_textOf(tester, 'monaco-tokens-inspect-token-type'), 'Other');
-    expect(_textOf(tester, 'monaco-tokens-inspect-range'), '1:1-1:15');
-    expect(
-      _textOf(tester, 'monaco-tokens-inspect-list-title'),
-      '第 1 行 Token（1）',
-    );
-    expect(
-      _textOf(tester, 'monaco-tokens-inspect-row-0-text'),
-      'void·main()·{}',
-    );
+    // The null token has no scope name: `tokens1[token1Index].type` is ''.
+    expect(_textOf(tester, 'monaco-tokens-inspect-token-type-scope'), '');
   });
 
   testWidgets(
@@ -370,20 +363,10 @@ void main() {
       expect(_textOf(tester, 'monaco-tokens-inspect-token'), '··"name":·true');
       expect(_textOf(tester, 'monaco-tokens-inspect-token-length'), '14 chars');
       expect(_textOf(tester, 'monaco-tokens-inspect-token-type'), 'Other');
-      expect(_textOf(tester, 'monaco-tokens-inspect-range'), '2:1-2:15');
-      expect(
-        _textOf(tester, 'monaco-tokens-inspect-list-title'),
-        '第 2 行 Token（1）',
-      );
-      expect(
-        _textOf(tester, 'monaco-tokens-inspect-row-0-text'),
-        '··"name":·true',
-      );
-      expect(_textOf(tester, 'monaco-tokens-inspect-row-0-type'), 'Other');
-      expect(_textOf(tester, 'monaco-tokens-inspect-row-0-range'), '1-15');
+      expect(_textOf(tester, 'monaco-tokens-inspect-token-type-scope'), '');
 
       // Control: one below the limit (14 < 15) the real JSON tokenizer runs
-      // and the inspector lists its five tokens as before.
+      // and the inspector shows the token at the caret.
       final ({MonacoEditorController controller, FocusNode focus}) tokenized =
           await _pumpEditor(
             tester,
@@ -397,10 +380,6 @@ void main() {
       await _open(tester, tokenized.controller);
       expect(_textOf(tester, 'monaco-tokens-inspect-token'), 'true');
       expect(_textOf(tester, 'monaco-tokens-inspect-token-length'), '4 chars');
-      expect(
-        _textOf(tester, 'monaco-tokens-inspect-list-title'),
-        '第 2 行 Token（5）',
-      );
     },
   );
 
@@ -436,10 +415,7 @@ void main() {
       await _open(tester, skipped.controller);
       expect(_textOf(tester, 'monaco-tokens-inspect-token'), '··"name":·true');
       expect(_textOf(tester, 'monaco-tokens-inspect-token-length'), '14 chars');
-      expect(
-        _textOf(tester, 'monaco-tokens-inspect-list-title'),
-        '第 2 行 Token（1）',
-      );
+      expect(_textOf(tester, 'monaco-tokens-inspect-token-type-scope'), '');
 
       // `jsonc` is registered with the same tokenizer but has no override, so
       // the global option (100) applies and the real JSON tokens are shown.
@@ -458,16 +434,15 @@ void main() {
       await _open(tester, tokenized.controller);
       expect(_textOf(tester, 'monaco-tokens-inspect-token'), 'true');
       expect(_textOf(tester, 'monaco-tokens-inspect-token-length'), '4 chars');
-      expect(
-        _textOf(tester, 'monaco-tokens-inspect-list-title'),
-        '第 2 行 Token（5）',
-      );
     },
   );
 
-  testWidgets('an empty line with no tokens shows the empty state', (
+  testWidgets('an empty line with no tokens shows -?- metadata (no list)', (
     WidgetTester tester,
   ) async {
+    // Upstream `inspectTokens.ts:200-241`: with no `tokens1` entry every
+    // metadata value renders `-?-` and `span.tm-token-type` is not appended;
+    // there is no empty-state list.
     final ({MonacoEditorController controller, FocusNode focus}) editor =
         await _pumpEditor(tester, text: '{\n\n}');
     editor.controller.setSelections(<Selection>[
@@ -477,17 +452,22 @@ void main() {
     await _open(tester, editor.controller);
     expect(_textOf(tester, 'monaco-tokens-inspect-token'), '');
     expect(_textOf(tester, 'monaco-tokens-inspect-token-length'), '0 chars');
+    expect(_textOf(tester, 'monaco-tokens-inspect-language'), '-?-');
     expect(_textOf(tester, 'monaco-tokens-inspect-token-type'), '-?-');
     expect(_textOf(tester, 'monaco-tokens-inspect-font-style'), '-?-');
     expect(_textOf(tester, 'monaco-tokens-inspect-foreground'), '-?-');
     expect(_textOf(tester, 'monaco-tokens-inspect-background'), '-?-');
-    expect(_textOf(tester, 'monaco-tokens-inspect-range'), '-?-');
-    expect(find.byKey(_emptyKey), findsOneWidget);
-    expect(find.text('无 Token'), findsOneWidget);
     expect(
-      _textOf(tester, 'monaco-tokens-inspect-list-title'),
-      '第 2 行 Token（0）',
+      find.byKey(
+        const ValueKey<String>('monaco-tokens-inspect-token-type-scope'),
+      ),
+      findsNothing,
     );
+    expect(
+      find.byKey(const ValueKey<String>('monaco-tokens-inspect-empty')),
+      findsNothing,
+    );
+    expect(find.text('无 Token'), findsNothing);
   });
 
   testWidgets('quick command lists and runs the inspect tokens command', (

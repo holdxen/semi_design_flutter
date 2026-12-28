@@ -522,8 +522,16 @@ class _DiffPaneState extends State<DiffPane> {
                       showCurrentLine: false,
                       showIndentGuides: pane.showIndentGuides,
                       // The pane owns the scrollbars so they can sit above the
-                      // unchanged-region bands.
+                      // unchanged-region bands. `showScrollbars: false` only
+                      // hides the inner view's own overlay bars; the inner view
+                      // still reserves the vertical scrollbar width in its
+                      // content width like upstream
+                      // `ViewLayout._computeContentWidth` (`viewLayout.ts:332`)
+                      // with `editor.scrollbar.verticalScrollbarSize`
+                      // (`editorOptions.ts:3042`).
                       showScrollbars: false,
+                      verticalScrollbarSize: pane.verticalScrollbarSize,
+                      horizontalScrollbarSize: pane.horizontalScrollbarSize,
                       handleMouseWheel: pane.handleMouseWheel,
                       alwaysConsumeMouseWheel: pane.alwaysConsumeMouseWheel,
                       mouseWheelScrollSensitivity:
