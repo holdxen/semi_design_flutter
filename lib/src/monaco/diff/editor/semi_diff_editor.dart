@@ -99,7 +99,11 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart';
 
 import '../../controller/editor_options.dart'
-    show MonacoEditorOptions, MonacoLineNumbers, MonacoWordWrap;
+    show
+        MonacoEditorOptions,
+        MonacoLineNumbers,
+        MonacoRenderFinalNewline,
+        MonacoWordWrap;
 import '../../controller/monaco_editor_controller.dart';
 import '../../controller/word_highlighter.dart';
 import '../../language/document_symbol.dart';
@@ -146,6 +150,13 @@ export 'diff_breadcrumb_icons.dart';
 export 'diff_accessible_viewer.dart';
 export 'diff_editor_options.dart';
 
+/// 1:1: `EditorOptions.revealHorizontalRightPadding.defaultValue (15) +
+/// OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH (30)` = 45
+/// (`diffEditorEditors.ts:174`, `_adjustOptionsForRightHandSide`). The diff
+/// editor gives this value to its modified / unified inner editor; the original
+/// inner editor keeps the editor option.
+const int _modifiedRevealHorizontalRightPadding = 45;
+
 /// A side-by-side diff editor.
 class SemiDiffEditor extends StatefulWidget {
   const SemiDiffEditor({
@@ -183,6 +194,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.mouseWheelScrollSensitivity = 1,
     this.fastScrollSensitivity = 5,
     this.scrollPredominantAxis = true,
+    this.revealHorizontalRightPadding = 15,
     this.showOverviewRuler = true,
     this.renderOverviewRuler,
     this.showEmptyDecorations = true,
@@ -315,6 +327,23 @@ class SemiDiffEditor extends StatefulWidget {
 
   /// 1:1: `editor.scrollPredominantAxis` (default `true`).
   final bool scrollPredominantAxis;
+
+  /// 1:1: `editor.revealHorizontalRightPadding` (default 15, range
+  /// `0..1000`, `editorOptions.ts:6794-6797`).
+  ///
+  /// Upstream's diff editor keeps this editor option on the original inner
+  /// editor and overrides the modified one to
+  /// `EditorOptions.revealHorizontalRightPadding.defaultValue +
+  /// OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH` = `15 + 30 = 45`
+  /// (`diffEditorEditors.ts:166-177` `_adjustOptionsForRightHandSide`, `:174`).
+  /// The inline / unified editor is the modified one and also gets 45.
+  ///
+  /// The port's `SemiDiffEditor` has no editor-options object, so this prop
+  /// supplies the original pane's value (`MonacoEditorView.revealHorizontalRightPadding`);
+  /// the modified and unified panes always use [_modifiedRevealHorizontalRightPadding]
+  /// (45), which is not overridable — matching upstream, where the diff option
+  /// does not reach the right-hand side.
+  final int revealHorizontalRightPadding;
 
   /// Port-compatibility alias of [renderOverviewRuler].
   ///
@@ -2087,6 +2116,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   int? get _fallbackCursorLine =>
       _modifiedController?.primarySelection.getPosition().lineNumber;
 
+  /// `editor.renderFinalNewline` of the fallback pane (the modified editor's
+  /// options).
+  MonacoRenderFinalNewline get _fallbackRenderFinalNewline =>
+      (_modifiedController?.options ?? MonacoEditorOptions.defaults)
+          .renderFinalNewline;
+
+  /// Whether the fallback pane's final modified line has length 0
+  /// (`viewModel.getLineLength(lineCount) === 0`, `lineNumbers.ts:186`).
+  bool get _fallbackFinalLineIsEmpty {
+    final Document? document = _modifiedController?.model;
+    if (document == null) return false;
+    final int lines = document.getLineCount();
+    return lines >= 1 && document.getLineLength(lines) == 0;
+  }
+
   void _expand(int id) {
     setState(() {
       _expanded.add(id);
@@ -3162,6 +3206,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           mouseWheelScrollSensitivity: widget.mouseWheelScrollSensitivity,
           fastScrollSensitivity: widget.fastScrollSensitivity,
           scrollPredominantAxis: widget.scrollPredominantAxis,
+          revealHorizontalRightPadding: isOriginal
+              ? widget.revealHorizontalRightPadding
+              : _modifiedRevealHorizontalRightPadding,
           renderIndicators: _render.renderIndicators,
           persistentCollapseControl: widget.persistentCollapseControl,
           onExpand: _expand,
@@ -3345,6 +3392,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       (_originalController?.options ?? MonacoEditorOptions.defaults)
           .lineNumbers;
 
+  /// `editor.renderFinalNewline` of the original inner editor, inherited from
+  /// the same base options as [_originalLineNumbersMode].
+  MonacoRenderFinalNewline get _originalRenderFinalNewline =>
+      (_originalController?.options ?? MonacoEditorOptions.defaults)
+          .renderFinalNewline;
+
+  /// Whether the original model's final line is empty
+  /// (`viewModel.getLineLength(lineCount) === 0`, `lineNumbers.ts:186`):
+  /// `_model.originalSource` is `_toLines(originalText)`, so a trailing
+  /// newline leaves a final empty entry.
+  bool get _originalFinalLineIsEmpty {
+    final List<String> original = _model.originalSource;
+    return original.isNotEmpty && original.last.isEmpty;
+  }
+
   /// Whether the inline layout hides the original line-number strip
   /// (`inlineViewHideOriginalLineNumbers = hideOriginalLineNumbers ||
   /// compactMode`, `diffEditorOptions.ts:97`): upstream lays the original
@@ -3429,6 +3491,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             ? _originalController?.primarySelection.getPosition().lineNumber
             : null,
         inlineOriginalFinalLineNumber: _model.originalSource.length,
+        inlineOriginalRenderFinalNewline: _originalRenderFinalNewline,
+        inlineOriginalFinalLineIsEmpty: _originalFinalLineIsEmpty,
         showIndentGuides: widget.showIndentGuides,
         showScrollbars: widget.showScrollbars,
         verticalScrollbarVisibility: widget.verticalScrollbarVisibility,
@@ -3449,6 +3513,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         mouseWheelScrollSensitivity: widget.mouseWheelScrollSensitivity,
         fastScrollSensitivity: widget.fastScrollSensitivity,
         scrollPredominantAxis: widget.scrollPredominantAxis,
+        revealHorizontalRightPadding: _modifiedRevealHorizontalRightPadding,
         renderIndicators: _render.renderIndicators,
         persistentCollapseControl: widget.persistentCollapseControl,
         onExpand: _expand,
@@ -3556,6 +3621,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         showLineNumbers: gutterWidth > 0,
         lineNumbersMode: _fallbackLineNumbersMode,
         cursorLine: _fallbackCursorLine,
+        renderFinalNewline: _fallbackRenderFinalNewline,
+        finalLineIsEmpty: _fallbackFinalLineIsEmpty,
         showIndentGuides: widget.showIndentGuides,
         showScrollbars: widget.showScrollbars,
         verticalScrollbarVisibility: widget.verticalScrollbarVisibility,
@@ -3576,6 +3643,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         mouseWheelScrollSensitivity: widget.mouseWheelScrollSensitivity,
         fastScrollSensitivity: widget.fastScrollSensitivity,
         scrollPredominantAxis: widget.scrollPredominantAxis,
+        revealHorizontalRightPadding: _modifiedRevealHorizontalRightPadding,
         renderIndicators: _render.renderIndicators,
         persistentCollapseControl: widget.persistentCollapseControl,
         highlighter: widget.modifiedHighlighter ?? widget.originalHighlighter,

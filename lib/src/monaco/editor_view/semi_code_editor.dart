@@ -380,6 +380,18 @@ double suggestPanelMainWidth({
 
 enum _QuickAccessMode { command, help }
 
+/// The enum submenu of the workbench scrollbar (minimap settings) context
+/// menu (`ContextMenuController._showScrollbarContextMenu`,
+/// `contextmenu.ts:255-406`).
+///
+/// Each value names the `editor.minimap.*` enum option its entries write:
+/// [size] -> `editor.minimap.size` (`proportional`/`fill`/`fit`), [slider] ->
+/// `editor.minimap.showSlider` (`mouseover`/`always`), [side] ->
+/// `editor.minimap.side` (`right`/`left`). The other actions of that menu
+/// ("Minimap" and "Render Characters" checkboxes, and the separator) are
+/// top-level entries.
+enum _ScrollbarContextSubmenu { size, slider, side }
+
 /// Vertical reveal modes for the imperative view handle.
 ///
 /// Mirrors upstream `VerticalRevealType` (`common/viewEvents.ts`) and the
@@ -848,6 +860,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.onUnusualLineTerminatorsPrompt,
     this.onMoveFocus,
     this.onAnnounce,
+    this.workbenchScrollbarContextMenu = false,
     this.extraKeybindings = const <KeybindingRule>[],
     this.decorations = const <EditorDecoration>[],
     this.collapsedRegions,
@@ -1446,18 +1459,26 @@ class SemiCodeEditor extends StatefulWidget {
   /// highlighter ([unicodeHighlighter] is null).
   ///
   /// Upstream resolves them inside the contribution
-  /// (`UnicodeHighlighter._updateHighlighter`): `_os` from
-  /// `safeIntl.NumberFormat().resolvedOptions().locale` and `_vscode` from
-  /// `platform.language` (`(_locale || navigator.language || 'en')`). A Dart
-  /// widget has neither `Intl` nor `navigator`, so the host injects them here;
-  /// see [MonacoUnicodeLocaleDetection.platformLocale], which applies the same
-  /// chain to the host's platform locale.
+  /// (`UnicodeHighlighter._updateHighlighter`, `unicodeHighlighter.ts:166-170`):
+  /// `_os` from `safeIntl.NumberFormat().resolvedOptions().locale` and
+  /// `_vscode` from `platform.language` (`platform.ts:172`).
   ///
-  /// When omitted *and* no [unicodeHighlighter] is supplied, `_vscode` falls
-  /// back to the upstream `'en'` (the documented "no `navigator.language`"
-  /// deviation) and `_os` is dropped, exactly like a
-  /// `UnicodeHighlighter` without locales. A host [unicodeHighlighter] keeps
-  /// its own locale configuration.
+  /// When omitted *and* no [unicodeHighlighter] is supplied, the editor runs
+  /// the automatic `Platform.locale` chain
+  /// ([MonacoUnicodeLocaleDetection.fromPlatform]): the binding's
+  /// `PlatformDispatcher` locales (`PlatformDispatcher.instance.locales.first`,
+  /// else `.locale`, as a BCP-47 tag) feed `_os` unchanged and `_vscode` as
+  /// the lower-cased `platform.language`; without a binding the upstream
+  /// `'en'` fallback applies (`platform.ts:8,110-111,172`) with `_os` dropped.
+  /// The chain is re-evaluated when the platform reports a locale change
+  /// ([WidgetsBindingObserver.didChangeLocales] -> rescan with the new
+  /// `PlatformDispatcher.locales`) and on rebuilds.
+  ///
+  /// Passing a detection here (for example
+  /// [MonacoUnicodeLocaleDetection.platformLocale] or
+  /// [MonacoUnicodeLocaleDetection.fromPlatform] with a custom dispatcher)
+  /// overrides the automatic detection. A host [unicodeHighlighter] keeps its
+  /// own locale configuration.
   final MonacoUnicodeLocaleDetection? unicodeHighlightLocale;
 
   /// Host confirmation service for `unusualLineTerminators: prompt`,
@@ -1499,6 +1520,30 @@ class SemiCodeEditor extends StatefulWidget {
   /// instead of `SemanticsService.announce`. Headless callers can also listen
   /// on [MonacoEditorController.addAnnouncementListener].
   final ValueChanged<String>? onAnnounce;
+
+  /// Whether a secondary press on the vertical or horizontal scrollbar (or
+  /// the minimap, which upstream's `_hitTestMinimap` classifies as
+  /// `MouseTargetType.SCROLLBAR`) opens the workbench minimap settings menu.
+  ///
+  /// `editor.contextmenu: false` still suppresses the menu: `_onContextMenu`
+  /// checks `EditorOption.contextmenu` before it dispatches on the target
+  /// type (`contextmenu.ts:88-97`), in the workbench as in standalone.
+  ///
+  /// Upstream `ContextMenuController._showScrollbarContextMenu`
+  /// (`src/vs/editor/contrib/contextmenu/browser/contextmenu.ts:255-406`)
+  /// returns immediately for the standalone editor
+  /// (`isStandaloneEditorWorkspace`, `contextmenu.ts:260-263`), which is the
+  /// behaviour this widget ports by default. A host running the editor inside
+  /// a workbench-like application can opt into the non-standalone branch:
+  /// the menu lists "Minimap" (checkbox), a separator, "Render Characters",
+  /// and the "Vertical size" / "Slider" / "Side" submenus, and selecting an
+  /// entry updates the corresponding `editor.minimap.*` option through
+  /// [MonacoEditorOptions.extraOptions]`['minimap']` (the port's stand-in for
+  /// the upstream `IConfigurationService.updateValue`). With the menu
+  /// disabled (the default), the standalone behaviour is kept: a scrollbar
+  /// press moves the caret / focuses only when `editor.contextmenu` is false,
+  /// and otherwise does nothing.
+  final bool workbenchScrollbarContextMenu;
 
   /// Extra keybinding rules merged with the platform defaults.
   final List<KeybindingRule> extraKeybindings;
@@ -1974,6 +2019,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   );
   Offset? _contextMenuPosition;
   int _contextMenuIndex = 0;
+
+  /// Anchor and keyboard-selected item of the workbench-only scrollbar
+  /// (minimap settings) context menu.
+  ///
+  /// Upstream `ContextMenuController._showScrollbarContextMenu`
+  /// (`contextmenu.ts:255-406`) is skipped for the standalone editor
+  /// (`isStandaloneEditorWorkspace`); the port keeps that standalone behaviour
+  /// by default and opens this menu only when the host opts in with
+  /// `SemiCodeEditor.workbenchScrollbarContextMenu`. The anchor is in editor
+  /// viewport (outer Stack) coordinates; the menu is a sibling of the
+  /// `MenuId.EditorContext` menu (`_contextMenuPosition`) and the
+  /// `MenuId.StickyScrollContext` menu (`_stickyContextMenuPosition`) because
+  /// the three have different item sets and never show at the same time.
+  Offset? _scrollbarContextMenuPosition;
+  int _scrollbarContextMenuIndex = 0;
+
+  /// The submenu open inside the scrollbar context menu (`Vertical size`,
+  /// `Slider` or `Side`), and the keyboard-selected item of that submenu.
+  /// Upstream renders the `SubmenuAction` as a nested menu; the port renders
+  /// the submenu inline below its trigger, with its own selected index.
+  _ScrollbarContextSubmenu? _scrollbarContextSubmenu;
+  int _scrollbarContextSubmenuIndex = 0;
 
   /// Anchor and keyboard-selected item of the `MenuId.StickyScrollContext`
   /// menu opened by a secondary press on the sticky scroll widget.
@@ -3255,6 +3322,57 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _applyReveal(startLineNumber, endLineNumber, revealType);
   }
 
+  /// Horizontal reveal for `revealPosition` / `revealRange`, 1:1 with upstream
+  /// `ViewLines._computeScrollLeftToReveal` / `_computeMinimumScrolling`
+  /// (`viewLines.ts:784-870`): the reveal box is the range's visible characters
+  /// on its line, padded left by `HORIZONTAL_EXTRA_PX` (`:101`, `30`) and right
+  /// by the editor option `revealHorizontalRightPadding` (`:821-823`); the
+  /// viewport end excludes the vertical scrollbar width
+  /// (`layoutInfo.verticalScrollbarWidth`, 0 here when the overlay scrollbars
+  /// are not drawn — the pane's own scrollbars occupy the pane edge and width).
+  /// A range spanning more than one line never scrolls horizontally (upstream
+  /// `revealRange` multi-line path returns the scroll position to base / null);
+  /// the port leaves `scrollLeft` unchanged, matching the previous behaviour.
+  ///
+  /// Deviation: the box x is the character-grid estimate
+  /// `(column - 1) * charWidth` (no proportional-text shaping); the port has no
+  /// `minimalReveal` flag, so every reveal request carries the padding like
+  /// upstream's non-minimal API/command reveal.
+  void _revealHorizontalRange(
+    int startLineNumber,
+    int startColumn,
+    int endLineNumber,
+    int endColumn,
+  ) {
+    if (startLineNumber != endLineNumber) return;
+    final double charWidth = _metrics.charWidth;
+    final double viewportWidth = _scroll.viewportWidth;
+    if (viewportWidth <= 0 || charWidth <= 0) return;
+    final int firstColumn = math.max(1, math.min(startColumn, endColumn));
+    final int lastColumn = math.max(startColumn, endColumn);
+    // `_visibleRangesForLineRange(line, startColumn, endColumn)`: an empty
+    // range (collapsed caret in the API) still covers the character at the
+    // start column; a real range spans its visible text.
+    final double boxStartX = (firstColumn - 1) * charWidth;
+    final double boxEndX = lastColumn > firstColumn
+        ? (lastColumn - 1) * charWidth
+        : firstColumn * charWidth;
+    final double? target = computeScrollLeftToReveal(
+      scrollLeft: _scroll.scrollLeft,
+      viewportWidth: viewportWidth,
+      boxStartX: boxStartX,
+      boxEndX: boxEndX,
+      revealHorizontalRightPadding:
+          _options.revealHorizontalRightPadding.toDouble(),
+      verticalScrollbarWidth: _options.showScrollbars
+          ? _verticalScrollbarSize
+          : 0,
+    );
+    if (target != null && target != _scroll.scrollLeft) {
+      _scroll.setScrollPosition(left: target);
+    }
+  }
+
   void revealPosition(
     Position position, {
     MonacoRevealType revealType = MonacoRevealType.simple,
@@ -3262,18 +3380,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }) {
     _applyReveal(position.lineNumber, position.lineNumber, revealType);
     if (revealHorizontal) {
-      final double x = (position.column - 1) * _metrics.charWidth;
-      final double viewportWidth = _scroll.viewportWidth;
-      final double scrollLeft = _scroll.scrollLeft;
-      double target = scrollLeft;
-      if (x < scrollLeft) {
-        target = x;
-      } else if (x > scrollLeft + viewportWidth) {
-        target = x - viewportWidth + _metrics.charWidth;
-      }
-      if (target != scrollLeft) {
-        _scroll.setScrollPosition(left: math.max(0, target));
-      }
+      _revealHorizontalRange(
+        position.lineNumber,
+        position.column,
+        position.lineNumber,
+        position.column,
+      );
     }
   }
 
@@ -3284,18 +3396,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }) {
     _applyReveal(range.startLineNumber, range.endLineNumber, revealType);
     if (revealHorizontal) {
-      final double x = (range.startColumn - 1) * _metrics.charWidth;
-      final double viewportWidth = _scroll.viewportWidth;
-      final double scrollLeft = _scroll.scrollLeft;
-      double target = scrollLeft;
-      if (x < scrollLeft) {
-        target = x;
-      } else if (x > scrollLeft + viewportWidth) {
-        target = x - viewportWidth + _metrics.charWidth;
-      }
-      if (target != scrollLeft) {
-        _scroll.setScrollPosition(left: math.max(0, target));
-      }
+      _revealHorizontalRange(
+        range.startLineNumber,
+        range.startColumn,
+        range.endLineNumber,
+        range.endColumn,
+      );
     }
   }
 
@@ -5783,6 +5889,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _syncHighContrastFromHost();
   }
 
+  /// `WidgetsBindingObserver.didChangeLocales` (wired from
+  /// `PlatformDispatcher.onLocaleChanged`): the OS locale changed, so the
+  /// `_os` / `_vscode` locale placeholders change with it — upstream reacts to
+  /// a configuration change with `_updateHighlighter` (`unicodeHighlighter.ts:69-74`
+  /// `onDidChangeConfiguration` -> `:135-181` `_updateHighlighter`), here the
+  /// automatic chain is re-resolved and the document rescanned, unless the
+  /// host injected an explicit [SemiCodeEditor.unicodeHighlightLocale] (which
+  /// pins the locale).
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (widget.unicodeHighlightLocale != null) return;
+    final MonacoUnicodeLocaleDetection detection = _resolveUnicodeLocale(null);
+    if (detection == _unicodeResolvedLocale) return;
+    _scheduleUnicodeHighlights();
+  }
+
   /// Reports the platform's high-contrast flag (and any `MediaQuery` override)
   /// to [MonacoThemes]. `syncHighContrastFromPlatform` reads the platform side;
   /// the `MediaQuery` value covers hosts/tests that inject the signal through
@@ -6235,7 +6357,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         !identical(
           oldWidget.unicodeHighlightLocale,
           widget.unicodeHighlightLocale,
-        )) {
+        ) ||
+        // The automatic chain reads `PlatformDispatcher.locales`, which can
+        // change under a rebuild without `unicodeHighlightLocale` changing.
+        _unicodeResolvedLocale !=
+            _resolveUnicodeLocale(widget.unicodeHighlightLocale)) {
       _scheduleUnicodeHighlights();
     }
     final MarkerService oldMarkerService =
@@ -7846,6 +7972,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _hideHover();
       _closeContextMenu();
       _closeStickyScrollContextMenu();
+      _closeScrollbarContextMenu();
       _hideCodeLensPicker();
       // Upstream `dom.trackFocus(stickyScrollDomNode)` blur drops the sticky
       // focus store when focus leaves the widget (the sticky rows are outside
@@ -8026,6 +8153,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _hideHover();
       _closeContextMenu();
       _closeStickyScrollContextMenu();
+      _closeScrollbarContextMenu();
       // `contrib/unicodeHighlighter`: `onDidChangeModel` resets `_bannerClosed`
       // so the many-characters banner can show for the new document again.
       _unicodeBannerClosed = false;
@@ -8438,23 +8566,38 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// option merged with the upstream per-language defaults.
   ///
   /// The `_os` / `_vscode` locale placeholders come from
-  /// [SemiCodeEditor.unicodeHighlightLocale] (upstream reads them from
-  /// `Intl` / `navigator.language` inside the contribution; see
-  /// [MonacoUnicodeLocaleDetection.platformLocale]). Without an injected
-  /// detection the highlighter keeps the documented fallbacks: `_os` dropped
-  /// and `_vscode` = `'en'`.
+  /// [SemiCodeEditor.unicodeHighlightLocale] when injected, otherwise from the
+  /// automatic `Platform.locale` chain
+  /// ([MonacoUnicodeLocaleDetection.fromPlatform] via
+  /// [MonacoUnicodeLocaleDetection.resolve]) — the port's stand-in for
+  /// upstream's `Intl.NumberFormat().resolvedOptions().locale` /
+  /// `navigator.language` read inside the contribution
+  /// (`unicodeHighlighter.ts:166-170`). Without a binding the chain yields the
+  /// upstream fallbacks `_os` dropped and `_vscode` = `'en'`.
   UnicodeHighlighter _buildOwnedUnicodeHighlighter() {
-    final MonacoUnicodeLocaleDetection? detection =
-        widget.unicodeHighlightLocale;
+    final MonacoUnicodeLocaleDetection detection = _resolveUnicodeLocale(
+      widget.unicodeHighlightLocale,
+    );
+    _unicodeResolvedLocale = detection;
     return UnicodeHighlighter(
       options: UnicodeHighlightOptions.fromOptionValue(
         _options.optionValue('unicodeHighlight'),
         languageId: _controller.languageId,
       ),
-      osLocale: detection?.osLocale,
-      vscodeLocale: detection?.vscodeLocale,
+      osLocale: detection.osLocale,
+      vscodeLocale: detection.vscodeLocale,
     );
   }
+
+  /// Resolves [injected] (the widget's explicit `unicodeHighlightLocale`)
+  /// against the automatic platform chain; a null [injected] uses the
+  /// dispatcher's locale (or upstream's `'en'` when no binding exists).
+  MonacoUnicodeLocaleDetection _resolveUnicodeLocale(
+    MonacoUnicodeLocaleDetection? injected,
+  ) => MonacoUnicodeLocaleDetection.resolve(widgetLocale: injected);
+
+  /// The detection the last built [_ownedUnicodeHighlighter] used.
+  MonacoUnicodeLocaleDetection? _unicodeResolvedLocale;
 
   UnicodeHighlighter? _effectiveUnicodeHighlighter() {
     final UnicodeHighlighter? host = widget.unicodeHighlighter;
@@ -10421,25 +10564,110 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///    the scrollbar target position unless the selection contains it;
   ///  * otherwise — `_showScrollbarContextMenu(anchor)`, which returns
   ///    immediately for a standalone editor (`isStandaloneEditorWorkspace`,
-  ///    upstream commit d2f8c4f7bc7 "Do not show minimap context menu in
-  ///    standalone editor", also in Monaco's bundled
+  ///    `contextmenu.ts:260-263`, upstream commit d2f8c4f7bc7 "Do not show
+  ///    minimap context menu in standalone editor", also in Monaco's bundled
   ///    `monaco-editor-core` contextmenu). This widget is the standalone
-  ///    editor (it has no workspace or configuration service, and the minimap
-  ///    settings that menu would write are not part of the standalone widget),
-  ///    so no menu is shown and a scrollbar press never opens
+  ///    editor by default (it has no workspace or configuration service), so
+  ///    no menu is shown and a scrollbar press never opens
   ///    `MenuId.EditorContext`.
+  ///
+  /// When the host opts into the workbench branch through
+  /// [SemiCodeEditor.workbenchScrollbarContextMenu], the non-standalone path
+  /// shows the upstream minimap settings menu (`contextmenu.ts:255-406`):
+  /// "Minimap" (checked when `editor.minimap.enabled`), a separator, then
+  /// "Render Characters", "Vertical size", "Slider" and "Side". The enum
+  /// entries are disabled (inert) while the minimap is off, and each runnable
+  /// entry writes its `editor.minimap.<key>` value through
+  /// [MonacoEditorOptions.extraOptions]`['minimap']` (the port's equivalent
+  /// of `IConfigurationService.updateValue`).
   ///
   /// An already open menu closes first: upstream's context view hides on an
   /// outside click, and the scrollbar is outside the open menu.
-  void _showScrollbarContextMenu(Offset contentPosition) {
+  void _showScrollbarContextMenu(
+    Offset contentPosition, {
+    bool fromMinimap = false,
+  }) {
     _closeContextMenu();
     _closeStickyScrollContextMenu();
+    _closeScrollbarContextMenu();
     final Position? target = _scrollbarTargetPosition(contentPosition.dy);
-    if (_contextMenuEnabled) return;
-    _focus.requestFocus();
-    if (target != null && !_positionInSelections(target)) {
-      _controller.setSelections(<Selection>[Selection.collapsed(target)]);
+    if (!_contextMenuEnabled) {
+      _focus.requestFocus();
+      if (target != null && !_positionInSelections(target)) {
+        _controller.setSelections(<Selection>[Selection.collapsed(target)]);
+      }
+      return;
     }
+    if (!widget.workbenchScrollbarContextMenu) return;
+    final Offset anchor = _scrollbarContextMenuAnchor(
+      contentPosition,
+      fromMinimap: fromMinimap,
+    );
+    setState(() {
+      _scrollbarContextMenuPosition = anchor;
+      _scrollbarContextMenuIndex = 0;
+      _scrollbarContextSubmenu = null;
+      _scrollbarContextSubmenuIndex = 0;
+    });
+  }
+
+  /// Translates a scrollbar press position into the content-viewport
+  /// coordinates the scrollbar context menu is positioned in.
+  ///
+  /// The menu renders in the same Stack as `MenuId.EditorContext`
+  /// (`_positionedContextMenu`), inside the viewpart Row's `Expanded` child:
+  /// its origin is the content viewport's leading edge, which is what
+  /// [`_scroll.viewportWidth`]/[`_scroll.viewportHeight`] measure.
+  ///
+  /// `MonacoEditorView` reports every scrollbar press in those coordinates
+  /// (`_wrapWithScrollbars`: the vertical bar at
+  /// `(viewportWidth - verticalThickness, local.dy)`, the horizontal bar at
+  /// `(local.dx, viewportHeight - horizontalThickness + local.dy)`), so the
+  /// position is used as-is. The minimap wrapper's `Listener` reports its own
+  /// minimap-local position instead: the strip is a Row sibling that precedes
+  /// the content when `side: left` (or follows it on the right, after the
+  /// content and a scrollbar stripe), so the x needs the offset from the
+  /// content viewport's origin.
+  Offset _scrollbarContextMenuAnchor(
+    Offset contentPosition, {
+    bool fromMinimap = false,
+  }) {
+    if (!fromMinimap) return contentPosition;
+    final double glyphWidth = _options.glyphMargin ? _metrics.lineHeight : 0;
+    final double gutterWidth = _gutterWidth();
+    final double minimapWidth = _options.minimap
+        ? _minimapWidth(
+            _scroll.viewportWidth + gutterWidth,
+            gutterWidth,
+            glyphWidth,
+          )
+        : 0;
+    // The strip precedes the glyph margin + gutter + content on the left and
+    // follows the content viewport on the right.
+    final bool minimapOnLeft =
+        _options.minimap && _minimapSide == MinimapSide.left;
+    final double stripStart = minimapOnLeft
+        ? 0
+        : (gutterWidth + glyphWidth + _scroll.viewportWidth);
+    final double contentOrigin = minimapOnLeft
+        ? (minimapWidth + glyphWidth + gutterWidth)
+        : (gutterWidth + glyphWidth);
+    return Offset(
+      stripStart + contentPosition.dx - contentOrigin,
+      contentPosition.dy,
+    );
+  }
+
+  /// Closes the workbench scrollbar (minimap settings) menu and any open
+  /// submenu; mirrors the context view losing its menu (`onHide`).
+  void _closeScrollbarContextMenu() {
+    if (_scrollbarContextMenuPosition == null) return;
+    setState(() {
+      _scrollbarContextMenuPosition = null;
+      _scrollbarContextMenuIndex = 0;
+      _scrollbarContextSubmenu = null;
+      _scrollbarContextSubmenuIndex = 0;
+    });
   }
 
   /// `MouseTarget.createScrollbar`'s position (`mouseTarget.ts`): the model line
@@ -10478,6 +10706,220 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _contextMenuPosition = null;
       _contextMenuIndex = 0;
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // Workbench scrollbar (minimap settings) context menu
+  // -------------------------------------------------------------------------
+
+  /// One top-level entry of the workbench scrollbar context menu.
+  ///
+  /// Upstream builds the menu action list in `_showScrollbarContextMenu`
+  /// (`contextmenu.ts:272-365`): "Minimap" checkbox, a `Separator`, "Render
+  /// Characters" checkbox, then the "Vertical size" / "Slider" / "Side"
+  /// submenus. [submenu] is non-null for a `SubmenuAction`; [checked] is
+  /// null for entries without a check mark (the separator has no item).
+  ({
+    String label,
+    bool enabled,
+    bool? checked,
+    _ScrollbarContextSubmenu? submenu,
+    VoidCallback? onTap,
+  })
+  _scrollbarContextMenuItem(
+    String label, {
+    bool enabled = true,
+    bool? checked,
+    _ScrollbarContextSubmenu? submenu,
+    VoidCallback? onTap,
+  }) => (
+    label: label,
+    enabled: enabled,
+    checked: checked,
+    submenu: submenu,
+    onTap: onTap,
+  );
+
+  /// The entries of one `createEnumAction` submenu.
+  ///
+  /// Upstream `createEnumAction` (`contextmenu.ts:291-309`) returns an
+  /// *enabled* `SubmenuAction` while the enum option is enabled and an
+  /// *enabled-less* `createAction({ label, enabled, run: () => {} })`
+  /// otherwise. Because `SubmenuMenuActionViewItem` ignores an action's
+  /// `enabled` flag (`menu.ts:891-897`: "native menus do not observe
+  /// enablement on submenus"), the disabled case renders as an inert plain
+  /// item rather than an expandable submenu. The port models that as a
+  /// [submenu] entry with [enabled] false, with no entries to expand.
+  List<({String label, bool enabled, bool? checked, VoidCallback onTap})>
+  _scrollbarContextSubmenuEntries(_ScrollbarContextSubmenu submenu) {
+    switch (submenu) {
+      case _ScrollbarContextSubmenu.size:
+        final String configured = _minimapSize.optionValue;
+        return <
+          ({String label, bool enabled, bool? checked, VoidCallback onTap})
+        >[
+          (
+            label: '比例',
+            enabled: true,
+            checked: configured == 'proportional',
+            onTap: () => _updateMinimapOption('size', 'proportional'),
+          ),
+          (
+            label: '填充',
+            enabled: true,
+            checked: configured == 'fill',
+            onTap: () => _updateMinimapOption('size', 'fill'),
+          ),
+          (
+            label: '适应',
+            enabled: true,
+            checked: configured == 'fit',
+            onTap: () => _updateMinimapOption('size', 'fit'),
+          ),
+        ];
+      case _ScrollbarContextSubmenu.slider:
+        final String configured = _minimapShowSlider.optionValue;
+        return <
+          ({String label, bool enabled, bool? checked, VoidCallback onTap})
+        >[
+          (
+            label: '鼠标悬停时',
+            enabled: true,
+            checked: configured == 'mouseover',
+            onTap: () => _updateMinimapOption('showSlider', 'mouseover'),
+          ),
+          (
+            label: '始终',
+            enabled: true,
+            checked: configured == 'always',
+            onTap: () => _updateMinimapOption('showSlider', 'always'),
+          ),
+        ];
+      case _ScrollbarContextSubmenu.side:
+        final String configured = _minimapSide.optionValue;
+        return <
+          ({String label, bool enabled, bool? checked, VoidCallback onTap})
+        >[
+          (
+            label: '右侧',
+            enabled: true,
+            checked: configured == 'right',
+            onTap: () => _updateMinimapOption('side', 'right'),
+          ),
+          (
+            label: '左侧',
+            enabled: true,
+            checked: configured == 'left',
+            onTap: () => _updateMinimapOption('side', 'left'),
+          ),
+        ];
+    }
+  }
+
+  /// The top-level entries of the workbench scrollbar context menu.
+  ///
+  /// Labels follow the context menu's existing zh locale (`_contextMenuItems`
+  /// for `MenuId.EditorContext`) and upstream's `context.minimap.*` keys
+  /// (`contextmenu.ts:312-362`):
+  ///
+  ///  * `context.minimap.minimap` "Minimap" -> `小地图`, checked from
+  ///    `editor.minimap.enabled`, always enabled;
+  ///  * `context.minimap.renderCharacters` "Render Characters" -> `渲染字符`,
+  ///    enabled and checked from `editor.minimap.enabled` /
+  ///    `renderCharacters`;
+  ///  * `context.minimap.size` "Vertical size" -> `垂直大小` with
+  ///    `proportional` / `fill` / `fit` -> `比例` / `填充` / `适应`;
+  ///  * `context.minimap.slider` "Slider" -> `滑块` with `mouseover` /
+  ///    `always` -> `鼠标悬停时` / `始终`;
+  ///  * `context.minimap.side` "Side" -> `边侧` with `right` / `left` ->
+  ///    `右侧` / `左侧`.
+  ///
+  /// The submenu triggers are checked-less and enabled only while the minimap
+  /// is enabled (`contextmenu.ts:291-309`: the disabled branch is a plain
+  /// inert action, not a submenu).
+  List<
+    ({
+      String label,
+      bool enabled,
+      bool? checked,
+      _ScrollbarContextSubmenu? submenu,
+      VoidCallback? onTap,
+    })
+  >
+  _scrollbarContextMenuItems() {
+    final bool minimapEnabled = _minimapEnabled;
+    return <
+      ({
+        String label,
+        bool enabled,
+        bool? checked,
+        _ScrollbarContextSubmenu? submenu,
+        VoidCallback? onTap,
+      })
+    >[
+      _scrollbarContextMenuItem(
+        '小地图',
+        checked: minimapEnabled,
+        onTap: () => _updateMinimapOption('enabled', !minimapEnabled),
+      ),
+      // Upstream `actions.push(new Separator())` after the "Minimap" item
+      // (`contextmenu.ts:311-320`); rendered as a 1px divider row.
+      _scrollbarContextMenuItem(''),
+      _scrollbarContextMenuItem(
+        '渲染字符',
+        enabled: minimapEnabled,
+        checked: _minimapRenderCharacters,
+        onTap: () =>
+            _updateMinimapOption('renderCharacters', !_minimapRenderCharacters),
+      ),
+      _scrollbarContextMenuItem(
+        '垂直大小',
+        enabled: minimapEnabled,
+        submenu: _ScrollbarContextSubmenu.size,
+      ),
+      _scrollbarContextMenuItem(
+        '滑块',
+        enabled: minimapEnabled,
+        submenu: _ScrollbarContextSubmenu.slider,
+      ),
+      _scrollbarContextMenuItem(
+        '边侧',
+        enabled: minimapEnabled,
+        submenu: _ScrollbarContextSubmenu.side,
+      ),
+    ];
+  }
+
+  /// `editor.minimap.enabled` — the typed field, with the nested map override
+  /// when a host supplied one (`_minimapOption`).
+  bool get _minimapEnabled {
+    final Object? value = _minimapOption('enabled');
+    return value is bool ? value : _options.minimap;
+  }
+
+  /// `configurationService.updateValue('editor.minimap.<key>', value)`
+  /// (`contextmenu.ts:298-300`): the port has no configuration service, so the
+  /// setting is written into [MonacoEditorOptions.extraOptions]`['minimap']`,
+  /// the upstream-shaped nested option map (read back by `_minimapOption`
+  /// and watched by the minimap's option wiring). The typed
+  /// [MonacoEditorOptions.minimap] field mirrors `enabled` so
+  /// `options.optionValue('minimap')` and the minimap layout stay in sync.
+  void _updateMinimapOption(String key, Object value) {
+    final MonacoEditorOptions current = _controller.options;
+    final Object? existing = current.extraOptions['minimap'];
+    final Map<String, Object?> nested = <String, Object?>{
+      if (existing is Map)
+        for (final MapEntry<Object?, Object?> entry in existing.entries)
+          '${entry.key}': entry.value,
+    };
+    nested[key] = value;
+    _controller.options = current.copyWith(
+      minimap: key == 'enabled' && value is bool ? value : current.minimap,
+      extraOptions: <String, Object?>{
+        ...current.extraOptions,
+        'minimap': nested,
+      },
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -10711,6 +11153,414 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       math.max(0, viewportHeight - naturalHeight),
     );
     return Positioned(left: left, top: top, child: _buildStickyContextMenu());
+  }
+
+  // -------------------------------------------------------------------------
+  // Workbench scrollbar (minimap settings) context menu rendering
+  // -------------------------------------------------------------------------
+
+  /// Runs a top-level scrollbar context menu entry, mirroring
+  /// `MenuItemAction.run` -> run the action and close the menu. A submenu
+  /// trigger opens/closes its inline submenu instead; a disabled entry (the
+  /// inert enum "action" upstream when the minimap is off) does nothing.
+  void _runScrollbarContextMenuItem(int index) {
+    final List<
+      ({
+        String label,
+        bool enabled,
+        bool? checked,
+        _ScrollbarContextSubmenu? submenu,
+        VoidCallback? onTap,
+      })
+    >
+    items = _scrollbarContextMenuItems();
+    if (index < 0 || index >= items.length) return;
+    final item = items[index];
+    if (!item.enabled) return;
+    if (item.submenu != null) {
+      setState(() {
+        if (_scrollbarContextSubmenu == item.submenu) {
+          _scrollbarContextSubmenu = null;
+          _scrollbarContextSubmenuIndex = 0;
+        } else {
+          _scrollbarContextSubmenu = item.submenu;
+          _scrollbarContextSubmenuIndex = 0;
+        }
+      });
+      return;
+    }
+    item.onTap?.call();
+    _closeScrollbarContextMenu();
+  }
+
+  /// Keyboard control while the scrollbar context menu is open, mirroring the
+  /// widget's other context menus: Escape closes (a submenu first, then the
+  /// menu), Up/Down move the selection skipping disabled entries, Right/Enter
+  /// opens a submenu or runs an item, Left closes an open submenu.
+  KeyEventResult _handleScrollbarContextMenuKey(KeyEvent event) {
+    final List<
+      ({
+        String label,
+        bool enabled,
+        bool? checked,
+        _ScrollbarContextSubmenu? submenu,
+        VoidCallback? onTap,
+      })
+    >
+    items = _scrollbarContextMenuItems();
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_scrollbarContextSubmenu != null) {
+        setState(() {
+          _scrollbarContextSubmenu = null;
+          _scrollbarContextSubmenuIndex = 0;
+        });
+      } else {
+        _closeScrollbarContextMenu();
+      }
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+        _scrollbarContextSubmenu != null) {
+      setState(() {
+        _scrollbarContextSubmenu = null;
+        _scrollbarContextSubmenuIndex = 0;
+      });
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
+        event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      final int step = event.logicalKey == LogicalKeyboardKey.arrowDown
+          ? 1
+          : -1;
+      final _ScrollbarContextSubmenu? submenu = _scrollbarContextSubmenu;
+      if (submenu != null) {
+        final List<
+          ({String label, bool enabled, bool? checked, VoidCallback onTap})
+        >
+        entries = _scrollbarContextSubmenuEntries(submenu);
+        int next = _scrollbarContextSubmenuIndex;
+        for (int i = 0; i < entries.length; i++) {
+          next = (next + step + entries.length) % entries.length;
+          if (entries[next].enabled) break;
+        }
+        setState(() => _scrollbarContextSubmenuIndex = next);
+        return KeyEventResult.handled;
+      }
+      int next = _scrollbarContextMenuIndex;
+      for (int i = 0; i < items.length; i++) {
+        next = (next + step + items.length) % items.length;
+        // Skip separators (empty-label rows) and disabled entries.
+        if (items[next].enabled && items[next].label.isNotEmpty) break;
+      }
+      setState(() => _scrollbarContextMenuIndex = next);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+      if (_scrollbarContextSubmenu == null &&
+          _scrollbarContextMenuIndex >= 0 &&
+          _scrollbarContextMenuIndex < items.length &&
+          items[_scrollbarContextMenuIndex].enabled &&
+          items[_scrollbarContextMenuIndex].submenu != null) {
+        setState(() {
+          _scrollbarContextSubmenu = items[_scrollbarContextMenuIndex].submenu;
+          _scrollbarContextSubmenuIndex = 0;
+        });
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.enter) {
+      final _ScrollbarContextSubmenu? submenu = _scrollbarContextSubmenu;
+      if (submenu != null) {
+        final List<
+          ({String label, bool enabled, bool? checked, VoidCallback onTap})
+        >
+        entries = _scrollbarContextSubmenuEntries(submenu);
+        if (_scrollbarContextSubmenuIndex >= 0 &&
+            _scrollbarContextSubmenuIndex < entries.length &&
+            entries[_scrollbarContextSubmenuIndex].enabled) {
+          entries[_scrollbarContextSubmenuIndex].onTap();
+          _closeScrollbarContextMenu();
+        }
+        return KeyEventResult.handled;
+      }
+      if (_scrollbarContextMenuIndex >= 0 &&
+          _scrollbarContextMenuIndex < items.length) {
+        _runScrollbarContextMenuItem(_scrollbarContextMenuIndex);
+      } else {
+        _closeScrollbarContextMenu();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// One row of the scrollbar context menu. Matches the sticky/editor menu
+  /// style: 28px rows, a 16px check column, disabled entries at 0.32 alpha.
+  /// A submenu trigger shows the `▸`/`▾` indicator; the entry with an empty
+  /// label is the upstream `Separator`.
+  Widget _scrollbarContextMenuItemWidget(
+    ({
+      String label,
+      bool enabled,
+      bool? checked,
+      _ScrollbarContextSubmenu? submenu,
+      VoidCallback? onTap,
+    })
+    item,
+    int index,
+  ) {
+    final Color fg = _theme.colors.foreground;
+    final bool isSeparator = item.label.isEmpty;
+    if (isSeparator) {
+      return Container(
+        key: const ValueKey<String>('monaco-scrollbar-context-menu-separator'),
+        height: 1,
+        color: fg.withValues(alpha: 0.12),
+      );
+    }
+    final bool active = index == _scrollbarContextMenuIndex;
+    final Color focusColor = _theme.color(
+      'focusBorder',
+      fallback: const Color(0xFF007ACC),
+    );
+    final bool submenuOpen =
+        item.submenu != null && _scrollbarContextSubmenu == item.submenu;
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      enabled: item.enabled,
+      checked: item.checked ?? false,
+      label: item.label,
+      child: InkWell(
+        key: ValueKey<String>('monaco-scrollbar-context-menu-item-$index'),
+        canRequestFocus: item.enabled,
+        focusColor: focusColor.withValues(alpha: 0.25),
+        hoverColor: fg.withValues(alpha: 0.08),
+        onTap: item.enabled ? () => _runScrollbarContextMenuItem(index) : null,
+        child: Container(
+          height: 28,
+          color: active ? _menuSelectedBackground : null,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 16,
+                child: item.checked == true
+                    ? Text(
+                        '✓',
+                        key: ValueKey<String>(
+                          'monaco-scrollbar-context-menu-check-$index',
+                        ),
+                        style: TextStyle(
+                          color: active
+                              ? _menuSelectedForeground
+                              : fg.withValues(alpha: 0.88),
+                          fontSize: 12,
+                        ),
+                      )
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  item.label,
+                  style: TextStyle(
+                    color: active
+                        ? _menuSelectedForeground.withValues(
+                            alpha: item.enabled ? 1 : 0.32,
+                          )
+                        : fg.withValues(alpha: item.enabled ? 0.88 : 0.32),
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              if (item.submenu != null)
+                Text(
+                  submenuOpen ? '▾' : '▸',
+                  key: ValueKey<String>(
+                    'monaco-scrollbar-context-menu-submenu-indicator-$index',
+                  ),
+                  style: TextStyle(
+                    color: fg.withValues(alpha: item.enabled ? 0.55 : 0.2),
+                    fontSize: 11,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScrollbarContextMenu() {
+    final List<
+      ({
+        String label,
+        bool enabled,
+        bool? checked,
+        _ScrollbarContextSubmenu? submenu,
+        VoidCallback? onTap,
+      })
+    >
+    items = _scrollbarContextMenuItems();
+    final _ScrollbarContextSubmenu? submenu = _scrollbarContextSubmenu;
+    final List<
+      ({String label, bool enabled, bool? checked, VoidCallback onTap})
+    >
+    entries = submenu == null
+        ? const <
+            ({String label, bool enabled, bool? checked, VoidCallback onTap})
+          >[]
+        : _scrollbarContextSubmenuEntries(submenu);
+    final double menuMaxHeight = math.max(56, _scroll.viewportHeight - 10);
+    final Color focusColor = _theme.color(
+      'focusBorder',
+      fallback: const Color(0xFF007ACC),
+    );
+    final Color fg = _theme.colors.foreground;
+    return Material(
+      color: _menuBackground,
+      elevation: 4,
+      child: Container(
+        key: const ValueKey<String>('monaco-scrollbar-context-menu'),
+        width: 196,
+        decoration: BoxDecoration(
+          border: Border.all(color: _menuBorder),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: menuMaxHeight),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                for (int i = 0; i < items.length; i++)
+                  _scrollbarContextMenuItemWidget(items[i], i),
+                // Upstream `SubmenuAction` opens a nested `Menu` beside the
+                // trigger; the port renders the submenu inline below the
+                // trigger once it is open.
+                if (submenu != null)
+                  Container(
+                    key: const ValueKey<String>(
+                      'monaco-scrollbar-context-submenu',
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: _menuBorder)),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        for (int i = 0; i < entries.length; i++)
+                          Builder(
+                            builder: (BuildContext context) {
+                              final bool active =
+                                  i == _scrollbarContextSubmenuIndex;
+                              return Semantics(
+                                button: true,
+                                excludeSemantics: true,
+                                enabled: entries[i].enabled,
+                                checked: entries[i].checked ?? false,
+                                label: entries[i].label,
+                                child: InkWell(
+                                  key: ValueKey<String>(
+                                    'monaco-scrollbar-context-submenu-item-$i',
+                                  ),
+                                  canRequestFocus: entries[i].enabled,
+                                  focusColor: focusColor.withValues(
+                                    alpha: 0.25,
+                                  ),
+                                  hoverColor: fg.withValues(alpha: 0.08),
+                                  onTap: entries[i].enabled
+                                      ? () {
+                                          entries[i].onTap();
+                                          _closeScrollbarContextMenu();
+                                        }
+                                      : null,
+                                  child: Container(
+                                    height: 28,
+                                    color: active
+                                        ? _menuSelectedBackground
+                                        : null,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Row(
+                                      children: <Widget>[
+                                        SizedBox(
+                                          width: 16,
+                                          child: entries[i].checked == true
+                                              ? Text(
+                                                  '✓',
+                                                  key: ValueKey<String>(
+                                                    'monaco-scrollbar-context-submenu-check-$i',
+                                                  ),
+                                                  style: TextStyle(
+                                                    color: active
+                                                        ? _menuSelectedForeground
+                                                        : fg.withValues(
+                                                            alpha: 0.88,
+                                                          ),
+                                                    fontSize: 12,
+                                                  ),
+                                                )
+                                              : null,
+                                        ),
+                                        Expanded(
+                                          child: Text(
+                                            entries[i].label,
+                                            style: TextStyle(
+                                              color: active
+                                                  ? _menuSelectedForeground
+                                                  : fg.withValues(alpha: 0.88),
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _positionedScrollbarContextMenu() {
+    final Offset? position = _scrollbarContextMenuPosition;
+    if (position == null) return const SizedBox.shrink();
+    final int itemCount = _scrollbarContextMenuItems().length;
+    final int submenuCount = _scrollbarContextSubmenu == null
+        ? 0
+        : _scrollbarContextSubmenuEntries(_scrollbarContextSubmenu!).length;
+    // The 28px rows plus the 1px separator row, the submenu block's top
+    // border (1px) and its rows when open.
+    final double naturalHeight =
+        itemCount * 28.0 +
+        1.0 +
+        (submenuCount > 0 ? 1.0 + submenuCount * 28.0 : 0.0);
+    final double viewportWidth = _scroll.viewportWidth;
+    final double viewportHeight = _scroll.viewportHeight;
+    final double menuHeight =
+        math.min(naturalHeight, math.max(56, viewportHeight - 10)) + 2;
+    final double left = position.dx.clamp(0, math.max(0, viewportWidth - 196));
+    final double top = position.dy.clamp(
+      0,
+      math.max(0, viewportHeight - menuHeight),
+    );
+    return Positioned(
+      left: left,
+      top: top,
+      child: _buildScrollbarContextMenu(),
+    );
   }
 
   List<({String label, String? shortcut, bool enabled, VoidCallback onTap})>
@@ -11947,6 +12797,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final bool keepUnicodePick = reset && _quickAccessEntriesOverride != null;
     if (_contextMenuPosition != null) _closeContextMenu();
     if (_stickyContextMenuPosition != null) _closeStickyScrollContextMenu();
+    if (_scrollbarContextMenuPosition != null) _closeScrollbarContextMenu();
     _hideSuggest();
     _hideSignatureHelp();
     _resetQuickAccessHostDialog();
@@ -12019,6 +12870,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         : null;
     if (_contextMenuPosition != null) _closeContextMenu();
     if (_stickyContextMenuPosition != null) _closeStickyScrollContextMenu();
+    if (_scrollbarContextMenuPosition != null) _closeScrollbarContextMenu();
     _hideSuggest();
     _hideSignatureHelp();
     _resetQuickAccessHostDialog();
@@ -17625,6 +18477,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final KeyEventResult stickyMenu = _handleStickyContextMenuKey(event);
       if (stickyMenu != KeyEventResult.ignored) return stickyMenu;
     }
+    // The workbench scrollbar (minimap settings) menu owns the keyboard while
+    // it is open, like the sticky menu above and the EditorContext menu below.
+    if (event is KeyDownEvent && _scrollbarContextMenuPosition != null) {
+      final KeyEventResult scrollbarMenu = _handleScrollbarContextMenuKey(
+        event,
+      );
+      if (scrollbarMenu != KeyEventResult.ignored) return scrollbarMenu;
+    }
     // `contrib/stickyScroll/browser/stickyScrollActions.ts`: while the sticky
     // scroll widget owns focus, Down/Up select the next/previous sticky line,
     // Enter goes to the focused line and Escape selects the editor again
@@ -18869,6 +19729,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hideCodeActionPicker();
     _closeContextMenu();
     _closeStickyScrollContextMenu();
+    _closeScrollbarContextMenu();
     setState(() {
       _codeLensPickerItems = items;
       _codeLensPickerIndex = 0;
@@ -19274,6 +20135,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hideHover();
     _closeContextMenu();
     _closeStickyScrollContextMenu();
+    _closeScrollbarContextMenu();
     _colorPickerModel?.dispose();
     _colorPickerSession?.dispose();
     final ColorPickerModel model = ColorPickerModel(
@@ -25533,6 +26395,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // `onMouseWheel` (unless the wheel event originates inside the menu).
     if (_contextMenuPosition != null) _closeContextMenu();
     if (_stickyContextMenuPosition != null) _closeStickyScrollContextMenu();
+    if (_scrollbarContextMenuPosition != null) _closeScrollbarContextMenu();
   }
 
   /// Upstream `StickyScrollController._readConfiguration`'s
@@ -30473,7 +31336,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             builder: (BuildContext context, Widget? child) => Listener(
               onPointerDown: (PointerDownEvent event) {
                 if ((event.buttons & kSecondaryButton) == 0) return;
-                _showScrollbarContextMenu(event.localPosition);
+                // The minimap strip is a Row sibling (after/before the gutter),
+                // so its local coordinates are already in the row's space,
+                // unlike the scrollbars' content-viewport coordinates.
+                _showScrollbarContextMenu(
+                  event.localPosition,
+                  fromMinimap: true,
+                );
               },
               child: EditorMinimap(
                 document: document,
@@ -30585,6 +31454,25 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   lineHeights: _lineHeights,
                   viewZoneController: _mergedViewZones,
                   lineNumbersMode: options.lineNumbers,
+                  // Upstream `editor.renderFinalNewline` (`editorOptions.ts:
+                  // 6750-6754`; `prepareRender` `lineNumbers.ts:186-194`):
+                  // `off` hides the final line-number when the file ends with a
+                  // newline, `dimmed` adds `dimmed-line-number` to it in every
+                  // rendered mode.
+                  renderFinalNewline: options.renderFinalNewline,
+                  // `.line-numbers.dimmed-line-number` (`lineNumbers.ts:220-229`):
+                  // `editorLineNumber.dimmedForeground` when set, else
+                  // `editorLineNumber.foreground` at 40% alpha matching the
+                  // `transparent(0.4)` fallback used when the key is registered
+                  // null (the built-in themes resolve it to null).
+                  dimmedLineNumberColor: dimmedLineNumberColor(
+                    dimmedForeground: _theme.colorOrNull(
+                      'editorLineNumber.dimmedForeground',
+                    ),
+                    lineNumberForeground: _theme.colorOrNull(
+                      'editorLineNumber.foreground',
+                    ),
+                  ),
                   // Upstream `LineNumbersOverlay._activeModelLineNumber`
                   // (`lineNumbers.ts:73-86`): the primary selection's model
                   // line, updated on every cursor move regardless of
@@ -30769,6 +31657,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                               options.scrollBeyondLastLine,
                                           scrollBeyondLastColumn:
                                               options.scrollBeyondLastColumn,
+                                          revealHorizontalRightPadding:
+                                              options
+                                                  .revealHorizontalRightPadding,
                                           ignoreHorizontalScrollbarInContentHeight:
                                               _ignoreHorizontalScrollbarInContentHeight,
                                           mouseWheelScrollSensitivity: options
@@ -30793,7 +31684,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                           showCaretWhenUnfocused: false,
                                           onContextMenu: _showContextMenu,
                                           onScrollbarContextMenu:
-                                              _showScrollbarContextMenu,
+                                              (Offset position) =>
+                                                  _showScrollbarContextMenu(
+                                                    position,
+                                                  ),
                                           rulerMarkers: _rulerMarkers(),
                                           renderWhitespace:
                                               options.renderWhitespace,
@@ -31335,6 +32229,32 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                               ),
                             ),
                           _positionedContextMenu(),
+                          // Workbench scrollbar (minimap settings) menu,
+                          // opened only with
+                          // `SemiCodeEditor.workbenchScrollbarContextMenu`.
+                          // Its barrier mirrors the editor-menu barrier: an
+                          // outside press closes the menu, and a wheel hides
+                          // it like `ContextMenuController` hides the context
+                          // view on mouse wheel.
+                          if (_scrollbarContextMenuPosition != null)
+                            Positioned.fill(
+                              child: Listener(
+                                onPointerSignal: (PointerSignalEvent _) {
+                                  if (_scrollbarContextMenuPosition != null) {
+                                    _closeScrollbarContextMenu();
+                                  }
+                                },
+                                child: GestureDetector(
+                                  key: const ValueKey<String>(
+                                    'monaco-scrollbar-context-menu-barrier',
+                                  ),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: _closeScrollbarContextMenu,
+                                  onSecondaryTap: _closeScrollbarContextMenu,
+                                ),
+                              ),
+                            ),
+                          _positionedScrollbarContextMenu(),
                         ],
                       ),
                     );

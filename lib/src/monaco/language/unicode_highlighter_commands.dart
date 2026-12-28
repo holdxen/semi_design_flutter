@@ -16,9 +16,20 @@
 // note the two classes' `desc.id` is a copy/paste bug upstream and equals the
 // ambiguous-character id, so they must never be registered under `desc.id`).
 //
-// This file is UI-free: it owns the ids, the option keys the actions write
-// through `IConfigurationService.updateValue(..., ConfigurationTarget.USER)`,
-// and the quick-pick row model built by `ShowExcludeOptions`.
+// This file owns the ids, the option keys the actions write through
+// `IConfigurationService.updateValue(..., ConfigurationTarget.USER)`, and the
+// quick-pick row model built by `ShowExcludeOptions`.
+//
+// Locale detection (`_os` / `_vscode` placeholders) lives at the bottom of this
+// file too.  It imports `dart:ui` and the widgets binding for the automatic
+// chain (the same `PlatformDispatcher.locale` a Flutter UI host reads); the pure
+// functions ([monacoPlatformLanguage], [dartPlatformLanguage],
+// [detectPlatformLocales]) take every source as a parameter and can be tested
+// without a binding.
+
+import 'dart:ui' show Locale, PlatformDispatcher;
+
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../textbuffer/range.dart';
 import 'unicode_highlighter.dart';
@@ -473,16 +484,24 @@ const String unicodeDisableInvisibleCharactersTitle =
 const String unicodeDisableNonBasicAsciiCharactersTitle =
     'Disable highlighting of non basic ASCII characters';
 
-/// Upstream `platform.language` (`src/vs/base/common/platform.ts`):
+/// Upstream `platform.language` (`src/vs/base/common/platform.ts:172`):
 ///
 /// ```ts
-/// (_locale || navigator.language || 'en').toLowerCase()
+/// export const LANGUAGE_DEFAULT = 'en';                     // platform.ts:8
+/// // native: _language = nlsConfig.resolvedLanguage || LANGUAGE_DEFAULT  (:92)
+/// // web:    _language = nls.getNLSLanguage()       || LANGUAGE_DEFAULT  (:110)
+/// _locale = navigator.language.toLowerCase();               // platform.ts:111
+/// export const language = _language;                        // platform.ts:172
 /// ```
+///
+/// (Older Monaco builds spelled the web chain `(_locale || navigator.language
+/// || 'en').toLowerCase()`; at `bfbf12b35b9` the locale is resolved per
+/// environment at lines 83-111.)
 ///
 /// [_locale] stands in for `process.env.VSCODE_NLS_CONFIG`'s locale / the
 /// `--locale` command-line argument.  This is the value substituted for the
 /// `_vscode` entry of `editor.unicodeHighlight.allowedLocales` in
-/// `UnicodeHighlighter._updateHighlighter`.
+/// `UnicodeHighlighter._updateHighlighter` (`unicodeHighlighter.ts:169-170`).
 ///
 /// Deviation from upstream, documented rather than hidden: a browser locale
 /// can be BCP-47 (`zh-Hans-CN`) while `AmbiguousCharacters` buckets are
@@ -508,18 +527,16 @@ String monacoPlatformLanguage({
 /// [UnicodeHighlightOptions.allowedLocales] the way upstream does, without
 /// mutating the option set.
 ///
-///  * `_os` -> `Intl.NumberFormat().resolvedOptions().locale` — a JIT-runtime
-///    locale, i.e. the host OS/region setting.  The port cannot query the
-///    browser's ICU locale (no `dart:js_interop` usage is allowed here and a
-///    package dependency would be needed), so [osLocale] must be supplied by
-///    the host; this is the documented gap.
+///  * `_os` -> `Intl.NumberFormat().resolvedOptions().locale`
+///    (`unicodeHighlighter.ts:166-168`) — a JIT/ICU locale, i.e. the host
+///    OS/region setting.  The automatic chain for it (and for `_vscode`) is
+///    [MonacoUnicodeLocaleDetection.fromPlatform]; when a detection object is
+///    built without an OS locale the placeholder is dropped (upstream always
+///    has one; dropping keeps `AmbiguousCharacters` from treating `_os` as an
+///    unknown locale, which it would filter out anyway).
 ///  * `_vscode` -> [localeDetection].[MonacoUnicodeLocaleDetection
-///    .vscodeLocale] (`platform.language`).
+///    .vscodeLocale] (`platform.language`, `unicodeHighlighter.ts:170`).
 ///  * anything else is kept as written.
-///
-/// A placeholder without a value is dropped (upstream always has one; dropping
-/// keeps `AmbiguousCharacters` from treating `_os` as an unknown locale, which
-/// it would filter out anyway).
 List<String> resolveUnicodeHighlightLocales(
   Iterable<String> allowedLocales, {
   required MonacoUnicodeLocaleDetection localeDetection,
@@ -542,34 +559,40 @@ List<String> resolveUnicodeHighlightLocales(
 /// Locale sources a `Lazy`-like detection resolves.
 ///
 /// Upstream has exactly two locale placeholders in
-/// `editor.unicodeHighlight.allowedLocales`:
+/// `editor.unicodeHighlight.allowedLocales`
+/// (`src/vs/editor/common/config/editorOptions.ts:4478`, `:4526-4533`):
 ///
 ///  * `_os` -> `safeIntl.NumberFormat().value.resolvedOptions().locale`
-///    (`unicodeHighlighter.ts` `_updateHighlighter`): the ICU default locale of
-///    the JavaScript runtime, i.e. the host OS locale. This value is only
-///    available inside a JS runtime; Dart (`Platform.localeName` is the
-///    *process* locale or an empty string in browsers, and ICU access requires
-///    `dart:ui`'s `PlatformDispatcher.locale`) cannot produce the same string
-///    without a UI dependency, so the port takes it from the host.
+///    (`unicodeHighlighter.ts:166-168`): the ICU default locale of the
+///    JavaScript runtime, i.e. the host OS locale.  On Flutter the equivalent
+///    ICU/UI locale is `PlatformDispatcher.locale` (`dart:ui`), a BCP-47 tag
+///    (`toLanguageTag()`); [MonacoUnicodeLocaleDetection.fromPlatform] reads
+///    it from the running binding automatically, and a host may inject it
+///    explicitly through [SemiCodeEditor.unicodeHighlightLocale].
 ///  * `_vscode` -> `platform.language`: the VS Code display-language locale
-///    (`(_locale || navigator.language || 'en').toLowerCase()`), whose standalone
+///    (`platform.ts:172`; `nlsConfig.resolvedLanguage || LANGUAGE_DEFAULT` at
+///    `:92` on desktop, `nls.getNLSLanguage() || LANGUAGE_DEFAULT` at `:110` on
+///    web — no Dart equivalent for the NLS config or the `--locale` argument,
+///    so the port uses the platform locale lower-cased, i.e. the
+///    `platformLocale.toLowerCase()` half of the chain), whose standalone
 ///    equivalent is the host application locale.
 ///
 /// Neither is resolved by `Intl.Segmenter`: the ambiguous-characters table is
-/// a static per-locale map (`strings.AmbiguousCharacters`), so the only locale
-/// input is the set of locale names handed to `AmbiguousCharacters.getInstance`.
+/// a static per-locale map (`strings.AmbiguousCharacters`,
+/// `src/vs/base/common/strings.ts:1256-1371`), so the only locale input is the
+/// set of locale names handed to `AmbiguousCharacters.getInstance` (`:1329`).
 class MonacoUnicodeLocaleDetection {
-  /// Detection where only the `_vscode` value is known; `_os` is dropped (the
-  /// documented "host must supply it" state).
-  const MonacoUnicodeLocaleDetection.vscode(this.vscodeLocale)
-    : osLocale = null;
-
-  /// Detection with explicit values; a null [osLocale] is the documented
-  /// "host must supply it" state (the `_os` placeholder is then dropped).
+  /// Detection with explicit values.  Null [osLocale] keeps the placeholder
+  /// dropped (the documented explicit-only state; use [fromPlatform] for the
+  /// automatic chain).
   const MonacoUnicodeLocaleDetection.withLocales({
     this.osLocale,
     required this.vscodeLocale,
   });
+
+  /// Detection where only the `_vscode` value is known; `_os` is dropped.
+  const MonacoUnicodeLocaleDetection.vscode(this.vscodeLocale)
+    : osLocale = null;
 
   /// Resolves both placeholders from the host's detected locales, falling back
   /// to [_osLocale] for `_os` and to [vscodeLocale] for `_vscode`.
@@ -618,11 +641,82 @@ class MonacoUnicodeLocaleDetection {
     ),
   );
 
+  /// Automatic detection from the running platform dispatcher — the
+  /// `Platform.locale` equivalent chain of this port:
+  ///
+  /// ```text
+  /// PlatformDispatcher.instance.locales   (flutter: all preferred locales)
+  ///   -> locale: PlatformDispatcher.instance.locale  (dart:ui `window.locale`)
+  ///   -> fallback: 'en'                 (upstream LANGUAGE_DEFAULT,
+  ///                                      platform.ts:8,110-111,172)
+  /// ```
+  ///
+  /// The chain is implemented by [detectPlatformLocales] and applied by
+  /// [resolve]; passing the resulting detection as
+  /// `SemiCodeEditor.unicodeHighlightLocale` overrides the widget's automatic
+  /// detection (used by tests to pin a locale without touching the binding).
+  static MonacoUnicodeLocaleDetection fromPlatform({
+    PlatformDispatcher? dispatcher,
+  }) {
+    final String? platformLocale = detectPlatformLocales(
+      dispatcher: dispatcher,
+    );
+    return MonacoUnicodeLocaleDetection.withLocales(
+      osLocale: platformLocale,
+      vscodeLocale: monacoPlatformLanguage(navigatorLanguage: platformLocale),
+    );
+  }
+
+  /// Resolves the locale detection for [widgetLocale] (the widget-level
+  /// `SemiCodeEditor.unicodeHighlightLocale` field):
+  ///
+  ///  * a non-null [widgetLocale] wins verbatim;
+  ///  * otherwise the platform dispatcher chain is used; when no binding is
+  ///    initialised ([detectPlatformLocales] returns null) the result is the
+  ///    upstream fallback detection (`_vscode` = `'en'`, `_os` dropped).
+  ///
+  /// `osLocale` from the chain is kept in the runtime spelling
+  /// (`toLanguageTag()` — `zh-Hans-CN`), exactly like upstream substitutes
+  /// `Intl.NumberFormat().resolvedOptions().locale` unchanged into
+  /// `allowedLocales` (`unicodeHighlighter.ts:166-168`); only `_vscode`
+  /// (`platform.language`) is lower-cased by
+  /// [monacoPlatformLanguage].
+  static MonacoUnicodeLocaleDetection resolve({
+    MonacoUnicodeLocaleDetection? widgetLocale,
+    PlatformDispatcher? dispatcher,
+  }) {
+    if (widgetLocale != null) return widgetLocale;
+    final String? platformLocale = detectPlatformLocales(
+      dispatcher: dispatcher,
+    );
+    if (platformLocale == null) {
+      return const MonacoUnicodeLocaleDetection.withLocales(vscodeLocale: 'en');
+    }
+    return MonacoUnicodeLocaleDetection.withLocales(
+      osLocale: platformLocale,
+      vscodeLocale: monacoPlatformLanguage(navigatorLanguage: platformLocale),
+    );
+  }
+
   /// `Intl.NumberFormat().resolvedOptions().locale`, when the host knows it.
   final String? osLocale;
 
   /// `platform.language` (see [monacoPlatformLanguage]).
   final String vscodeLocale;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MonacoUnicodeLocaleDetection &&
+      other.osLocale == osLocale &&
+      other.vscodeLocale == vscodeLocale;
+
+  @override
+  int get hashCode => Object.hash(osLocale, vscodeLocale);
+
+  @override
+  String toString() =>
+      'MonacoUnicodeLocaleDetection(osLocale: $osLocale, '
+      'vscodeLocale: $vscodeLocale)';
 }
 
 /// Dart counterpart of the browser API upstream's `platform.language` chain
@@ -639,8 +733,8 @@ class MonacoUnicodeLocaleDetection {
 ///  * [platformDispatcherLocale] is the value of Flutter's
 ///    `PlatformDispatcher.locale` as a BCP-47 tag
 ///    (`PlatformDispatcher.instance.locale.toLanguageTag()`), which a UI host
-///    resolves *without* looking at the document/`window`. The caller must
-///    pass it in; this file has no `dart:ui` dependency by design.
+///    resolves *without* looking at the document/`window`.  The pure function
+///    takes it as a parameter; [detectPlatformLocales] is the automatic reader.
 ///  * [navigatorLanguage] lets a host that *does* run in a browser pass its
 ///    exact `navigator.language` (for example from `dart:js_interop`); it wins
 ///    over [platformDispatcherLocale] exactly like upstream reads the browser
@@ -663,6 +757,55 @@ String? dartPlatformLanguage({
     return platformDispatcherLocale;
   }
   return null;
+}
+
+/// The `Platform.locale` equivalent chain of this port: the OS/UI locale that
+/// stands in for `navigator.language` (`platform.ts:109-110`) and
+/// `Intl.NumberFormat().resolvedOptions().locale`
+/// (`unicodeHighlighter.ts:166-168`).
+///
+/// Reads the Flutter binding's platform dispatcher:
+///
+///  1. [dispatcher] when given (tests inject a fake `PlatformDispatcher`, or
+///     the `flutter_test` `platformDispatcher.localesTestValue` /
+///     `localeTestValue` through the binding's dispatcher);
+///  2. otherwise the running binding's `SchedulerBinding.instance
+///     .platformDispatcher` when a binding is initialised;
+///  3. the primary locale is `dispatcher.locales.first` (the list the OS
+///     reports, most preferred first), falling back to `dispatcher.locale`
+///     when that list is empty;
+///  4. its BCP-47 tag (`Locale.toLanguageTag()`, e.g. `zh-Hans-CN`), exactly
+///     the spelling upstream gets from Chromium's `navigator.language` /
+///     ICU `resolvedOptions().locale`;
+///  5. null when no binding is initialised and no dispatcher is passed, or
+///     when the reported locale is `und` (undetermined) — the caller
+///     ([MonacoUnicodeLocaleDetection.resolve]) then applies upstream's
+///     `'en'` default (`platform.ts:8,110-111,172`).
+///
+/// The value is returned in the runtime's original casing; callers that model
+/// `platform.language` fold it with [monacoPlatformLanguage], and
+/// `AmbiguousCharacters` matching stays case-sensitive like upstream
+/// (`strings.ts:1310-1312`).
+String? detectPlatformLocales({PlatformDispatcher? dispatcher}) {
+  final PlatformDispatcher effective;
+  if (dispatcher != null) {
+    effective = dispatcher;
+  } else {
+    // `SchedulerBinding.instance` asserts a binding is initialised (a pure Dart
+    // test has none); a UI host always does.
+    try {
+      effective = SchedulerBinding.instance.platformDispatcher;
+    } catch (_) {
+      return null;
+    }
+  }
+  final List<Locale> locales = effective.locales;
+  final Locale primary = locales.isNotEmpty ? locales.first : effective.locale;
+  final String tag = primary.toLanguageTag();
+  // `und` is the undetermined locale (Flutter's spelling of "no locale"); a
+  // real host always reports a concrete language.
+  if (tag.isEmpty || tag == 'und') return null;
+  return tag;
 }
 
 /// One banner row produced by upstream `UnicodeHighlighter._updateState` when

@@ -34,9 +34,8 @@ class DiffOverviewRuler extends StatefulWidget {
 
   /// 1:1: `OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH`
   /// (`ONE_OVERVIEW_WIDTH * 2` = `30`): the width the diff editor reserves for
-  /// the two overview rulers, and the value added to the inner editors'
-  /// `revealHorizontalRightPadding` / reported content width
-  /// (`diffEditorEditors.ts`).
+  /// the two overview rulers, and the value added to the modified editor's
+  /// `revealHorizontalRightPadding` (`diffEditorEditors.ts:174`, see below).
   ///
   /// The ruler paints the removed markers on the left half (the original
   /// pane's ruler, upstream at `right = freeSpace + ONE_OVERVIEW_WIDTH`) and the
@@ -44,15 +43,19 @@ class DiffOverviewRuler extends StatefulWidget {
   /// `freeSpace = ENTIRE_DIFF_OVERVIEW_WIDTH - 2 * ONE_OVERVIEW_WIDTH = 0` the
   /// two halves are exactly [oneOverviewWidth] wide.
   ///
-  /// Two upstream consumers of this width are not applicable to the port's row
-  /// renderer (documented deviation):
-  ///   * `diffEditorEditors.ts` adds it to the modified editor's
-  ///     `revealHorizontalRightPadding` — the port has no horizontal reveal
-  ///     padding option;
+  /// Consumers of this width in the port:
+  ///   * `diffEditorEditors.ts:174` `_adjustOptionsForRightHandSide` sets the
+  ///     modified inner editor's `revealHorizontalRightPadding` to
+  ///     `EditorOptions.revealHorizontalRightPadding.defaultValue` (15) +
+  ///     `ENTIRE_DIFF_OVERVIEW_WIDTH` (30) = 45; the port now implements the
+  ///     option (`MonacoEditorOptions.revealHorizontalRightPadding`) and
+  ///     `SemiDiffEditor` applies 45 to its modified / unified panes (the
+  ///     original pane keeps the editor option);
   ///   * `diffEditorEditors.ts` reports
   ///     `original.getContentWidth() + modified.getContentWidth() +
-  ///     ENTIRE_DIFF_OVERVIEW_WIDTH` from `onDidContentSizeChange` — the port
-  ///     reports content size from the scroll model instead.
+  ///     ENTIRE_DIFF_OVERVIEW_WIDTH` from `onDidContentSizeChange` — still not
+  ///     applicable: the port reports content size from the scroll model
+  ///     instead (documented deviation).
   static const double entireDiffOverviewWidth = oneOverviewWidth * 2;
 
   final List<DiffRow> rows;

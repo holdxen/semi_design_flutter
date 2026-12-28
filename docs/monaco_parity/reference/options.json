@@ -1141,14 +1141,14 @@
       "key": "renderFinalNewline",
       "type": "string",
       "default": "on",
-      "status": "explicitException",
+      "status": "implemented",
       "enumValues": [
         "on",
         "off",
         "dimmed"
       ],
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "note": "已接入行号区：文档以换行结尾（`lineNumber === lineCount && getLineLength(lineNumber) === 0`，全部模式）时，`off` 不画末行行号、`dimmed` 用 `editorLineNumber.dimmedForeground` 缺键时回退 `editorLineNumber.foreground` 40% alpha（`lineNumbers.ts:186-194,219-229`；`editorColorRegistry.ts:51`；`lineNumbers.css:25-29`），`on` 不变；typed 字段 MonacoEditorOptions.renderFinalNewline（`MonacoRenderFinalNewline{on,off,dimmed}`，默认 on）。",
+      "coveredBy": "test/monaco/editor_view/render_final_newline_test.dart（on/off/dimmed：末行末尾换行时末行行号的隐藏/变暗/正常；模式 on/relative/interval；SemiCodeEditor 接线；Dimmed 色键与缺键回退）"
     },
     {
       "key": "renderLineHighlight",
@@ -1202,9 +1202,11 @@
       "key": "revealHorizontalRightPadding",
       "type": "integer",
       "default": 15,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "min": 0,
+      "max": 1000,
+      "note": "已接入水平 reveal 语义（上游 `ViewLines._computeScrollLeftToReveal` / `_computeMinimumScrolling`，`viewLines.ts:784-870`，`HORIZONTAL_EXTRA_PX = 30` `:101`）：MonacoEditorView 的 caret reveal 与 SemiCodeEditor 的 `revealPosition`/`revealRange` 以目标字符/范围可见盒计算 `boxStartX = max(0, startX - 30)`、`boxEndX += revealHorizontalRightPadding`，viewport 末端为 `scrollLeft + viewportWidth - verticalScrollbarWidth`（`showScrollbars` 为 false 时竖条宽为 0）；多行范围不做水平滚动（与上游 multi-line 返回 null 一致，端口按 `scrollLeft` 不变处理）。diff 编辑器 modified/unified 面板固定为 `15 + ENTIRE_DIFF_OVERVIEW_WIDTH(30) = 45`（`diffEditorEditors.ts:174`），original 面板用本选项。偏差：端口 reveal 以字符网格 `(column-1)*charWidth` 估算 x（无比例字体 shaping），`minimalReveal` 仅用于导航命令（端口未建模，始终按非最小 reveal 加 padding）。",
+      "coveredBy": "test/monaco/editor_view/reveal_horizontal_padding_test.dart"
     },
     {
       "key": "roundedSelection",

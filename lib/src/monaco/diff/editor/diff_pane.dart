@@ -62,7 +62,8 @@ import 'dart:async';
 
 import 'diff_collapsed_band.dart';
 import 'diff_view_model.dart';
-import '../../controller/editor_options.dart' show MonacoLineNumbers;
+import '../../controller/editor_options.dart'
+    show MonacoLineNumbers, MonacoRenderFinalNewline;
 import '../../editor_view/editor_decoration.dart';
 import '../../editor_view/editor_gutter.dart' show lineNumberLabel;
 import '../../editor_view/layers/background_layer.dart' show EditorLayerColors;
@@ -115,6 +116,7 @@ class DiffPane extends StatefulWidget {
     this.mouseWheelScrollSensitivity = 1,
     this.fastScrollSensitivity = 5,
     this.scrollPredominantAxis = true,
+    this.revealHorizontalRightPadding = 45,
     this.renderIndicators = true,
     this.persistentCollapseControl = false,
     this.breadcrumbsSource,
@@ -122,6 +124,8 @@ class DiffPane extends StatefulWidget {
     this.highlighter,
     this.lineNumbersMode = MonacoLineNumbers.on,
     this.cursorLine,
+    this.renderFinalNewline = MonacoRenderFinalNewline.on,
+    this.finalLineIsEmpty = false,
   });
 
   final Document document;
@@ -248,6 +252,12 @@ class DiffPane extends StatefulWidget {
   /// 1:1: `editor.scrollPredominantAxis` (default `true`).
   final bool scrollPredominantAxis;
 
+  /// 1:1: modified inner editor `revealHorizontalRightPadding` (default 45):
+  /// the unified fallback pane is the modified editor, so it gets
+  /// `15 + ENTIRE_DIFF_OVERVIEW_WIDTH(30) = 45` (`diffEditorEditors.ts:174`,
+  /// `_adjustOptionsForRightHandSide`).
+  final int revealHorizontalRightPadding;
+
   /// Upstream `diffEditor.renderIndicators`: draws the `+` / `−` markers in the
   /// gutter. `false` keeps the line backgrounds and inline highlights only.
   final bool renderIndicators;
@@ -276,6 +286,14 @@ class DiffPane extends StatefulWidget {
 
   /// Model line of the pane's primary cursor (relative/interval modes read it).
   final int? cursorLine;
+
+  /// `editor.renderFinalNewline`: `off` hides the final line's number when it
+  /// is empty, `dimmed` dims it (`lineNumbers.ts:186-194`).
+  final MonacoRenderFinalNewline renderFinalNewline;
+
+  /// Whether the pane's final line has length 0
+  /// (`viewModel.getLineLength(lineCount) === 0`, `lineNumbers.ts:186`).
+  final bool finalLineIsEmpty;
 
   /// Last model line of the pane's document (interval mode shows it).
   int get finalModelLineNumber => document.getLineCount();
@@ -487,6 +505,8 @@ class _DiffPaneState extends State<DiffPane> {
                               lineNumbersMode: pane.lineNumbersMode,
                               cursorLine: pane.cursorLine,
                               finalModelLineNumber: pane.finalModelLineNumber,
+                              renderFinalNewline: pane.renderFinalNewline,
+                              finalLineIsEmpty: pane.finalLineIsEmpty,
                             ),
                           );
                         },
@@ -510,6 +530,8 @@ class _DiffPaneState extends State<DiffPane> {
                           pane.mouseWheelScrollSensitivity,
                       fastScrollSensitivity: pane.fastScrollSensitivity,
                       scrollPredominantAxis: pane.scrollPredominantAxis,
+                      revealHorizontalRightPadding:
+                          pane.revealHorizontalRightPadding,
                       // Input-like: a focused pane draws the same vertical caret
                       // an editable text field uses, and clicks/drags move the
                       // selection.
@@ -819,6 +841,8 @@ class DiffGutterPainter extends CustomPainter {
     this.lineNumbersMode = MonacoLineNumbers.on,
     this.cursorLine,
     this.finalModelLineNumber = 1,
+    this.renderFinalNewline = MonacoRenderFinalNewline.on,
+    this.finalLineIsEmpty = false,
   });
 
   /// `editor.lineNumbers` (`off/on/relative/interval`): the label painted for
@@ -832,6 +856,14 @@ class DiffGutterPainter extends CustomPainter {
   /// Last model line of the pane's document (interval mode shows it).
   final int finalModelLineNumber;
 
+  /// `editor.renderFinalNewline`: `off` hides the final line's number when it
+  /// is empty, `dimmed` dims it (`lineNumbers.ts:186-194`).
+  final MonacoRenderFinalNewline renderFinalNewline;
+
+  /// Whether the pane's final line has length 0
+  /// (`viewModel.getLineLength(lineCount) === 0`, `lineNumbers.ts:186`).
+  final bool finalLineIsEmpty;
+
   /// The label painted for [lineNumber] under the current mode/state, or `''`
   /// when hidden. Exposed so tests can assert rendered labels without scraping
   /// the canvas.
@@ -841,22 +873,36 @@ class DiffGutterPainter extends CustomPainter {
           modelLineNumber: lineNumber,
           cursorModelLineNumber: cursorLine ?? 1,
           finalModelLineNumber: finalModelLineNumber,
+          renderFinalNewline: renderFinalNewline,
+          finalLineIsEmpty: finalLineIsEmpty,
         )
       : '';
+
+  /// Whether [lineNumber] carries `dimmed-line-number`
+  /// (`lineNumbers.ts:191-193`).
+  bool isDimmedFinalLine(int lineNumber) =>
+      renderFinalNewline == MonacoRenderFinalNewline.dimmed &&
+      lineNumber == finalModelLineNumber &&
+      finalLineIsEmpty;
 
   /// The colour of the number painted for [lineNumber]: the inline deleted-code
   /// margin's numbers use `editorLineNumber.foreground`; the cursor line is
   /// `editorLineNumber.activeForeground` in every rendered mode
   /// (`.line-numbers.active-line-number`, `lineNumbers.css:31-33`;
   /// `lineNumbers.ts:195-197`; `off` renders nothing,
-  /// `lineNumbers.ts:148-151`).
+  /// `lineNumbers.ts:148-151`). The dimmed terminal line's rule
+  /// (`lineNumbers.ts:224-226`) is emitted after the active rule and wins.
   Color colorForLineNumber(int lineNumber) {
-    if (lineNumbersMode != MonacoLineNumbers.off &&
-        cursorLine != null &&
-        lineNumber == cursorLine) {
-      return theme.lineNumberActiveForeground;
+    final Color base =
+        lineNumbersMode != MonacoLineNumbers.off &&
+            cursorLine != null &&
+            lineNumber == cursorLine
+        ? theme.lineNumberActiveForeground
+        : theme.lineNumberForeground;
+    if (isDimmedFinalLine(lineNumber)) {
+      return theme.lineNumberDimmedForeground ?? base;
     }
-    return theme.lineNumberForeground;
+    return base;
   }
 
   final EditorLineMetrics metrics;
@@ -1015,6 +1061,8 @@ class DiffGutterPainter extends CustomPainter {
       oldDelegate.lineNumbersMode != lineNumbersMode ||
       oldDelegate.cursorLine != cursorLine ||
       oldDelegate.finalModelLineNumber != finalModelLineNumber ||
+      oldDelegate.renderFinalNewline != renderFinalNewline ||
+      oldDelegate.finalLineIsEmpty != finalLineIsEmpty ||
       oldDelegate.theme != theme ||
       oldDelegate.metrics != metrics ||
       oldDelegate.textStyle != textStyle;

@@ -80,6 +80,7 @@ class SemiDiffTheme {
     this.inactiveSelection = const Color(0xFFE5EBF1),
     this.lineNumberForeground = const Color(0xFF858585),
     this.lineNumberActiveForeground = const Color(0xFFC6C6C6),
+    this.lineNumberDimmedForeground,
     this.codeLensForeground = const Color(0xFF919191),
     this.disclosureForeground = const Color(0xFF717171),
     this.disclosureHoverForeground = const Color(0xFF616161),
@@ -168,6 +169,15 @@ class SemiDiffTheme {
   /// cursor line's line number in `relative` mode
   /// (`LineNumbersOverlay` `.active-line-number`).
   final Color lineNumberActiveForeground;
+
+  /// `.dimmed-line-number` colour (`lineNumbers.ts:220-229`): the registered
+  /// `editorLineNumber.dimmedForeground` when the theme sets it, else
+  /// `editorLineNumber.foreground` at 40% alpha (`transparent(0.4)`). Null
+  /// when the theme carries neither key (the dimmed rule is then not emitted,
+  /// leaving the plain line-number colour). Resolved once per theme in
+  /// [SemiDiffTheme.of]; the diff gutters use it for the final line when
+  /// `renderFinalNewline: dimmed`.
+  final Color? lineNumberDimmedForeground;
 
   /// `actionBar.toggledBackground`: the background of a **checked** action in an
   /// action bar created with `highlightToggledItems: true`.
@@ -351,6 +361,15 @@ class SemiDiffTheme {
         'editorLineNumber.activeForeground',
         base.lineNumberActiveForeground,
       ),
+      // `editorLineNumber.dimmedForeground` is registered `null` by default
+      // (`editorColorRegistry.ts:51`), so `theme.getColor` is null for the
+      // built-in themes and the theming participant falls back to
+      // `editorLineNumber.foreground.transparent(0.4)`
+      // (`lineNumbers.ts:222-227`).
+      lineNumberDimmedForeground: _dimmedLineNumberColor(
+        theme,
+        c('editorLineNumber.foreground', base.lineNumberForeground),
+      ),
       codeLensForeground: c('editorCodeLens.foreground', base.codeLensForeground),
       disclosureForeground: c(
         'descriptionForeground',
@@ -363,6 +382,19 @@ class SemiDiffTheme {
       disclosureRule: c('widget.border', c('contrastBorder', base.disclosureRule)),
       focusBorder: c('focusBorder', base.focusBorder),
     );
+  }
+
+  /// `.dimmed-line-number`: `editorLineNumber.dimmedForeground` when set,
+  /// else `editorLineNumber.foreground` at 40% alpha
+  /// (`lineNumbers.ts:220-229`; the colour is registered `null`,
+  /// `editorColorRegistry.ts:51`).
+  static Color? _dimmedLineNumberColor(SemiCodeTheme theme, Color foreground) {
+    final Color? dimmed = _optionalColor(
+      theme,
+      'editorLineNumber.dimmedForeground',
+    );
+    if (dimmed != null) return dimmed;
+    return foreground.withValues(alpha: foreground.a * 0.4);
   }
 
   /// Resolves a colour that upstream registers as `null` by default.

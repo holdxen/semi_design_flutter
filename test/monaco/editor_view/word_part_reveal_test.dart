@@ -121,15 +121,28 @@ void _expectColumnVisible(
   double charWidth,
 ) {
   final double left = (column - 1) * charWidth;
+  // Upstream `ViewLines._computeScrollLeftToReveal` (`viewLines.ts:784-870`)
+  // pads the reveal box: 30px left (`HORIZONTAL_EXTRA_PX`, `:101`) and
+  // `revealHorizontalRightPadding` (default 15, `:821-823`) right, and the
+  // viewport end excludes the vertical scrollbar width (14 here).
+  const double horizontalExtraPx = 30;
+  const double revealHorizontalRightPadding = 15;
+  const double verticalScrollbarWidth = 14;
   expect(
     left,
-    greaterThanOrEqualTo(scroll.scrollLeft - 0.5),
+    greaterThanOrEqualTo(scroll.scrollLeft - horizontalExtraPx - 0.5),
     reason:
         'column $column left=$left is left of scrollLeft=${scroll.scrollLeft}',
   );
   expect(
     left + charWidth,
-    lessThanOrEqualTo(scroll.scrollLeft + scroll.viewportWidth + 0.5),
+    lessThanOrEqualTo(
+      scroll.scrollLeft +
+          scroll.viewportWidth -
+          verticalScrollbarWidth +
+          revealHorizontalRightPadding +
+          0.5,
+    ),
     reason:
         'column $column right=${left + charWidth} is right of viewport '
         '${scroll.scrollLeft + scroll.viewportWidth}',
@@ -259,8 +272,14 @@ void main() {
       greaterThan(scroll.viewportWidth),
       reason: 'the primary active end must have passed the viewport edge',
     );
-    expect(scroll.scrollLeft, greaterThan(0));
-    _expectColumnVisible(scroll, selections[0].positionColumn, charWidth);
+    // The selection is anchored at column 1, so the reveal box is
+    // `[0 .. activeEnd]` (upstream `ViewLines._computeScrollLeftToReveal`
+    // `viewLines.ts:796-803`: the box spans the selection's visible range).
+    // Its left edge padded by `HORIZONTAL_EXTRA_PX` (30) is 0 while the box is
+    // narrower than the viewport, and its right edge padded by
+    // `revealHorizontalRightPadding` (15) stays inside `viewport - 14` (the
+    // vertical scrollbar width), so the box fits and the scroll offset stays 0.
+    expect(scroll.scrollLeft, 0);
     expect(reportedLists.last, selections);
     expect(reportedLists.last.length, 2);
     debugDefaultTargetPlatformOverride = null;

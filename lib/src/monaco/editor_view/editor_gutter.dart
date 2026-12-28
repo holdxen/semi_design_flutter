@@ -9,7 +9,8 @@ import 'package:flutter/services.dart'
     show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
-import '../controller/editor_options.dart' show MonacoLineNumbers;
+import '../controller/editor_options.dart'
+    show MonacoLineNumbers, MonacoRenderFinalNewline;
 import '../textbuffer/document.dart';
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
@@ -23,29 +24,70 @@ import 'view_zones.dart';
 ///
 /// Returns the label for [modelLineNumber] under the given mode, or `''` when
 /// the mode hides that line (`off`, and the gaps of `interval`).
+///
+/// [renderFinalNewline] is upstream `LineNumbersOverlay._renderFinalNewline`:
+/// in `prepareRender` (`lineNumbers.ts:186-194`), when a rendered line is the
+/// final model line and its length is 0, `'off'` clears its label in every
+/// mode; `'dimmed'` keeps the label and adds the `dimmed-line-number` class
+/// (handled by the painter's colour, not the label). [finalLineIsEmpty] is
+/// `viewModel.getLineLength(lineCount) === 0` — note that an empty document
+/// also has a zero-length final line, so its line 1 is treated the same way.
 String lineNumberLabel({
   required MonacoLineNumbers mode,
   required int modelLineNumber,
   required int cursorModelLineNumber,
   required int finalModelLineNumber,
+  MonacoRenderFinalNewline renderFinalNewline = MonacoRenderFinalNewline.on,
+  bool finalLineIsEmpty = false,
 }) {
+  final String label;
   switch (mode) {
     case MonacoLineNumbers.off:
       return '';
     case MonacoLineNumbers.on:
-      return '$modelLineNumber';
+      label = '$modelLineNumber';
     case MonacoLineNumbers.relative:
       final int distance = (cursorModelLineNumber - modelLineNumber).abs();
       // Upstream renders the real line number (not `0`) on the cursor line.
-      return distance == 0 ? '$modelLineNumber' : '$distance';
+      label = distance == 0 ? '$modelLineNumber' : '$distance';
     case MonacoLineNumbers.interval:
       // Upstream always shows the cursor line, every 10th line, and the last
       // document line even when it is not a multiple of 10.
-      if (cursorModelLineNumber == modelLineNumber) return '$modelLineNumber';
-      if (modelLineNumber % 10 == 0) return '$modelLineNumber';
-      if (modelLineNumber == finalModelLineNumber) return '$modelLineNumber';
-      return '';
+      if (cursorModelLineNumber == modelLineNumber) {
+        label = '$modelLineNumber';
+      } else if (modelLineNumber % 10 == 0) {
+        label = '$modelLineNumber';
+      } else if (modelLineNumber == finalModelLineNumber) {
+        label = '$modelLineNumber';
+      } else {
+        label = '';
+      }
   }
+  if (label.isEmpty) return label;
+  // `lineNumbers.ts:186-194`:
+  //   if (lineNumber === lineCount && viewModel.getLineLength(lineNumber) === 0) {
+  //     if (this._renderFinalNewline === 'off') { renderLineNumber = ''; }
+  //   }
+  // Checked after the mode's own label, before the active-line class.
+  if (modelLineNumber == finalModelLineNumber &&
+      finalLineIsEmpty &&
+      renderFinalNewline == MonacoRenderFinalNewline.off) {
+    return '';
+  }
+  return label;
+}
+
+/// Upstream `lineNumbers.ts:220-229` theming rule for `.dimmed-line-number`:
+/// `editorLineNumber.dimmedForeground`, else `editorLineNumber.foreground`
+/// with `transparent(0.4)` (alpha × 0.4), else null (no rule → the plain
+/// line-number colour).
+Color? dimmedLineNumberColor({
+  required Color? dimmedForeground,
+  required Color? lineNumberForeground,
+}) {
+  if (dimmedForeground != null) return dimmedForeground;
+  if (lineNumberForeground == null) return null;
+  return lineNumberForeground.withValues(alpha: lineNumberForeground.a * 0.4);
 }
 
 /// The line-number gutter.
@@ -71,6 +113,8 @@ class EditorLineNumberGutter extends StatelessWidget {
     this.relativeCurrentLineColor,
     this.showLineHighlight = false,
     this.lineNumbersMode = MonacoLineNumbers.on,
+    this.renderFinalNewline = MonacoRenderFinalNewline.on,
+    this.dimmedLineNumberColor,
     this.cursorLine,
     this.onLineTap,
     this.wheelSensitivity = 1,
@@ -122,6 +166,17 @@ class EditorLineNumberGutter extends StatelessWidget {
 
   /// `editor.lineNumbers`; `relative`/`interval` need [cursorLine].
   final MonacoLineNumbers lineNumbersMode;
+
+  /// `editor.renderFinalNewline` (`on`/`off`/`dimmed`): how the last line is
+  /// rendered when the file ends with a newline
+  /// (`lineNumbers.ts:186-194`). `off` hides that line's number, `dimmed`
+  /// paints it with [dimmedLineNumberColor].
+  final MonacoRenderFinalNewline renderFinalNewline;
+
+  /// `.dimmed-line-number` colour: `editorLineNumber.dimmedForeground`, or
+  /// `editorLineNumber.foreground` at 40% alpha (`lineNumbers.ts:220-229`);
+  /// null falls back to the normal line-number colour.
+  final Color? dimmedLineNumberColor;
 
   /// Model line of the primary cursor; upstream `_lastCursorModelPosition`
   /// (relative mode measures from it; interval mode always shows it).
@@ -206,6 +261,8 @@ class EditorLineNumberGutter extends StatelessWidget {
                         relativeCurrentLineColor ?? numberColor,
                     showLineHighlight: showLineHighlight,
                     lineNumbersMode: lineNumbersMode,
+                    renderFinalNewline: renderFinalNewline,
+                    dimmedLineNumberColor: dimmedLineNumberColor,
                     cursorLine: cursorLine,
                     highlightColor: colors.currentLine,
                     highlightBorder: colors.currentLineBorder,
@@ -286,6 +343,8 @@ class EditorGutterPainter extends CustomPainter {
     this.relativeCurrentLineColor,
     this.showLineHighlight = false,
     this.lineNumbersMode = MonacoLineNumbers.on,
+    this.renderFinalNewline = MonacoRenderFinalNewline.on,
+    this.dimmedLineNumberColor,
     this.cursorLine,
     required this.highlightColor,
     this.highlightBorder,
@@ -322,22 +381,55 @@ class EditorGutterPainter extends CustomPainter {
   /// `editor.lineNumbers`; governs which model lines paint a label.
   final MonacoLineNumbers lineNumbersMode;
 
+  /// `editor.renderFinalNewline` (`on`/`off`/`dimmed`): hides the final line's
+  /// number when it is empty and the mode is `off`, or paints it with the
+  /// dimmed colour when the mode is `dimmed` (`lineNumbers.ts:186-194`).
+  final MonacoRenderFinalNewline renderFinalNewline;
+
+  /// `.dimmed-line-number` colour (`editorLineNumber.dimmedForeground`, or
+  /// `editorLineNumber.foreground` at 40% alpha, `lineNumbers.ts:220-229`);
+  /// null keeps the normal line-number colour.
+  final Color? dimmedLineNumberColor;
+
   /// Model line of the primary cursor; relative/interval read it.
   final int? cursorLine;
 
   final Color highlightColor;
   final Color? highlightBorder;
 
+  /// Whether the final model line is empty — upstream
+  /// `viewModel.getLineLength(lineCount) === 0`, i.e. the file ends with a
+  /// newline (`lineNumbers.ts:186`). An empty document (lineCount 1, line 1
+  /// empty) also satisfies it, like upstream; the document's final line cannot
+  /// be past the end here, but a caller-supplied line count can be, so the
+  /// length lookup is guarded.
+  bool get _finalLineIsEmpty {
+    final int lineCount = document.getLineCount();
+    if (lineCount < 1) return false;
+    return document.getLineLength(lineCount) == 0;
+  }
+
   /// The label painted for [modelLineNumber] under the current mode/state.
   ///
-  /// Mirrors upstream `_getLineRenderLineNumber`; exposed so tests can assert
-  /// the rendered labels without scraping the canvas.
+  /// Mirrors upstream `_getLineRenderLineNumber` plus the `renderFinalNewline`
+  /// override in `prepareRender` (`lineNumbers.ts:186-194`); exposed so tests
+  /// can assert the rendered labels without scraping the canvas.
   String labelForModelLine(int modelLineNumber) => lineNumberLabel(
     mode: lineNumbersMode,
     modelLineNumber: modelLineNumber,
     cursorModelLineNumber: cursorLine ?? 1,
     finalModelLineNumber: document.getLineCount(),
+    renderFinalNewline: renderFinalNewline,
+    finalLineIsEmpty: _finalLineIsEmpty,
   );
+
+  /// Whether [modelLineNumber] carries `dimmed-line-number`
+  /// (`lineNumbers.ts:191-193`: `lineNumber === lineCount &&
+  /// getLineLength(lineNumber) === 0 && _renderFinalNewline === 'dimmed'`).
+  bool isDimmedFinalLine(int modelLineNumber) =>
+      renderFinalNewline == MonacoRenderFinalNewline.dimmed &&
+      modelLineNumber == document.getLineCount() &&
+      _finalLineIsEmpty;
 
   /// The model line whose number carries the active colour: the primary
   /// cursor's line appended as `.active-line-number` by `prepareRender`
@@ -356,7 +448,23 @@ class EditorGutterPainter extends CustomPainter {
   /// (`lineNumbers.ts:148-151`). In `relative` mode the active cursor line is
   /// the one showing the real line number (`lineNumbers.ts:124-126`), while its
   /// neighbours keep `editorLineNumber.foreground`.
+  ///
+  /// The dimmed final line's rule `.monaco-editor .line-numbers.dimmed-line-number`
+  /// (`lineNumbers.ts:224-226`) is emitted by the theming participant after the
+  /// static `.line-numbers.active-line-number` rule (`lineNumbers.css:30-33`)
+  /// with equal specificity, so it wins even when the cursor sits on the
+  /// terminal line (`prepareRender` adds both classes, `lineNumbers.ts:191-197`).
   Color colorForModelLine(int modelLineNumber) {
+    if (isDimmedFinalLine(modelLineNumber)) {
+      return dimmedLineNumberColor ?? _baseColorForModelLine(modelLineNumber);
+    }
+    return _baseColorForModelLine(modelLineNumber);
+  }
+
+  /// The colour without the `dimmed-line-number` override: the active colour on
+  /// the cursor line, `relativeCurrentLineColor` in `relative`, else the
+  /// normal line-number colour.
+  Color _baseColorForModelLine(int modelLineNumber) {
     final int? active = _activeModelLineNumber;
     if (active != null && modelLineNumber == active) {
       return activeColor;
@@ -406,6 +514,8 @@ class EditorGutterPainter extends CustomPainter {
         modelLineNumber: line,
         cursorModelLineNumber: cursorLine ?? 1,
         finalModelLineNumber: finalModelLineNumber,
+        renderFinalNewline: renderFinalNewline,
+        finalLineIsEmpty: _finalLineIsEmpty,
       );
       // `off` and the hidden rows of `interval` paint no text; the line
       // highlight above still shows for the active line.
@@ -477,6 +587,8 @@ class EditorGutterPainter extends CustomPainter {
       old.relativeCurrentLineColor != relativeCurrentLineColor ||
       old.showLineHighlight != showLineHighlight ||
       old.lineNumbersMode != lineNumbersMode ||
+      old.renderFinalNewline != renderFinalNewline ||
+      old.dimmedLineNumberColor != dimmedLineNumberColor ||
       old.cursorLine != cursorLine ||
       old.highlightColor != highlightColor ||
       old.highlightBorder != highlightBorder ||

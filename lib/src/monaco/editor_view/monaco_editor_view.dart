@@ -106,6 +106,66 @@ enum EditorMouseStyle {
 }
 
 /// A complete, scrollable editor view.
+/// 1:1: `ViewLines.HORIZONTAL_EXTRA_PX` (`viewLines.ts:101`): the extra pixels
+/// added to the left of the horizontal reveal box ("no-one wants to type near
+/// the edge of the viewport").
+const double kHorizontalExtraPx = 30;
+
+/// Pure horizontal reveal computation, 1:1 with upstream `ViewLines`:
+/// `_computeScrollLeftToReveal` (`viewLines.ts:784-838`) plus
+/// `_computeMinimumScrolling` (`:839-870`).
+///
+/// The reveal box is the visible range of the target (`boxStartX..boxEndX`,
+/// already rounded to whole pixels upstream). With the default non-minimal
+/// reveal (`horizontalRevealRequest.minimalReveal` is false for the API /
+/// cursor paths mirrored here):
+///
+/// ```ts
+/// boxStartX = Math.max(0, boxStartX - ViewLines.HORIZONTAL_EXTRA_PX);
+/// boxEndX += this._revealHorizontalRightPadding;
+/// ```
+///
+/// The viewport end is `scrollLeft + viewportWidth - layoutInfo.verticalScrollbarWidth`;
+/// the port passes `0` for the scrollbar width when its overlay scrollbars are
+/// not drawn (`showScrollbars: false`, e.g. the diff panes' inner views), so the
+/// reveal box can use the whole width.
+///
+/// Returns the new `scrollLeft`, or `null` when the request does not scroll
+/// horizontally (multi-line selection: upstream `_computeScrollLeftToReveal`
+/// returns `null` for a selection spanning lines).
+double? computeScrollLeftToReveal({
+  required double scrollLeft,
+  required double viewportWidth,
+  required double boxStartX,
+  required double boxEndX,
+  bool multiLine = false,
+  double revealHorizontalRightPadding = 15,
+  double verticalScrollbarWidth = 0,
+}) {
+  if (multiLine) return null;
+  // `Math.round(visibleRange.left)` / `Math.round(left + width)` upstream: the
+  // visible range box is whole pixels before padding and comparisons.
+  double start = boxStartX.roundToDouble();
+  double end = boxEndX.roundToDouble();
+  start = math.max(0, start - kHorizontalExtraPx);
+  end += revealHorizontalRightPadding;
+  final double viewportStartX = scrollLeft;
+  final double viewportEndX = math.max(
+    viewportStartX,
+    viewportStartX + viewportWidth - verticalScrollbarWidth,
+  );
+  final double viewportLength = (viewportEndX - viewportStartX).roundToDouble();
+  final double boxLength = (end - start).roundToDouble();
+  if (boxLength < viewportLength) {
+    // The box would fit in the viewport.
+    if (start < viewportStartX) return start;
+    if (end > viewportEndX) return math.max(0, end - viewportLength);
+    return scrollLeft;
+  }
+  // The box would not fit in the viewport: reveal the beginning of the box.
+  return start;
+}
+
 class MonacoEditorView extends StatefulWidget {
   const MonacoEditorView({
     super.key,
@@ -141,6 +201,7 @@ class MonacoEditorView extends StatefulWidget {
     this.scrollByPage = false,
     this.scrollBeyondLastLine = true,
     this.scrollBeyondLastColumn = 4,
+    this.revealHorizontalRightPadding = 15,
     this.ignoreHorizontalScrollbarInContentHeight = false,
     this.bracketColorizer,
     this.bracketColorPalette = const <int>[],
@@ -329,6 +390,14 @@ class MonacoEditorView extends StatefulWidget {
 
   /// 1:1: `editor.scrollBeyondLastColumn`.
   final int scrollBeyondLastColumn;
+
+  /// 1:1: `editor.revealHorizontalRightPadding` (default 15, range `0..1000`).
+  ///
+  /// Right-hand padding of the horizontal reveal box; see
+  /// [computeScrollLeftToReveal] (`viewLines.ts:784-870`). The diff editor
+  /// sets 45 on its modified / unified pane
+  /// (`diffEditorEditors.ts:174`: `15 + ENTIRE_DIFF_OVERVIEW_WIDTH(30)`).
+  final int revealHorizontalRightPadding;
 
   /// 1:1: `editor.scrollbar.ignoreHorizontalScrollbarInContentHeight`.
   ///
@@ -1377,18 +1446,47 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       if (top < layout.scrollTop) nextTop = top;
     }
 
+    // Horizontal reveal: upstream `ViewLines._computeScrollLeftToReveal` for
+    // the caret's character box (`viewLines.ts:784-870`, `HORIZONTAL_EXTRA_PX`
+    // `:101`, `revealHorizontalRightPadding` `:821-823`). The port estimates the
+    // box x from the character grid (`(column - 1) * charWidth`); a wrapped /
+    // tabbed line keeps the same grid estimate (no proportional-text shaping).
+    // The selection's own range is the reveal box (multi-line selections
+    // return null upstream and do not scroll horizontally).
     final double charWidth = layout.metrics.charWidth;
-    final double left = (viewPosition.column - 1) * charWidth;
+    final SelectionState selection = _selection.selection;
+    final bool multiLine =
+        selection.start.lineNumber != selection.end.lineNumber;
+    // `ViewLines._visibleRangesForLineRange(line, startColumn, endColumn)`:
+    // the box spans the selection's visible characters on the caret's line. A
+    // collapsed caret covers the single character at the caret column.
+    final int boxStartColumn = multiLine
+        ? viewPosition.column
+        : math.max(1, math.min(selection.start.column, selection.end.column));
+    final int boxEndColumn = multiLine
+        ? viewPosition.column + 1
+        : math.max(selection.start.column, selection.end.column);
+    final double boxStartX = (boxStartColumn - 1) * charWidth;
+    final double boxEndX =
+        boxEndColumn > boxStartColumn
+            ? (boxEndColumn - 1) * charWidth
+            : boxStartColumn * charWidth;
     final double viewportWidth = _scroll.viewportWidth;
-    double? nextLeft;
-    if (left < _scroll.scrollLeft) {
-      nextLeft = left;
-    } else if (viewportWidth > 0 &&
-        charWidth > 0 &&
-        left + charWidth > _scroll.scrollLeft + viewportWidth) {
-      nextLeft = left + charWidth - viewportWidth;
-    }
-
+    final double? nextLeft =
+        viewportWidth > 0 && charWidth > 0
+            ? computeScrollLeftToReveal(
+                scrollLeft: _scroll.scrollLeft,
+                viewportWidth: viewportWidth,
+                boxStartX: boxStartX,
+                boxEndX: boxEndX,
+                multiLine: multiLine,
+                revealHorizontalRightPadding:
+                    widget.revealHorizontalRightPadding.toDouble(),
+                verticalScrollbarWidth: widget.showScrollbars
+                    ? widget.verticalScrollbarSize
+                    : 0,
+              )
+            : null;
     if (nextTop != null || nextLeft != null) {
       _scroll.setScrollPosition(top: nextTop, left: nextLeft);
     }

@@ -402,6 +402,39 @@ enum MonacoLineNumbers {
   }
 }
 
+
+/// Mirrors `editor.renderFinalNewline` (upstream `EditorStringEnumOption`,
+/// `editorOptions.ts:6750-6754`: `'on' | 'off' | 'dimmed'`, default `'on'`
+/// on Windows/macOS and `'dimmed'` on Linux; the captured standalone
+/// reference default is `'on'`).
+///
+/// Consumed by the line-number gutter (`LineNumbersOverlay.prepareRender`,
+/// `lineNumbers.ts:185-194`): when the final model line is empty (the file
+/// ends with a newline), `off` hides its number, `dimmed` paints it with
+/// `editorLineNumber.dimmedForeground` (falling back to the line-number
+/// foreground at 40% alpha, `lineNumbers.ts:219-229`).
+enum MonacoRenderFinalNewline {
+  on,
+  off,
+  dimmed;
+
+  /// Upstream option value string.
+  String get key => name;
+
+  /// Upstream `EditorStringEnumOption.validate` (`editorOptions.ts:1432-1434`):
+  /// `stringSet(input, defaultValue, allowedValues)`; any value outside the
+  /// enum falls back to the default `'on'`.
+  static MonacoRenderFinalNewline fromValue(Object? value) {
+    if (value is MonacoRenderFinalNewline) return value;
+    if (value == 'off') return MonacoRenderFinalNewline.off;
+    if (value == 'dimmed') return MonacoRenderFinalNewline.dimmed;
+    return MonacoRenderFinalNewline.on;
+  }
+
+  /// The upstream JSON value (`'on' | 'off' | 'dimmed'`).
+  String get jsonValue => name;
+}
+
 /// Mirrors `editor.matchBrackets`.
 enum MonacoMatchBrackets { always, never, near }
 
@@ -1240,6 +1273,7 @@ class MonacoEditorOptions {
     this.scrollPredominantAxis = true,
     this.scrollBeyondLastLine = true,
     this.scrollBeyondLastColumn = 4,
+    int revealHorizontalRightPadding = 15,
     Object? lineNumbers = MonacoLineNumbers.on,
     int lineNumbersMinChars = 5,
     Object? selectedTextMatchMode = MonacoSelectedTextMatchMode.findOptions,
@@ -1251,6 +1285,7 @@ class MonacoEditorOptions {
     bool? showCurrentLine,
     MonacoRenderLineHighlight renderLineHighlight =
         MonacoRenderLineHighlight.line,
+    Object? renderFinalNewline = MonacoRenderFinalNewline.on,
     this.showScrollbars = true,
     this.bracketPairColorization = true,
     this.autoIndent = MonacoAutoIndent.advanced,
@@ -1327,6 +1362,13 @@ class MonacoEditorOptions {
            : fontFamily as String?,
        lineNumbers = MonacoLineNumbers.fromValue(lineNumbers),
        lineNumbersMinChars = lineNumbersMinChars.clamp(1, 300),
+       renderFinalNewline = MonacoRenderFinalNewline.fromValue(
+         renderFinalNewline,
+       ),
+       revealHorizontalRightPadding = revealHorizontalRightPadding.clamp(
+         0,
+         1000,
+       ),
        selectedTextMatchMode = MonacoSelectedTextMatchMode.fromValue(
          selectedTextMatchMode,
        );
@@ -1433,6 +1475,18 @@ class MonacoEditorOptions {
   /// `editor.scrollBeyondLastColumn`.
   final int scrollBeyondLastColumn;
 
+  /// `editor.revealHorizontalRightPadding` (upstream default 15, range
+  /// `0..1000`, `editorOptions.ts:6794-6797`).
+  ///
+  /// The right-hand padding added to the horizontal reveal box in
+  /// `ViewLines._computeScrollLeftToReveal` (`viewLines.ts:784-838`, `:821-823`)
+  /// — `boxEndX += this._revealHorizontalRightPadding` after
+  /// `boxStartX = Math.max(0, boxStartX - HORIZONTAL_EXTRA_PX)` (`:101`, `30`).
+  /// The diff editor overrides the modified / unified pane to
+  /// `defaultValue + OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH` (`15 + 30
+  /// = 45`, `diffEditorEditors.ts:174`); the original pane keeps this value.
+  final int revealHorizontalRightPadding;
+
   /// `editor.lineNumbers` (upstream `'off' | 'on' | 'relative' | 'interval'`).
   final MonacoLineNumbers lineNumbers;
 
@@ -1479,6 +1533,11 @@ class MonacoEditorOptions {
 
   /// `editor.renderLineHighlight` (four modes).
   final MonacoRenderLineHighlight renderLineHighlight;
+
+  /// `editor.renderFinalNewline` (`'on' | 'off' | 'dimmed'`, default `'on'`):
+  /// how the line-number gutter renders the final line when the file ends
+  /// with a newline (`lineNumbers.ts:185-194`).
+  final MonacoRenderFinalNewline renderFinalNewline;
 
   /// Legacy boolean view over [renderLineHighlight]; true for line/all.
   bool get showCurrentLine =>
@@ -1744,6 +1803,7 @@ class MonacoEditorOptions {
     bool? scrollPredominantAxis,
     bool? scrollBeyondLastLine,
     int? scrollBeyondLastColumn,
+    int? revealHorizontalRightPadding,
     Object? lineNumbers,
     int? lineNumbersMinChars,
     Object? selectedTextMatchMode,
@@ -1754,6 +1814,7 @@ class MonacoEditorOptions {
     MonacoHighlightActiveIndentation? highlightActiveIndentation,
     bool? showCurrentLine,
     MonacoRenderLineHighlight? renderLineHighlight,
+    Object? renderFinalNewline,
     bool? showScrollbars,
     bool? bracketPairColorization,
     MonacoAutoIndent? autoIndent,
@@ -1855,6 +1916,8 @@ class MonacoEditorOptions {
       scrollBeyondLastLine: scrollBeyondLastLine ?? this.scrollBeyondLastLine,
       scrollBeyondLastColumn:
           scrollBeyondLastColumn ?? this.scrollBeyondLastColumn,
+      revealHorizontalRightPadding:
+          revealHorizontalRightPadding ?? this.revealHorizontalRightPadding,
       lineNumbers: lineNumbers == null
           ? this.lineNumbers
           : MonacoLineNumbers.fromValue(lineNumbers),
@@ -1876,6 +1939,9 @@ class MonacoEditorOptions {
               : (showCurrentLine
                     ? MonacoRenderLineHighlight.line
                     : MonacoRenderLineHighlight.none)),
+      renderFinalNewline: renderFinalNewline == null
+          ? this.renderFinalNewline
+          : MonacoRenderFinalNewline.fromValue(renderFinalNewline),
       showScrollbars: showScrollbars ?? this.showScrollbars,
       bracketPairColorization:
           bracketPairColorization ?? this.bracketPairColorization,
@@ -2030,6 +2096,8 @@ class MonacoEditorOptions {
         return scrollBeyondLastLine;
       case 'scrollBeyondLastColumn':
         return scrollBeyondLastColumn;
+      case 'revealHorizontalRightPadding':
+        return revealHorizontalRightPadding;
       case 'selectedTextMatchMode':
         return selectedTextMatchMode.key;
       case 'lineNumbers':
@@ -2049,6 +2117,8 @@ class MonacoEditorOptions {
         };
       case 'renderLineHighlight':
         return renderLineHighlight.name;
+      case 'renderFinalNewline':
+        return renderFinalNewline.key;
       case 'scrollbar':
         // `ScrollbarVisibility`: Auto=1, Hidden=2, Visible=3 (upstream
         // `base/common/scrollable.ts`). `showScrollbars: false` is Hidden.
@@ -2269,6 +2339,7 @@ class MonacoEditorOptions {
         other.scrollPredominantAxis == scrollPredominantAxis &&
         other.scrollBeyondLastLine == scrollBeyondLastLine &&
         other.scrollBeyondLastColumn == scrollBeyondLastColumn &&
+        other.revealHorizontalRightPadding == revealHorizontalRightPadding &&
         other.lineNumbers == lineNumbers &&
         other.lineNumbersMinChars == lineNumbersMinChars &&
         other.selectedTextMatchMode == selectedTextMatchMode &&
@@ -2278,6 +2349,7 @@ class MonacoEditorOptions {
         other.highlightActiveBracketPair == highlightActiveBracketPair &&
         other.highlightActiveIndentation == highlightActiveIndentation &&
         other.renderLineHighlight == renderLineHighlight &&
+        other.renderFinalNewline == renderFinalNewline &&
         other.showScrollbars == showScrollbars &&
         other.bracketPairColorization == bracketPairColorization &&
         other.autoIndent == autoIndent &&
@@ -2352,6 +2424,7 @@ class MonacoEditorOptions {
     wordWrapColumn,
     scrollBeyondLastLine,
     scrollBeyondLastColumn,
+    revealHorizontalRightPadding,
     lineNumbers,
     lineNumbersMinChars,
     showIndentGuides,
@@ -2360,6 +2433,7 @@ class MonacoEditorOptions {
     highlightActiveBracketPair,
     highlightActiveIndentation,
     showCurrentLine,
+    renderFinalNewline,
     showScrollbars,
     bracketPairColorization,
     autoIndent,
@@ -2435,12 +2509,15 @@ class MonacoEditorOptions {
       'lineNumbersMinChars: $lineNumbersMinChars, '
       'selectedTextMatchMode: ${selectedTextMatchMode.name}, '
       'scrollBeyondLastColumn: $scrollBeyondLastColumn, '
+      'revealHorizontalRightPadding: $revealHorizontalRightPadding, '
       'showIndentGuides: $showIndentGuides, '
       'bracketPairs: ${bracketPairs.name}, '
       'bracketPairsHorizontal: ${bracketPairsHorizontal.name}, '
       'highlightActiveBracketPair: $highlightActiveBracketPair, '
       'highlightActiveIndentation: ${highlightActiveIndentation.name}, '
-      'showCurrentLine: $showCurrentLine, showScrollbars: $showScrollbars, '
+      'showCurrentLine: $showCurrentLine, '
+      'renderFinalNewline: ${renderFinalNewline.key}, '
+      'showScrollbars: $showScrollbars, '
       'bracketPairColorization: $bracketPairColorization, '
       'autoIndent: $autoIndent, autoClosingBrackets: $autoClosingBrackets, '
       'placeholder: $placeholder, rulers: $rulers, minimap: $minimap, '
