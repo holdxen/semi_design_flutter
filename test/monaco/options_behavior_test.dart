@@ -281,6 +281,10 @@ void main() {
       ),
       '',
     );
+    // `getSelectionSearchString` (`findController.ts:43-64`) reads
+    // `editor.getSelection()` — the primary selection only — so the seed is
+    // `'foo'` (the first selection) whatever the cursor count; the widget used
+    // to gate the seed on `selections.length == 1` and returned `''` here.
     expect(
       await seedFor(
         MonacoEditorOptions(
@@ -291,7 +295,7 @@ void main() {
         ),
         <Selection>[Selection(1, 1, 1, 4), Selection(1, 5, 1, 8)],
       ),
-      '',
+      'foo',
     );
     expect(
       await seedFor(MonacoEditorOptions(), <Selection>[

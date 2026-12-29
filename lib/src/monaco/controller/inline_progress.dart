@@ -16,8 +16,10 @@
 //
 // The manager is pure Dart: it owns the timer, the operation state and the
 // decoration data. `SemiCodeEditor` subscribes to the manager's listeners and
-// renders the decoration through the content-decoration layer and the spinner
-// as an overlay widget.
+// renders the decoration through the content-decoration layer while the
+// spinner is registered as a real content widget on the editor's
+// `ContentWidgetRegistry` (upstream `editor.addContentWidget` in
+// `InlineProgressWidget`'s constructor).
 
 import 'dart:async';
 

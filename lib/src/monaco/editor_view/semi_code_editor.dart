@@ -2310,6 +2310,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Offset? _contextMenuPosition;
   int _contextMenuIndex = 0;
 
+  /// Set while the State tears down: `ContextMenuController.dispose`
+  /// (`contextmenu.ts:387-393`) hides an open context view when the
+  /// contribution goes away, but the `onHide` refocus must not run against a
+  /// focus node that is being released with the widget.
+  bool _contextMenuDisposed = false;
+
   /// Anchor and keyboard-selected item of the workbench-only scrollbar
   /// (minimap settings) context menu.
   ///
@@ -3047,15 +3053,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// [initState] and disposed in [dispose].
   InlineCompletionsHintsModel? _inlineHintsModel;
 
-  /// The content-widget registry handed to the inner `MonacoEditorView`
-  /// (`content_widgets.dart`): the hints toolbar is registered here while
-  /// `alwaysToolbarActive` / `hoverToolbarVisible`, with preferences
-  /// `[ABOVE, BELOW]` and `allowEditorOverflow` (upstream
-  /// `InlineSuggestionHintsContentWidget.allowEditorOverflow = true`);
-  /// `layoutContentWidget` is the upstream `layoutContentWidget(this)` ping.
-  ContentWidgetRegistry? _inlineHintsRegistry;
+  /// The single content-widget registry handed to the inner
+  /// `MonacoEditorView` (`content_widgets.dart`) — upstream keeps one
+  /// `CodeEditorWidget._contentWidgets` map per editor, so every `IContentWidget`
+  /// the host owns registers here:
+  ///   * the inline-completions hints toolbar while `alwaysToolbarActive` /
+  ///     `hoverToolbarVisible`, with preferences `[ABOVE, BELOW]` and
+  ///     `allowEditorOverflow` (upstream
+  ///     `InlineSuggestionHintsContentWidget.allowEditorOverflow = true`);
+  ///     `layoutContentWidget` is the upstream `layoutContentWidget(this)` ping;
+  ///   * one inline-progress spinner per visible `InlineProgressOperation`
+  ///     (`contrib/inlineProgress`, upstream `InlineProgressWidget`).
+  ContentWidgetRegistry? _contentWidgetRegistry;
 
-  /// The content widget object currently registered in [_inlineHintsRegistry].
+  /// The content widget object currently registered in
+  /// [_contentWidgetRegistry] for the hints toolbar.
   /// Upstream creates one `InlineSuggestionHintsContentWidget` per
   /// `always` toolbar session; the hover form is a fresh object per hover.
   _InlineHintsContentWidget? _inlineHintsWidget;
@@ -3242,6 +3254,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   // listeners are attached on init/update and removed on dispose.
   final Set<InlineProgressManager> _inlineProgressManagers =
       Set<InlineProgressManager>.identity();
+
+  // `contrib/inlineProgress`: the content widget currently registered in
+  // [_contentWidgetRegistry] per manager id (upstream
+  // `InlineProgressManager._currentWidget`). Empty while no operation is past
+  // its show delay.
+  final Map<String, _InlineProgressContentWidget> _inlineProgressWidgets =
+      <String, _InlineProgressContentWidget>{};
 
   bool _gotoLineVisible = false;
   String? _gotoLinePreview;
@@ -6335,8 +6354,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // inlineCompletionsHintsWidget.ts`: own one hints model per editor state
     // (the toolbar's `showToolbar` configuration, trigger kind, counts,
     // dropdown and command callbacks). The content widget is registered into
-    // [_inlineHintsRegistry] while the always / hover toolbar is shown.
-    _inlineHintsRegistry = ContentWidgetRegistry();
+    // [_contentWidgetRegistry] while the always / hover toolbar is shown.
+    _contentWidgetRegistry = ContentWidgetRegistry();
     _inlineHintsModel = InlineCompletionsHintsModel(
       showToolbar: _options.inlineSuggest.showToolbar,
       onExecuteCommand: _executeInlineHintsCommand,
@@ -7198,10 +7217,63 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         manager.addListener(_onInlineProgressChanged);
       }
     }
+    // A manager dropped from the widget must drop its registered spinner too
+    // (upstream `InlineProgressWidget.dispose()` -> `removeContentWidget`).
+    _syncInlineProgressContentWidgets();
   }
 
   void _onInlineProgressChanged() {
+    _syncInlineProgressContentWidgets();
     if (mounted) setState(() {});
+  }
+
+  /// Mounts / repositions / removes the inline-progress content widgets
+  /// (`contrib/inlineProgress`), mirroring upstream `InlineProgressManager`:
+  /// a visible operation is registered as one `InlineProgressWidget` on
+  /// [_contentWidgetRegistry] (`editor.addContentWidget`) after the 500 ms
+  /// show delay, and `clear()` / replacement / cancel / manager dispose
+  /// removes it (`InlineProgressWidget.dispose()` calls
+  /// `editor.removeContentWidget(this)`).
+  ///
+  /// Idempotent: an unchanged (anchor, title) pair is left registered, so a
+  /// rebuild that re-runs this does not notify the registry.
+  void _syncInlineProgressContentWidgets() {
+    final ContentWidgetRegistry? registry = _contentWidgetRegistry;
+    if (registry == null || registry.isDisposed) return;
+    final Map<String, _InlineProgressContentWidget> desired =
+        <String, _InlineProgressContentWidget>{};
+    for (final InlineProgressManager manager
+        in _inlineProgressManagersForView) {
+      final InlineProgressOperation? operation = manager.current;
+      if (operation == null || !operation.isVisible) continue;
+      final String id = inlineProgressWidgetId(manager.id);
+      final _InlineProgressContentWidget? registered =
+          _inlineProgressWidgets[id];
+      if (registered != null &&
+          registered.anchor == operation.position &&
+          registered.title == operation.title) {
+        desired[id] = registered;
+        continue;
+      }
+      desired[id] = _InlineProgressContentWidget(
+        typeId: manager.id,
+        anchor: operation.position,
+        title: operation.title,
+        body: (BuildContext context) => _buildInlineProgressButton(manager),
+      );
+    }
+    for (final String id
+        in _inlineProgressWidgets.keys.toList(growable: false)) {
+      if (desired.containsKey(id)) continue;
+      registry.removeContentWidget(id);
+      _inlineProgressWidgets.remove(id);
+    }
+    for (final MapEntry<String, _InlineProgressContentWidget> entry
+        in desired.entries) {
+      if (identical(_inlineProgressWidgets[entry.key], entry.value)) continue;
+      _inlineProgressWidgets[entry.key] = entry.value;
+      registry.addContentWidget(entry.value);
+    }
   }
 
   /// Keeps the subscribed decoration collections in step with the widget
@@ -7438,6 +7510,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   @override
   void dispose() {
+    // `ContextMenuController.dispose` (`contextmenu.ts:387-393`): while a
+    // menu is shown (`_contextMenuIsBeingShownCount > 0`) the contribution
+    // hides the context view instead of leaving it dangling. The port's menus
+    // are children of this element's Stack, so they disappear with it anyway;
+    // clearing the open-menu state here — without `setState`, the State is
+    // defunct, and without the `onHide` refocus, the focus node goes away
+    // with the widget — keeps a late close path from touching a disposed
+    // State, exactly like the upstream guard.
+    _contextMenuDisposed = true;
+    _clearContextMenuState();
     WidgetsBinding.instance.removeObserver(this);
     _onDidChangeHiddenAreas.dispose();
     // Stop reacting to controller notifications before any teardown mutates
@@ -7608,8 +7690,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _inlineHintsModel?.removeListener(_onInlineHintsChanged);
     _inlineHintsModel?.dispose();
     _inlineHintsModel = null;
-    _inlineHintsRegistry?.dispose();
-    _inlineHintsRegistry = null;
+    _contentWidgetRegistry?.dispose();
+    _contentWidgetRegistry = null;
+    _inlineProgressWidgets.clear();
     _inlineHintsWidget = null;
     _inlineHintsPointerOver = false;
     _pendingInlineHintsExplicitTrigger = false;
@@ -8713,9 +8796,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       if (!_hoverOverlayOwnsFocus) {
         _hideHover();
       }
-      _closeContextMenu();
+      // The menus hide here the way `menu.onDidBlur` hides the context view
+      // (`contextMenuHandler.ts:83`), and without the `onHide` refocus: focus
+      // has already left the editor, and upstream restores `focusToReturn`
+      // only while the active element is still inside the context view
+      // (`contextMenuHandler.ts:155-157`), which after a blur it is not.
+      _closeContextMenu(refocus: false);
       _closeStickyScrollContextMenu();
-      _closeScrollbarContextMenu();
+      _closeScrollbarContextMenu(refocus: false);
       _hideCodeLensPicker();
       // Upstream `dom.trackFocus(stickyScrollDomNode)` blur drops the sticky
       // focus store when focus leaves the widget (the sticky rows are outside
@@ -10415,8 +10503,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
     }
     // `contrib/inlineProgress`: the placeholder decoration shown while an
-    // operation is visible. Positional only — the spinner itself is rendered
-    // as an overlay at the same anchor.
+    // operation is visible. Positional only — the spinner itself is the
+    // registered `InlineProgressWidget` content widget at the same anchor
+    // (upstream keeps the two channels independent: a tracked model
+    // decoration plus an `IContentWidget`).
     for (final InlineProgressManager manager
         in _inlineProgressManagersForView) {
       final InlineProgressOperation? operation = manager.current;
@@ -10568,60 +10658,31 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   void _openFind({bool focusReplace = false, bool forceSelectionSeed = false}) {
     final bool wasVisible = _findVisible;
-    String seed = '';
     final Selection selection = _controller.primarySelection;
     final List<Range> selectionRanges = <Range>[
       for (final Selection s in _controller.selections)
         if (!s.getRange().isEmptyRange()) s.getRange(),
     ];
-    final int start = _controller.model.getOffsetAt(
-      selection.startLineNumber,
-      selection.startColumn,
-    );
-    final int end = _controller.model.getOffsetAt(
-      selection.endLineNumber,
-      selection.endColumn,
-    );
     final MonacoSeedSearchStringFromSelection seedMode =
         _options.find.seedSearchStringFromSelection;
-    if ((forceSelectionSeed ||
-            seedMode != MonacoSeedSearchStringFromSelection.never) &&
-        start != end &&
-        (forceSelectionSeed ||
-            seedMode == MonacoSeedSearchStringFromSelection.always ||
-            _controller.selections.length == 1)) {
-      final String selected = _controller.value.substring(start, end);
-      if (!selected.contains('\n')) seed = selected;
-    }
-    if (seed.isEmpty &&
-        !forceSelectionSeed &&
-        seedMode == MonacoSeedSearchStringFromSelection.always &&
-        start == end) {
-      final Position caret = selection.getPosition();
-      PositionRange? word = wordRangeAt(
-        _controller.model,
-        caret,
-        wordSeparators: _options.wordSeparators,
-      );
-      if (word == null && caret.column > 1) {
-        word = wordRangeAt(
-          _controller.model,
-          Position(caret.lineNumber, caret.column - 1),
-          wordSeparators: _options.wordSeparators,
-        );
-      }
-      if (word != null) {
-        final String candidate = _controller.model.getValueInRange(
-          Range(
-            word.start.lineNumber,
-            word.start.column,
-            word.end.lineNumber,
-            word.end.column,
-          ),
-        );
-        if (!candidate.contains('\n')) seed = candidate;
-      }
-    }
+    // 1:1: `StartFindAction` (`findController.ts:590-592`) maps the option onto
+    // `seedSearchStringFromSelection: 'single' | 'none'` +
+    // `seedSearchStringFromNonEmptySelection: option === 'selection'`, while
+    // `StartFindWithSelectionAction` (`:690-692`, Cmd/Ctrl+E) always passes
+    // `'multiple'`. Both seed through `getSelectionSearchString` (`:43-64`),
+    // which reads `editor.getSelection()` — the **primary** selection only — so
+    // the cursor count never enters the seed.
+    final FindStartSeedOptions? seedOptions = forceSelectionSeed
+        ? FindStartSeedOptions.withSelection
+        : FindStartSeedOptions.forOption(seedMode);
+    String seed = seedOptions == null
+        ? ''
+        : (seedSearchStringForFindStart(
+                _controller,
+                seedOptions,
+                isRegex: _findRegex,
+              ) ??
+              '');
     // 1:1: `CommonFindController._start` (`findController.ts:347-359`): when
     // no selection seed was found and the shared find clipboard is enabled
     // (`editor.find.globalFindClipboard`), the global find term seeds the
@@ -10630,12 +10691,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // `StartFindAction` writes the resulting state back (`:662`).
     if (seed.isEmpty && _options.find.globalFindClipboard) {
       seed = _readFindClipboard();
-    }
-    // `CommonFindController._start` auto-escapes a seeded string when the
-    // find state is a regex (`issue #6149: Auto-escape highlighted text for
-    // search and replace regex mode`).
-    if (seed.isNotEmpty && _findRegex) {
-      seed = escapeRegExpCharacters(seed);
+      // `CommonFindController._start` auto-escapes a seeded string when the
+      // find state is a regex (`issue #6149: Auto-escape highlighted text for
+      // search and replace regex mode`).
+      if (seed.isNotEmpty && _findRegex) {
+        seed = escapeRegExpCharacters(seed);
+      }
     }
     // `FindController._start` (`editor.find.autoFindInSelection`): decide
     // whether the current selections become the find scope before the widget
@@ -11425,9 +11486,71 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// The one `onHide` path every editor-owned context menu routes through:
+  /// upstream's
+  ///
+  /// ```ts
+  /// onHide: (wasCancelled) => {
+  ///   this._contextMenuIsBeingShownCount--;
+  ///   this._editor.focus();
+  /// }
+  /// ```
+  ///
+  /// (`contextmenu.ts:377-391`) plus the context view's `focusToReturn`
+  /// restore (`contextMenuHandler.ts:49,155-157`), which puts focus back
+  /// where it was when the menu appeared — the editor, because
+  /// `ContextMenuController._onContextMenu` focuses it first
+  /// (`contextmenu.ts:118`). The port's menu rows never take focus (they are
+  /// plain `InkWell`s, see `menu_submenu_layout.dart`), so while a menu is
+  /// open focus can sit anywhere; every hide that the *user* dismissed has to
+  /// land on the editor again.
+  ///
+  /// Called only from `_closeContextMenu` and `_closeScrollbarContextMenu`,
+  /// and only after one of them actually closed an open menu (each
+  /// early-returns otherwise), so a menu replacing another menu refocuses
+  /// once per menu closed.
+  ///
+  /// Where focus must NOT move, and why:
+  ///
+  ///  * **the editor just lost focus** — `_onFocusChanged` closes the menus
+  ///    for the same reason upstream's `menu.onDidBlur` hides the context view
+  ///    (`contextMenuHandler.ts:83`); those call sites pass `refocus: false`.
+  ///    Upstream restores `focusToReturn` only while focus is still inside the
+  ///    context view (`contextMenuHandler.ts:155-157`), which after a blur it
+  ///    is not, so stealing focus back would break the widget the user clicked
+  ///    (host input, find/rename/quick-access field, a sticky row) — the same
+  ///    rule `_closeQuickAccess(restoreFocus: false)` follows. The one
+  ///    unconditional upstream `this._editor.focus()` (`contextmenu.ts:379`,
+  ///    workbench scrollbar menu) is deliberately not replicated on that path;
+  ///    see the Flutter approximation note in the wave175 report;
+  ///  * **the sticky menu** — `_closeStickyScrollContextMenu` never refocuses
+  ///    (upstream passes no `onHide`, `stickyScrollController.ts:411-419`);
+  ///  * **the State is disposing** — guarded by [_contextMenuDisposed];
+  ///  * **only the side popup closed** (`_closeScrollbarSubmenu`, upstream's
+  ///    `cleanupExistingSubmenu`, `menu.ts:915-930`) — the parent menu is
+  ///    still open, so there is no `onHide` to run.
+  void _onContextMenuHidden() {
+    if (_contextMenuDisposed || !mounted) return;
+    _focus.requestFocus();
+  }
+
+  /// Clears every open-menu field without `setState`: only the teardown path
+  /// ([_contextMenuDisposed]) uses it, while the State is already defunct.
+  void _clearContextMenuState() {
+    _contextMenuPosition = null;
+    _contextMenuIndex = 0;
+    _stickyContextMenuPosition = null;
+    _stickyContextMenuIndex = 0;
+    _scrollbarContextMenuPosition = null;
+    _scrollbarContextMenuIndex = 0;
+    _scrollbarContextSubmenu = null;
+    _scrollbarContextSubmenuIndex = 0;
+    _scrollbarSubmenuAnchor = null;
+  }
+
   /// Closes the workbench scrollbar (minimap settings) menu and any open
   /// submenu; mirrors the context view losing its menu (`onHide`).
-  void _closeScrollbarContextMenu() {
+  void _closeScrollbarContextMenu({bool refocus = true}) {
     if (_scrollbarContextMenuPosition == null) return;
     _submenuHover.cancelAll();
     setState(() {
@@ -11437,6 +11560,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _scrollbarContextSubmenuIndex = 0;
       _scrollbarSubmenuAnchor = null;
     });
+    if (refocus) _onContextMenuHidden();
   }
 
   /// Opens [submenu] as a side popup anchored beside its trigger row,
@@ -11579,12 +11703,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
-  void _closeContextMenu() {
+  void _closeContextMenu({bool refocus = true}) {
     if (_contextMenuPosition == null) return;
     setState(() {
       _contextMenuPosition = null;
       _contextMenuIndex = 0;
     });
+    if (refocus) _onContextMenuHidden();
   }
 
   // -------------------------------------------------------------------------
@@ -11832,6 +11957,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     });
   }
 
+  /// Closes the `MenuId.StickyScrollContext` menu.
+  ///
+  /// This one deliberately does **not** run the `onHide` refocus: upstream's
+  /// show path is `StickyScrollController._onContextMenu`
+  /// (`stickyScrollController.ts:411-419`) and passes **no** `onHide` at all,
+  /// so the only focus handling on hide is `ContextMenuHandler`'s conditional
+  /// `focusToReturn` restore (`contextMenuHandler.ts:155-157`) — the element
+  /// that had focus when the menu opened (a Tab-focused sticky row, the host
+  /// widget, or the editor). The port never moves focus into the menu, so
+  /// that restore is exactly "leave focus where it is", which is also what
+  /// `sticky_scroll_a11y_contextmenu_test.dart` pins for Escape.
   void _closeStickyScrollContextMenu() {
     if (_stickyContextMenuPosition == null) return;
     setState(() {
@@ -11867,15 +12003,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         ),
       ];
 
-  /// Runs the sticky menu item at [index] and closes the menu, mirroring
-  /// `MenuItemAction.run` -> the menu hides after the command runs.
+  /// Runs the sticky menu item at [index] and closes the menu, mirroring the
+  /// action runner's `onWillRun` (`contextMenuHandler.ts:166-168`): the menu
+  /// hides — and `onHide` returns focus to the editor — before the command
+  /// runs.
   void _runStickyContextMenuItem(int index) {
     final List<({String label, bool enabled, bool checked, VoidCallback onTap})>
     items = _stickyContextMenuItems();
     if (index < 0 || index >= items.length || !items[index].enabled) return;
     final VoidCallback onTap = items[index].onTap;
-    onTap();
     _closeStickyScrollContextMenu();
+    onTap();
   }
 
   /// Keyboard control while the sticky menu is open (the upstream context view
@@ -12068,8 +12206,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
       return;
     }
-    item.onTap?.call();
+    // Upstream's `onWillRun` hides the menu before the action runs
+    // (`contextMenuHandler.ts:166-168`), so the `onHide` refocus happens
+    // first and an action that takes focus keeps it.
     _closeScrollbarContextMenu();
+    item.onTap?.call();
   }
 
   /// Keyboard control while the scrollbar context menu is open, mirroring the
@@ -12740,8 +12881,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         hoverColor: fg.withValues(alpha: 0.08),
         onTap: item.enabled
             ? () {
-                item.onTap();
+                // Upstream hides the menu *before* the action runs: the
+                // action runner's `onWillRun` closes the context view
+                // (`contextMenuHandler.ts:166-168`), whose `onHide` returns
+                // focus to the editor, and only then does the action take
+                // focus for a picker or input it opens.
                 _closeContextMenu();
+                item.onTap();
               }
             : null,
         child: Container(
@@ -19924,12 +20070,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.enter) {
-          if (_contextMenuIndex >= 0 &&
-              _contextMenuIndex < items.length &&
-              items[_contextMenuIndex].enabled) {
-            items[_contextMenuIndex].onTap();
-          }
+          // Same order as a pointer pick: hide first (`onWillRun`,
+          // `contextMenuHandler.ts:166-168`), then run the action. The index
+          // is read before the close because closing resets it to 0.
+          final int selected = _contextMenuIndex;
           _closeContextMenu();
+          if (selected >= 0 &&
+              selected < items.length &&
+              items[selected].enabled) {
+            items[selected].onTap();
+          }
           return KeyEventResult.handled;
         }
       }
@@ -22982,7 +23132,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// model position for the registered content widget.
   void _relayoutInlineHints() {
     final _InlineHintsContentWidget? contentWidget = _inlineHintsWidget;
-    final ContentWidgetRegistry? registry = _inlineHintsRegistry;
+    final ContentWidgetRegistry? registry = _contentWidgetRegistry;
     if (contentWidget == null ||
         registry == null ||
         registry.isDisposed ||
@@ -23037,7 +23187,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// (`renderHoverParts`).
   void _syncInlineHintsContentWidget() {
     final InlineCompletionsHintsModel? model = _inlineHintsModel;
-    final ContentWidgetRegistry? registry = _inlineHintsRegistry;
+    final ContentWidgetRegistry? registry = _contentWidgetRegistry;
     if (model == null || registry == null || registry.isDisposed) return;
     final bool shouldMount =
         model.alwaysToolbarActive || model.hoverToolbarVisible;
@@ -30461,6 +30611,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _controller.executeCommand(action.id, action.argument);
   }
 
+  /// The open floating-toolbar submenu (upstream's `SubmenuItemAction`
+  /// dropdown) and its trigger button's box in editor-viewport coordinates.
+  FloatingMenuAction? _floatingMenuSubmenu;
+  Rect? _floatingMenuSubmenuAnchor;
+
+  /// Per-action trigger keys: the tap handler measures the pressed button
+  /// (its `Container`) in viewport coordinates to anchor the side popup.
+  final Map<String, GlobalKey> _floatingMenuTriggerKeys = <String, GlobalKey>{};
+
+  /// Key of the editor viewport `Stack` (the parent of `_buildFloatingMenu`):
+  /// trigger box and popup are measured in its coordinate space, the space
+  /// `submenuPopupRect` expects.
+  final GlobalKey _floatingViewportKey = GlobalKey();
+
   /// `IKeybindingService.lookupKeybinding(action.id)?.getLabel()`
   /// (`floatingMenu.ts:123-124`), derived from the Dart default keymap and
   /// `extraKeybindings` instead of the workbench keybinding service.
@@ -30551,7 +30715,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final FloatingMenuAction action = entry.action!;
       final bool primary = resolved.isPrimary(action);
       final bool enabled = action.isActionEnabled(context);
-      final String? keybinding = config.showKeybindings && action.showKeybinding
+      // The submenu trigger renders the bare title: upstream's
+      // `DropdownMenuActionViewItem.renderLabel`
+      // (`base/browser/ui/dropdown/dropdownActionViewItem.ts:127-148`) draws
+      // only the label/class; the keybinding provider feeds the dropdown's
+      // rows (`:105-110`), and the trigger id `submenuitem.<menuId>` resolves
+      // no command binding anyway.
+      final String? keybinding =
+          !action.isSubmenu &&
+          config.showKeybindings &&
+          action.showKeybinding
           ? _floatingMenuKeybinding(action)
           : null;
       final String label = floatingMenuActionLabel(
@@ -30569,6 +30742,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final Color actionForeground = !enabled
           ? disabledForeground
           : (primary ? primaryForeground : foreground);
+      final GlobalKey triggerKey = _floatingMenuTriggerKeys.putIfAbsent(
+        action.id,
+        GlobalKey.new,
+      );
       entries.add(
         MouseRegion(
           cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -30587,8 +30764,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             child: GestureDetector(
               key: ValueKey<String>('monaco-floating-menu-action-${action.id}'),
               behavior: HitTestBehavior.opaque,
-              onTap: enabled ? () => _invokeFloatingMenuAction(action) : null,
+              // Upstream a `SubmenuItemAction` never runs: pressing it opens
+              // the nested popup (`DropdownMenu` `MOUSE_DOWN`/`Tap` toggle,
+              // `base/browser/ui/dropdown/dropdown.ts:63-80`).
+              onTap: enabled
+                  ? (action.isSubmenu
+                        ? () => _toggleFloatingMenuSubmenu(action, triggerKey)
+                        : () => _invokeFloatingMenuAction(action))
+                  : null,
               child: Container(
+                key: triggerKey,
                 height: single ? 28 : 22,
                 alignment: Alignment.center,
                 padding: single
@@ -30686,6 +30871,170 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       child: KeyedSubtree(
         key: const ValueKey<String>('monaco-floating-menu'),
         child: content,
+      ),
+    );
+  }
+
+  /// Opens (or closes) the floating-toolbar submenu for [action].
+  ///
+  /// Upstream a `SubmenuItemAction` press opens the children as a nested
+  /// popup through `SubmenuEntryActionViewItem` (`menuAsChild: false`,
+  /// `menuEntryActionViewItem.ts:392-409`) via `DropdownMenu`'s
+  /// `MOUSE_DOWN`/`Tap` toggle (`base/browser/ui/dropdown/dropdown.ts:63-80`)
+  /// — a click, not the context-menu hover expand. The trigger box is
+  /// measured in editor-viewport coordinates so the wave-174
+  /// `calculateSubmenuMenuLayout` helper can place the popup beside it.
+  void _toggleFloatingMenuSubmenu(
+    FloatingMenuAction action,
+    GlobalKey triggerKey,
+  ) {
+    if (_floatingMenuSubmenu == action) {
+      _closeFloatingMenuSubmenu();
+      return;
+    }
+    final RenderObject? trigger = triggerKey.currentContext?.findRenderObject();
+    final RenderObject? viewport = _floatingViewportKey.currentContext
+        ?.findRenderObject();
+    if (trigger is! RenderBox ||
+        viewport is! RenderBox ||
+        !trigger.attached ||
+        !viewport.attached) {
+      return;
+    }
+    final Offset topLeft = trigger.localToGlobal(
+      Offset.zero,
+      ancestor: viewport,
+    );
+    setState(() {
+      _floatingMenuSubmenu = action;
+      _floatingMenuSubmenuAnchor = topLeft & trigger.size;
+    });
+  }
+
+  /// Closes the submenu popup (child chosen, trigger pressed again or an
+  /// outside press — `DropdownMenu` hides on all three).
+  void _closeFloatingMenuSubmenu() {
+    if (_floatingMenuSubmenu == null) return;
+    setState(() {
+      _floatingMenuSubmenu = null;
+      _floatingMenuSubmenuAnchor = null;
+    });
+  }
+
+  /// The `SubmenuItemAction` side popup beside its trigger button.
+  ///
+  /// Placement is the wave-174 `submenuPopupRect` helper (port of
+  /// `menu.ts:932-957`, expand Right + Below, flip at the viewport edge);
+  /// the rows are the referenced menu's actions resolved like upstream's
+  /// `SubmenuItemAction.actions` (`menuService.ts:220-225`: `when`-filtered,
+  /// sorted, groups joined with `Separator`). Styling mirrors the port's
+  /// other menus (28px rows, 1px separators).
+  Widget _positionedFloatingMenuSubmenu() {
+    final FloatingMenuAction? action = _floatingMenuSubmenu;
+    final Rect? anchor = _floatingMenuSubmenuAnchor;
+    if (action == null || anchor == null || !action.isSubmenu) {
+      return const SizedBox.shrink();
+    }
+    final ContextKeyService context = _keyContext();
+    final ResolvedFloatingMenu children = resolveFloatingMenuSubmenu(
+      action,
+      context,
+    );
+    if (!children.hasActions) return const SizedBox.shrink();
+    final Color foreground = _theme.colors.foreground;
+    final List<Widget> rows = <Widget>[];
+    int separatorIndex = 0;
+    // 28px rows + 1px separator rows + the 1px borders on both sides.
+    double naturalHeight = 2;
+    for (final FloatingMenuEntry entry in children.entries) {
+      if (entry.isSeparator) {
+        rows.add(
+          Container(
+            key: ValueKey<String>(
+              'monaco-floating-menu-submenu-separator-$separatorIndex',
+            ),
+            height: 1,
+            color: foreground.withValues(alpha: 0.12),
+          ),
+        );
+        separatorIndex++;
+        naturalHeight += 1;
+        continue;
+      }
+      final FloatingMenuAction child = entry.action!;
+      final bool childEnabled = child.isActionEnabled(context);
+      final String childLabel = floatingMenuActionLabel(
+        child,
+        keybindingLabel:
+            widget.floatingMenu.showKeybindings && child.showKeybinding
+            ? _floatingMenuKeybinding(child)
+            : null,
+      );
+      rows.add(
+        SemiGestureDetector(
+          key: ValueKey<String>(
+            'monaco-floating-menu-submenu-item-${child.id}',
+          ),
+          behavior: HitTestBehavior.opaque,
+          onTap: childEnabled
+              ? () {
+                  _invokeFloatingMenuAction(child);
+                  _closeFloatingMenuSubmenu();
+                }
+              : null,
+          child: Container(
+            height: 28,
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              childLabel,
+              style: TextStyle(
+                color: childEnabled
+                    ? foreground
+                    : foreground.withValues(alpha: 0.4),
+                fontSize: 11,
+                height: 1.27,
+              ),
+            ),
+          ),
+        ),
+      );
+      naturalHeight += 28;
+    }
+    final double popupHeight = math.min(
+      naturalHeight,
+      math.max(56, _scroll.viewportHeight - 10),
+    );
+    final Rect popupRect = submenuPopupRect(
+      viewportWidth: _scroll.viewportWidth,
+      viewportHeight: _scroll.viewportHeight,
+      submenu: Size(196, popupHeight),
+      entry: anchor,
+    );
+    return Positioned(
+      left: popupRect.left,
+      top: popupRect.top,
+      width: popupRect.width,
+      child: Material(
+        color: _menuBackground,
+        elevation: 4,
+        child: Container(
+          key: const ValueKey<String>('monaco-floating-menu-submenu'),
+          width: 196,
+          decoration: BoxDecoration(
+            border: Border.all(color: _menuBorder),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: popupHeight),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: rows,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -31068,22 +31417,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   // Inline progress widget (`contrib/inlineProgress`)
   // ---------------------------------------------------------------------------
 
-  /// The clickable spinner shown for a visible [InlineProgressOperation].
+  /// The clickable spinner body for [manager]'s current operation, built by
+  /// the registered `_InlineProgressContentWidget` (the port of upstream
+  /// `InlineProgressWidget`, `inlineProgress.ts:35`).
   ///
-  /// Upstream's `InlineProgressWidget` is a `ContentWidget` anchored at the
-  /// operation's start position with
-  /// `ContentWidgetPositionPreference.EXACT`, sized to the line height
-  /// (`height = lineHeight`, `width = ceil(0.8 * lineHeight)`), showing the
+  /// Upstream's widget is sized by `updateSize()` to the editor line height
+  /// (`height = lineHeight`, `width = ceil(0.8 * lineHeight)`), shows the
   /// codicon `loading` with the spin modifier, the title as tooltip/`role=
   /// button` label, and the codicon `close` (theme icon `x`, 90% instead of
   /// 80% and no spin) while hovered so the widget reads as a cancel button.
-  /// Here it is an overlay so it scrolls with the text and stays inside the
-  /// editor's viewport clip, and it consumes the press like upstream
-  /// `suppressMouseDown = true`.
-  Widget _buildInlineProgressOverlay(
-    InlineProgressManager manager,
-    InlineProgressOperation operation,
-  ) {
+  /// Placement and clipping now come from the content-widget pipeline
+  /// (`ContentWidgetViewportGeometry`, `allowEditorOverflow = false`), and
+  /// the press is consumed like upstream `suppressMouseDown = true`.
+  ///
+  /// The body re-reads the view layout and the theme on every frame, so a
+  /// line-height or theme change needs no re-register (upstream re-runs
+  /// `updateSize()` from its configuration listener).
+  Widget _buildInlineProgressButton(InlineProgressManager manager) {
+    final InlineProgressOperation? operation = manager.current;
+    if (operation == null || !operation.isVisible) {
+      return const SizedBox.shrink();
+    }
     final int lineCount = _controller.model.getLineCount();
     final Position position = operation.position;
     final int line = position.lineNumber.clamp(1, lineCount);
@@ -31094,31 +31448,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final int viewLine = _viewModel
         .modelToViewLine(line, column)
         .clamp(1, math.max(1, _viewModel.viewLineCount));
-    final ViewLayout layout = _viewLayout();
-    final double height = layout.lineHeightFor(viewLine);
-    final double width = inlineProgressWidgetWidth(height);
-    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
-    final double left = (column - 1) * _metrics.charWidth - _scroll.scrollLeft;
-    if (rowTop + height <= 0 ||
-        rowTop >= _scroll.viewportHeight ||
-        left + width <= 0 ||
-        left >= _scroll.viewportWidth) {
-      return const SizedBox.shrink();
-    }
+    final double height = _viewLayout().lineHeightFor(viewLine);
     final Color color = _theme.color(
       'progressBar.background',
       fallback: const Color(0xFF0E70C0),
     );
-    return Positioned(
-      left: left,
-      top: rowTop,
-      child: _InlineProgressButton(
-        managerId: manager.id,
-        title: operation.title,
-        lineHeight: height,
-        color: color,
-        onCancel: manager.cancel,
-      ),
+    return _InlineProgressButton(
+      managerId: manager.id,
+      title: operation.title,
+      lineHeight: height,
+      color: color,
+      onCancel: manager.cancel,
     );
   }
 
@@ -34318,6 +34658,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       skipTraversal: true,
                       onKeyEvent: _handleFindKeyEvent,
                       child: Stack(
+                        key: _floatingViewportKey,
                         children: <Widget>[
                           Positioned.fill(
                             child: Listener(
@@ -34366,16 +34707,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                           controller: _controller,
                                           scrollbarHoverListenable:
                                               _scrollbarHover,
-                                          // Inline suggestion hints toolbar
-                                          // (`MON-F-32`): upstream
-                                          // `InlineSuggestionHintsContentWidget`
-                                          // is an editor content widget with
-                                          // `allowEditorOverflow = true`;
-                                          // registering it here gives it the
-                                          // upstream ABOVE/BELOW preference
-                                          // placement and relayout.
+                                          // The editor's content widgets:
+                                          // the inline suggestion hints
+                                          // toolbar (`MON-F-32`, upstream
+                                          // `InlineSuggestionHintsContentWidget`,
+                                          // `allowEditorOverflow = true`) and
+                                          // the inline-progress spinners
+                                          // (`MON-F-33`, upstream
+                                          // `InlineProgressWidget`). The view
+                                          // places each through
+                                          // `ContentWidgetViewportGeometry`.
                                           contentWidgetRegistry:
-                                              _inlineHintsRegistry,
+                                              _contentWidgetRegistry,
                                           // Share the drop/paste provider registry
                                           // with the inner drag target so a string
                                           // drop resolves through the providers and
@@ -34695,30 +35038,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                 },
                               ),
                             ),
-                          if (_inlineProgressManagersForView.any(
-                            (InlineProgressManager manager) =>
-                                manager.isShowing,
-                          ))
-                            Positioned.fill(
-                              child: ListenableBuilder(
-                                listenable: _scroll,
-                                builder: (BuildContext context, Widget? child) {
-                                  return Stack(
-                                    clipBehavior: Clip.hardEdge,
-                                    children: <Widget>[
-                                      for (final InlineProgressManager manager
-                                          in _inlineProgressManagersForView)
-                                        if (manager.current != null &&
-                                            manager.current!.isVisible)
-                                          _buildInlineProgressOverlay(
-                                            manager,
-                                            manager.current!,
-                                          ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ),
                           if (_controller.inspectTokensVisible)
                             Positioned.fill(
                               child: ListenableBuilder(
@@ -34946,6 +35265,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                               ),
                             ),
                           _buildFloatingMenu(),
+                          if (_floatingMenuSubmenu != null) ...<Widget>[
+                            // Outside press closes the popup, like the
+                            // context view dismissing a `DropdownMenu`
+                            // (`base/browser/ui/dropdown/dropdown.ts`).
+                            Positioned.fill(
+                              child: SemiGestureDetector(
+                                key: const ValueKey<String>(
+                                  'monaco-floating-menu-submenu-barrier',
+                                ),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _closeFloatingMenuSubmenu,
+                              ),
+                            ),
+                            // A later Stack child, so the popup paints above
+                            // the toolbar (like
+                            // `_positionedScrollbarContextSubmenu`).
+                            _positionedFloatingMenuSubmenu(),
+                          ],
                           if (_contextMenuPosition != null)
                             Positioned.fill(
                               child: Listener(
@@ -35893,6 +36230,74 @@ class _InlineShowMoreButtonState extends State<_InlineShowMoreButton> {
 // ---------------------------------------------------------------------------
 // Inline progress widget (`contrib/inlineProgress`)
 // ---------------------------------------------------------------------------
+
+/// The inline-progress spinner as a real content widget: the port of upstream
+/// `class InlineProgressWidget extends Disposable implements IContentWidget`
+/// (`contrib/inlineProgress/browser/inlineProgress.ts:35`).
+///
+/// Upstream registers it with `editor.addContentWidget(this)` in the
+/// constructor and removes it in `dispose()`; here `SemiCodeEditor` adds it to
+/// the editor's `ContentWidgetRegistry` while the operation is visible and
+/// removes it on `clear()` / replacement / cancel / dispose. Identity and
+/// placement are upstream's:
+///   * `getId()` = `editor.widget.inlineProgressWidget.<typeId>` (`:71-73`);
+///   * `getPosition()` = the decoration's start position with
+///     `[ContentWidgetPositionPreference.exact]`, no position affinity and no
+///     secondary anchor (`:75-80`);
+///   * `allowEditorOverflow = false` (`:37`) — the spinner is clipped with
+///     the content, never routed to the overflow layer;
+///   * `suppressMouseDown = true` (`:38`) — presses on it do not reach the
+///     editor's caret/selection handling.
+class _InlineProgressContentWidget extends EditorContentWidget {
+  _InlineProgressContentWidget({
+    required this.typeId,
+    required this.anchor,
+    required this.title,
+    required this.body,
+  });
+
+  /// Upstream `typeId`; the widget id is `inlineProgressWidgetId(typeId)`.
+  final String typeId;
+
+  /// The operation's anchor (upstream `range.startLineNumber/Column`), a
+  /// fixed snapshot like upstream's `this.range`.
+  final Position anchor;
+
+  /// The operation's title (upstream `domNode.title`).
+  final String title;
+
+  /// The spinner body; re-reads line height and theme colour on every frame.
+  final WidgetBuilder body;
+
+  @override
+  String get id => inlineProgressWidgetId(typeId);
+
+  @override
+  Widget build(BuildContext context) => body(context);
+
+  @override
+  EditorContentWidgetPosition? get position => EditorContentWidgetPosition(
+    position: anchor,
+    preference: const <ContentWidgetPositionPreference>[
+      ContentWidgetPositionPreference.exact,
+    ],
+  );
+
+  /// `inlineProgress.ts:37` `allowEditorOverflow = false`.
+  @override
+  bool get allowEditorOverflow => false;
+
+  /// `inlineProgress.ts:38` `suppressMouseDown = true`.
+  @override
+  bool get suppressMouseDown => true;
+
+  /// Upstream's `dispose()` also calls `editor.removeContentWidget(this)`;
+  /// here removal is the registry's job (`removeContentWidget` hands
+  /// ownership back), and the registry calls this only when another widget
+  /// with the same id replaces it or the registry itself is disposed.
+  @override
+  void dispose() {}
+}
 
 /// Upstream `InlineProgressWidget` (`ContentWidget`): a click-to-cancel button
 /// rendering the codicon `loading` spinner and, while hovered, the codicon

@@ -120,7 +120,7 @@
 //      borderless hover form is a registered content widget while
 //      `hoverToolbarVisible` (`:18101-18148`, `:27931-28000`).
 //   4. Always toolbar: `_InlineHintsContentWidget` (`:27931-28000`) is an
-//      `EditorContentWidget` in `_inlineHintsRegistry` while
+//      `EditorContentWidget` in `_contentWidgetRegistry` while
 //      `alwaysToolbarActive`, at `model.position` with preferences
 //      `[ABOVE, BELOW]`, `allowEditorOverflow: true`, `suppressMouseDown:
 //      false`, re-laid out on model notifications (`:18160-18242`), with

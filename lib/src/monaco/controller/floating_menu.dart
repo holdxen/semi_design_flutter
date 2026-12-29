@@ -77,6 +77,38 @@
 //     workbench `MenuId.EditorContent` items that do have icons are different
 //     actions. Their `codicon` therefore stays null until upstream evidence
 //     exists for an icon;
+//   * submenu entries (`ISubmenuItem` items contributed to
+//     `MenuId.EditorContent`) are modelled by [FloatingMenuAction.submenu]:
+//     upstream turns such an item into one `SubmenuItemAction` button
+//     (`platform/actions/common/menuService.ts:220-225`) whose child actions
+//     are the referenced menu's groups flattened with `Separator.join`
+//     (`menuService.ts:222`), rendered as a nested dropdown/side popup by
+//     `SubmenuEntryActionViewItem` (`platform/actions/browser/
+//     menuEntryActionViewItem.ts:392-409`, opened on press via `DropdownMenu`
+//     `MOUSE_DOWN`/`Tap`, `base/browser/ui/dropdown/dropdown.ts:63-80`).
+//     A submenu with no visible child is dropped entirely
+//     (`menuService.ts:223`), and the button itself is always enabled
+//     (`SubmenuAction.enabled = true`, `base/common/actions.ts:279`;
+//     `ISubmenuItem` has no `enablement`, `platform/actions/common/
+//     actions.ts:31-46`). The port's widget half opens the popup as a side
+//     popup placed by the wave-174 `calculateSubmenuMenuLayout` helper;
+//   * group titles are deliberately **not** modelled: `IMenuGroup.title`
+//     documents "Toolbars do not show it"
+//     (`platform/actions/common/actions.ts:87-94`), the toolbar path only
+//     inserts `Separator`s between groups
+//     (`platform/actions/browser/menuEntryActionViewItem.ts:129-141`), and
+//     `getMenuActionGroupTitle` is read only by context-menu renderers
+//     (`platform/contextview/browser/contextMenuHandler.ts:99`,
+//     `workbench/services/contextmenu/electron-browser/contextmenuService.ts:
+//     235`). The port therefore keeps separators as the only group affordance;
+//   * overflow (a "more items" affordance) is deliberately **not** modelled:
+//     the floating toolbar passes `hiddenItemStrategy: Ignore` and no
+//     `overflowBehavior` / `responsiveBehavior`
+//     (`contrib/floatingMenu/browser/floatingMenu.ts:134,139-142`), so
+//     `ToolBar`'s `...` toggle (secondary actions,
+//     `base/browser/ui/toolbar/toolbar.ts:324-329`) and its width-based
+//     responsive overflow (`toolbar.ts:200-211,342-351`) never engage for
+//     `MenuId.EditorContent`: every available primary action renders;
 //   * styling is approximated: the widget draws its own `Container`s instead
 //     of a `MenuWorkbenchToolBar`, with 22px multi-action buttons and a
 //     1x16px separator (`base/browser/ui/actionbar/actionbar.css:89-97`)
@@ -117,6 +149,7 @@ class FloatingMenuAction {
     this.isVisible,
     this.isEnabled,
     this.onInvoke,
+    this.submenu,
   });
 
   /// Command id (also the keybinding lookup id, as upstream actions use the
@@ -234,6 +267,21 @@ class FloatingMenuAction {
   /// Optional UI callback used instead of `controller.executeCommand`.
   final void Function()? onInvoke;
 
+  /// Child actions of a submenu entry (upstream `ISubmenuItem.submenu`,
+  /// `platform/actions/common/actions.ts:31-46`: the referenced menu's id,
+  /// whose items this list stands in for).
+  ///
+  /// Non-null marks the entry as a `SubmenuItemAction`: upstream renders it as
+  /// ONE toolbar button (`menuService.ts:220-225`) that opens the children as
+  /// a nested popup (`menuEntryActionViewItem.ts:392-409`). The button sorts
+  /// by its own [group]/[order] in the parent menu; the children are resolved
+  /// as their own menu by [resolveFloatingMenuSubmenu] (their groups get
+  /// separators, `Separator.join`, `menuService.ts:222`).
+  final List<FloatingMenuAction>? submenu;
+
+  /// Whether this entry is a submenu button (upstream `SubmenuItemAction`).
+  bool get isSubmenu => submenu != null;
+
   /// Whether the action should be shown for [context].
   ///
   /// A malformed `when` expression hides the action instead of throwing, the
@@ -248,6 +296,12 @@ class FloatingMenuAction {
 
   /// Whether the action can be invoked for [context].
   bool isActionEnabled(ContextKeyService context) {
+    // A submenu button is always enabled: upstream `SubmenuAction.enabled` is
+    // hard-coded `true` (`base/common/actions.ts:279`) and `ISubmenuItem`
+    // carries no `enablement` field at all (`actions.ts:31-46`). A host
+    // `enablement` on a submenu entry is therefore ignored, like upstream
+    // ignores fields it does not have.
+    if (isSubmenu) return true;
     if (!_evaluate(enablement, context, fallback: true)) return false;
     final bool Function()? predicate = isEnabled;
     if (predicate != null && !predicate()) return false;
@@ -467,7 +521,9 @@ ResolvedFloatingMenu resolveFloatingMenu(
   final List<({FloatingMenuAction action, int index})> visible =
       <({FloatingMenuAction action, int index})>[
         for (final (int index, FloatingMenuAction action) in actions.indexed)
-          if (action.isAvailable(context)) (action: action, index: index),
+          if (action.isAvailable(context) &&
+              _floatingMenuEntryRenders(action, context))
+            (action: action, index: index),
       ];
   // `compareMenuItems`: group order first, then `order || 0`; the original
   // index is the stable tie-break (no title collation, see doc comment).
@@ -515,6 +571,62 @@ ResolvedFloatingMenu resolveFloatingMenu(
     actions: List<FloatingMenuAction>.unmodifiable(ordered),
     primaryId: ordered.isEmpty ? null : ordered.first.id,
     entries: List<FloatingMenuEntry>.unmodifiable(entries),
+  );
+}
+
+/// Whether [action] survives the `when`/availability filters all the way to
+/// the rendered menu.
+///
+/// A plain action renders when it is available. A submenu renders only when
+/// at least one of its children does, recursively: upstream builds a
+/// `SubmenuItemAction` only when the referenced menu yields actions after
+/// `when` filtering (`platform/actions/common/menuService.ts:190` filters the
+/// child items, `:221-225` flattens the child groups and pushes the submenu
+/// only when the result is non-empty; nested submenus recurse through the same
+/// `createActionGroups`, `:221`).
+bool _floatingMenuEntryRenders(
+  FloatingMenuAction action,
+  ContextKeyService context,
+) {
+  if (!action.isAvailable(context)) return false;
+  final List<FloatingMenuAction>? children = action.submenu;
+  if (children == null) return true;
+  for (final FloatingMenuAction child in children) {
+    if (_floatingMenuEntryRenders(child, context)) return true;
+  }
+  return false;
+}
+
+/// Resolves a submenu entry's children for the nested popup.
+///
+/// 1:1 with upstream's construction of `SubmenuItemAction.actions`
+/// (`menuService.ts:220-225`): the referenced menu's items are filtered by
+/// `when` and sorted/grouped like any menu (`menuService.ts:189-192`), then
+/// their groups are flattened with `Separator.join` (`menuService.ts:222`) —
+/// i.e. separators **always** sit between the child groups, independently of
+/// the toolbar's `useSeparatorsInPrimaryActions` flag (that flag only affects
+/// the top-level `fillInActions`, `menuEntryActionViewItem.ts:134`).
+///
+/// [action] must be a submenu entry ([FloatingMenuAction.isSubmenu]);
+/// otherwise [ArgumentError] is thrown. The result can be empty only if the
+/// caller resolves children of an entry that was itself filtered out
+/// (context changed between renders).
+ResolvedFloatingMenu resolveFloatingMenuSubmenu(
+  FloatingMenuAction action,
+  ContextKeyService context,
+) {
+  final List<FloatingMenuAction>? children = action.submenu;
+  if (children == null) {
+    throw ArgumentError.value(
+      action,
+      'action',
+      'resolveFloatingMenuSubmenu requires a submenu entry (submenu != null)',
+    );
+  }
+  return resolveFloatingMenu(
+    children,
+    context,
+    useSeparatorsInPrimaryActions: true,
   );
 }
 
