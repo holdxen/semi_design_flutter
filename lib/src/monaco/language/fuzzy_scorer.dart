@@ -39,10 +39,13 @@
 //   * `createMatches` (`:518-534`)
 //   * `compareIgnoreCase` (`base/common/strings.ts:381-383`)
 //
-// Not ported here (not used by the suggest editor code): the rest of
+// Not ported in this file (not used by the suggest editor code): the rest of
 // `filters.ts` (prefix/camel/word/substring filters, `matchesFuzzy`,
-// `matchesFuzzy2`) and all of `base/common/fuzzyScorer.ts` (quick-open
-// approximations live in `fuzzy_match.dart`'s `quickOutlineMatchScore`).
+// `matchesFuzzy2`). `base/common/fuzzyScorer.ts`'s `prepareQuery` /
+// `pieceToQuery` / `scoreFuzzy2` are ported in `fuzzy_scorer2.dart` (wave172;
+// they reuse this file's `fuzzyScore` with `firstMatchCanBeWeak: true,
+// boostFullMatch: true` and `createMatches`); `scoreFuzzy` /
+// `scoreItemFuzzy` / `compareItemsByFuzzyScore` there are not ported yet.
 //
 // Scores are exact upstream integers (including the `_maxLen = 128` truncation
 // and the `Number.MIN_SAFE_INTEGER` sentinel), so the tests can pin upstream's

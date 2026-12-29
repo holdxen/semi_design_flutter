@@ -599,7 +599,16 @@ class MonacoEditorView extends StatefulWidget {
   /// own traversal.
   final MonacoTabFocusMover? onMoveFocus;
 
-  /// Called on Ctrl/Cmd+click; return true when a link handled the click.
+  /// Called on a trigger-modified click (`ClickLinkGesture`'s
+  /// `hasTriggerModifier`: strict per-platform trigger, `altKey` → Meta on
+  /// macOS / Ctrl elsewhere, `ctrlCmd` → Alt); return true when a link handled
+  /// the click.
+  ///
+  /// 1:1: `LinkDetector.onEditorMouseUp` (`links.ts:210-219`). The side-by-side
+  /// modifier (`mouseEvent.hasSideBySideModifier`, `clickLinkGesture.ts:48`)
+  /// is read by the host/semi at the same pointer-down from the live keyboard
+  /// state; the view only gates on the trigger modifier, so a side-only press
+  /// never activates a link.
   final bool Function(Position position)? onLinkActivated;
 
   /// Reports the inlay-hint label part under a mouse hover, or null on exit.
@@ -616,8 +625,11 @@ class MonacoEditorView extends StatefulWidget {
   /// true when a part handled the click.
   ///
   /// 1:1: `ClickLinkGesture.onExecute` → `goToDefinitionWithLocation` /
-  /// `_invokeCommand`. The payload uses the same record as
-  /// [onHoverInlayHint].
+  /// `_invokeCommand` (`inlayHintsController.ts:332-347`). The payload uses the
+  /// same record as [onHoverInlayHint]. The side-by-side modifier
+  /// (`inlayHintsLocations.ts:104`: `openToSide = event.hasSideBySideModifier`)
+  /// is read by the host/semi at the same pointer-down; the view gate only
+  /// requires the trigger modifier, so side-only never activates a part.
   final bool Function(int lineNumber, int outputOffset)? onInlayHintClick;
 
   /// Called when a double click lands on an inlay-hint label part; return

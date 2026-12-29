@@ -46,20 +46,16 @@
 // `onOpenLocation` / `onOpenLocationToSide` / `onOpenLink` hooks (it
 // replaced the port's older ad-hoc `Ctrl+T` workspace query bar).
 //
-// Documented deviations / approximations:
-//  * Fuzzy scores use the port's `quickOutlineMatchScore` (DP subsequence
-//    scorer, same engine as the `@` goto-symbol picker) instead of
-//    upstream's exact `fuzzyScore` weights; scores are only comparable for
-//    ordering, like the rest of the port. An empty normalized pattern yields
-//    NO_SCORE (so a filter made only of stripped characters, e.g. `*`, has no
-//    picks), matching upstream `scoreFuzzy2` -> `fuzzyScore('') === undefined`.
-//    Highlight matches are the greedy subsequence ranges of the normalized
-//    pattern (contiguous positions merged), not the DP alignment.
-//  * `prepareQuery`'s platform path-separator normalization is not modelled
-//    (matching never depends on separators here); quotes, wildcards (`*`),
-//    the ellipsis and whitespace are stripped from the normalized form, and
-//    a trailing `#` (when not the only character) is removed, exactly like
-//    upstream `normalizeQuery`.
+// Documented deviations / simplifications:
+//  * Wave172 removed the scoring deviation: workspace symbols now use the
+//    faithful `fuzzyScorer.ts` port (`fuzzy_scorer2.dart`): `prepareQuery` /
+//    `pieceToQuery` with platform path-separator normalization, `scoreFuzzy2`
+//    (`filters.ts` `fuzzyScore` with `firstMatchCanBeWeak: true,
+//    boostFullMatch: true` + `createMatches` DP highlight ranges, upstream
+//    `symbolsQuickAccess.ts:149,157,180`) and `normalizeMatches` for
+//    multi-piece queries. Scores are exact upstream integers.
+//  * `SymbolsQuickAccessMatch` is the port's `IMatch`; highlight ranges come
+//    from `createMatches(score)` (upstream `scoreFuzzy2`).
 //  * The typing search delay is a `Future.delayed` timer guarded by a
 //    generation counter: a trigger superseded before its timer fires resolves
 //    to no picks instead of upstream's shared Delayer future (the controller
@@ -97,7 +93,8 @@ import '../controller/monaco_editor_controller.dart';
 import '../find/find_start.dart' show getSelectionSearchString;
 import '../language/document_symbol.dart'
     show documentSymbolTagDeprecated, symbolKindIconName;
-import '../language/fuzzy_match.dart' show quickOutlineMatchScore;
+import '../language/fuzzy_scorer.dart' show FuzzyMatch;
+import '../language/fuzzy_scorer2.dart';
 import '../language/language_features.dart';
 import '../language/references_model.dart' show uriPath;
 import '../language/workspace_symbol.dart';
@@ -521,126 +518,12 @@ class SymbolsQuickAccessQueryOptions {
   final int? delayMs;
 }
 
-/// A prepared query piece (`IPreparedQueryPiece`): the original filter text,
-/// its normalized form (quotes/wildcards/ellipsis/whitespace stripped, a
-/// trailing `#` dropped when not the only character) and the lower-cased
-/// normalized form.
-class _PreparedQueryPiece {
-  const _PreparedQueryPiece({
-    required this.original,
-    required this.normalized,
-    required this.normalizedLowercase,
-  });
-
-  final String original;
-  final String normalized;
-  final String normalizedLowercase;
-}
-
-/// A prepared query (`IPreparedQuery`): [values] is non-null only when the
-/// original contained a space and at least two pieces survived normalization.
-class _PreparedQuery extends _PreparedQueryPiece {
-  const _PreparedQuery({
-    required super.original,
-    required super.normalized,
-    required super.normalizedLowercase,
-    this.values,
-  });
-
-  final List<_PreparedQueryPiece>? values;
-}
-
-String _normalizeQuery(String original) {
-  // `pathNormalized.replace(/[\*\u2026\s"]/g, '').replace(/(?<=.)#$/, '')`.
-  String normalized = original.replaceAll(RegExp(r'[\*\u2026\s"]'), '');
-  if (normalized.length > 1 && normalized.endsWith('#')) {
-    normalized = normalized.substring(0, normalized.length - 1);
-  }
-  return normalized;
-}
-
-_PreparedQueryPiece _prepareQueryPiece(String original) => _PreparedQueryPiece(
-  original: original,
-  normalized: _normalizeQuery(original),
-  normalizedLowercase: _normalizeQuery(original).toLowerCase(),
-);
-
-/// `prepareQuery(original)` (`fuzzyScorer.ts:878-904`): whitespace of any kind
-/// (not just the single space used for splitting) is stripped from
-/// `normalized`; `values` is built from `original.split(' ')` pieces whose
-/// normalized form is non-empty.
-_PreparedQuery _prepareQuery(String original) {
-  final String normalized = _normalizeQuery(original);
-  final List<String> originalSplit = original.split(' ');
-  List<_PreparedQueryPiece>? values;
-  if (originalSplit.length > 1) {
-    for (final String piece in originalSplit) {
-      final _PreparedQueryPiece prepared = _prepareQueryPiece(piece);
-      if (prepared.normalized.isNotEmpty) {
-        (values ??= <_PreparedQueryPiece>[]).add(prepared);
-      }
-    }
-  }
-  return _PreparedQuery(
-    original: original,
-    normalized: normalized,
-    normalizedLowercase: normalized.toLowerCase(),
-    values: values,
-  );
-}
-
-/// `pieceToQuery(piece)` (`fuzzyScorer.ts:943-951`) = `prepareQuery(piece
-/// .original)`: the normalized form of an already-prepared piece is
-/// re-derived from its original text (their normalized forms agree).
-_PreparedQuery _pieceToQuery(_PreparedQueryPiece piece) =>
-    _prepareQuery(piece.original);
-
-/// `pieceToQuery(pieces)` (`fuzzyScorer.ts:943-951`): the pieces' originals
-/// joined with a single space and prepared again.
-_PreparedQuery _piecesToQuery(List<_PreparedQueryPiece> pieces) =>
-    _prepareQuery(pieces.map((_PreparedQueryPiece p) => p.original).join(' '));
-
-/// `scoreFuzzy2(target, queryPiece)`: returns the score or null (`NO_SCORE2`)
-/// when the target does not match. The port's `quickOutlineMatchScore` is the
-/// approximate engine; an empty normalized pattern is NO_SCORE, like upstream
-/// `fuzzyScore('') === undefined` (`filters.ts:700-702`).
-num? _scoreFuzzy2(String normalizedPattern, String target) {
-  if (normalizedPattern.isEmpty) return null;
-  return quickOutlineMatchScore(normalizedPattern, target);
-}
-
-/// Greedy subsequence highlight ranges for [normalizedPattern] in [candidate]
-/// (case-insensitive, contiguous positions merged). Returns null when the
-/// pattern does not match; [] for an empty pattern.
-List<SymbolsQuickAccessMatch>? _matchesFor(
-  String normalizedPattern,
-  String candidate,
-) {
-  if (normalizedPattern.isEmpty) return const <SymbolsQuickAccessMatch>[];
-  final String pattern = normalizedPattern.toLowerCase();
-  final String target = candidate.toLowerCase();
-  final List<int> positions = <int>[];
-  int patternIndex = 0;
-  for (int i = 0; i < target.length && patternIndex < pattern.length; i++) {
-    if (target.codeUnitAt(i) == pattern.codeUnitAt(patternIndex)) {
-      positions.add(i);
-      patternIndex++;
-    }
-  }
-  if (patternIndex < pattern.length) return null;
-  final List<SymbolsQuickAccessMatch> matches = <SymbolsQuickAccessMatch>[];
-  for (final int position in positions) {
-    if (matches.isNotEmpty && matches.last.end == position) {
-      matches[matches.length - 1] = SymbolsQuickAccessMatch(
-        matches.last.start,
-        position + 1,
-      );
-    } else {
-      matches.add(SymbolsQuickAccessMatch(position, position + 1));
-    }
-  }
-  return matches;
-}
+/// `IMatch[]` → the port's [SymbolsQuickAccessMatch] ranges.
+List<SymbolsQuickAccessMatch> _toSymbolMatches(List<FuzzyMatch> matches) =>
+    <SymbolsQuickAccessMatch>[
+      for (final FuzzyMatch match in matches)
+        SymbolsQuickAccessMatch(match.start, match.end),
+    ];
 
 String _kindKey(String? kind) {
   if (kind == null) return '';
@@ -800,7 +683,7 @@ class SymbolsQuickAccessProvider {
     }
     if (effectiveToken.isCancelled) return const <SymbolsQuickAccessPick>[];
     final List<SymbolsQuickAccessPick> picks = await _doGetSymbolPicks(
-      _prepareQuery(filter),
+      prepareQuery(filter),
       options,
       effectiveToken,
     );
@@ -810,18 +693,18 @@ class SymbolsQuickAccessProvider {
 
   /// `doGetSymbolPicks(query, options, token)` (`symbolsQuickAccess.ts:119-235`).
   Future<List<SymbolsQuickAccessPick>> _doGetSymbolPicks(
-    _PreparedQuery query,
+    PreparedQuery query,
     SymbolsQuickAccessQueryOptions? options,
     CancellationToken token,
   ) async {
     // Split between symbol and container query.
-    _PreparedQuery symbolQuery;
-    _PreparedQuery? containerQuery;
+    PreparedQuery symbolQuery;
+    PreparedQuery? containerQuery;
     if (query.values != null && query.values!.length > 1) {
       // symbol: only match on first part
-      symbolQuery = _pieceToQuery(query.values!.first);
+      symbolQuery = pieceToQuery(query.values!.first);
       // container: match on all but first parts
-      containerQuery = _piecesToQuery(query.values!.skip(1).toList());
+      containerQuery = piecesToQuery(query.values!.skip(1).toList());
     } else {
       symbolQuery = query;
     }
@@ -864,27 +747,23 @@ class SymbolsQuickAccessProvider {
         // match on a markdown symbol "change log"). In that case we want to
         // skip the container query altogether.
         if (!identical(symbolQuery, query)) {
-          final List<SymbolsQuickAccessMatch>? matches = _matchesFor(
-            query.normalizedLowercase,
+          final FuzzyScore2 score = scoreFuzzy2(
             symbolLabel,
+            query.withoutValues(),
           );
-          final num? score = _scoreFuzzy2(query.normalized, symbolLabel);
-          if (score != null) {
-            symbolScore = score;
-            symbolMatches = matches;
+          if (score.score != null) {
+            symbolScore = score.score;
+            symbolMatches = _toSymbolMatches(score.matches);
             skipContainerQuery = true; // since we consumed the query, skip any container matching
           }
         }
 
         // Otherwise: score on the symbol query and match on the container later.
         if (symbolScore == null) {
-          final num? score = _scoreFuzzy2(symbolQuery.normalized, symbolLabel);
-          if (score == null) continue;
-          symbolScore = score;
-          symbolMatches = _matchesFor(
-            symbolQuery.normalizedLowercase,
-            symbolLabel,
-          );
+          final FuzzyScore2 score = scoreFuzzy2(symbolLabel, symbolQuery);
+          if (score.score == null) continue;
+          symbolScore = score.score;
+          symbolMatches = _toSymbolMatches(score.matches);
         }
       }
 
@@ -906,15 +785,13 @@ class SymbolsQuickAccessProvider {
           containerQuery != null &&
           containerQuery.original.isNotEmpty) {
         if (containerLabel != null) {
-          containerScore = _scoreFuzzy2(
-            containerQuery.normalized,
+          final FuzzyScore2 score = scoreFuzzy2(
             containerLabel,
+            containerQuery,
           );
+          containerScore = score.score;
           if (containerScore != null) {
-            containerMatches = _matchesFor(
-              containerQuery.normalizedLowercase,
-              containerLabel,
-            );
+            containerMatches = _toSymbolMatches(score.matches);
           }
         }
         if (containerScore == null) continue;

@@ -39,6 +39,7 @@ import '../diff/editor/diff_editor_options.dart'
         DiffWordWrap,
         diffAccessibilityNavigationTip,
         isSimpleLineDiff;
+import '../diff/editor/diff_content_size.dart';
 import '../diff/editor/diff_editor_api.dart'
     show
         DiffComputationResult,
@@ -2868,6 +2869,18 @@ class MonacoDiffEditor extends ChangeNotifier {
   final DiffEditorModelStateHandle modelStateHandle =
       DiffEditorModelStateHandle();
 
+  /// The content-size handle shared with a hosting `SemiDiffEditor`.
+  ///
+  /// 1:1 with upstream `DiffEditorWidget.onDidContentSizeChange`
+  /// (`diffEditorEditors.ts:128-137` fires `{contentWidth, contentHeight,
+  /// contentWidthChanged, contentHeightChanged}` with
+  /// `contentWidth = original.getContentWidth() + modified.getContentWidth() +
+  /// ENTIRE_DIFF_OVERVIEW_WIDTH(30)`). Pass `diff.contentSizeHandle` to the
+  /// hosting `SemiDiffEditor` (`contentSizeHandle: diff.contentSizeHandle`) so
+  /// [onDidContentSizeChange] / [getContentWidth] observe the mounted view's
+  /// sizes.
+  final DiffContentSizeHandle contentSizeHandle = DiffContentSizeHandle();
+
   /// The compare-selection handle (`DiffEditorViewModel.movedTextToCompare`),
   /// shared with a hosting `SemiDiffEditor`
   /// (`movedBlockCompareHandle: diff.movedBlockCompareHandle`).
@@ -3268,15 +3281,46 @@ class MonacoDiffEditor extends ChangeNotifier {
     await _diffViewModel?.waitForDiff();
   }
 
-  /// Upstream `IDiffEditor.getContentHeight()` (`diffEditorWidget.ts`):
-  /// the modified editor's content height.
-  double getContentHeight() => modifiedHandle.contentHeight;
+  /// Upstream `IDiffEditor.getContentHeight()` (`diffEditorWidget.ts:495-497`
+  /// -> `DiffEditorEditors.getContentHeight()`, `diffEditorEditors.ts:44-46`):
+  /// `Math.max(modified.getContentHeight(), original.getContentHeight())`.
+  ///
+  /// The port reads the per-pane `SemiCodeEditorHandle`s (`contentHeight`,
+  /// reported by the inner `MonacoEditorView`s) and takes their maximum.
+  double getContentHeight() => diffContentHeight(
+    originalContentHeight: originalHandle.contentHeight,
+    modifiedContentHeight: modifiedHandle.contentHeight,
+  );
 
-  /// Upstream `IDiffEditor.onDidContentSizeChange`: the port exposes the pane
-  /// handles' notifications (the event payload is the handle state rather than
-  /// upstream's `(width, height)` object).
-  Listenable get onDidContentSizeChange =>
-      Listenable.merge(<Listenable>[originalHandle, modifiedHandle]);
+  /// Upstream `IDiffEditor.getContentWidth()` — the diff editor's content
+  /// width is the two inner editors' content widths plus the overview rulers
+  /// (`diffEditorEditors.ts:129`): `original.getContentWidth() +
+  /// modified.getContentWidth() + ENTIRE_DIFF_OVERVIEW_WIDTH(30)`.
+  ///
+  /// When a `SemiDiffEditor` with [contentSizeHandle] is mounted the widget's
+  /// reported value is used (exact per-pane measured widths); otherwise the
+  /// pane handles' `contentWidth` are summed (the mounted `SemiCodeEditor`
+  /// handles the host passed to both panes).
+  double getContentWidth() {
+    if (_disposed) return 0;
+    final DiffContentSizeChangedEvent? current = contentSizeHandle.current;
+    if (current != null) return current.contentWidth;
+    return diffContentWidth(
+      originalContentWidth: originalHandle.contentWidth,
+      modifiedContentWidth: modifiedHandle.contentWidth,
+    );
+  }
+
+  /// Upstream `IDiffEditor.onDidContentSizeChange`
+  /// (`diffEditorWidget.ts:71` -> `diffEditorEditors.ts:128-137`), an event
+  /// whose payload is `IContentSizeChangedEvent {contentWidth, contentHeight,
+  /// contentWidthChanged, contentHeightChanged}`.
+  ///
+  /// The port exposes the [contentSizeHandle] itself (a `ChangeNotifier`), so
+  /// listeners use `addListener` and read the payload from
+  /// `contentSizeHandle.current` (a [DiffContentSizeChangedEvent]). The event
+  /// fires only when the diff content size actually changed.
+  Listenable get onDidContentSizeChange => contentSizeHandle;
 
   /// Upstream `IDiffEditor.mapToOtherSide()` (`diffEditorWidget.ts`).
   ///
@@ -3783,6 +3827,7 @@ class MonacoDiffEditor extends ChangeNotifier {
     }
     _onDidChangeModelNotifier.dispose();
     _onDidUpdateDiffNotifier.dispose();
+    contentSizeHandle.dispose();
     layoutController.removeListener(_onLayoutChanged);
     if (_ownsLayout) layoutController.dispose();
     originalHandle.dispose();

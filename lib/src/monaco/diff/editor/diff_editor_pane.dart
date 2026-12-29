@@ -117,6 +117,7 @@ import 'diff_collapsed_band.dart';
 import 'diff_editor_view_zones.dart';
 import 'diff_moved_blocks.dart';
 import 'diff_revert_feature.dart';
+import 'diff_content_size.dart';
 import 'diff_theme.dart';
 import 'diff_view_model.dart';
 
@@ -249,6 +250,7 @@ class DiffEditorPane extends StatefulWidget {
     this.inlineOriginalFinalLineNumber = 1,
     this.inlineOriginalRenderFinalNewline = MonacoRenderFinalNewline.on,
     this.inlineOriginalFinalLineIsEmpty = false,
+    this.onContentWidthChanged,
   });
 
   /// The inner editor's controller — the source of truth for selections, edits
@@ -351,6 +353,13 @@ class DiffEditorPane extends StatefulWidget {
   /// pane so the modified pane owns the shared extents (see
   /// `MonacoEditorView.applyScrollMetrics`).
   final bool applyScrollMetrics;
+
+  /// Called with the pane's measured `ICodeEditor.getContentWidth()` after
+  /// its inner `MonacoEditorView` reports a new row width.
+  ///
+  /// `SemiDiffEditor` sums the original and modified values with the overview
+  /// ruler width (`diffEditorEditors.ts:129`).
+  final ValueChanged<double>? onContentWidthChanged;
 
   /// `diffEditor.renderIndicators`: paint the `+` / `−` margin signs.
   final bool renderIndicators;
@@ -2380,7 +2389,16 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                       onPreviewKeyEvent: widget.onPreviewKeyEvent,
                       onCaretMoved: (_) => setState(() {}),
                       onSelectionChanged: (_) => setState(() {}),
-                      onContentWidthChanged: (_) => setState(() {}),
+                      onContentWidthChanged: (double rowWidth) {
+                        setState(() {});
+                        widget.onContentWidthChanged?.call(
+                          paneContentWidthFromReportedRow(
+                            reportedRowWidth: rowWidth,
+                            metrics: widget.metrics,
+                            verticalScrollbarSize: widget.verticalScrollbarSize,
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -4128,6 +4146,11 @@ class _DiffPaneScrollbars extends StatelessWidget {
               thumbHoverColor: thumbHover,
               thumbActiveColor: thumbActive,
               arrowColor: arrow,
+              // 1:1: `scrollbar.background` (`miscColors.ts:68-70`,
+              // `scrollbars.css:67-69`) — the diff panes' scrollbars are
+              // regular `EditorScrollbar`s with the same theme colour as the
+              // outer editor's (`EditorScrollbar.trackColor`).
+              trackColor: colors.scrollbarBackground,
               onScrollTo: (double target) =>
                   scroll.setScrollPosition(top: target),
             ),
@@ -4159,6 +4182,7 @@ class _DiffPaneScrollbars extends StatelessWidget {
               thumbHoverColor: thumbHover,
               thumbActiveColor: thumbActive,
               arrowColor: arrow,
+              trackColor: colors.scrollbarBackground,
               onScrollTo: (double target) =>
                   scroll.setScrollPosition(left: target),
             ),

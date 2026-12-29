@@ -836,6 +836,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.inlineCompletionService,
     this.documentLinkService,
     this.onOpenLink,
+    this.onOpenLinkToSide,
     this.onMarkerHoverRelatedInformation,
     this.markerHoverActions,
     this.onShare,
@@ -1253,6 +1254,22 @@ class SemiCodeEditor extends StatefulWidget {
   /// `a.code-link` is clicked (`markerHoverParticipant.ts:158-162`
   /// `openerService.open(code.target)`): the target's string form.
   final ValueChanged<String>? onOpenLink;
+
+  /// Called when a document link is Ctrl/Cmd+clicked while the side-by-side
+  /// modifier is also held (`links.ts:218`:
+  /// `openLinkOccurrence(occurrence, mouseEvent.hasSideBySideModifier, true)`
+  /// → `openerService.open(uri, { openToSide, ... })` at `:253`).
+  ///
+  /// The document-link trigger is the strict per-platform `ClickLinkGesture`
+  /// trigger modifier (`altKey` → Meta on macOS / Ctrl elsewhere; `ctrlCmd` →
+  /// Alt) and the side-by-side modifier is the other one (`altKey` → Alt;
+  /// `ctrlCmd` → Meta on macOS / Ctrl elsewhere; `clickLinkGesture.ts:101-113`).
+  ///
+  /// When null, the side-by-side click falls back to [onOpenLink] (the port
+  /// has no pane manager; the host decides what "to the side" means).
+  /// `command:` links execute immediately and never use this hook
+  /// (`CommandOpener.open` ignores `openToSide`).
+  final ValueChanged<String>? onOpenLinkToSide;
 
   /// Called when a marker hover's related-information link is clicked
   /// (`markerHoverParticipant.ts:185-195`): opens the related resource at
@@ -18116,14 +18133,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     setState(() => _locationPickerVisible = false);
   }
 
-  void _acceptLocation(MonacoLocation location) {
+  void _acceptLocation(MonacoLocation location, {bool openToSide = false}) {
+    final ValueChanged<MonacoLocation>? sideOpener = openToSide
+        ? widget.onOpenLocationToSide ?? widget.onOpenLocation
+        : null;
     if (location.uri != null) {
-      widget.onOpenLocation?.call(location);
+      (sideOpener ?? widget.onOpenLocation)?.call(location);
       // `EditorState.onDidChange` follows the active editor: the host just
       // opened the foreign target, so forward its uri and collapsed start to
       // the symbol-navigation walk (keeps a matching pending walk, resets one
       // that does not cover the target).
       _forwardSymbolNavigationToLocation(location);
+    } else if (sideOpener != null) {
+      // A same-document location opened to the side (`DefinitionAction` with
+      // `openToSide` → `openCodeEditor(..., sideBySide: true)`): the port has no
+      // pane manager, so the host's side hook receives the location with a
+      // null uri ("this document"), like the references-peek side path.
+      sideOpener(location);
     } else {
       final Range range = location.range;
       _controller.setSelections(<Selection>[
@@ -18343,27 +18369,40 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   List<({DocumentSymbol symbol, String? container})> _visibleSymbols() {
     final String raw = _symbolFilterController.text.trim();
     if (raw.isEmpty) return _symbolEntries;
-    // Upstream `AbstractGotoSymbolQuickAccessProvider.doGetSymbolPicks`:
-    // `:query` filters by symbol kind; a plain query is whitespace split into
-    // `symbolQuery` (matched against the symbol name) and `containerQuery`
-    // (matched against the container), scored with `scoreFuzzy2` and sorted by
-    // score (ties keep document order).
-    final bool kindFilter = raw.startsWith(':');
-    final String query = kindFilter ? raw.substring(1).trim() : raw;
-    if (query.isEmpty) return _symbolEntries;
-    final List<({int index, int score})> scored = <({int index, int score})>[];
+    // Upstream `AbstractGotoSymbolQuickAccessProvider.doGetSymbolPicks`
+    // (`gotoSymbolQuickAccess.ts:247-330`): `prepareQuery` on the filter,
+    // `:query` is a category filter (`filterPos = 1`, `:kind` groups by kind),
+    // a plain query is split into `symbolQuery` (first whitespace piece) and
+    // `containerQuery` (the rest); the symbol label is scored as
+    // `$(symbol-kind-icon) name` with `wordStart = symbolLabelIconOffset`
+    // (`fuzzyScorer.ts` `scoreFuzzy2`), the full query is tried first and a
+    // match consumes the query (skipping the container).
+    final PreparedQuery query = prepareQuery(raw);
+    final bool kindFilter = query.original.startsWith(':');
+    final int filterPos = kindFilter ? 1 : 0;
+    if (query.original.length <= filterPos) return _symbolEntries;
+    PreparedQuery symbolQuery = query;
+    PreparedQuery? containerQuery;
+    if (query.values != null && query.values!.length > 1) {
+      symbolQuery = pieceToQuery(query.values!.first);
+      containerQuery = piecesToQuery(query.values!.skip(1).toList());
+    }
+    List<({int index, int score})> scored;
     if (kindFilter) {
+      scored = <({int index, int score})>[];
       for (int i = 0; i < _symbolEntries.length; i++) {
-        final ({DocumentSymbol symbol, String? container}) entry =
-            _symbolEntries[i];
-        final String kind = entry.symbol.kind ?? '';
-        final int? score = quickOutlineMatchScore(query, kind);
-        if (score != null) scored.add((index: i, score: score));
+        final DocumentSymbol symbol = _symbolEntries[i].symbol;
+        final String kind = symbol.kind ?? '';
+        final FuzzyScore2 result = scoreFuzzy2(
+          kind,
+          query,
+          patternStart: filterPos,
+        );
+        if (result.score != null) {
+          scored.add((index: i, score: result.score!));
+        }
       }
       scored.sort((({int index, int score}) a, ({int index, int score}) b) {
-        // Upstream `compareByKindAndScore`: sorts by the localized kind group
-        // label (`classes`, `enumeration members`, `enumerations`, ...), not by
-        // the raw enum name, then by score and document order.
         final int kindCompare = symbolKindGroupLabel(
           _symbolEntries[a.index].symbol.kind,
         ).compareTo(symbolKindGroupLabel(_symbolEntries[b.index].symbol.kind));
@@ -18372,24 +18411,54 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         return scoreCompare != 0 ? scoreCompare : a.index.compareTo(b.index);
       });
     } else {
-      final List<String> parts = query.split(RegExp(r'\s+'));
-      final String symbolQuery = parts.first;
-      final String containerQuery = parts.skip(1).join(' ');
+      scored = <({int index, int score})>[];
       for (int i = 0; i < _symbolEntries.length; i++) {
         final ({DocumentSymbol symbol, String? container}) entry =
             _symbolEntries[i];
         final String name = entry.symbol.name.trim();
-        int? score = quickOutlineMatchScore(symbolQuery, name);
-        if (score == null) continue;
-        if (containerQuery.isNotEmpty) {
-          final int? containerScore = quickOutlineMatchScore(
-            containerQuery,
-            entry.container ?? '',
+        final String icon =
+            symbolKindIconName(entry.symbol.kind) ?? 'symbol-property';
+        final String labelWithIcon = '\$' '($icon) $name';
+        final int iconOffset = labelWithIcon.length - name.length;
+        int? score;
+        bool skipContainerQuery = false;
+        if (!identical(symbolQuery, query)) {
+          final FuzzyScore2 full = scoreFuzzy2(
+            labelWithIcon,
+            query.withoutValues(),
+            patternStart: filterPos,
+            wordStart: iconOffset,
           );
-          if (containerScore == null) continue;
-          score += containerScore;
+          if (full.score != null) {
+            score = full.score;
+            skipContainerQuery = true;
+          }
         }
-        scored.add((index: i, score: score));
+        if (score == null) {
+          final FuzzyScore2 symbolScore = scoreFuzzy2(
+            labelWithIcon,
+            symbolQuery,
+            patternStart: filterPos,
+            wordStart: iconOffset,
+          );
+          if (symbolScore.score == null) continue;
+          score = symbolScore.score;
+        }
+        if (!skipContainerQuery &&
+            containerQuery != null &&
+            containerQuery.original.isNotEmpty) {
+          final String containerLabel = entry.container ?? '';
+          int? containerScore;
+          if (containerLabel.isNotEmpty) {
+            containerScore = scoreFuzzy2(
+              containerLabel,
+              containerQuery,
+            ).score;
+          }
+          if (containerScore == null) continue;
+          score = score! + containerScore;
+        }
+        scored.add((index: i, score: score!));
       }
       scored.sort((({int index, int score}) a, ({int index, int score}) b) {
         final int scoreCompare = b.score.compareTo(a.score);
@@ -19953,12 +20022,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   bool _handleLinkActivated(Position position) {
+    final bool openToSide = _linkSideBySideModifierPressed;
     for (final MonacoDocumentLink link in _documentLinks) {
       if (!_positionInRange(link.range, position)) continue;
       // Upstream `LinkDetector.onEditorMouseUp` resolves the link occurrence
       // first and only then opens it; a link without a target never falls
       // through to Go to Definition.
-      unawaited(_openLinkOccurrence(link, position: position));
+      unawaited(
+        _openLinkOccurrence(link, position: position, openToSide: openToSide),
+      );
       return true;
     }
     if (widget.definitionService != null) {
@@ -19987,6 +20059,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Future<void> _openLinkOccurrence(
     MonacoDocumentLink link, {
     Position? position,
+    bool openToSide = false,
   }) async {
     final Position origin =
         position ?? _controller.primarySelection.getPosition();
@@ -20013,13 +20086,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         return;
       }
     }
-    await _openLinkTarget(target, position: origin);
+    await _openLinkTarget(target, position: origin, openToSide: openToSide);
   }
 
   /// Opens one link target. `command:` URIs are executed in-process like
   /// upstream `CommandOpener` (`allowCommands: true`); everything else is
-  /// handed to the host opener ([SemiCodeEditor.onOpenLink]).
-  Future<void> _openLinkTarget(String target, {Position? position}) async {
+  /// handed to the host opener ([SemiCodeEditor.onOpenLink], or
+  /// [SemiCodeEditor.onOpenLinkToSide] when [openToSide] is set, falling back
+  /// to [SemiCodeEditor.onOpenLink]).
+  Future<void> _openLinkTarget(
+    String target, {
+    Position? position,
+    bool openToSide = false,
+  }) async {
     final Position origin =
         position ?? _controller.primarySelection.getPosition();
     final RegExpMatch? command = RegExp(
@@ -20049,7 +20128,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // `file:///./x`) against `model.uri`. The Dart `Document` carries no URI,
     // so relative file targets are passed through unchanged; the host opener
     // knows the document path. Absolute targets are forwarded verbatim.
-    widget.onOpenLink?.call(target);
+    // `openerService.open(uri, { openToSide, fromUserGesture: true, ... })`
+    // (`links.ts:253`): `CommandOpener.open` ignores `openToSide`, so the
+    // command branch above is unchanged.
+    final ValueChanged<String>? opener = openToSide
+        ? widget.onOpenLinkToSide ?? widget.onOpenLink
+        : widget.onOpenLink;
+    opener?.call(target);
   }
 
   /// Upstream `CommandOpener.open`: the query is `decodeURIComponent(query)`
@@ -21721,7 +21806,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case InlayHintPartActivation.none:
         return false;
       case InlayHintPartActivation.goToDefinition:
-        _acceptLocation(action.location!);
+        // `goToDefinitionWithLocation`: `openToSide =
+        // event.hasSideBySideModifier` (`inlayHintsLocations.ts:104`).
+        _acceptLocation(
+          action.location!,
+          openToSide: _linkSideBySideModifierPressed,
+        );
         return true;
       case InlayHintPartActivation.executeCommand:
         _executeInlayHintCommand(action.command!);
@@ -26707,6 +26797,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
     return clickLinkTriggerModifierPressedFor(
+      multiCursorModifier: _options.multiCursorModifier,
+      isMacintosh: currentMonacoOperatingSystem() == MonacoOperatingSystem.mac,
+      pressed: pressed,
+    );
+  }
+
+  /// `ClickLinkGesture`'s `hasSideBySideModifier`
+  /// (`clickLinkGesture.ts:48`, side modifier from `createOptions`
+  /// `:101-113`) for document links and inlay-hint link parts. Read from the
+  /// live keyboard state during the same pointer-down dispatch as the view's
+  /// trigger-modifier gate; the trigger modifier itself is checked there
+  /// (`LinkDetector.isEnabled`, `ClickLinkGesture._onEditorMouseUp`).
+  bool get _linkSideBySideModifierPressed {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    return clickLinkSideBySideModifierPressedFor(
       multiCursorModifier: _options.multiCursorModifier,
       isMacintosh: currentMonacoOperatingSystem() == MonacoOperatingSystem.mac,
       pressed: pressed,

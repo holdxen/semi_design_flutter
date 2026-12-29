@@ -69,7 +69,7 @@ UPSTREAM_VSCODE=$HOME/Documents/Code/Html/vscode \
 | `observable.ts` | Flutter `ChangeNotifier` / `ValueListenable` (`editor_view/*`) | No `derived`/`autorun`/transaction semantics |
 | `keyCodes.ts`, `keybindings.ts` | `input/flutter_keymap.dart`, `commands/keybinding.dart` | Flutter `LogicalKeyboardKey` table, not VS Code's `KeyCode`/`Keybinding` model |
 | `errors.ts`, `errorMessage.ts` | Dart exceptions / `StateError` | `onUnexpectedError` reporting contract not reproduced (see `assertFn` below) |
-| `filters.ts`, `fuzzyScorer.ts` | `language/fuzzy_match.dart` | The file itself says it is a compact approximation of Monaco's scoring, not a port |
+| `filters.ts`, `fuzzyScorer.ts` | `language/fuzzy_scorer.dart`, `language/fuzzy_scorer2.dart`, `language/fuzzy_match.dart` | `filters.ts` `fuzzyScore`/`fuzzyScoreGraceful*`/`anyScore`/`createMatches` ported wave171 in `fuzzy_scorer.dart`; `fuzzyScorer.ts` `prepareQuery`/`pieceToQuery`/`scoreFuzzy2` (+`normalizeMatches`) ported wave172 in `fuzzy_scorer2.dart`; `quickOutlineMatchScore` delegates to `scoreFuzzy2`; `scoreFuzzy`/`scoreItemFuzzy`/`compareItemsByFuzzyScore`/`FuzzyScorerCache` not yet ported |
 | `types.ts`, `numbers.ts`, `uint.ts`, `iterator.ts`, `lazy.ts`, `functional.ts`, `collections.ts`, `linkedList.ts`, `equals.ts`, `severity.ts`, `range.ts`, `objects.ts`, `date.ts` | Dart core types/collections/idioms | No dedicated port; only ad-hoc helpers where a feature needed them |
 | `ime.ts`, `canIUse`/browser capabilities | Flutter text input + gesture system | Platform-managed, not ported as base code |
 

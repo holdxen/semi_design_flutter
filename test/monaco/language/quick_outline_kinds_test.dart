@@ -7,7 +7,7 @@
 //  * `src/vs/editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.ts`
 //    `NLS_SYMBOL_KIND_CACHE` group titles and `compareByKindAndScore`
 //    (kind labels are compared with `localeCompare`);
-//  * `src/vs/base/common/fuzzyScorer.ts` `scoreFuzzy2` / `filterScore`.
+//  * `src/vs/base/common/fuzzyScorer.ts` `scoreFuzzy2` / `prepareQuery`.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
 import 'package:semi_design_flutter/src/monaco/language/fuzzy_match.dart';
@@ -99,9 +99,14 @@ void main() {
     );
   });
 
-  group('quickOutlineMatchScore (scoreFuzzy2 approximation)', () {
-    test('empty pattern matches everything; non-subsequences do not match', () {
-      expect(quickOutlineMatchScore('', 'anything'), 0);
+  group('quickOutlineMatchScore (scoreFuzzy2 port, wave172)', () {
+    test('empty pattern matches nothing; non-subsequences do not match', () {
+      // Upstream `scoreFuzzy2` -> `fuzzyScore('')` is `undefined` (NO_SCORE2):
+      // `filters.ts:703` returns undefined when `patternStart >= patternLen`,
+      // so an empty query has no score (the old approximation returned 0).
+      expect(quickOutlineMatchScore('', 'anything'), isNull);
+      // `prepareQuery('*')` normalizes to '' (wildcards stripped) likewise.
+      expect(quickOutlineMatchScore('*', 'anything'), isNull);
       expect(quickOutlineMatchScore('zzz', 'fooBar'), isNull);
       expect(quickOutlineMatchScore('oo', 'fooBar'), isNotNull);
       expect(quickOutlineMatchScore('fb', 'barFoo'), isNull);
@@ -132,11 +137,10 @@ void main() {
     });
 
     test('an exact full-string match gets the upstream boostFullMatch boost', () {
-      final int exact = quickOutlineMatchScore('bar', 'bar')!;
-      final int prefix = quickOutlineMatchScore('bar', 'barFoo')!;
-      final int scattered = quickOutlineMatchScore('bar', 'bxaXR')!;
-      expect(exact, greaterThan(prefix));
-      expect(prefix, greaterThan(scattered));
+      // Exact upstream `fuzzyScore` scores (`filters.ts` boostFullMatch adds 2).
+      expect(quickOutlineMatchScore('bar', 'bar'), 20);
+      expect(quickOutlineMatchScore('bar', 'barFoo'), 18);
+      expect(quickOutlineMatchScore('bar', 'bxaXR'), -4);
     });
 
     test('a shorter candidate wins score ties (length tie-breaker)', () {

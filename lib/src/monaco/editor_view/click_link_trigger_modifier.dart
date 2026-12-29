@@ -225,6 +225,24 @@ bool clickLinkTriggerModifierPressedFor({
   isMacintosh: isMacintosh,
 ).triggerModifierPressed(pressed);
 
+/// Port convenience: `ClickLinkMouseEvent.hasSideBySideModifier`
+/// (`clickLinkGesture.ts:48`) for the port's raw option and a set of currently
+/// pressed Flutter logical keys.
+///
+/// Upstream computes it independently of the trigger modifier
+/// (`hasModifier(source.event, opts.triggerSideBySideModifier)`); the
+/// trigger-modified click gates (`LinkDetector.isEnabled`,
+/// `ClickLinkGesture._onEditorMouseUp`) still require `hasTriggerModifier`
+/// separately, so a side-only press never activates a link.
+bool clickLinkSideBySideModifierPressedFor({
+  required MonacoMultiCursorModifier multiCursorModifier,
+  required bool isMacintosh,
+  required Set<LogicalKeyboardKey> pressed,
+}) => clickLinkOptionsFor(
+  multiCursorModifier: multiCursorModifier,
+  isMacintosh: isMacintosh,
+).sideBySideModifierPressed(pressed);
+
 /// 1:1 port of the hover key hint in `getHoverMessage`
 /// (`links.ts:363-378`) and `InlayHintsHover.computeAsync`
 /// (`inlayHintsHover.ts:121-126`).

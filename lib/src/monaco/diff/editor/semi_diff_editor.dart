@@ -115,6 +115,7 @@ import '../range_mapping.dart' show DetailedLineRangeMapping, RangeMapping;
 import 'diff_accessible_viewer.dart';
 import 'diff_editor_api.dart' show exitCompareMoveCommandId, revertCommandId;
 import 'diff_breadcrumbs.dart';
+import 'diff_content_size.dart';
 import 'diff_editor_options.dart';
 import 'diff_editor_model_state.dart';
 import 'diff_editor_pane.dart';
@@ -149,6 +150,7 @@ export 'diff_breadcrumbs.dart';
 export 'diff_breadcrumb_icons.dart';
 export 'diff_accessible_viewer.dart';
 export 'diff_editor_options.dart';
+export 'diff_content_size.dart';
 
 /// 1:1: `EditorOptions.revealHorizontalRightPadding.defaultValue (15) +
 /// OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH (30)` = 45
@@ -223,6 +225,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.splitViewDefaultRatio = 0.5,
     this.layoutController,
     this.modelStateHandle,
+    this.contentSizeHandle,
     this.movedBlockCompareHandle,
     this.diffOptionsHandle,
     this.originalController,
@@ -527,6 +530,18 @@ class SemiDiffEditor extends StatefulWidget {
   /// Pass `diff.modelStateHandle` so `saveViewState()` captures the collapse /
   /// reveal state of this mounted widget and `restoreViewState()` restores it.
   final DiffEditorModelStateHandle? modelStateHandle;
+
+  /// The content-size handle shared with a `MonacoDiffEditor`.
+  ///
+  /// 1:1 with upstream `DiffEditorWidget.onDidContentSizeChange`
+  /// (`diffEditorEditors.ts:128-137` + `diffEditorWidget.ts:71`): the mounted
+  /// widget sums both inner editors' `getContentWidth()` plus
+  /// `ENTIRE_DIFF_OVERVIEW_WIDTH` (30) and reports
+  /// `{contentWidth, contentHeight, contentWidthChanged, contentHeightChanged}`
+  /// to this handle. Pass `diff.contentSizeHandle` so the facade's
+  /// `onDidContentSizeChange` / `getContentWidth()` observe the mounted view's
+  /// sizes.
+  final DiffContentSizeHandle? contentSizeHandle;
 
   /// The compare-selection handle shared with a `MonacoDiffEditor`.
   ///
@@ -899,6 +914,91 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// accessible viewer's reveal targets and navigation rows depend on it.
   bool _lastSideBySide = true;
 
+  /// Per-pane `ICodeEditor.getContentWidth()` values reported by the inner
+  /// `MonacoEditorView`s (`onContentWidthChanged`). `null` until a pane has
+  /// reported; the missing side is estimated from the document.
+  double? _originalContentWidth;
+  double? _modifiedContentWidth;
+
+  /// The content-size handle this widget registered with (if any).
+  DiffContentSizeHandle? _attachedContentSizeHandle;
+
+  void _attachContentSizeHandle(DiffContentSizeHandle? handle) {
+    _detachContentSizeHandle();
+    if (handle == null) return;
+    handle.attach();
+    _attachedContentSizeHandle = handle;
+  }
+
+  void _detachContentSizeHandle() {
+    final DiffContentSizeHandle? handle = _attachedContentSizeHandle;
+    _attachedContentSizeHandle = null;
+    handle?.detach();
+  }
+
+  /// A pane reported its measured `getContentWidth()`
+  /// (`monaco_editor_view.dart` `onContentWidthChanged`).
+  void _onPaneContentWidth(bool isOriginal, double width) {
+    if (isOriginal) {
+      _originalContentWidth = width;
+    } else {
+      _modifiedContentWidth = width;
+    }
+    _reportContentSize();
+  }
+
+  /// The shared scroll state published a dimension change
+  /// (`EditorScrollState.dimensionsListenable`, post-frame).
+  void _onScrollDimensionsChanged() {
+    _reportContentSize();
+  }
+
+  /// Fires the diff content size event
+  /// (`diffEditorEditors.ts:128-137`):
+  /// `contentWidth = original.getContentWidth() + modified.getContentWidth() +
+  /// ENTIRE_DIFF_OVERVIEW_WIDTH`, `contentHeight = max(...)`, plus the
+  /// changed flags. Only fires when the size actually changed.
+  void _reportContentSize() {
+    final DiffContentSizeHandle? handle = _attachedContentSizeHandle;
+    if (!mounted || handle == null) return;
+    final double original =
+        _originalContentWidth ??
+        estimatedPaneContentWidth(
+          lines: _toLines(_originalText),
+          metrics: _metrics,
+          verticalScrollbarSize: widget.verticalScrollbarSize,
+        );
+    final double modified =
+        _modifiedContentWidth ??
+        estimatedPaneContentWidth(
+          lines: _toLines(_modifiedText),
+          metrics: _metrics,
+          verticalScrollbarSize: widget.verticalScrollbarSize,
+        );
+    final double width = diffContentWidth(
+      originalContentWidth: original,
+      modifiedContentWidth: modified,
+    );
+    // The port's panes share one `EditorScrollState` and keep aligned rows, so
+    // the shared height is the modified pane's layout height; upstream
+    // `getContentHeight()` is the max of both inner editors' heights.
+    final double height = _scroll.contentHeight;
+    final DiffContentSizeChangedEvent? previous = handle.current;
+    final bool widthChanged =
+        previous == null || (previous.contentWidth - width).abs() > 0.001;
+    final bool heightChanged =
+        previous == null || (previous.contentHeight - height).abs() > 0.001;
+    if (!widthChanged && !heightChanged) return;
+    handle.report(
+      DiffContentSizeChangedEvent(
+        contentWidth: width,
+        contentHeight: height,
+        contentWidthChanged: widthChanged,
+        contentHeightChanged: heightChanged,
+      ),
+    );
+  }
+
   /// Width-based layout state (effective layout + `temporaryInlineMode`).
   late DiffEditorLayoutController _layout;
   bool _ownsLayout = false;
@@ -1170,6 +1270,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _measure();
     _rebuild();
     _attachModelStateHandle(widget.modelStateHandle);
+    _attachContentSizeHandle(widget.contentSizeHandle);
+    _scroll.dimensionsListenable.addListener(_onScrollDimensionsChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reportContentSize());
     _attachMovedBlockCompareHandle(widget.movedBlockCompareHandle);
     diffBreadcrumbsSourceFactoryListenable.addListener(
       _onBreadcrumbsFactoryChanged,
@@ -1719,9 +1822,15 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         controllersSwapped;
 
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
+      final EditorScrollState previousScroll = _scroll;
+      previousScroll.dimensionsListenable.removeListener(
+        _onScrollDimensionsChanged,
+      );
+      _originalContentWidth = null;
+      _modifiedContentWidth = null;
       _ownedScroll?.dispose();
       _ownedScroll = null;
-      _scroll;
+      _scroll.dimensionsListenable.addListener(_onScrollDimensionsChanged);
     }
 
     if (!identical(oldWidget.layoutController, widget.layoutController)) {
@@ -1750,6 +1859,13 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
 
     if (!identical(oldWidget.modelStateHandle, widget.modelStateHandle)) {
       _attachModelStateHandle(widget.modelStateHandle);
+    }
+
+    if (!identical(oldWidget.contentSizeHandle, widget.contentSizeHandle)) {
+      _attachContentSizeHandle(widget.contentSizeHandle);
+      _originalContentWidth = null;
+      _modifiedContentWidth = null;
+      _reportContentSize();
     }
 
     if (!identical(
@@ -1828,6 +1944,25 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     }
 
     if (breadcrumbInputChanged) _resolveBreadcrumbs();
+
+    // `diffEditorEditors.ts:128-137` reports a new content size whenever an
+    // inner editor's content size changes (text edit, resize, option change).
+    // The panes re-report their `onContentWidthChanged` after this rebuild;
+    // a text/controller/style change also invalidates the cached per-pane
+    // widths so the estimate (or the next pane report) is recomputed.
+    if (textChanged ||
+        controllersSwapped ||
+        styleChanged ||
+        themeChanged ||
+        modeChanged ||
+        diffWordWrapChanged ||
+        oldWidget.verticalScrollbarSize != widget.verticalScrollbarSize) {
+      if (textChanged || controllersSwapped) {
+        _originalContentWidth = null;
+        _modifiedContentWidth = null;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reportContentSize());
+    }
   }
 
   @override
@@ -1838,6 +1973,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     );
     _detachDiffOptionsHandle();
     _detachModelStateHandle();
+    _detachContentSizeHandle();
+    _scroll.dimensionsListenable.removeListener(_onScrollDimensionsChanged);
     _detachMovedBlockCompareHandle();
     _detachLayout();
     _detachControllers();
@@ -3209,6 +3346,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           revealHorizontalRightPadding: isOriginal
               ? widget.revealHorizontalRightPadding
               : _modifiedRevealHorizontalRightPadding,
+          onContentWidthChanged: (double width) =>
+              _onPaneContentWidth(isOriginal, width),
           renderIndicators: _render.renderIndicators,
           persistentCollapseControl: widget.persistentCollapseControl,
           onExpand: _expand,
@@ -3514,6 +3653,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         fastScrollSensitivity: widget.fastScrollSensitivity,
         scrollPredominantAxis: widget.scrollPredominantAxis,
         revealHorizontalRightPadding: _modifiedRevealHorizontalRightPadding,
+        onContentWidthChanged: (double width) =>
+            _onPaneContentWidth(false, width),
         renderIndicators: _render.renderIndicators,
         persistentCollapseControl: widget.persistentCollapseControl,
         onExpand: _expand,
@@ -3644,6 +3785,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         fastScrollSensitivity: widget.fastScrollSensitivity,
         scrollPredominantAxis: widget.scrollPredominantAxis,
         revealHorizontalRightPadding: _modifiedRevealHorizontalRightPadding,
+        onContentWidthChanged: (double width) =>
+            _onPaneContentWidth(false, width),
         renderIndicators: _render.renderIndicators,
         persistentCollapseControl: widget.persistentCollapseControl,
         highlighter: widget.modifiedHighlighter ?? widget.originalHighlighter,

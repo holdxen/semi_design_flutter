@@ -567,6 +567,50 @@ void main() {
     );
 
     test(
+      'wave172: exact scoreFuzzy2 highlights use the DP alignment and scores '
+      'are upstream integers (RED-before differences)',
+      () async {
+        // Upstream oracle (Node execution of `fuzzyScorer.ts`):
+        // `scoreFuzzy2('f_bar_foo', prepareQuery('foo'))` = -6 with DP
+        // highlight range [6,9) (the contiguous `foo` suffix). The old greedy
+        // highlight scan matched the first `f` at 0: ranges [0,1),[7,9).
+        final List<SymbolsQuickAccessPick> highlights = await _picks(
+          <WorkspaceSymbol>[ws('f_bar_foo')],
+          'foo',
+        );
+        expect(highlights.single.score, -6);
+        expect(highlights.single.highlights!.label, <SymbolsQuickAccessMatch>[
+          const SymbolsQuickAccessMatch(6, 9),
+        ]);
+        // `scoreFuzzy2('FooBar', prepareQuery('fb'))` = 0, DP ranges
+        // [0,1),[3,4) (the old greedy scan happened to agree on this one).
+        final List<SymbolsQuickAccessPick> camel = await _picks(
+          <WorkspaceSymbol>[ws('FooBar')],
+          'fb',
+        );
+        expect(camel.single.score, 0);
+        expect(camel.single.highlights!.label, <SymbolsQuickAccessMatch>[
+          const SymbolsQuickAccessMatch(0, 1),
+          const SymbolsQuickAccessMatch(3, 4),
+        ]);
+
+        // Ordering flip vs the old approximation: upstream `te` scores
+        // TextEditor = 8 > TEdit = 5 (old DP approximation: 23 vs 24, i.e.
+        // TEdit sorted first). Compare by exact upstream scores, then name.
+        final List<SymbolsQuickAccessPick> ordered = await _picks(
+          <WorkspaceSymbol>[ws('TEdit'), ws('TextEditor')],
+          'te',
+        );
+        expect(ordered.map((SymbolsQuickAccessPick p) => p.label), <String>[
+          'TextEditor',
+          'TEdit',
+        ]);
+        expect(ordered[0].score, 8);
+        expect(ordered[1].score, 5);
+      },
+    );
+
+    test(
       'icon id/class follow SymbolKinds.toIcon with symbol-property fallback',
       () async {
         final List<SymbolsQuickAccessPick> picks = await _picks(

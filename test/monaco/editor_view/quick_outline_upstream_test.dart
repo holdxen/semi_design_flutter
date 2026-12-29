@@ -231,6 +231,42 @@ void main() {
     },
   );
 
+  testWidgets(
+    'wave172: exact scoreFuzzy2 ordering flips the old approximation '
+    '(te: TextEditor > TEdit, old engine had TEdit first)',
+    (WidgetTester tester) async {
+      // Wave172 oracle (Node execution of upstream `fuzzyScorer.ts`):
+      // `scoreFuzzy2` with `prepareQuery('te')`: `TextEditor` = 8 (prefix
+      // [0,2)), `TEdit` = 5 (prefix [0,2)). The old `quickOutlineMatchScore`
+      // approximation scored `TextEditor` = 23 and `TEdit` = 24, i.e. TEdit
+      // sorted first (RED-before: Enter navigated to line 1).
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        EditorScrollState scroll,
+      })
+      env = await _pump(
+        tester,
+        text: 'aaa\nbbb\n',
+        symbols: <DocumentSymbol>[
+          _symbol('TEdit', line: 1),
+          _symbol('TextEditor', line: 2),
+        ],
+      );
+      await _openOutline(tester);
+      await _filter(tester, 'te');
+      final List<String> labels = _visibleLabels(tester);
+      expect(labels.indexOf('TextEditor'), lessThan(labels.indexOf('TEdit')));
+      // Enter accepts the first row: TextEditor (line 2), not TEdit (line 1).
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(
+        env.controller.primarySelection,
+        Selection.collapsed(const Position(2, 1)),
+      );
+    },
+  );
+
   testWidgets('container query matches symbols by their container', (
     WidgetTester tester,
   ) async {
