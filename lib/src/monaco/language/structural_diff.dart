@@ -72,14 +72,21 @@
 //
 // Still missing (outside this file's write scope):
 //
-//   * the `_executeStructuralDiffProvider` contribution command
-//     (`structuralDiff.contribution.ts:17-33`) — it needs resource/model
-//     resolution and must be wired from `semi_code_editor.dart`/the command
-//     catalog;
 //   * a standalone `monaco.languages.registerStructuralDiffProvider`-style
 //     facade — upstream has no such standalone API; the service is wired into
 //     `MonacoLanguageServiceSet.structuralDiff` / `MonacoLanguageRuntime`
-//     (wave125), and only the `_executeStructuralDiffProvider` command remains.
+//     (wave125).
+//
+// Closed by wave174: the `_executeStructuralDiffProvider` contribution
+// command (`structuralDiff.contribution.ts:17-40`) is registered on the
+// controller from `MonacoStructuralDiffCommands` (the command catalog) and
+// implemented by `commands/structural_diff_command.dart`
+// (`StructuralDiffCommand`: `assertType` argument check, temporary model
+// references released in `finally`, `compute` against
+// `runtime.services.structuralDiff`); `MonacoLanguageRuntime.attachTo`
+// installs the runtime-backed command and `_detachBinding` restores the
+// controller's own one. Tests: `test/monaco/commands/
+// execute_structural_diff_provider_test.dart` (16).
 //
 // Upstream tests: `contrib/structuralDiff/test/common/structuralDiff.test.ts`
 // (533 lines). The tests in `test/monaco/language/structural_diff_test.dart`

@@ -1447,6 +1447,7 @@ class MonacoEditorOptions {
     int? colorDecoratorsLimit,
     this.defaultColorDecorators = MonacoDefaultColorDecorators.auto,
     this.links = true,
+    this.definitionLinkOpensInPeek = false,
     this.detectIndentation = true,
     this.trimAutoWhitespace = true,
     this.largeFileOptimizations = true,
@@ -2076,6 +2077,17 @@ class MonacoEditorOptions {
   /// `editor.links`.
   final bool links;
 
+  /// `definitionLinkOpensInPeek` (`editorOptions.ts:6723-6725`, default
+  /// false): "Controls whether the Go to Definition mouse gesture always
+  /// opens the peek widget."
+  ///
+  /// Consumed by the inlay-hint label-part click
+  /// (`inlayHintsLocations.ts:104-110` `canPeek = !openToSide &&
+  /// definitionLinkOpensInPeek && !isInPeek`) and, once the residual is
+  /// ported, the Ctrl-hover definition link
+  /// (`goToDefinitionAtPosition.ts:306`).
+  final bool definitionLinkOpensInPeek;
+
   /// Model option `detectIndentation` (default true).
   final bool detectIndentation;
 
@@ -2211,6 +2223,7 @@ class MonacoEditorOptions {
     int? maxTokenizationLineLength,
     MonacoDefaultColorDecorators? defaultColorDecorators,
     bool? links,
+    bool? definitionLinkOpensInPeek,
     bool? detectIndentation,
     bool? trimAutoWhitespace,
     bool? largeFileOptimizations,
@@ -2372,6 +2385,8 @@ class MonacoEditorOptions {
       defaultColorDecorators:
           defaultColorDecorators ?? this.defaultColorDecorators,
       links: links ?? this.links,
+      definitionLinkOpensInPeek:
+          definitionLinkOpensInPeek ?? this.definitionLinkOpensInPeek,
       detectIndentation: detectIndentation ?? this.detectIndentation,
       trimAutoWhitespace: trimAutoWhitespace ?? this.trimAutoWhitespace,
       largeFileOptimizations:
@@ -2678,6 +2693,14 @@ class MonacoEditorOptions {
         return defaultColorDecorators.name;
       case 'links':
         return links;
+      case 'definitionLinkOpensInPeek':
+        // Typed field, with `extraOptions` accepted as an override for hosts
+        // that configure schema keys through the generic map (the
+        // `stablePeek` convention; the key was extraOptions-only before
+        // wave174).
+        return extraOptions.containsKey('definitionLinkOpensInPeek')
+            ? extraOptions['definitionLinkOpensInPeek']
+            : definitionLinkOpensInPeek;
       default:
         return extraOptions.containsKey(key)
             ? extraOptions[key]
@@ -2786,6 +2809,7 @@ class MonacoEditorOptions {
         other.maxTokenizationLineLength == maxTokenizationLineLength &&
         other.defaultColorDecorators == defaultColorDecorators &&
         other.links == links &&
+        other.definitionLinkOpensInPeek == definitionLinkOpensInPeek &&
         other.detectIndentation == detectIndentation &&
         other.trimAutoWhitespace == trimAutoWhitespace &&
         other.largeFileOptimizations == largeFileOptimizations &&
@@ -2878,6 +2902,7 @@ class MonacoEditorOptions {
     maxTokenizationLineLength,
     defaultColorDecorators,
     links,
+    definitionLinkOpensInPeek,
     detectIndentation,
     trimAutoWhitespace,
     largeFileOptimizations,

@@ -18,6 +18,7 @@ import 'dart:math' as math;
 
 import '../commands/command_catalog.dart';
 import '../commands/context_key_service.dart';
+import '../commands/structural_diff_command.dart';
 import '../language/auto_closing.dart' as auto_closing;
 import '../language/collation.dart';
 import '../language/document_highlight.dart';
@@ -34,6 +35,7 @@ import '../language/snippet.dart'
         SnippetVariableInfo,
         SnippetVariableOccurrenceResolver;
 import '../language/snippet_session.dart';
+import '../language/structural_diff.dart';
 import '../find/find_controller.dart';
 import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
@@ -1350,6 +1352,41 @@ abstract interface class MonacoEditorController {
   Future<List<List<Range>>> executeSelectionRangeProvider(
     List<Position> positions,
   );
+
+  // --- Structural diff (`contrib/structuralDiff`) --------------------------
+
+  /// `_executeStructuralDiffProvider`
+  /// (`contrib/structuralDiff/common/structuralDiff.contribution.ts:17-40`),
+  /// the bridge behind `vscode.executeStructuralDiffProvider`
+  /// (`extHostApiCommands.ts:387-391`).
+  ///
+  /// Takes the two resource URIs the upstream command takes and returns the
+  /// same value: a `StructuralDiffResult` computed by `StructuralDiffs.compute`
+  /// against [structuralDiffCommand]'s provider registry, or null when no
+  /// provider answers (`structuralDiff.ts:64-66`). The registered command id
+  /// ([MonacoStructuralDiffCommands.executeStructuralDiffProvider]) validates
+  /// the argument pair like upstream's `assertType` checks and runs this
+  /// asynchronously; awaiting this method is how a caller (or a test) sees the
+  /// result or the failure, since the port's command handlers are synchronous.
+  Future<StructuralDiffResult?> executeStructuralDiffProvider(
+    Uri originalResource,
+    Uri modifiedResource,
+  );
+
+  /// The services `_executeStructuralDiffProvider` reads from upstream's
+  /// `ServicesAccessor`: the structural-diff provider registry, the model
+  /// resolver (`ITextModelService.createModelReference`), the text-diff
+  /// computer (`IEditorWorkerService.computeDiff`) and the
+  /// `diffEditor.maxComputationTime` reader.
+  ///
+  /// Every controller has a command of its own (it resolves only its own
+  /// document, because the port has no model service). A
+  /// [MonacoLanguageRuntime] installs its runtime-backed command —
+  /// `runtime.services.structuralDiff` plus the runtime's URI registry — while
+  /// attached and restores this one on detach, mirroring how `attachTo`
+  /// installs the marker service.
+  StructuralDiffCommand get structuralDiffCommand;
+  set structuralDiffCommand(StructuralDiffCommand value);
 
   // --- Marker navigation (`contrib/gotoError`) -----------------------------
 
@@ -5233,6 +5270,25 @@ class _MonacoEditorController implements MonacoEditorController {
       if (positions == null) return;
       unawaited(executeSelectionRangeProvider(positions));
     }, allowReadOnly: true);
+    // `structuralDiff.contribution.ts:17-40` `CommandsRegistry.registerCommand(
+    // '_executeStructuralDiffProvider', ...)`: the extension/provider bridge
+    // behind `vscode.executeStructuralDiffProvider` (`extHostApiCommands.ts:387`),
+    // registered unconditionally upstream with no precondition, so it stays
+    // available on a read-only model too. Its argument is the
+    // `[original, modified]` URI pair (upstream takes them as two command
+    // arguments; the port's handlers take one), validated like upstream's
+    // `assertType(URI.isUri(...))` pair by `StructuralDiffCommand.resourcesOf`.
+    // The handler reads [structuralDiffCommand] per invocation so a
+    // `MonacoLanguageRuntime` installed on attach is the one that runs; the
+    // asynchronous result/failure is exposed through
+    // [executeStructuralDiffProvider] (and reported through
+    // `StructuralDiffs.onUnexpectedError`) because the command handlers are
+    // synchronous in this port.
+    _register(
+      MonacoStructuralDiffCommands.executeStructuralDiffProvider,
+      (Object? argument) => structuralDiffCommand.handleArgument(argument),
+      allowReadOnly: true,
+    );
     // `standalone/browser/toggleHighContrast/toggleHighContrast.ts`: a
     // standalone theme action with no precondition, so it stays available on a
     // read-only model. A host keybinding resolves through the command registry
@@ -8026,6 +8082,54 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     return positions;
   }
+
+  // --- Structural diff (`contrib/structuralDiff`) --------------------------
+
+  StructuralDiffCommand? _structuralDiffCommand;
+
+  @override
+  StructuralDiffCommand get structuralDiffCommand =>
+      _structuralDiffCommand ??= _createStructuralDiffCommand();
+
+  @override
+  set structuralDiffCommand(StructuralDiffCommand value) {
+    _structuralDiffCommand = value;
+  }
+
+  /// The controller-owned `_executeStructuralDiffProvider` command (the
+  /// default named by [structuralDiffCommand]): an empty provider registry
+  /// (upstream also starts with no structural-diff providers registered), the
+  /// controller's own document as the only resolvable resource, the port's
+  /// `DocumentDiffProvider` text-diff computer and the
+  /// `diffEditor.maxComputationTime` option value.
+  StructuralDiffCommand _createStructuralDiffCommand() =>
+      StructuralDiffCommand(
+        service: StructuralDiffService(),
+        resolveModel: _resolveOwnStructuralDiffModel,
+        maxComputationTimeSetting: () => _options.optionValue(
+          'diffEditor.maxComputationTime',
+        ),
+      );
+
+  /// The port's `ITextModelService.createModelReference` fallback: without a
+  /// host or a `MonacoLanguageRuntime` seam (which installs its own
+  /// [structuralDiffCommand]) the only resource this controller can resolve is
+  /// its own document — matched by [documentUri], or by [documentPath] for a
+  /// controller created from `text`/`documentName` alone.
+  StructuralDiffModelReference? _resolveOwnStructuralDiffModel(Uri resource) {
+    final String uri = resource.toString();
+    final String? own = documentUri ?? documentPath;
+    if (own == null || uri != own) return null;
+    return StructuralDiffModelReference(
+      StructuralDiffModel(id: uri, document: model, languageId: languageId),
+    );
+  }
+
+  @override
+  Future<StructuralDiffResult?> executeStructuralDiffProvider(
+    Uri originalResource,
+    Uri modifiedResource,
+  ) => structuralDiffCommand.run(originalResource, modifiedResource);
 
   /// The `smartSelect` editor option, read through
   /// `MonacoEditorOptions.optionValue('smartSelect')`.

@@ -1,9 +1,11 @@
 // Language runtime barrel: wire built-in JSON/JSONC modes and LSP clients into
 // the existing controller + language services.
 //
-// The root package barrel (`monaco_editor.dart`) is outside this layer's write
-// scope; a future UI integration can either export this file from there or
-// import it directly:
+// Exported from the root package barrel (`monaco_editor.dart`) since wave174,
+// so hosts get `MonacoLanguageRuntime` / `MonacoLanguageServiceSet` (and with
+// them `runtime.services.structuralDiff`, the provider registry behind
+// `_executeStructuralDiffProvider`) from `package:semi_design_flutter/monaco_editor.dart`;
+// the deep import below keeps working too:
 //
 //   import 'package:semi_design_flutter/src/monaco/runtime/runtime.dart';
 //

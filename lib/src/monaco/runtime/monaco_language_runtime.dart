@@ -95,6 +95,8 @@ import '../controller/editor_options.dart';
 import '../controller/marker_navigation.dart';
 import '../controller/monaco_editor_controller.dart';
 import '../controller/unusual_line_terminators.dart';
+import '../commands/structural_diff_command.dart';
+import '../diff/document_diff_provider_impl.dart';
 import '../language/document_highlight.dart';
 import '../language/language_configuration.dart';
 import '../language/linked_editing.dart';
@@ -245,6 +247,12 @@ class MonacoLanguageRuntime {
   /// Explicit model→URI bindings for models the runtime neither attaches nor
   /// registers with [registerModel] (see [registerModelUri]).
   final Map<Document, String> _modelUris = <Document, String>{};
+
+  /// The runtime's shared text-diff computer for
+  /// `_executeStructuralDiffProvider` (the port's `IEditorWorkerService`
+  /// stand-in), created with the first attached controller and disposed with
+  /// the runtime.
+  DocumentDiffProvider? _structuralDiffProvider;
 
   /// Built-in CSS/SCSS/LESS document-link providers, or `null` when
   /// `options.enableCssDocumentLinks` is `false`.
@@ -793,7 +801,64 @@ class MonacoLanguageRuntime {
         _markerResourceName;
     _bindJsonDiagnostics(binding);
     _syncLspTracking(binding);
+    // `structuralDiff.contribution.ts:17-40`: the handler of
+    // `_executeStructuralDiffProvider` reads its services from the command's
+    // `ServicesAccessor`; in the port that is this runtime (the
+    // `services.structuralDiff` provider registry, the model URI registry,
+    // the `DocumentDiffProvider` worker substitute and the
+    // `diffEditor.maxComputationTime` reader). Install the runtime-backed
+    // command like the marker service above and restore the controller's own
+    // command in `_detachBinding`.
+    final StructuralDiffCommand previousStructuralDiffCommand =
+        controller.structuralDiffCommand;
+    controller.structuralDiffCommand = StructuralDiffCommand(
+      service: services.structuralDiff,
+      resolveModel: _resolveStructuralDiffReference,
+      textDiffComputer: structuralDiffTextDiffComputer(
+        _structuralDiffProvider ??= DocumentDiffProvider(),
+      ),
+      maxComputationTimeSetting: () => controller.options.optionValue(
+        'diffEditor.maxComputationTime',
+      ),
+    );
+    binding._previousStructuralDiffCommand = previousStructuralDiffCommand;
+    binding._installedStructuralDiffCommand = true;
     return binding;
+  }
+
+  /// `ITextModelService.createModelReference(resource)` for
+  /// `_executeStructuralDiffProvider`: resolves a URI this runtime knows — an
+  /// attached binding's URI or a [registerModel] registration — to a temporary
+  /// reference over its model and language.
+  ///
+  /// The reference holds no count (the port's `Document` has none), so
+  /// releasing it never touches these registries: the command cannot leak a
+  /// model into or out of the runtime's model registry.
+  StructuralDiffModelReference? _resolveStructuralDiffReference(Uri resource) {
+    if (_disposed) return null;
+    final String key = resource.toString().toLowerCase();
+    final MonacoLanguageRuntimeBinding? binding = _byUriKey[key];
+    if (binding != null) {
+      return StructuralDiffModelReference(
+        StructuralDiffModel(
+          id: binding.uri,
+          document: binding.model,
+          languageId: binding.languageId,
+        ),
+      );
+    }
+    for (final _RegisteredModel registered in _registeredModels.values) {
+      if (registered.model.isDisposed) continue;
+      if (registered.uri.toLowerCase() != key) continue;
+      return StructuralDiffModelReference(
+        StructuralDiffModel(
+          id: registered.uri,
+          document: registered.model,
+          languageId: registered.languageId,
+        ),
+      );
+    }
+    return null;
   }
 
   /// Resource name resolver for marker navigation
@@ -1133,6 +1198,8 @@ class MonacoLanguageRuntime {
     }
     _registeredModels.clear();
     _modelUris.clear();
+    _structuralDiffProvider?.dispose();
+    _structuralDiffProvider = null;
     final List<MonacoLspClientHandle> handles = List<MonacoLspClientHandle>.of(
       _lspHandles,
     );
@@ -1303,6 +1370,17 @@ class MonacoLanguageRuntime {
         }
       }
     }
+    if (binding._installedStructuralDiffCommand) {
+      binding._installedStructuralDiffCommand = false;
+      final StructuralDiffCommand? previous =
+          binding._previousStructuralDiffCommand;
+      binding._previousStructuralDiffCommand = null;
+      // Like the marker service, the controller keeps whatever command object
+      // it had; a disposed controller simply drops the reference.
+      if (previous != null) {
+        binding.controller.structuralDiffCommand = previous;
+      }
+    }
   }
 
   JsonLanguageMode? _modeForLanguage(String languageId) {
@@ -1394,6 +1472,12 @@ class MonacoLanguageRuntimeBinding {
 
   bool _attached = true;
   bool _installedMarkerService = false;
+
+  /// The controller's own `_executeStructuralDiffProvider` command, saved when
+  /// [MonacoLanguageRuntime.attachTo] installs the runtime-backed one (see
+  /// `_installedStructuralDiffCommand`) and restored on detach.
+  StructuralDiffCommand? _previousStructuralDiffCommand;
+  bool _installedStructuralDiffCommand = false;
   void Function(MonacoEditorChange)? _listener;
   JsonDocumentDiagnosticsHandle? _jsonDiagnostics;
   JsonLanguageMode? _boundJsonMode;

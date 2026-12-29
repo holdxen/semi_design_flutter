@@ -114,7 +114,11 @@ import '../language/inlay_hint.dart';
 import '../language/inlay_hint_hover.dart'
     show InlayHintLocationHover, InlayHintsHover;
 import '../language/inlay_hint_locations.dart'
-    show InlayHintPartAction, InlayHintPartActivation;
+    show
+    InlayHintDefinitionRequest,
+    InlayHintPartAction,
+    InlayHintPartActivation,
+    inlayHintDefinitionRequest;
 import '../language/inline_completion.dart';
 import '../language/language_configuration.dart'
     show
@@ -180,6 +184,7 @@ import 'content_widgets.dart'
         EditorContentWidgetPosition;
 import 'display_text.dart';
 import 'folding_controls_visibility.dart';
+import 'menu_submenu_layout.dart';
 import 'editor_decoration.dart';
 import 'editor_cursor_style.dart';
 import 'editor_glyph_margin.dart';
@@ -483,6 +488,18 @@ class MonacoEditorViewState {
       'foldedImports: $foldedImports, foldingMemento: $foldingMemento)';
 }
 
+/// A payload-less change notifier (`Emitter<void>` / `Event<void>` upstream)
+/// that its owner may fire from the outside.
+///
+/// `ChangeNotifier.notifyListeners` is `@protected`, so it is only callable on
+/// `this`; the hidden-areas event is fired by the editor state on behalf of
+/// the handle it belongs to, which is why this wrapper exists (the port's
+/// `document_diff_provider.dart` `_VoidNotifier` plays the same role there).
+class _VoidEventNotifier extends ChangeNotifier {
+  /// Notifies the listeners (upstream `Emitter<void>.fire()`).
+  void fire() => notifyListeners();
+}
+
 /// Imperative view-level handle for a [SemiCodeEditor].
 ///
 /// [MonacoEditorController] owns the document, cursors, options and command
@@ -680,6 +697,51 @@ class SemiCodeEditorHandle extends ChangeNotifier {
   EditorLayoutInfo getLayoutInfo() =>
       _state?.getLayoutInfo() ?? EditorLayoutInfo.empty;
 
+  // --- Hidden areas ---------------------------------------------------------
+
+  /// 1:1 `ICodeEditor.setHiddenAreas(ranges, source?)` (`editorBrowser.ts:1146`,
+  /// `codeEditorWidget.ts:637-639`): hides [ranges]' model lines in the
+  /// attached editor's projection. See
+  /// [SemiCodeEditorStateOf.setHiddenAreas] for the conversion, [source] and
+  /// [forceUpdate] semantics. A detached handle is a no-op, like the other
+  /// view mutations here ([revealLine], [setScrollPosition]).
+  void setHiddenAreas(
+    List<Range> ranges, {
+    Object? source,
+    bool forceUpdate = false,
+  }) => _state?.setHiddenAreas(
+    ranges,
+    source: source,
+    forceUpdate: forceUpdate,
+  );
+
+  /// 1:1 `ViewModel.getHiddenAreas()` (`viewModelImpl.ts:654`) through the
+  /// attached editor; a detached handle reports no hidden ranges, like the
+  /// other detached queries here return [EditorLayoutInfo.empty] /
+  /// [visibleRanges]. See [SemiCodeEditorStateOf.getHiddenAreas].
+  List<Range> getHiddenAreas() =>
+      _state?.getHiddenAreas() ?? const <Range>[];
+
+  /// 1:1 `ICodeEditor.onDidChangeHiddenAreas: Event<void>` (`editorBrowser.ts:
+  /// 835`, emitter `codeEditorWidget.ts:206-207`, fired at `:1807-1808`): see
+  /// [SemiCodeEditorStateOf.onDidChangeHiddenAreas].
+  ///
+  /// The handle owns its own notifier, so a listener may be attached at any
+  /// time — including before the editor mounts — and each real change fires
+  /// it exactly once. Like the port's other payload-less `Event<void>`s
+  /// (`document_diff_provider.dart:173-176`) it is exposed as a [Listenable].
+  Listenable get onDidChangeHiddenAreas => _onDidChangeHiddenAreas;
+
+  final _VoidEventNotifier _onDidChangeHiddenAreas = _VoidEventNotifier();
+
+  /// Fires [onDidChangeHiddenAreas] unless this handle is no longer attached —
+  /// a disposed handle cleared its state and its notifier with it, so there is
+  /// nobody left to notify (and notifying would assert).
+  void _fireHiddenAreasChanged() {
+    if (_state == null) return;
+    _onDidChangeHiddenAreas.fire();
+  }
+
   // --- Layout queries -------------------------------------------------------
 
   /// Model ranges currently visible in the viewport, grouped per contiguous
@@ -710,6 +772,7 @@ class SemiCodeEditorHandle extends ChangeNotifier {
   @override
   void dispose() {
     _state = null;
+    _onDidChangeHiddenAreas.dispose();
     super.dispose();
   }
 }
@@ -847,6 +910,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.onOpenLocation,
     this.onOpenLocationToSide,
     this.onOpenPeekInEditor,
+    this.isInPeek = false,
     this.workspaceSymbolService,
     this.inlineCompletionService,
     this.documentLinkService,
@@ -1249,6 +1313,19 @@ class SemiCodeEditor extends StatefulWidget {
   /// peek stays open, re-anchored at the target reference, and only
   /// [onOpenLocation] is called.
   final OpenPeekInEditor? onOpenPeekInEditor;
+
+  /// Host-provided counterpart of upstream `PeekContext.isInPeek`
+  /// (`peekView.ts:60-73`, the `inReferenceSearchEditor` context key): true
+  /// when this editor is itself hosted inside a peek view.
+  ///
+  /// The inlay-hint label-part click reads it for
+  /// `canPeek = !openToSide && definitionLinkOpensInPeek && !isInPeek`
+  /// (`inlayHintsLocations.ts:104-110`), so an editor embedded in a peek
+  /// never opens a nested definition peek. Default `false`. The port's own
+  /// peek surfaces (the `monaco-location-picker` overlay, the references
+  /// peek) render beside the editor rather than embedding another editor, so
+  /// only a host that nests editors inside its own peek must set this.
+  final bool isInPeek;
 
   /// Optional workspace-symbol service. With at least one registered
   /// provider it backs the `#` quick access picker ("Go to Symbol in
@@ -1851,6 +1928,59 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// pass.
   InlayHintsInjectionLayer? get inlayLayerForTest;
 
+  /// 1:1 `ICodeEditor.setHiddenAreas(ranges, source?)` (`editorBrowser.ts:
+  /// 1146`, `codeEditorWidget.ts:637-639` -> `viewModelImpl.ts:599-633`):
+  /// hides [ranges]' model lines in this editor's projection — no view line of
+  /// their own (`_modelToViewFirst[line] == -1`), [modelToViewLine] then maps
+  /// them to the nearest visible line above.
+  ///
+  /// [ranges] are converted to 1-based line spans
+  /// `[startLineNumber, endLineNumberExclusive)` for
+  /// [ViewModel.setHiddenAreas], each line clamped to `[1, lineCount]` the way
+  /// `TextModel.validateRange` clamps an `IRange` (`textModel.ts:1110-1122`;
+  /// inverted corners are already swapped by the port's `Range` factory).
+  /// Columns do not matter: a hidden area always hides whole lines.
+  ///
+  /// [source] keys this caller's contribution — upstream's per-source
+  /// `hiddenAreasModel` (`viewModelImpl.ts:1395`) — so a caller such as the
+  /// diff editor's `hideUnchangedRegionsFeature` can replace *its* ranges
+  /// without disturbing another source's. Omitting it uses the `null` source
+  /// (upstream's `undefined` key); [getHiddenAreas] reports the merged union
+  /// of all sources.
+  ///
+  /// [forceUpdate] rebuilds the projection even when the ranges did not
+  /// change, for the upstream case at `viewModelImpl.ts:595-598` (a model
+  /// change can reset hidden areas without the cached value noticing).
+  void setHiddenAreas(
+    List<Range> ranges, {
+    Object? source,
+    bool forceUpdate = false,
+  });
+
+  /// 1:1 `ViewModel.getHiddenAreas()` (`viewModelImpl.ts:654-656` ->
+  /// `viewModelLines.ts:172`): the **merged explicit** hidden areas of every
+  /// source, sorted, non-overlapping, adjacent runs merged and every run
+  /// rewritten to `Range(start, 1, end, 1)` — upstream's `normalizeLineRanges`
+  /// (`viewModelLines.ts:1035-1060`), so the columns come back as `1..1`
+  /// whatever the caller passed to [setHiddenAreas]. Collapsed fold lines are
+  /// not part of this list (folding is not a hidden-area decoration).
+  List<Range> getHiddenAreas();
+
+  /// 1:1 `ICodeEditor.onDidChangeHiddenAreas: Event<void>` (`editorBrowser.ts:
+  /// 835`, emitter `codeEditorWidget.ts:206-207`): fired when the view model
+  /// emits `HiddenAreasChangedEvent` (`codeEditorWidget.ts:1807-1808`).
+  ///
+  /// The port fires it only when the merged hidden line set actually changed,
+  /// after the projection was rebuilt and the sticky model invalidated
+  /// (upstream's `StickyLineCandidateProvider` subscribes to this event);
+  /// an unchanged set — and a [forceUpdate] rebuild of an unchanged set, where
+  /// upstream's `lineMappingChanged` stays false — fires nothing.
+  ///
+  /// Like the port's other payload-less `Event<void>`s
+  /// (`document_diff_provider.dart:173-176`) it is exposed as a [Listenable]
+  /// (`addListener` / `removeListener`).
+  Listenable get onDidChangeHiddenAreas;
+
   /// `ViewModel.setHiddenAreas` hook: hides the given 1-based model line
   /// ranges `[startLineNumber, endLineNumberExclusive)` on the editor's
   /// projection (upstream's arbitrary hidden-area path, e.g. the diff
@@ -1917,16 +2047,77 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   @override
   InlayHintsInjectionLayer? get inlayLayerForTest => _inlayLayer;
 
+  /// The state-owned `onDidChangeHiddenAreas` notifier. The handle owns a
+  /// second one ([SemiCodeEditorHandle.onDidChangeHiddenAreas]); a real
+  /// change fires both, so a listener can subscribe through whichever surface
+  /// it holds — including a handle listened to before this editor mounted.
+  final _VoidEventNotifier _onDidChangeHiddenAreas = _VoidEventNotifier();
+
+  @override
+  Listenable get onDidChangeHiddenAreas => _onDidChangeHiddenAreas;
+
+  @override
+  void setHiddenAreas(
+    List<Range> ranges, {
+    Object? source,
+    bool forceUpdate = false,
+  }) {
+    final bool changed = _viewModel.setHiddenAreas(
+      _hiddenLineSpans(ranges),
+      source: source,
+      forceUpdate: forceUpdate,
+    );
+    if (changed) _onHiddenAreasChanged();
+  }
+
+  @override
+  List<Range> getHiddenAreas() => _viewModel.getHiddenAreas();
+
+  /// `IRange` → the 1-based line spans `[startLineNumber,
+  /// endLineNumberExclusive)` [ViewModel.setHiddenAreas] takes, each line
+  /// clamped to `[1, lineCount]` like `TextModel.validateRange` clamps an
+  /// `IRange` (`textModel.ts:1110-1122`): an out-of-document corner lands on
+  /// the boundary line instead of hiding nothing. The port's `Range` factory
+  /// already swapped inverted corners, so start <= end survives the clamp.
+  List<({int startLineNumber, int endLineNumberExclusive})> _hiddenLineSpans(
+    List<Range> ranges,
+  ) {
+    final int lineCount = _viewModel.model.getLineCount();
+    return <({int startLineNumber, int endLineNumberExclusive})>[
+      for (final Range range in ranges)
+        (
+          startLineNumber: range.startLineNumber.clamp(1, lineCount),
+          endLineNumberExclusive:
+              range.endLineNumber.clamp(1, lineCount) + 1,
+        ),
+    ];
+  }
+
+  /// The upstream `HiddenAreasChangedEvent` side effects
+  /// (`viewModelImpl.ts:630-632` -> `codeEditorWidget.ts:1807-1808`): the
+  /// projection was already rebuilt by `ViewModel.setHiddenAreas`, so this
+  /// invalidates the sticky candidate model (`StickyLineCandidateProvider
+  /// .update()`), repaints, then fires both `onDidChangeHiddenAreas` emitters.
+  void _onHiddenAreasChanged() {
+    // A hidden-area change is a new candidate model.
+    _invalidateStickyModel();
+    _scheduleStickyModelRefresh(immediate: true);
+    setState(() {});
+    _onDidChangeHiddenAreas.fire();
+    widget.handle?._fireHiddenAreasChanged();
+  }
+
+  /// Thin alias of the public [setHiddenAreas] for the existing sticky tests:
+  /// the record spans are handed over verbatim (no `Range` round-trip, so no
+  /// document clamping here — callers pass in-document spans), and everything
+  /// else (sticky invalidation, repaint, `onDidChangeHiddenAreas`) is the
+  /// production path.
   @override
   void setHiddenAreasForTest(
     Iterable<({int startLineNumber, int endLineNumberExclusive})> areas,
   ) {
-    _viewModel.setHiddenAreas(areas);
-    // Upstream `editor.onDidChangeHiddenAreas` -> `StickyLineCandidateProvider
-    // .update()`: a hidden-area change is a new candidate model.
-    _invalidateStickyModel();
-    _scheduleStickyModelRefresh(immediate: true);
-    setState(() {});
+    final bool changed = _viewModel.setHiddenAreas(areas);
+    if (changed) _onHiddenAreasChanged();
   }
 
   /// Creates the internally owned controller with its own
@@ -2136,10 +2327,32 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// The submenu open inside the scrollbar context menu (`Vertical size`,
   /// `Slider` or `Side`), and the keyboard-selected item of that submenu.
-  /// Upstream renders the `SubmenuAction` as a nested menu; the port renders
-  /// the submenu inline below its trigger, with its own selected index.
+  ///
+  /// Upstream renders the `SubmenuAction` as a nested menu that pops up
+  /// beside its trigger (`SubmenuMenuActionViewItem`, `menu.ts:792-935`);
+  /// the port renders it as a side popup in the editor-viewport Stack,
+  /// placed by `calculateSubmenuMenuLayout` and opened/closed by the
+  /// 250ms hover / 750ms leave schedulers in `menu_submenu_layout.dart`.
   _ScrollbarContextSubmenu? _scrollbarContextSubmenu;
   int _scrollbarContextSubmenuIndex = 0;
+
+  /// The trigger row's box (editor-viewport coordinates) the side popup is
+  /// anchored to; null while no submenu is open. Measured through the
+  /// trigger row's `GlobalKey` when the submenu opens.
+  Rect? _scrollbarSubmenuAnchor;
+
+  /// Geometry keys for the side popup: the parent menu container (to turn
+  /// the trigger row's box into viewport coordinates) and one key per
+  /// submenu trigger row (`_ScrollbarContextSubmenu`).
+  final GlobalKey _scrollbarMenuGeometryKey = GlobalKey(
+    debugLabel: 'monaco-scrollbar-context-menu-geometry',
+  );
+  final Map<_ScrollbarContextSubmenu, GlobalKey> _submenuTriggerKeys =
+      <_ScrollbarContextSubmenu, GlobalKey>{};
+
+  /// Upstream `showScheduler`/`hideScheduler` for submenu triggers
+  /// (`menu.ts:812-827`): 250ms hover-to-open, 750ms leave-to-hide.
+  late final SubmenuHoverController _submenuHover;
 
   /// Anchor and keyboard-selected item of the `MenuId.StickyScrollContext`
   /// menu opened by a secondary press on the sticky scroll widget.
@@ -6065,6 +6278,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _attachDropSelectorListener();
+    _submenuHover = SubmenuHoverController(
+      onShow: _onSubmenuHoverShow,
+      onHide: _onSubmenuHoverHide,
+      openTrigger: () => _scrollbarContextSubmenu,
+    );
     _commandHistory = widget.commandHistory ?? CommandsHistory();
     if (widget.controller == null) {
       _ownedController = _createOwnedController(
@@ -7221,6 +7439,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _onDidChangeHiddenAreas.dispose();
     // Stop reacting to controller notifications before any teardown mutates
     // the document (snippet sessions and contribution cleanup remove tracked
     // decorations, which would otherwise call setState on a defunct element).
@@ -7232,6 +7451,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _onLanguageConfigurationChanged,
     );
     _controller.messageController.removeListener(_onMessageChanged);
+    _submenuHover.dispose();
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
     _hoverLoadingTimer?.cancel();
@@ -11148,11 +11368,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       contentPosition,
       fromMinimap: fromMinimap,
     );
+    _submenuHover.cancelAll();
     setState(() {
       _scrollbarContextMenuPosition = anchor;
       _scrollbarContextMenuIndex = 0;
       _scrollbarContextSubmenu = null;
       _scrollbarContextSubmenuIndex = 0;
+      _scrollbarSubmenuAnchor = null;
     });
   }
 
@@ -11207,12 +11429,124 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// submenu; mirrors the context view losing its menu (`onHide`).
   void _closeScrollbarContextMenu() {
     if (_scrollbarContextMenuPosition == null) return;
+    _submenuHover.cancelAll();
     setState(() {
       _scrollbarContextMenuPosition = null;
       _scrollbarContextMenuIndex = 0;
       _scrollbarContextSubmenu = null;
       _scrollbarContextSubmenuIndex = 0;
+      _scrollbarSubmenuAnchor = null;
     });
+  }
+
+  /// Opens [submenu] as a side popup anchored beside its trigger row,
+  /// mirroring `SubmenuMenuActionViewItem.createSubmenu(true)`
+  /// (`menu.ts:959-1020`): the first entry becomes the keyboard-selected
+  /// one, and the pending leave scheduler is cleared so no stale 750ms run
+  /// can close the popup that was just opened.
+  void _openScrollbarSubmenu(_ScrollbarContextSubmenu submenu) {
+    final Rect anchor = _submenuTriggerRect(submenu);
+    _submenuHover.cancelHide();
+    setState(() {
+      _scrollbarContextSubmenu = submenu;
+      _scrollbarContextSubmenuIndex = 0;
+      _scrollbarSubmenuAnchor = anchor;
+    });
+  }
+
+  /// Closes only the side popup while keeping the parent menu open —
+  /// upstream's `cleanupExistingSubmenu(true)` (`menu.ts:915-930`) — and
+  /// clears both pointer schedulers so a pending run cannot reopen it.
+  void _closeScrollbarSubmenu() {
+    if (_scrollbarContextSubmenu == null) return;
+    _submenuHover.cancelAll();
+    setState(() {
+      _scrollbarContextSubmenu = null;
+      _scrollbarContextSubmenuIndex = 0;
+      _scrollbarSubmenuAnchor = null;
+    });
+  }
+
+  /// The 250ms hover scheduler's run (`menu.ts:812-818`): open the hovered
+  /// trigger's submenu, or swap to it the way upstream's
+  /// `cleanupExistingSubmenu(false); createSubmenu(false)` does
+  /// (`menu.ts:814-816`).
+  void _onSubmenuHoverShow(Object trigger) {
+    if (trigger is! _ScrollbarContextSubmenu) return;
+    if (_scrollbarContextMenuPosition == null) return;
+    if (_scrollbarContextSubmenu == trigger) return;
+    final items = _scrollbarContextMenuItems();
+    final int index = items.indexWhere((item) => item.submenu == trigger);
+    // A disabled trigger is an inert plain item upstream (`createEnumAction`
+    // disabled branch, `contextmenu.ts:291-309`), so it never expands on
+    // hover either.
+    if (index < 0 || !items[index].enabled) return;
+    _openScrollbarSubmenu(trigger);
+  }
+
+  /// The 750ms leave scheduler's run (`menu.ts:819-827`): close [trigger]'s
+  /// submenu only while it is still the active one
+  /// (`parentData.submenu === this.mysubmenu`).
+  void _onSubmenuHoverHide(Object trigger) {
+    if (trigger is! _ScrollbarContextSubmenu) return;
+    if (_scrollbarContextSubmenu != trigger) return;
+    _closeScrollbarSubmenu();
+  }
+
+  /// The trigger row's box in editor-viewport coordinates, measured through
+  /// the row's `GlobalKey` relative to the menu container plus the menu's
+  /// own `Positioned` offset. Measured when the popup opens (a click, a key
+  /// or the 250ms timer), i.e. after both boxes are laid out.
+  Rect _submenuTriggerRect(_ScrollbarContextSubmenu submenu) {
+    final RenderObject? row = _submenuTriggerKeys[submenu]
+        ?.currentContext
+        ?.findRenderObject();
+    final RenderObject? menu = _scrollbarMenuGeometryKey.currentContext
+        ?.findRenderObject();
+    if (row is RenderBox &&
+        menu is RenderBox &&
+        row.attached &&
+        menu.attached) {
+      final Offset topLeft = row.localToGlobal(Offset.zero, ancestor: menu);
+      final ({double left, double top}) menuOffset = _scrollbarMenuOffset();
+      return Offset(
+        menuOffset.left + topLeft.dx,
+        menuOffset.top + topLeft.dy,
+      ) & row.size;
+    }
+    // Fallback from the fixed row table (28px rows plus the 1px separator
+    // after row 0). Unreachable while the menu is open: every open path runs
+    // after a layout frame, by which point both keys are mounted.
+    final int index = _scrollbarContextMenuItems().indexWhere(
+      (item) => item.submenu == submenu,
+    );
+    final ({double left, double top}) menuOffset = _scrollbarMenuOffset();
+    double top = 1; // the menu container's 1px border
+    for (int i = 0; i < index && i >= 0; i++) {
+      top += i == 1 ? 1.0 : 28.0;
+    }
+    return Rect.fromLTWH(menuOffset.left + 1, menuOffset.top + top, 194, 28);
+  }
+
+  /// The parent menu's `Positioned` offset inside the editor viewport — the
+  /// same clamp `_positionedScrollbarContextMenu` applies — so the measured
+  /// trigger box can be converted from menu-relative to viewport
+  /// coordinates.
+  ({double left, double top}) _scrollbarMenuOffset() {
+    final Offset? position = _scrollbarContextMenuPosition;
+    if (position == null) return (left: 0, top: 0);
+    final double viewportWidth = _scroll.viewportWidth;
+    final double viewportHeight = _scroll.viewportHeight;
+    // The 28px rows plus the 1px separator row; the submenu popup no longer
+    // grows the parent menu (it renders beside it).
+    final double naturalHeight =
+        _scrollbarContextMenuItems().length * 28.0 + 1.0;
+    final double menuHeight =
+        math.min(naturalHeight, math.max(56, viewportHeight - 10)) + 2;
+    return (
+      left: position.dx.clamp(0, math.max(0, viewportWidth - 196)),
+      top: position.dy.clamp(0, math.max(0, viewportHeight - menuHeight)),
+    );
   }
 
   /// `MouseTarget.createScrollbar`'s position (`mouseTarget.ts`): the model line
@@ -11706,7 +12040,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// Runs a top-level scrollbar context menu entry, mirroring
   /// `MenuItemAction.run` -> run the action and close the menu. A submenu
-  /// trigger opens/closes its inline submenu instead; a disabled entry (the
+  /// trigger opens/closes its side-popup submenu instead; a disabled entry (the
   /// inert enum "action" upstream when the minimap is off) does nothing.
   void _runScrollbarContextMenuItem(int index) {
     final List<
@@ -11723,15 +12057,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final item = items[index];
     if (!item.enabled) return;
     if (item.submenu != null) {
-      setState(() {
-        if (_scrollbarContextSubmenu == item.submenu) {
-          _scrollbarContextSubmenu = null;
-          _scrollbarContextSubmenuIndex = 0;
-        } else {
-          _scrollbarContextSubmenu = item.submenu;
-          _scrollbarContextSubmenuIndex = 0;
-        }
-      });
+      // Upstream `onClick` opens the submenu immediately with its first
+      // entry selected (`menu.ts:907-913` `createSubmenu(true)`); the port
+      // additionally closes it again on a second click (pre-existing port
+      // behaviour, kept so the trigger doubles as a toggle).
+      if (_scrollbarContextSubmenu == item.submenu) {
+        _closeScrollbarSubmenu();
+      } else {
+        _openScrollbarSubmenu(item.submenu!);
+      }
       return;
     }
     item.onTap?.call();
@@ -11755,10 +12089,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     items = _scrollbarContextMenuItems();
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (_scrollbarContextSubmenu != null) {
-        setState(() {
-          _scrollbarContextSubmenu = null;
-          _scrollbarContextSubmenuIndex = 0;
-        });
+        _closeScrollbarSubmenu();
       } else {
         _closeScrollbarContextMenu();
       }
@@ -11766,10 +12097,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
         _scrollbarContextSubmenu != null) {
-      setState(() {
-        _scrollbarContextSubmenu = null;
-        _scrollbarContextSubmenuIndex = 0;
-      });
+      // Upstream `menu.ts:991-1002`: LeftArrow on the submenu container
+      // refocuses the parent menu and closes the submenu (`:994`,
+      // `cleanupExistingSubmenu(true)`).
+      _closeScrollbarSubmenu();
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
@@ -11806,10 +12137,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           _scrollbarContextMenuIndex < items.length &&
           items[_scrollbarContextMenuIndex].enabled &&
           items[_scrollbarContextMenuIndex].submenu != null) {
-        setState(() {
-          _scrollbarContextSubmenu = items[_scrollbarContextMenuIndex].submenu;
-          _scrollbarContextSubmenuIndex = 0;
-        });
+        // Upstream `menu.ts:845-852`: RightArrow/Enter on the trigger item
+        // runs `createSubmenu(true)` — open immediately, first entry
+        // selected.
+        _openScrollbarSubmenu(items[_scrollbarContextMenuIndex].submenu!);
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -11869,9 +12200,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       'focusBorder',
       fallback: const Color(0xFF007ACC),
     );
-    final bool submenuOpen =
-        item.submenu != null && _scrollbarContextSubmenu == item.submenu;
-    return Semantics(
+    final Widget row = Semantics(
       button: true,
       excludeSemantics: true,
       enabled: item.enabled,
@@ -11920,20 +12249,52 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 ),
               ),
               if (item.submenu != null)
-                Text(
-                  submenuOpen ? '▾' : '▸',
+                // `menu.ts:835-840`: the trigger item gets the
+                // `monaco-submenu-item` class and a `submenu-indicator` span
+                // rendered with `Codicon.menuSubmenu`; the CSS sizes that
+                // codicon to 16px and drops it to 0.4 opacity on a disabled
+                // item (`menu.ts:1325-1339`), and `applyStyle`
+                // (`menu.ts:1055-1067`) paints it with the selection
+                // foreground while the item is the selected one. The glyph
+                // is constant upstream — the expanded state goes to
+                // `aria-expanded` — so the port no longer flips ▸/▾.
+                CodiconIcon(
+                  Codicon.menuSubmenu,
                   key: ValueKey<String>(
                     'monaco-scrollbar-context-menu-submenu-indicator-$index',
                   ),
-                  style: TextStyle(
-                    color: fg.withValues(alpha: item.enabled ? 0.55 : 0.2),
-                    fontSize: 11,
-                  ),
+                  size: 16,
+                  color: active
+                      ? _menuSelectedForeground
+                      : fg.withValues(alpha: item.enabled ? 0.7 : 0.4),
                 ),
             ],
           ),
         ),
       ),
+    );
+
+    if (item.submenu == null) return row;
+    // Upstream attaches the show/hide schedulers to the submenu item element
+    // (`menu.ts:862-883`); the port's rows never take DOM focus, so the
+    // `SubmenuHoverController` maps `MOUSE_MOVE`/`MOUSE_LEAVE` onto
+    // `MouseRegion.onHover`/`onExit` (a plain enter only marks the pointer,
+    // mirroring the `movementX/Y === 0` early-out at `menu.ts:863-866`).
+    // Disabled triggers are inert plain items upstream
+    // (`contextmenu.ts:291-309`), so they get no listeners at all.
+    return MouseRegion(
+      key: _submenuTriggerKeys.putIfAbsent(
+        item.submenu!,
+        () => GlobalKey(debugLabel: 'monaco-scrollbar-submenu-trigger'),
+      ),
+      onEnter: item.enabled
+          ? (_) => _submenuHover.triggerEntered(item.submenu!)
+          : null,
+      onHover: item.enabled
+          ? (_) => _submenuHover.triggerMoved(item.submenu!)
+          : null,
+      onExit: item.enabled ? (_) => _submenuHover.triggerLeft() : null,
+      child: row,
     );
   }
 
@@ -11948,21 +12309,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       })
     >
     items = _scrollbarContextMenuItems();
-    final _ScrollbarContextSubmenu? submenu = _scrollbarContextSubmenu;
-    final List<
-      ({String label, bool enabled, bool? checked, VoidCallback onTap})
-    >
-    entries = submenu == null
-        ? const <
-            ({String label, bool enabled, bool? checked, VoidCallback onTap})
-          >[]
-        : _scrollbarContextSubmenuEntries(submenu);
     final double menuMaxHeight = math.max(56, _scroll.viewportHeight - 10);
-    final Color focusColor = _theme.color(
-      'focusBorder',
-      fallback: const Color(0xFF007ACC),
-    );
-    final Color fg = _theme.colors.foreground;
     return Material(
       color: _menuBackground,
       elevation: 4,
@@ -11981,96 +12328,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               children: <Widget>[
                 for (int i = 0; i < items.length; i++)
                   _scrollbarContextMenuItemWidget(items[i], i),
-                // Upstream `SubmenuAction` opens a nested `Menu` beside the
-                // trigger; the port renders the submenu inline below the
-                // trigger once it is open.
-                if (submenu != null)
-                  Container(
-                    key: const ValueKey<String>(
-                      'monaco-scrollbar-context-submenu',
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: _menuBorder)),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        for (int i = 0; i < entries.length; i++)
-                          Builder(
-                            builder: (BuildContext context) {
-                              final bool active =
-                                  i == _scrollbarContextSubmenuIndex;
-                              return Semantics(
-                                button: true,
-                                excludeSemantics: true,
-                                enabled: entries[i].enabled,
-                                checked: entries[i].checked ?? false,
-                                label: entries[i].label,
-                                child: InkWell(
-                                  key: ValueKey<String>(
-                                    'monaco-scrollbar-context-submenu-item-$i',
-                                  ),
-                                  canRequestFocus: entries[i].enabled,
-                                  focusColor: focusColor.withValues(
-                                    alpha: 0.25,
-                                  ),
-                                  hoverColor: fg.withValues(alpha: 0.08),
-                                  onTap: entries[i].enabled
-                                      ? () {
-                                          entries[i].onTap();
-                                          _closeScrollbarContextMenu();
-                                        }
-                                      : null,
-                                  child: Container(
-                                    height: 28,
-                                    color: active
-                                        ? _menuSelectedBackground
-                                        : null,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
-                                    child: Row(
-                                      children: <Widget>[
-                                        SizedBox(
-                                          width: 16,
-                                          child: entries[i].checked == true
-                                              ? Text(
-                                                  '✓',
-                                                  key: ValueKey<String>(
-                                                    'monaco-scrollbar-context-submenu-check-$i',
-                                                  ),
-                                                  style: TextStyle(
-                                                    color: active
-                                                        ? _menuSelectedForeground
-                                                        : fg.withValues(
-                                                            alpha: 0.88,
-                                                          ),
-                                                    fontSize: 12,
-                                                  ),
-                                                )
-                                              : null,
-                                        ),
-                                        Expanded(
-                                          child: Text(
-                                            entries[i].label,
-                                            style: TextStyle(
-                                              color: active
-                                                  ? _menuSelectedForeground
-                                                  : fg.withValues(alpha: 0.88),
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                      ],
-                    ),
-                  ),
               ],
             ),
           ),
@@ -12080,31 +12337,199 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   Widget _positionedScrollbarContextMenu() {
-    final Offset? position = _scrollbarContextMenuPosition;
-    if (position == null) return const SizedBox.shrink();
-    final int itemCount = _scrollbarContextMenuItems().length;
-    final int submenuCount = _scrollbarContextSubmenu == null
-        ? 0
-        : _scrollbarContextSubmenuEntries(_scrollbarContextSubmenu!).length;
-    // The 28px rows plus the 1px separator row, the submenu block's top
-    // border (1px) and its rows when open.
-    final double naturalHeight =
-        itemCount * 28.0 +
-        1.0 +
-        (submenuCount > 0 ? 1.0 + submenuCount * 28.0 : 0.0);
+    if (_scrollbarContextMenuPosition == null) {
+      return const SizedBox.shrink();
+    }
+    final ({double left, double top}) offset = _scrollbarMenuOffset();
+    return Positioned(
+      left: offset.left,
+      top: offset.top,
+      child: KeyedSubtree(
+        key: _scrollbarMenuGeometryKey,
+        child: NotificationListener<ScrollNotification>(
+          // Upstream `menu.ts:884-895`: scrolling the *parent* menu focuses
+          // it and closes the open submenu (`scrollTopChanged ||
+          // scrollLeftChanged`); the port has no per-row focus, so it just
+          // closes the popup and keeps the menu. The popup is a Stack
+          // sibling, so only the parent menu's own scroll view can reach
+          // this listener (depth 0).
+          onNotification: _onScrollbarContextMenuScroll,
+          child: _buildScrollbarContextMenu(),
+        ),
+      ),
+    );
+  }
+
+  /// Closes the side popup when the parent menu scrolls, mirroring
+  /// `SubmenuMenuActionViewItem`'s `parentData.parent.onScroll` handler
+  /// (`menu.ts:884-895`).
+  bool _onScrollbarContextMenuScroll(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    if (notification is! ScrollUpdateNotification) return false;
+    if (_scrollbarContextSubmenu == null) return false;
+    _closeScrollbarSubmenu();
+    return false;
+  }
+
+  /// The `SubmenuAction` popup beside its trigger row — upstream
+  /// `SubmenuMenuActionViewItem.createSubmenu` (`menu.ts:959-1020`) renders
+  /// it in a fixed-position container appended to the trigger element; the
+  /// port renders it as a sibling `Positioned` in the same Stack so it
+  /// paints above the parent menu. Placement comes from
+  /// `calculateSubmenuMenuLayout` (`menu.ts:932-957`): expand Right + Below
+  /// from the trigger's box, flipping Left/Above when a viewport edge would
+  /// be crossed.
+  Widget _positionedScrollbarContextSubmenu() {
+    final _ScrollbarContextSubmenu? submenu = _scrollbarContextSubmenu;
+    final Rect? anchor = _scrollbarSubmenuAnchor;
+    if (submenu == null || anchor == null) {
+      return const SizedBox.shrink();
+    }
+    final List<
+      ({String label, bool enabled, bool? checked, VoidCallback onTap})
+    >
+    entries = _scrollbarContextSubmenuEntries(submenu);
     final double viewportWidth = _scroll.viewportWidth;
     final double viewportHeight = _scroll.viewportHeight;
-    final double menuHeight =
-        math.min(naturalHeight, math.max(56, viewportHeight - 10)) + 2;
-    final double left = position.dx.clamp(0, math.max(0, viewportWidth - 196));
-    final double top = position.dy.clamp(
-      0,
-      math.max(0, viewportHeight - menuHeight),
+    // Same width as the parent menu; the 28px rows plus the 1px borders,
+    // clamped to the viewport exactly like the parent menu's `maxHeight`.
+    final double naturalHeight = entries.length * 28.0 + 2.0;
+    final double popupHeight = math.min(
+      naturalHeight,
+      math.max(56, viewportHeight - 10),
+    );
+    final Rect popupRect = submenuPopupRect(
+      viewportWidth: viewportWidth,
+      viewportHeight: viewportHeight,
+      submenu: Size(196, popupHeight),
+      entry: anchor,
     );
     return Positioned(
-      left: left,
-      top: top,
-      child: _buildScrollbarContextMenu(),
+      left: popupRect.left,
+      top: popupRect.top,
+      width: popupRect.width,
+      child: _buildScrollbarContextSubmenu(entries, popupHeight),
+    );
+  }
+
+  /// The side-popup panel: the same Material/border/28px-row styling as the
+  /// parent menu. Its `MouseRegion` stands in for the DOM subtree the
+  /// upstream hide scheduler checks (`menu.ts:976` + `:820-822`): entering
+  /// the popup cancels the pending 750ms hide, leaving it (without
+  /// returning to a trigger) re-schedules it.
+  Widget _buildScrollbarContextSubmenu(
+    List<({String label, bool enabled, bool? checked, VoidCallback onTap})>
+    entries,
+    double maxHeight,
+  ) {
+    final Color fg = _theme.colors.foreground;
+    final Color focusColor = _theme.color(
+      'focusBorder',
+      fallback: const Color(0xFF007ACC),
+    );
+    return MouseRegion(
+      onEnter: (_) => _submenuHover.submenuEntered(),
+      onExit: (_) => _submenuHover.submenuLeft(),
+      child: Material(
+        color: _menuBackground,
+        elevation: 4,
+        child: Container(
+          key: const ValueKey<String>('monaco-scrollbar-context-submenu'),
+          width: 196,
+          decoration: BoxDecoration(
+            border: Border.all(color: _menuBorder),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (int i = 0; i < entries.length; i++)
+                    _scrollbarContextSubmenuEntryWidget(
+                      entries,
+                      i,
+                      focusColor,
+                      fg,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// One row of a `SubmenuAction` popup. Keys, height, check column and
+  /// selection colors match the parent menu's rows; the selected row is the
+  /// port's `monaco-submenu-item` equivalent (`menu.ts:835` +
+  /// `applyStyle`, `menu.ts:1055-1067`), and an enabled row runs its entry
+  /// and closes the whole menu like `MenuItemAction.run`.
+  Widget _scrollbarContextSubmenuEntryWidget(
+    List<({String label, bool enabled, bool? checked, VoidCallback onTap})>
+    entries,
+    int index,
+    Color focusColor,
+    Color fg,
+  ) {
+    final bool active = index == _scrollbarContextSubmenuIndex;
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      enabled: entries[index].enabled,
+      checked: entries[index].checked ?? false,
+      label: entries[index].label,
+      child: InkWell(
+        key: ValueKey<String>('monaco-scrollbar-context-submenu-item-$index'),
+        canRequestFocus: entries[index].enabled,
+        focusColor: focusColor.withValues(alpha: 0.25),
+        hoverColor: fg.withValues(alpha: 0.08),
+        onTap: entries[index].enabled
+            ? () {
+                entries[index].onTap();
+                _closeScrollbarContextMenu();
+              }
+            : null,
+        child: Container(
+          height: 28,
+          color: active ? _menuSelectedBackground : null,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 16,
+                child: entries[index].checked == true
+                    ? Text(
+                        '✓',
+                        key: ValueKey<String>(
+                          'monaco-scrollbar-context-submenu-check-$index',
+                        ),
+                        style: TextStyle(
+                          color: active
+                              ? _menuSelectedForeground
+                              : fg.withValues(alpha: 0.88),
+                          fontSize: 12,
+                        ),
+                      )
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  entries[index].label,
+                  style: TextStyle(
+                    color: active
+                        ? _menuSelectedForeground
+                        : fg.withValues(alpha: 0.88),
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -21942,12 +22367,39 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case InlayHintPartActivation.none:
         return false;
       case InlayHintPartActivation.goToDefinition:
-        // `goToDefinitionWithLocation`: `openToSide =
-        // event.hasSideBySideModifier` (`inlayHintsLocations.ts:104`).
-        _acceptLocation(
-          action.location!,
-          openToSide: _linkSideBySideModifierPressed,
+        // `goToDefinitionWithLocation` (`inlayHintsLocations.ts:104-110`):
+        // `openToSide = event.hasSideBySideModifier`, `isInPeek =
+        // PeekContext.inPeekEditor` (the host-provided [SemiCodeEditor.isInPeek]),
+        // `canPeek = !openToSide && definitionLinkOpensInPeek && !isInPeek`.
+        final Object? peekOption = _options.optionValue(
+          'definitionLinkOpensInPeek',
         );
+        final InlayHintDefinitionRequest? request = inlayHintDefinitionRequest(
+          part: part,
+          hasSideBySideModifier: _linkSideBySideModifierPressed,
+          definitionLinkOpensInPeek: peekOption == true,
+          isInPeek: widget.isInPeek,
+        );
+        if (request == null) return false;
+        if (request.openInPeek) {
+          // `SymbolNavigationAction._onResult` with `openInPeek` set
+          // (`goToCommands.ts:180-181`): open the peek and leave the caret
+          // alone instead of `_openReference`-jumping. The port's definition
+          // peek is the location picker (`MonacoViewCommands.peekDefinition`'s
+          // surface). Upstream re-resolves the definitions at the location's
+          // start (`DefinitionAction._getLocationModel`,
+          // `goToCommands.ts:255-257`) with `muteMessage: true`; the port
+          // shows the part's own location directly — equivalent for the
+          // single-definition case and correct for foreign URIs the port
+          // cannot resolve to a model.
+          _openLocationPicker(
+            <MonacoLocation>[request.location],
+            title: '定义',
+            emptyMessage: '未找到定义',
+          );
+        } else {
+          _acceptLocation(request.location, openToSide: request.openToSide);
+        }
         return true;
       case InlayHintPartActivation.executeCommand:
         _executeInlayHintCommand(action.command!);
@@ -34607,6 +35059,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                               ),
                             ),
                           _positionedScrollbarContextMenu(),
+                          // The `SubmenuAction` side popup: a later Stack
+                          // child, so it paints above the parent menu.
+                          _positionedScrollbarContextSubmenu(),
                         ],
                       ),
                     );

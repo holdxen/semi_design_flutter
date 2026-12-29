@@ -9,6 +9,7 @@ export 'src/monaco/commands/keybinding.dart';
 export 'src/monaco/commands/default_keybindings.dart';
 export 'src/monaco/commands/command_catalog.dart';
 export 'src/monaco/commands/keybinding_label.dart';
+export 'src/monaco/commands/structural_diff_command.dart';
 export 'src/monaco/controller/clipboard.dart';
 export 'src/monaco/controller/editor_options.dart';
 export 'src/monaco/controller/options_registry.dart';
@@ -60,3 +61,9 @@ export 'src/monaco/textbuffer/folding_model.dart';
 export 'src/monaco/textbuffer/position.dart';
 export 'src/monaco/textbuffer/range.dart';
 export 'src/monaco/textbuffer/selection.dart';
+// The language runtime (the port's `ILanguageFeaturesService` /
+// `IModelService` owner) — `MonacoLanguageRuntime`, `MonacoLanguageServiceSet`,
+// `runtime.services.structuralDiff` — exported from the root barrel since
+// wave174; hosts previously had to deep-import
+// `package:semi_design_flutter/src/monaco/runtime/runtime.dart`.
+export 'src/monaco/runtime/runtime.dart';

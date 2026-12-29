@@ -175,6 +175,21 @@ abstract final class MonacoSmartSelectCommands {
       '_executeSelectionRangeProvider';
 }
 
+/// Command ids from `contrib/structuralDiff/common/structuralDiff.contribution.ts`.
+abstract final class MonacoStructuralDiffCommands {
+  /// `CommandsRegistry.registerCommand('_executeStructuralDiffProvider', ...)`
+  /// (`structuralDiff.contribution.ts:17-40`): the extension-facing bridge for
+  /// `vscode.executeStructuralDiffProvider` (`extHostApiCommands.ts:387-391`).
+  /// It takes the original/modified resource URIs and resolves to the
+  /// `StructuralDiffResult` (or `undefined` when no provider supplies one).
+  ///
+  /// Like upstream it is an internal command: it has no palette entry (a
+  /// palette row cannot supply the two URI arguments) and no default
+  /// keybinding (upstream registers none for it).
+  static const String executeStructuralDiffProvider =
+      '_executeStructuralDiffProvider';
+}
+
 /// Command ids for the view-level actions registered by a mounted
 /// `SemiCodeEditor` (fold/unfold, navigation pickers, context menu, rename,
 /// goto line, hover, suggest, sticky scroll).
@@ -1012,6 +1027,9 @@ const String _appearance = '外观';
 const String _developer = '开发';
 const String _fold = '折叠';
 const String _find = '查找';
+/// Structural diff (`vscode.executeStructuralDiffProvider`): upstream has no
+/// palette entry for the internal command, so the category is metadata only.
+const String _diff = '差异';
 
 /// Commands that mutate the document require `!editorReadonly`. Read-only safe
 /// commands (movement, selection, copy, cursor undo, ...) leave `when` null.
@@ -1606,6 +1624,18 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       // `smartSelect.ts` internal `CommandsRegistry` command: it needs the
       // positions to query, so a palette row cannot run it; upstream registers
       // no menu item for it either.
+      showInQuickAccess: false,
+    ),
+    _d(
+      MonacoStructuralDiffCommands.executeStructuralDiffProvider,
+      '执行结构化差异提供程序',
+      _diff,
+      aliases: <String>['Execute Structural Diff Provider'],
+      // `structuralDiff.contribution.ts:17-40` internal `CommandsRegistry`
+      // command behind `vscode.executeStructuralDiffProvider`
+      // (`extHostApiCommands.ts:387`): a palette row cannot supply the
+      // original/modified URIs, and upstream registers no menu item or
+      // keybinding for it either.
       showInQuickAccess: false,
     ),
 

@@ -137,22 +137,53 @@ class ViewModel {
   /// The collapsed folds, keyed by their start line.
   final Map<int, FoldingRegion> _collapsed = <int, FoldingRegion>{};
 
-  /// Arbitrary hidden model lines (`ViewModel.setHiddenAreas` upstream).
+  /// Arbitrary hidden model lines, keyed by their `source`
+  /// (`HiddenAreasModel.hiddenAreas`, `viewModelImpl.ts:1395`).
   ///
   /// Unlike a collapsed fold this has **no visible head row**: the caller hides
   /// the whole range. The diff editor uses it for unchanged regions
   /// (`hideUnchangedRegionsFeature.ts` calls `setHiddenAreas` on both inner
   /// editors), where the first line of the range is hidden as well.
+  ///
+  /// One entry per caller: a `setHiddenAreas` call replaces only its own
+  /// source's lines and leaves every other source untouched, exactly like
+  /// upstream's `Map<unknown, Range[]>`. A caller that passes no `source`
+  /// shares the `null` entry (upstream's `undefined` key).
+  final Map<Object?, Set<int>> _hiddenAreaSources = <Object?, Set<int>>{};
+
+  /// The union of every entry of [_hiddenAreaSources] — what the projection
+  /// actually hides. Cached so [hiddenAreas] and `_rebuild` stay cheap and so
+  /// "did the merged set change?" is a single comparison
+  /// (`viewModelImpl.ts:601` compares the merged ranges by identity).
   Set<int> _hiddenAreaLines = const <int>{};
 
   /// Sets arbitrary hidden model line ranges and rebuilds when they changed.
   ///
-  /// 1:1: `ViewModel.setHiddenAreas(areas)`. `areas` are 1-based model ranges
+  /// 1:1: `ViewModel.setHiddenAreas(areas, source, forceUpdate)`
+  /// (`viewModelImpl.ts:599-633`). `areas` are 1-based model ranges
   /// `[startLineNumber, endLineNumberExclusive)`; every line inside them is
-  /// projected away (no view line, `modelToViewLine` = -1).
-  void setHiddenAreas(
-    Iterable<({int startLineNumber, int endLineNumberExclusive})> areas,
-  ) {
+  /// projected away — it gets no view line of its own
+  /// (`_modelToViewFirst[line] == -1`), and [modelToViewLine] maps it to the
+  /// nearest visible line above, the same way a collapsed fold's body lines
+  /// behave.
+  ///
+  /// [source] keys this caller's contribution (upstream's per-source
+  /// `hiddenAreasModel`), so a second caller can replace its own ranges
+  /// without disturbing the first one's.
+  ///
+  /// [forceUpdate] rebuilds even when nothing changed, for the upstream case
+  /// documented at `viewModelImpl.ts:595-598` ("the model might have changed,
+  /// which resets the hidden areas, but not the last cached value").
+  ///
+  /// Returns whether the line mapping changed — the boolean upstream gets from
+  /// `viewModelLines.setHiddenAreas`, which gates `HiddenAreasChangedEvent`
+  /// (`viewModelImpl.ts:630-632`): `false` means the visible projection is
+  /// exactly what it was, even when [forceUpdate] forced a rebuild.
+  bool setHiddenAreas(
+    Iterable<({int startLineNumber, int endLineNumberExclusive})> areas, {
+    Object? source,
+    bool forceUpdate = false,
+  }) {
     final Set<int> next = <int>{};
     for (final ({int startLineNumber, int endLineNumberExclusive}) area
         in areas) {
@@ -164,14 +195,59 @@ class ViewModel {
         next.add(line);
       }
     }
-    if (_sameHiddenLines(_hiddenAreaLines, next)) return;
-    _hiddenAreaLines = next;
+    final Set<int>? existing = _hiddenAreaSources[source];
+    if (existing != null && _sameHiddenLines(existing, next)) {
+      // This source's ranges are byte-identical to what it already had, so the
+      // merged set cannot have moved either (`HiddenAreasModel.setHiddenAreas`
+      // returns before setting `shouldRebuild`, and `getMergedRanges` then
+      // hands back the same array). Only `forceUpdate` still rebuilds.
+      if (!forceUpdate) return false;
+      _dirty = true;
+      _rebuild();
+      return false;
+    }
+    _hiddenAreaSources[source] = next;
+    final Set<int> merged = <int>{
+      for (final Set<int> lines in _hiddenAreaSources.values) ...lines,
+    };
+    final bool changed = !_sameHiddenLines(_hiddenAreaLines, merged);
+    if (!changed && !forceUpdate) return false;
+    _hiddenAreaLines = merged;
     _dirty = true;
     _rebuild();
+    return changed;
   }
 
-  /// The explicitly hidden model lines (see [setHiddenAreas]).
+  /// The explicitly hidden model lines (see [setHiddenAreas]) — the merged
+  /// union of every source.
   Set<int> get hiddenAreas => _hiddenAreaLines;
+
+  /// 1:1: `ViewModel.getHiddenAreas()` (`viewModelImpl.ts:654-656` ->
+  /// `viewModelLines.ts:172`): the merged explicit hidden areas as ranges.
+  ///
+  /// Upstream stores `normalizeLineRanges`' output (`viewModelLines.ts:1035-
+  /// 1060`), which sorts the ranges, merges overlapping/adjacent runs and
+  /// rewrites every run to `Range(start, 1, end, 1)` — so the columns are
+  /// always `1..1` whatever the caller passed to [setHiddenAreas], and folded
+  /// lines are *not* included (folding is not a hidden-area decoration).
+  List<Range> getHiddenAreas() {
+    if (_hiddenAreaLines.isEmpty) return const <Range>[];
+    final List<int> lines = _hiddenAreaLines.toList()..sort();
+    final List<Range> out = <Range>[];
+    int start = lines.first;
+    int end = lines.first;
+    for (final int line in lines.skip(1)) {
+      if (line == end + 1) {
+        end = line;
+        continue;
+      }
+      out.add(Range(start, 1, end, 1));
+      start = line;
+      end = line;
+    }
+    out.add(Range(start, 1, end, 1));
+    return out;
+  }
 
   static bool _sameHiddenLines(Set<int> a, Set<int> b) {
     if (a.length != b.length) return false;

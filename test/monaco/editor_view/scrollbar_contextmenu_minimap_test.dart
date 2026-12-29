@@ -333,8 +333,8 @@ void main() {
     await _rightClickNearTop(tester, find.byKey(_verticalBarKey));
     expect(find.byKey(_submenuKey), findsNothing);
 
-    // The trigger is a submenu entry; tapping it opens the inline submenu
-    // instead of closing the menu.
+    // The trigger is a submenu entry; tapping it opens the side-popup
+    // submenu instead of closing the menu.
     await tester.tap(_menuItem(3));
     await tester.pump();
     expect(find.byKey(_scrollbarMenuKey), findsOneWidget);
@@ -648,7 +648,7 @@ void main() {
       expect(_menuItem(0), findsOneWidget);
       expect(tester.widget<InkWell>(_menuItem(2)).onTap, isNull);
       expect(tester.widget<InkWell>(_menuItem(3)).onTap, isNull);
-      // Tapping the disabled submenu trigger does not open the inline
+      // Tapping the disabled submenu trigger does not open the side-popup
       // submenu; the menu is still open because the entry is inert.
       await tester.tap(_menuItem(4), warnIfMissed: false);
       await tester.pump();
