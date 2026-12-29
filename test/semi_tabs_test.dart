@@ -1858,6 +1858,55 @@ void main() {
       expect(find.text('pane3'), findsOneWidget);
     });
 
+    testWidgets('more keeps visible tabs and aligns 更多 across types/positions', (
+      tester,
+    ) async {
+      for (final type in SemiTabsType.values) {
+        for (final position in SemiTabsPosition.values) {
+          await pumpHost(
+            tester,
+            SemiTabs(
+              tabList: const [
+                SemiTabData(itemKey: '1', tab: 'Tab 1', content: Text('pane1')),
+                SemiTabData(itemKey: '2', tab: 'Tab 2', content: Text('pane2')),
+                SemiTabData(itemKey: '3', tab: 'Tab 3', content: Text('pane3')),
+              ],
+              type: type,
+              tabPosition: position,
+              more: 1,
+              tabPaneMotion: false,
+            ),
+          );
+          expect(
+            find.text('Tab 1'),
+            findsOneWidget,
+            reason: 'type=$type position=$position 第一个可见页签不应被丢弃',
+          );
+          expect(
+            find.text('Tab 2'),
+            findsOneWidget,
+            reason: 'type=$type position=$position 第二个可见页签不应被丢弃',
+          );
+          expect(find.text('更多'), findsOneWidget);
+          if (position == SemiTabsPosition.top) {
+            final tab = tester.getCenter(find.text('Tab 1'));
+            final more = tester.getCenter(find.text('更多'));
+            expect(
+              (tab.dy - more.dy).abs(),
+              lessThan(1.5),
+              reason: 'type=$type top 形态「更多」文字应与页签文字对齐',
+            );
+          } else {
+            expect(
+              tester.getTopLeft(find.text('更多')).dy,
+              greaterThan(tester.getBottomLeft(find.text('Tab 2')).dy),
+              reason: 'type=$type left 形态「更多」应排在页签列表下方',
+            );
+          }
+        }
+      }
+    });
+
     // 移植端修正（同 SemiTabStrip）：触发器随 size 取页签同口径字号/内边距。
     for (final size in SemiTabsSize.values) {
       testWidgets('more trigger text matches $size tab font size', (

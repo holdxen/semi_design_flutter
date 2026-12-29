@@ -720,37 +720,43 @@ class _SemiTabBarState extends State<SemiTabBar> {
     int? visibleCount,
     bool? showMore,
   }) {
-    final items = <Widget>[];
-    final count = (visibleCount ?? this.items.visibleCount).clamp(
+    final built = <Widget>[];
+    final count = (visibleCount ?? items.visibleCount).clamp(
       0,
-      this.items.tabList.length,
+      items.tabList.length,
     );
-    final showMoreTrigger = showMore ?? this.items.showsMore;
+    final showMoreTrigger = showMore ?? items.showsMore;
     for (var i = 0; i < count; i++) {
       // `more` 时触发器是同级元素：最后一个可见页签仍保留右侧间距（上游
       // `:not(:last-of-type)` 只算 `.semi-tabs-tab` 兄弟节点）。
       final last = i == count - 1 && !showMoreTrigger;
-      items.add(
+      built.add(
         _wrapItem(
-          _buildBarItem(this.items.tabList[i], i, last, t, global),
+          _buildBarItem(items.tabList[i], i, last, t, global),
           last: last,
           t: t,
         ),
       );
     }
     if (showMoreTrigger) {
-      return <Widget>[
-        _buildMoreAnchor(
-          _buildMoreTrigger(this.items.tabList.sublist(count), t, global),
-          t,
-          items,
-        ),
-      ];
+      final trigger = _buildMoreTrigger(
+        items.tabList.sublist(count),
+        t,
+        global,
+      );
+      // 上游 `renderWithMoreTrigger`：触发器是最后一个兄弟节点。
+      // - top：条是横向 Row，触发器与最后一个可见页签并排，需要锚定；
+      // - left：条是纵向 Column，触发器排在全部可见页签**下方**（上游同），
+      //   不能包进横向 IntrinsicHeight，否则会把页签全部丢掉。
+      if (items.position == SemiTabsPosition.top) {
+        return <Widget>[_buildMoreAnchor(trigger, t, built)];
+      }
+      return <Widget>[...built, trigger];
     }
-    return items;
+    return built;
   }
 
-  /// 「更多」触发器的垂直锚定（底边钉到条底）。
+  /// 「更多」触发器的垂直锚定（top 形态专用）。
   ///
   /// 顶栏行是 `crossAxisAlignment: start`：非折叠分支里条高取内容最大高度
   /// （页签 + 底部 1px 轨道线），而 `extra` / `_buildMiddle` 被显式包成条高
@@ -758,19 +764,15 @@ class _SemiTabBarState extends State<SemiTabBar> {
   /// 各自由上方 padding 决定文字位置——页签 small（padding 8/6）与触发器
   /// large（16/14）并排就会错位约 9px。
   ///
-  /// 这里把触发器底边钉到条底，文字自然贴着轨道线，与页签文字同一水平线：
+  /// 这里把触发器拉伸/钉到条高，文字与页签文字同一水平线：
   /// - 条高由可见页签决定（`IntrinsicHeight` 收束到最高子项），只补底部
   ///   1px 轨道线，因此不会把条撑得比页签高；
-  /// - `left` 方向（条是竖向 Row）不参与，保持原样。
+  /// - `left` 方向不经过这里：触发器按上游排在页签列表下方。
   Widget _buildMoreAnchor(
     Widget child,
     SemiResolvedTabsThemeData t,
     List<Widget> tabs,
   ) {
-    if (items.type != SemiTabsType.line ||
-        items.position != SemiTabsPosition.top) {
-      return child;
-    }
     // 条高 = 可见页签内容高 + `border-bottom`（`Decoration` 里画的轨道线）。
     return IntrinsicHeight(
       child: Row(
@@ -778,7 +780,7 @@ class _SemiTabBarState extends State<SemiTabBar> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           for (final tab in tabs) Flexible(child: tab),
-          Align(alignment: Alignment.bottomLeft, child: child),
+          Align(alignment: Alignment.centerLeft, child: child),
         ],
       ),
     );
@@ -856,6 +858,7 @@ class _SemiTabBarState extends State<SemiTabBar> {
             global: global,
             type: items.type,
             size: items.size,
+            position: items.position,
             text: controller.tabsMore,
           );
     // 上游 `renderMoreDropdown`（TabBar.tsx:393-409）用 `menu` 而非自绘 `render`：
@@ -2013,6 +2016,7 @@ class _MoreTrigger extends StatelessWidget {
     required this.global,
     required this.type,
     required this.size,
+    required this.position,
     required this.text,
   });
 
@@ -2020,6 +2024,7 @@ class _MoreTrigger extends StatelessWidget {
   final SemiThemeData global;
   final SemiTabsType type;
   final SemiTabsSize size;
+  final SemiTabsPosition position;
   final String text;
 
   @override
@@ -2028,31 +2033,54 @@ class _MoreTrigger extends StatelessWidget {
     // （tabs.scss:54-64），**没有 `-slash`**——slash 形态触发器无内边距；
     // 同理也没有 small/medium 变体，内边距固定取 large。
     //
-    // ★与页签保持一致（移植端修正）：上游触发器用大号内边距、字号恒为 14，
-    // 与 `size: small`（页签 padding 8/6、字号 12）并排时，文字会比页签低
-    // 约 9px、右邻的关闭按钮也垂直对不齐。这里按 [size] 取与页签同一套
-    // 尺寸，并把触发器底边锚定到条底（见 `_buildMoreAnchor`）。
+    // ★与页签保持一致（移植端修正）：页签 small（padding 8/6、字号 12）与
+    // 触发器 large（16/14、字号 14）并排时会错位。这里按 [size] 与方向取
+    // 与页签同一套 padding；top + line 再补一条 2px 透明底边，和页签的
+    // `border-bottom` 占位同口径，文字中心才对齐。
+    final isTop = position == SemiTabsPosition.top;
     final (top, right, bottom, left) = switch (type) {
-      SemiTabsType.line => switch (size) {
-        SemiTabsSize.small => (
-          t.spacingTabsBarLineTabSmallPaddingTop,
-          t.spacingTabsBarLineTabSmallPaddingRight,
-          t.spacingTabsBarLineTabSmallPaddingBottom,
-          t.spacingTabsBarLineTabSmallPaddingLeft,
-        ),
-        SemiTabsSize.medium => (
-          t.spacingTabsBarLineTabMediumPaddingTop,
-          t.spacingTabsBarLineTabMediumPaddingRight,
-          t.spacingTabsBarLineTabMediumPaddingBottom,
-          t.spacingTabsBarLineTabMediumPaddingLeft,
-        ),
-        SemiTabsSize.large => (
-          t.spacingTabsBarLineTabPaddingTop,
-          t.spacingTabsBarLineTabPaddingRight,
-          t.spacingTabsBarLineTabPaddingBottom,
-          t.spacingTabsBarLineTabPaddingLeft,
-        ),
-      },
+      SemiTabsType.line => isTop
+          ? switch (size) {
+              SemiTabsSize.small => (
+                t.spacingTabsBarLineTabSmallPaddingTop,
+                t.spacingTabsBarLineTabSmallPaddingRight,
+                t.spacingTabsBarLineTabSmallPaddingBottom,
+                t.spacingTabsBarLineTabSmallPaddingLeft,
+              ),
+              SemiTabsSize.medium => (
+                t.spacingTabsBarLineTabMediumPaddingTop,
+                t.spacingTabsBarLineTabMediumPaddingRight,
+                t.spacingTabsBarLineTabMediumPaddingBottom,
+                t.spacingTabsBarLineTabMediumPaddingLeft,
+              ),
+              SemiTabsSize.large => (
+                t.spacingTabsBarLineTabPaddingTop,
+                t.spacingTabsBarLineTabPaddingRight,
+                t.spacingTabsBarLineTabPaddingBottom,
+                t.spacingTabsBarLineTabPaddingLeft,
+              ),
+            }
+          // left 形态页签是四周同一 padding（与顶部 16/14 不同）。
+          : switch (size) {
+              SemiTabsSize.small => (
+                t.spacingTabsBarLineTabLeftSmallPadding,
+                t.spacingTabsBarLineTabLeftSmallPadding,
+                t.spacingTabsBarLineTabLeftSmallPadding,
+                t.spacingTabsBarLineTabLeftSmallPadding,
+              ),
+              SemiTabsSize.medium => (
+                t.spacingTabsBarLineTabLeftMediumPadding,
+                t.spacingTabsBarLineTabLeftMediumPadding,
+                t.spacingTabsBarLineTabLeftMediumPadding,
+                t.spacingTabsBarLineTabLeftMediumPadding,
+              ),
+              SemiTabsSize.large => (
+                t.spacingTabsBarLineTabLeftPadding,
+                t.spacingTabsBarLineTabLeftPadding,
+                t.spacingTabsBarLineTabLeftPadding,
+                t.spacingTabsBarLineTabLeftPadding,
+              ),
+            },
       // card/button 只有一套内边距（与页签本体的 card/button padding 同源）。
       SemiTabsType.card => (
         t.spacingTabsBarCardTabPaddingY,
@@ -2073,7 +2101,7 @@ class _MoreTrigger extends StatelessWidget {
       SemiTabsSize.medium => t.fontTabsBarMediumFontSize,
       SemiTabsSize.large => t.fontTabsBarLargeFontSize,
     };
-    return Padding(
+    Widget content = Padding(
       padding: EdgeInsetsDirectional.fromSTEB(left, top, right, bottom),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2103,6 +2131,21 @@ class _MoreTrigger extends StatelessWidget {
         ],
       ),
     );
+    if (isTop && type == SemiTabsType.line) {
+      // 与 `_TabItem` 一样把 2px 选中线计入盒高，避免文字中心偏移 1px。
+      content = DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: const Color(0x00000000),
+              width: t.widthTabsBarLineTabBorder,
+            ),
+          ),
+        ),
+        child: content,
+      );
+    }
+    return content;
   }
 }
 

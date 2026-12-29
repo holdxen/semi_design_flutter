@@ -235,7 +235,7 @@ pane 文本色 text-0；内容区 padding 上下 5 / 左右 0（左向改为左�
 
 - **collapsible**：Flutter 端为「横向滚动 + 两端箭头（点击滚 80px）」，上游是 OverflowList 溢出测量 + 箭头 hover 下拉列出隐藏项；`'auto'` 未移植（等价 true）。滚动条隐藏（`copyWith(scrollbars: false)`，上游无滚动条；桌面端 ScrollBehavior 默认会自动加 RawScrollbar）。
 - **more**：支持 `int` + `renderMoreTrigger`；上游 `more.dropdownProps` 未移植（SemiDropdown 无透传）。
-- **「更多」触发器尺寸**（移植端修正）：上游 `-more-trigger` 只有 `-line`/`-card`/`-button` 三个修饰类、内边距固定取 large，触发文字号恒 14——与 `size: small` 页签（padding 8/6、字号 12）并排时「更多」会比页签下坠约 9px、与关闭按钮对不齐。移植端让触发器随 `size` 取页签同一套 line padding 与字号，并在 `top` + line 形态下把触发器底边锚定到条底（`IntrinsicHeight` 收束到可见页签高 + 1px 轨道线），不改变条高。`SemiTabs` 与 `SemiTabStrip` 同口径。
+- **「更多」触发器尺寸/对齐**（移植端修正）：上游 `-more-trigger` 只有 `-line`/`-card`/`-button` 三个修饰类、内边距固定取 large，触发文字号恒 14——与 `size: small` 页签（padding 8/6、字号 12）并排时「更多」会比页签下坠约 9px、与关闭按钮对不齐。移植端让触发器随 `size` 与方向取页签同一套 padding/字号；`top` 形态统一经 `_buildMoreAnchor` 拉伸到可见页签高度（`IntrinsicHeight` + `Row(stretch)`），line 再补 2px 透明底边与页签 `border-bottom` 同占位，文字中心对齐；`left` 形态按上游把触发器排在全部可见页签下方。`SemiTabs` 与 `SemiTabStrip` 同口径。
 - **tabBarMiddleContent**：上游 Semi 没有这个位置——它的 `TabBar.renderExtra` 用 `float: right` 把附加内容贴右端，原版 app 是靠整套自定义 `renderTabBar`（`<div>tabs</div><Divider/><div flex:1>{extra}</div>`）才让附加内容紧跟标签。本移植把它做成显式参数：默认不传时行为与上游一致（附加内容贴右端），传了才走「紧跟标签」布局。仅在 `top` + 非折叠生效。
 - **未移植 API**：`className`/`style`/`contentStyle`/`tabBarStyle`/`tabBarClassName`/`renderTabBar`/`onVisibleTabsChange`/`visibleTabsStyle`/`renderArrow`/`arrowPosition`/`dropdownProps`/`preventScroll`——Flutter 由外层布局与主题承担。
 - **动效**：CSS enter animation → Flutter 单次进入动画（无 leave）；`AnimatedContainer` 无 delay 参数，4 个 transition delay 字段留档未消费（默认 0ms）；`fill-mode: forwards` 由动画停在 1 表达。
