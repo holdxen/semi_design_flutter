@@ -70,7 +70,7 @@ import 'package:flutter/material.dart';
 
 import '../codicon/codicon_widget.dart';
 import 'inline_suggest_hints.dart';
-import 'monaco_markdown.dart' show parseMonacoMarkdown;
+import 'monaco_markdown.dart' show parseMonacoMarkdownString;
 import 'semi_code_view.dart' show SemiCodeTheme;
 
 // Default dark palette (VS Code dark theme colour registry values).
@@ -406,9 +406,14 @@ class InlineSuggestionHintsContentWidget extends StatelessWidget {
     final Widget content;
     final Object message = warning.message;
     if (message is InlineCompletionMarkdownString) {
+      // `inlineCompletionsHintsWidget.ts:183-190`: `renderMarkdown(
+      // warning.message, { sanitizerConfig })` — no action handler, so the
+      // markdown flags travel to the renderer but links stay non-activatable
+      // (upstream attaches link listeners only when `actionHandler` is set,
+      // `markdownRenderer.ts:316-334`).
       content = Text.rich(
-        parseMonacoMarkdown(
-          message.value,
+        parseMonacoMarkdownString(
+          message.toMonacoMarkdownString(),
           baseStyle: baseStyle,
           linkColor: colors.linkColor,
         ),

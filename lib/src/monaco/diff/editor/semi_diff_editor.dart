@@ -100,6 +100,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../controller/editor_options.dart'
     show
+        LineNumberRenderFn,
         MonacoEditorOptions,
         MonacoLineNumbers,
         MonacoRenderFinalNewline,
@@ -2249,6 +2250,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       (_modifiedController?.options ?? MonacoEditorOptions.defaults)
           .lineNumbers;
 
+  /// `lineNumbers.renderFn` of the fallback pane (the modified editor's
+  /// options), used when the mode is Custom.
+  LineNumberRenderFn? get _fallbackLineNumberRenderFn =>
+      (_modifiedController?.options ?? MonacoEditorOptions.defaults)
+          .lineNumbersRenderFn;
+
   /// Primary cursor model line of the fallback pane's document.
   int? get _fallbackCursorLine =>
       _modifiedController?.primarySelection.getPosition().lineNumber;
@@ -3531,6 +3538,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       (_originalController?.options ?? MonacoEditorOptions.defaults)
           .lineNumbers;
 
+  /// `lineNumbers.renderFn` of the original inner editor (Custom mode).
+  LineNumberRenderFn? get _originalLineNumberRenderFn =>
+      (_originalController?.options ?? MonacoEditorOptions.defaults)
+          .lineNumbersRenderFn;
+
   /// `editor.renderFinalNewline` of the original inner editor, inherited from
   /// the same base options as [_originalLineNumbersMode].
   MonacoRenderFinalNewline get _originalRenderFinalNewline =>
@@ -3626,6 +3638,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             : null,
         inlineOriginalLineNumbersWidth: originalNumbersWidth,
         inlineOriginalLineNumbersMode: _originalLineNumbersMode,
+        inlineOriginalLineNumberRenderFn: _originalLineNumberRenderFn,
         inlineOriginalCursorLine: showsStrip
             ? _originalController?.primarySelection.getPosition().lineNumber
             : null,
@@ -3761,6 +3774,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         theme: diffTheme,
         showLineNumbers: gutterWidth > 0,
         lineNumbersMode: _fallbackLineNumbersMode,
+        lineNumberRenderFn: _fallbackLineNumberRenderFn,
         cursorLine: _fallbackCursorLine,
         renderFinalNewline: _fallbackRenderFinalNewline,
         finalLineIsEmpty: _fallbackFinalLineIsEmpty,

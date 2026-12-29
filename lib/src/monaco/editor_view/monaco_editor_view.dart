@@ -32,6 +32,7 @@ import 'package:flutter/gestures.dart'
         PointerScrollEvent,
         PointerSignalEvent,
         kMiddleMouseButton,
+        kPrimaryButton,
         kSecondaryButton;
 import 'package:flutter/services.dart'
     show
@@ -609,7 +610,13 @@ class MonacoEditorView extends StatefulWidget {
   /// is read by the host/semi at the same pointer-down from the live keyboard
   /// state; the view only gates on the trigger modifier, so a side-only press
   /// never activates a link.
-  final bool Function(Position position)? onLinkActivated;
+  ///
+  /// [isLeftClick] is `ClickLinkMouseEvent.isLeftClick` of the mouse-up event
+  /// (`clickLinkGesture.ts:28,45`): the host's Go-to-Definition fallback
+  /// (`goToDefinitionAtPosition.ts:285-291` `isEnabled`) requires a left
+  /// click, so a middle click with `mouseMiddleClickAction: 'openLink'`
+  /// opens a document link but must not fall through to definition.
+  final bool Function(Position position, {bool isLeftClick})? onLinkActivated;
 
   /// Reports the inlay-hint label part under a mouse hover, or null on exit.
   ///
@@ -1457,6 +1464,32 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
   bool _isColumnDragging = false;
   int? _middlePointer;
 
+  /// 1:1 port of the `ClickLinkGesture` state machine
+  /// (`clickLinkGesture.ts:122-235`): `_onEditorMouseDown` captures
+  /// `_hasTriggerKeyOnMouseDown` / `_lineNumberOnMouseDown`, `_onEditorMouseUp`
+  /// executes on a mouse up on the same line. Upstream fires `onExecute` on
+  /// mouse up, not on mouse down.
+  late final ClickLinkGestureState _linkGesture;
+
+  /// Button flags recorded on the pointer down for the synthetic mouse-up
+  /// event (`ClickLinkMouseEvent` reads `leftButton`/`middleButton`/
+  /// `rightButton`; Flutter's `PointerUpEvent.buttons` is 0).
+  int? _linkPointerId;
+  bool _linkPointerLeft = false;
+  bool _linkPointerMiddle = false;
+  bool _linkPointerRight = false;
+
+  /// A trigger-modified left press whose link callbacks must run on mouse up
+  /// (`_onEditorMouseUp`); the generated tap is deferred until the up when no
+  /// link handled the click, so an executed link never moves the caret
+  /// (existing port behavior) while a non-link press keeps its tap semantics.
+  bool _pendingLinkClick = false;
+
+  /// Last scroll offsets for `_resetHandler` on scroll change
+  /// (`clickLinkGesture.ts:175-179`).
+  double _linkGestureLastScrollTop = 0;
+  double _linkGestureLastScrollLeft = 0;
+
   /// Middle-button drag scroll session (only when `scrollOnMiddleClick` is on).
   MiddleScrollSession? _middleScrollSession;
 
@@ -1530,6 +1563,13 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
   @override
   void initState() {
     super.initState();
+    // `ClickLinkGesture` constructor: `_opts = createOptions(...)`
+    // (`clickLinkGesture.ts:146`) initializes without firing cancel.
+    _linkGesture = ClickLinkGestureState(
+      options: _currentClickLinkOptions(),
+    );
+    _linkGestureLastScrollTop = _scroll.scrollTop;
+    _linkGestureLastScrollLeft = _scroll.scrollLeft;
     TextDropRegistry.register(_dropSurface);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
     _scroll.addListener(_onScrollChanged);
@@ -1590,6 +1630,16 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
 
   void _onControllerChanged(MonacoEditorChange change) {
     if (!mounted) return;
+    if (change.options) _syncLinkGestureOptions();
+    if (change.model || change.content) _resetLinkGesture();
+    if (change.selection) {
+      final Selection? primary = widget.controller?.primarySelection;
+      if (primary != null && primary.startColumn != primary.endColumn) {
+        // `_onDidChangeCursorSelection` (`clickLinkGesture.ts:182-186`):
+        // reset when the selection is non-empty.
+        _resetLinkGesture();
+      }
+    }
     if (_middleScrollSession != null && !_scrollOnMiddleClickEnabled) {
       // Upstream's autorun disposes the session when the option turns off.
       _endMiddleScrollSession(notify: false);
@@ -1762,6 +1812,10 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
       oldWidget.document.removeContentListener(_onDocumentContentChanged);
       widget.document.addContentListener(_onDocumentContentChanged);
       _measuredContentWidth = 0;
+      _resetLinkGesture();
+    }
+    if (oldWidget.multiCursorModifier != widget.multiCursorModifier) {
+      _syncLinkGestureOptions();
     }
     // 1:1: `ViewLines.onConfigurationChanged` — upstream clears `_maxLineWidth`
     // when the layout / wrapping configuration changes, so a width change from
@@ -2278,6 +2332,14 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
 
   void _onScrollChanged() {
     if (!mounted) return;
+    if (_scroll.scrollTop != _linkGestureLastScrollTop ||
+        _scroll.scrollLeft != _linkGestureLastScrollLeft) {
+      _linkGestureLastScrollTop = _scroll.scrollTop;
+      _linkGestureLastScrollLeft = _scroll.scrollLeft;
+      // `onDidScrollChange` -> `_resetHandler` when scrollTop/Left changed
+      // (`clickLinkGesture.ts:175-179`).
+      _resetLinkGesture();
+    }
     // 1:1: `ScrollableElement._onDidScroll` — every scroll (wheel, keyboard,
     // programmatic, clamping) reveals the scrollbars when `_revealOnScroll` is
     // on (upstream default).
@@ -2347,6 +2409,9 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
     if (event.isFlush) {
       _measuredContentWidth = 0;
     }
+    // `onDidChangeModelContent` -> `_resetHandler`
+    // (`clickLinkGesture.ts:174`).
+    _resetLinkGesture();
     if (mounted) setState(() {});
   }
 
@@ -3158,18 +3223,95 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
     return _positionInRange(primary.getRange(), target);
   }
 
-  /// `ClickLinkGesture`'s `hasTriggerModifier` for document links / inlay
-  /// hint link parts (`clickLinkGesture.ts:101-113`): strict per-platform
-  /// trigger modifier. The hover `onKeyboardModifier` gate (`hoverUtils.ts:
-  /// 51-62`) keeps accepting Ctrl OR Cmd for `altKey`.
-  bool _linkTriggerModifierPressed() {
+  /// `ClickLinkGesture.createOptions` for the current editor options
+  /// (`clickLinkGesture.ts:146,101-113`): trigger key/modifier and side
+  /// modifier from `multiCursorModifier`, plus `mouseMiddleClickAction`.
+  ClickLinkOptions _currentClickLinkOptions() => clickLinkOptionsFor(
+    multiCursorModifier: widget.multiCursorModifier,
+    isMacintosh: defaultTargetPlatform == TargetPlatform.macOS,
+    mouseMiddleClickAction:
+        widget.controller?.options.mouseMiddleClickAction.key ?? 'default',
+  );
+
+  /// `onDidChangeConfiguration` listener of `ClickLinkGesture`
+  /// (`clickLinkGesture.ts:152-164`): when the constructed options differ,
+  /// reset the gesture state and cancel pending link execution.
+  void _syncLinkGestureOptions() {
+    if (_linkGesture.setOptions(_currentClickLinkOptions())) {
+      _pendingLinkClick = false;
+    }
+  }
+
+  /// `_resetHandler` (`clickLinkGesture.ts:231-235`).
+  void _resetLinkGesture() {
+    _linkGesture.reset();
+    _pendingLinkClick = false;
+  }
+
+  /// 1:1 `_onEditorMouseUp` (`clickLinkGesture.ts:203-209`) wired to the
+  /// port's pointer-up handling and the link callbacks.
+  ///
+  /// Upstream `onExecute` fires on mouse up; the port previously invoked
+  /// `onLinkActivated` / `onInlayHintClick` on pointer down. The callbacks
+  /// keep their existing parameter shapes; the returned event decides whether
+  /// a callback runs at all:
+  ///  * inlay hints: every execution (`onExecute` handler does not re-check
+  ///    `hasTriggerModifier`, `inlayHintsController.ts:354-366`);
+  ///  * document links: only when the mouse-up event is trigger-modified or
+  ///    is a middle click with `mouseMiddleClickAction == 'openLink'`
+  ///    (`links.ts:210-219` -> `isEnabled` `:292-301`).
+  ///
+  /// Returns true when a link callback handled the click.
+  bool _handleLinkGestureMouseUp(PointerUpEvent event) {
+    if (_linkPointerId != event.pointer) return false;
+    final bool left = _linkPointerLeft;
+    final bool middle = _linkPointerMiddle;
+    final bool right = _linkPointerRight;
+    _linkPointerId = null;
+    _linkPointerLeft = false;
+    _linkPointerMiddle = false;
+    _linkPointerRight = false;
+    final ClickLinkOptions options = _linkGesture.options;
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
-    return clickLinkTriggerModifierPressedFor(
-      multiCursorModifier: widget.multiCursorModifier,
-      isMacintosh: defaultTargetPlatform == TargetPlatform.macOS,
-      pressed: pressed,
+    final Position? upPosition = _modelPositionAt(event.localPosition);
+    final ClickLinkMouseEvent upEvent = ClickLinkMouseEvent.fromMouse(
+      options: options,
+      leftButton: left,
+      middleButton: middle,
+      rightButton: right,
+      triggerModifierPressed: options.triggerModifierPressed(pressed),
+      sideBySideModifierPressed: options.sideBySideModifierPressed(pressed),
+      lineNumber: upPosition?.lineNumber ?? 0,
     );
+    final ClickLinkMouseEvent? executed = _linkGesture.onMouseUp(upEvent);
+    if (executed == null) return false;
+    // Upstream `LinkDetector.isEnabled` / `_getInlayHintLabelPart` require
+    // `MouseTargetType.CONTENT_TEXT` (`links.ts:292-301`,
+    // `inlayHintsController.ts:410-420`); a content widget target is not text.
+    if (_contentWidgetHitAt(event.localPosition) != null) return false;
+    bool handled = false;
+    if (widget.onInlayHintClick != null) {
+      final ({int lineNumber, int outputOffset})? part = _inlayHintLocationAt(
+        event.localPosition,
+      );
+      if (part != null &&
+          widget.onInlayHintClick!(part.lineNumber, part.outputOffset)) {
+        handled = true;
+      }
+    }
+    if (!handled &&
+        widget.onLinkActivated != null &&
+        (executed.hasTriggerModifier ||
+            (executed.isMiddleClick &&
+                executed.mouseMiddleClickAction == 'openLink'))) {
+      final Position? target = _modelPositionAt(event.localPosition);
+      if (target != null &&
+          widget.onLinkActivated!(target, isLeftClick: executed.isLeftClick)) {
+        handled = true;
+      }
+    }
+    return handled;
   }
 
   /// Last local pointer position while a mouse hover is over the content.
@@ -3231,11 +3373,6 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
     if (local == null) return null;
     return _inlayCursorForLocation(_inlayHintLocationAt(local));
   }
-
-  /// 1:1: `ClickLinkGesture`'s `hasTriggerModifier` (`clickLinkGesture.ts`
-  /// `createOptions`): strict per-platform trigger modifier (`altKey` ->
-  /// Meta on macOS, Ctrl elsewhere; `ctrlCmd` -> Alt).
-  bool _inlayLinkTriggerPressed() => _linkTriggerModifierPressed();
 
   /// 1:1: `_installDblClickGesture` — a double click on a label part is
   /// consumed even when the hint has no `textEdits` (`preventDefault` runs as
@@ -4209,6 +4346,37 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
         final Widget content = Listener(
           onPointerSignal: _handlePointerSignal,
           onPointerDown: (PointerDownEvent event) {
+            // `_onEditorMouseDown` (`clickLinkGesture.ts:194-201`) captures
+            // the trigger modifier at mousedown: a press without it does not
+            // execute even if the trigger is held before mouse up. Widget tests
+            // drive clicks through Flutter's touch pointer (`tester.tapAt`), so
+            // the gesture listens to every pointer kind like the view's other
+            // mouse handlers.
+            final ClickLinkOptions linkOptions = _currentClickLinkOptions();
+            final Set<LogicalKeyboardKey> pressed =
+                HardwareKeyboard.instance.logicalKeysPressed;
+            final Position? downPosition = _modelPositionAt(
+              event.localPosition,
+            );
+            _linkPointerId = event.pointer;
+            _linkPointerLeft = (event.buttons & kPrimaryButton) != 0;
+            _linkPointerMiddle = (event.buttons & kMiddleMouseButton) != 0;
+            _linkPointerRight = (event.buttons & kSecondaryButton) != 0;
+            _linkGesture.onMouseDown(
+              ClickLinkMouseEvent.fromMouse(
+                options: linkOptions,
+                leftButton: _linkPointerLeft,
+                middleButton: _linkPointerMiddle,
+                rightButton: _linkPointerRight,
+                triggerModifierPressed: linkOptions.triggerModifierPressed(
+                  pressed,
+                ),
+                sideBySideModifierPressed: linkOptions
+                    .sideBySideModifierPressed(pressed),
+                lineNumber: downPosition?.lineNumber ?? 0,
+              ),
+            );
+            _pendingLinkClick = false;
             // 1:1: `MouseHandler._onMouseDown`:
             //   targetIsContent = CONTENT_TEXT || CONTENT_EMPTY
             //   targetIsWidget = CONTENT_WIDGET
@@ -4291,28 +4459,18 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
                 }
               }
             }
-            // 1:1: `_installLinkGesture().onExecute` — a trigger-modified
-            // click on a label part runs its location / command before any
-            // navigation or selection handling.
-            if (widget.onInlayHintClick != null && _inlayLinkTriggerPressed()) {
-              final ({int lineNumber, int outputOffset})? part =
-                  _inlayHintLocationAt(event.localPosition);
-              if (part != null &&
-                  widget.onInlayHintClick!(
-                    part.lineNumber,
-                    part.outputOffset,
-                  )) {
-                _pendingTouchTap = false;
-                return;
-              }
-            }
-            if (widget.onLinkActivated != null &&
-                _linkTriggerModifierPressed()) {
-              final Position? target = _modelPositionAt(event.localPosition);
-              if (target != null && widget.onLinkActivated!(target)) {
-                _pendingTouchTap = false;
-                return;
-              }
+            // 1:1: `ClickLinkGesture.onExecute` fires on mouse up
+            // (`clickLinkGesture.ts:203-209`), not here; a press whose
+            // mousedown captured the trigger defers the click so the mouse-up
+            // decision runs first (`links.ts:210-219`,
+            // `inlayHintsController.ts:354-366`) and a handled link never moves
+            // the caret. A press without the trigger keeps its normal
+            // mousedown handling.
+            if ((widget.onInlayHintClick != null ||
+                    widget.onLinkActivated != null) &&
+                _linkGesture.hasTriggerKeyOnMouseDown) {
+              _pendingLinkClick = true;
+              return;
             }
             // Touch drags scroll the content; a touch tap still positions the
             // caret, resolved on pointer-up when no pan started.
@@ -4336,6 +4494,32 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
             _handleTapDown(event.localPosition);
           },
           onPointerUp: (PointerUpEvent event) {
+            // `_onEditorMouseUp` (`clickLinkGesture.ts:203-209`) — execute
+            // on mouse up only if the same line and the mousedown trigger was
+            // captured (or a middle click with `openLink`). Runs before every
+            // button-specific early return below so middle clicks reach it.
+            final bool linkHandled = _handleLinkGestureMouseUp(event);
+            if (linkHandled) {
+              _pendingLinkClick = false;
+              _pendingTouchTap = false;
+              _pendingTextDrag = false;
+              final MiddleScrollSession? linkSession = _middleScrollSession;
+              if (linkSession != null && linkSession.pointer == event.pointer) {
+                linkSession.pointerDown = false;
+                _middlePointer = null;
+                _stopMiddleScrollTicker();
+                if (linkSession.didScroll) _endMiddleScrollSession();
+              }
+              if (_middlePointer == event.pointer) {
+                // A middle click with `openLink`/`ctrlLeftClick` executed a
+                // link; end the middle column-drag state the press started
+                // (`MouseHandler._onMouseUp` still ends its operation).
+                _middlePointer = null;
+                _isColumnDragging = false;
+                _columnDragStart = null;
+              }
+              return;
+            }
             final MiddleScrollSession? session = _middleScrollSession;
             if (session != null && session.pointer == event.pointer) {
               session.pointerDown = false;
@@ -4353,6 +4537,13 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
               _isColumnDragging = false;
               _columnDragStart = null;
               return;
+            }
+            if (_pendingLinkClick) {
+              _pendingLinkClick = false;
+              // The trigger was captured at mousedown but no link handled the
+              // click; fall through to the default tap semantics (legacy
+              // port behavior for e.g. the definition fallback).
+              _handleTapDown(_pressPosition ?? event.localPosition);
             }
             if (_pendingTouchTap && !_isTouchScrolling) {
               _pendingTouchTap = false;
@@ -4393,6 +4584,10 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
               _isColumnDragging = false;
               _columnDragStart = null;
             }
+            if (_linkPointerId == event.pointer) {
+              _linkPointerId = null;
+              _resetLinkGesture();
+            }
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -4413,6 +4608,11 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
               _pressPosition = details.localPosition;
             },
             onPanStart: (DragStartDetails details) {
+              // `onMouseDrag` -> `_resetHandler` (`clickLinkGesture.ts:170`):
+              // a gesture that turned into a drag/selection never executes a
+              // link on mouse up. A plain click with sub-slop jitter keeps the
+              // captured trigger (upstream only resets on selection changes).
+              _resetLinkGesture();
               if (_activePointerKind == PointerDeviceKind.touch) {
                 _pendingTouchTap = false;
                 _isTouchScrolling = true;
@@ -4730,6 +4930,29 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
               _dropPointerId = event.pointer;
               _dropPointerFresh = true;
             }
+            // `_onEditorMouseMove` (`clickLinkGesture.ts:188-192`): the
+            // trigger keydown re-evaluates the last mouse position.
+            final ClickLinkOptions hoverLinkOptions =
+                _currentClickLinkOptions();
+            final Set<LogicalKeyboardKey> hoverPressed =
+                HardwareKeyboard.instance.logicalKeysPressed;
+            final Position? hoverPosition = _modelPositionAt(
+              event.localPosition,
+            );
+            _linkGesture.onMouseMove(
+              ClickLinkMouseEvent.fromMouse(
+                options: hoverLinkOptions,
+                leftButton: false,
+                middleButton: false,
+                rightButton: false,
+                triggerModifierPressed: hoverLinkOptions.triggerModifierPressed(
+                  hoverPressed,
+                ),
+                sideBySideModifierPressed: hoverLinkOptions
+                    .sideBySideModifierPressed(hoverPressed),
+                lineNumber: hoverPosition?.lineNumber ?? 0,
+              ),
+            );
             final ({int lineNumber, int outputOffset})? inlayHit =
                 _inlayHintLocationAt(event.localPosition);
             widget.onHoverInlayHint?.call(inlayHit);

@@ -21,6 +21,7 @@ import '../controller/editor_options.dart' show MonacoMultiCursorModifier;
 import '../textbuffer/range.dart' show Range;
 import 'code_lens.dart' show MonacoCommand;
 import 'hover.dart' show MonacoHoverPart;
+import 'markdown_string.dart';
 import 'inlay_hint.dart';
 import 'language_features.dart'
     show CancellationToken, CancellationTokenSource;
@@ -146,6 +147,9 @@ abstract final class InlayHintsHover {
       if (linkHint != null)
         MonacoHoverPart(
           contents: linkHint,
+          // `inlayHintsHover.ts:135`: the command hint is constructed with
+          // `{ isTrusted: true }`, so its `command:` link activates.
+          markdown: linkHintTextForCommand(linkHint, labelPart),
           ordinal: linkHintOrdinal,
           range: item.anchor.range,
         ),
@@ -289,6 +293,17 @@ abstract final class InlayHintsHover {
     // "${part.command.title}") (${kb})', { isTrusted: true })`.
     return '[Execute Command](${asCommandLink(command)} "${command.title}") '
         '($kb)';
+  }
+
+  /// The [MonacoMarkdownString] for the trusted command-link hint (null when
+  /// the hint is a location-only / plain sentence, not a `command:` link).
+  static MonacoMarkdownString? linkHintTextForCommand(
+    String? linkHint,
+    InlayHintLabelPart part,
+  ) {
+    if (linkHint == null) return null;
+    if (part.location != null || part.command == null) return null;
+    return MonacoMarkdownString(linkHint, isTrusted: true);
   }
 
   static MonacoHoverPart? _markdownPart(

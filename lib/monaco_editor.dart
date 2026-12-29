@@ -44,6 +44,7 @@ export 'src/monaco/language/structural_diff.dart';
 export 'src/monaco/language/marker_service.dart';
 export 'src/monaco/editor_view/semi_code_view.dart';
 export 'src/monaco/editor_view/semi_code_editor.dart';
+export 'src/monaco/editor_view/editor_layout_info.dart';
 export 'src/monaco/editor_view/editor_decoration.dart';
 export 'src/monaco/editor_view/editor_scroll_state.dart';
 export 'src/monaco/editor_view/line_heights.dart';

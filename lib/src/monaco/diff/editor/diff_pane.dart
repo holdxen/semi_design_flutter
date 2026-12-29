@@ -63,7 +63,7 @@ import 'dart:async';
 import 'diff_collapsed_band.dart';
 import 'diff_view_model.dart';
 import '../../controller/editor_options.dart'
-    show MonacoLineNumbers, MonacoRenderFinalNewline;
+    show LineNumberRenderFn, MonacoLineNumbers, MonacoRenderFinalNewline;
 import '../../editor_view/editor_decoration.dart';
 import '../../editor_view/editor_gutter.dart' show lineNumberLabel;
 import '../../editor_view/layers/background_layer.dart' show EditorLayerColors;
@@ -124,6 +124,7 @@ class DiffPane extends StatefulWidget {
     this.onBreadcrumbTap,
     this.highlighter,
     this.lineNumbersMode = MonacoLineNumbers.on,
+    this.lineNumberRenderFn,
     this.cursorLine,
     this.renderFinalNewline = MonacoRenderFinalNewline.on,
     this.finalLineIsEmpty = false,
@@ -285,6 +286,10 @@ class DiffPane extends StatefulWidget {
   /// `editor.lineNumbers` of the editor this fallback pane stands for
   /// (`LineNumbersOverlay._getLineRenderLineNumber`, `lineNumbers.ts:111-145`).
   final MonacoLineNumbers lineNumbersMode;
+
+  /// `lineNumbers.renderFn` of the editor this pane stands for: the Custom
+  /// render function (`lineNumbers.ts:109-112`).
+  final LineNumberRenderFn? lineNumberRenderFn;
 
   /// Model line of the pane's primary cursor (relative/interval modes read it).
   final int? cursorLine;
@@ -513,6 +518,7 @@ class _DiffPaneState extends State<DiffPane> {
                               theme: pane.theme,
                               textStyle: pane.textStyle,
                               lineNumbersMode: pane.lineNumbersMode,
+                              lineNumberRenderFn: pane.lineNumberRenderFn,
                               cursorLine: pane.cursorLine,
                               finalModelLineNumber: pane.finalModelLineNumber,
                               renderFinalNewline: pane.renderFinalNewline,
@@ -872,6 +878,7 @@ class DiffGutterPainter extends CustomPainter {
     required this.theme,
     required this.textStyle,
     this.lineNumbersMode = MonacoLineNumbers.on,
+    this.lineNumberRenderFn,
     this.cursorLine,
     this.finalModelLineNumber = 1,
     this.renderFinalNewline = MonacoRenderFinalNewline.on,
@@ -881,6 +888,9 @@ class DiffGutterPainter extends CustomPainter {
   /// `editor.lineNumbers` (`off/on/relative/interval`): the label painted for
   /// each row's model line (`lineNumberLabel`).
   final MonacoLineNumbers lineNumbersMode;
+
+  /// `lineNumbers.renderFn` for `MonacoLineNumbers.custom` (`lineNumbers.ts:109-112`).
+  final LineNumberRenderFn? lineNumberRenderFn;
 
   /// Model line of the pane's primary cursor (relative mode measures from it;
   /// interval mode always shows it).
@@ -908,6 +918,7 @@ class DiffGutterPainter extends CustomPainter {
           finalModelLineNumber: finalModelLineNumber,
           renderFinalNewline: renderFinalNewline,
           finalLineIsEmpty: finalLineIsEmpty,
+          renderFn: lineNumberRenderFn,
         )
       : '';
 
@@ -1092,6 +1103,7 @@ class DiffGutterPainter extends CustomPainter {
       oldDelegate.unified != unified ||
       oldDelegate.renderIndicators != renderIndicators ||
       oldDelegate.lineNumbersMode != lineNumbersMode ||
+      !identical(oldDelegate.lineNumberRenderFn, lineNumberRenderFn) ||
       oldDelegate.cursorLine != cursorLine ||
       oldDelegate.finalModelLineNumber != finalModelLineNumber ||
       oldDelegate.renderFinalNewline != renderFinalNewline ||

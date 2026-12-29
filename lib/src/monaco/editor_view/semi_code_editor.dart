@@ -13,6 +13,9 @@ import 'dart:ui' show FlutterView, SemanticsRole;
 
 import 'package:flutter/gestures.dart'
     show
+        GestureRecognizer,
+        HitTestEntry,
+        HitTestResult,
         PointerEnterEvent,
         PointerExitEvent,
         PointerHoverEvent,
@@ -50,6 +53,7 @@ import 'package:flutter/rendering.dart'
         ContainerRenderObjectMixin,
         RenderBox,
         RenderBoxContainerDefaultsMixin,
+        RenderParagraph,
         SelectedContent;
 import 'package:flutter/widgets.dart';
 
@@ -199,6 +203,7 @@ import 'monaco_content_widget.dart';
 import 'monaco_builtin_themes.dart' show MonacoTheme, MonacoThemes;
 import 'monaco_markdown.dart';
 import 'monaco_overlay_widget.dart';
+import 'editor_layout_info.dart';
 import 'editor_minimap.dart';
 import 'minimap_tokens_color_tracker.dart';
 import 'editor_scroll_state.dart';
@@ -664,6 +669,16 @@ class SemiCodeEditorHandle extends ChangeNotifier {
   double get contentWidth => _state?._scroll.contentWidth ?? 0;
   double get contentHeight => _state?._scroll.contentHeight ?? 0;
   double get maxScrollTop => _state?._scroll.maxScrollTop ?? 0;
+
+  /// 1:1 `ICodeEditor.getLayoutInfo()` (`editorBrowser.ts:1099-1102`,
+  /// `codeEditorWidget.ts:1472-1476`): the computed `EditorLayoutInfo` of the
+  /// attached editor (see `SemiCodeEditorStateOf.getLayoutInfo`). While the
+  /// handle is detached this returns [EditorLayoutInfo.empty] — upstream
+  /// `EditorOption.layoutInfo`'s initial computed value
+  /// (`editorOptions.ts:2749-2784`), matching the handle's other detached
+  /// queries returning zero/empty.
+  EditorLayoutInfo getLayoutInfo() =>
+      _state?.getLayoutInfo() ?? EditorLayoutInfo.empty;
 
   // --- Layout queries -------------------------------------------------------
 
@@ -1662,6 +1677,31 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// manually triggered session.
   bool get suggestWidgetFrozenForTest;
 
+  /// 1:1 `ICodeEditor.getLayoutInfo()` (`editorBrowser.ts:1099-1102`,
+  /// `codeEditorWidget.ts:1472-1476`: returns the computed
+  /// `EditorOption.layoutInfo` without any model / real-view guard).
+  ///
+  /// Computes the upstream `EditorLayoutInfo` from the live editor geometry
+  /// (`EditorLayoutInfoComputer.computeLayout`, `editorOptions.ts:3008-3170`):
+  /// the container size recorded by the last build (minus the 26px banner
+  /// reserved through `setBanner`, `editorOptions.ts` env
+  /// `outerHeight - _reservedHeight`), the measured font metrics
+  /// (`FontInfo.lineHeight`, `typicalHalfwidthCharacterWidth`, `maxDigitWidth`),
+  /// the model line-count digit count / view-line count, and the editor
+  /// options (gutter, folding, minimap, scrollbar, word wrap, padding).
+  ///
+  /// Port adaptations: `pixelRatio` is fixed at `1` (logical pixels, like the
+  /// rest of the port's minimap math); `glyphMarginDecorationLaneCount`
+  /// is always the upstream default `1` (the port's glyph margin has no lane
+  /// model); the minimap strip width comes from `SemiCodeEditor._minimapWidth`
+  /// (the width the Row actually reserves, with its 40px floor) rather than
+  /// the upstream width formula alone; `wordWrapOverride1/2` and
+  /// `wordWrapIndicator` come from `MonacoEditorOptions.optionValue` (the
+  /// explicit-exception defaults `'inherit'` / `false` unless injected through
+  /// `extraOptions`); the upstream fit/fill `ComputeOptionsMemory` loop is not
+  /// modelled (fresh computation each call).
+  EditorLayoutInfo getLayoutInfo();
+
   /// The text the hover accessible view / accessibility help presents for the
   /// open hover (`contrib/hover/browser/hoverAccessibleViews.ts`).
   ///
@@ -1983,6 +2023,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   late TextStyle _textStyle;
   late ViewModel _viewModel;
 
+  /// Last build's outer editor width / viewpart height (container minus any
+  /// reserved banner band), and the minimap strip width the Row reserved; read
+  /// by [getLayoutInfo].
+  double _lastEditorWidth = 0;
+  double _lastEditorHeight = 0;
+  double _lastMinimapWidth = 0;
+
   /// Whether [_viewModel] currently exists. `late` fields cannot be read
   /// before their first assignment, so replacement code checks this flag to
   /// detach the previous projection's tokenization subscriptions.
@@ -2146,6 +2193,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// stay attached to the overlay in index order; a shrinking row list leaves
   /// the trailing nodes unattached until they are disposed with the State.
   final List<FocusNode> _hoverRowFocusNodes = <FocusNode>[];
+
+  /// The `TapGestureRecognizer`s created for the markdown links of the
+  /// rendered hover rows (one per link text leaf; Flutter's `TextSpan` does
+  /// not manage the recognizer's lifetime). Upstream the links are DOM `<a>`
+  /// elements, so there is no per-link object to release; here the list is
+  /// disposed when the rows are rebuilt and when the hover closes.
+  final List<GestureRecognizer> _hoverLinkRecognizers =
+      <GestureRecognizer>[];
+
+  /// Maps each markdown-link recognizer created for a rendered hover row to
+  /// its resolved `href` (`activateLink`'s `target.dataset['href']`), so a
+  /// press hit test can recover the link target from the recognizer.
+  final Map<GestureRecognizer, String> _hoverLinkTargets =
+      <GestureRecognizer, String>{};
 
   /// The `.monaco-hover` widget when it is keyboard focusable itself:
   /// `HoverWidget` sets `containerDomNode.tabIndex = 0` (`hoverWidget.ts:35`,
@@ -2409,6 +2470,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `detected-link-active` while the trigger modifier (or a relevant key
   /// down) is active; plain hover still shows the hover message.
   bool _linkHoverActive = false;
+
+  /// `ClickLinkGesture.onCancel` for document links: `_onEditorKeyDown`'s
+  /// `hasTriggerModifier` branch (`clickLinkGesture.ts:220-222`) and
+  /// `_onEditorKeyUp`'s trigger-key branch (`:225-229`) fire `onCancel`, which
+  /// clears the active link decoration until the next mouse move or relevant
+  /// keydown. `_linkHoverActive` is derived from this flag and the live
+  /// trigger modifier on each key event.
+  bool _linkGestureCancelled = false;
+
+  /// Same cancellation flag for the inlay-hint `_activeInlayHintPart`
+  /// (`inlayHintsController.ts:353`): `onCancel` clears the active label part
+  /// while keeping the hover content.
+  bool _inlayLinkGestureCancelled = false;
+
   Timer? _suggestTimer;
   CompletionList? _suggestList;
 
@@ -3811,6 +3886,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       );
       _registeredUnicodeCommandIds.add(id);
     }
+    // `hoverContribution.ts:39-41`: the long-line warning's "Don't Show Again"
+    // link runs `HIDE_LONG_LINE_WARNING_HOVER_ACTION_ID`, which sets
+    // `editor.hover.showLongLineWarning` to false. The port's HoverService
+    // keeps that state (`hideLongLineWarning`).
+    _registerViewCommand(
+      HoverService.kHideLongLineWarningActionId,
+      (Object? argument) {
+        widget.hoverService?.hideLongLineWarning();
+        if (_hoverIsVisible) _hideHover();
+      },
+    );
   }
 
   void _registerViewCommand(
@@ -6968,6 +7054,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     ];
   }
 
+  /// Model decorations that carry a `lineNumberClassName`, as read by the
+  /// gutter's `lineNumbers.ts:155-179` port (`getDecorationsInViewport` ->
+  /// filter truthy `lineNumberClassName` -> sort by range ends). The model's
+  /// `TextModel.getAllDecorations` mirrors the tree + provider merge.
+  List<ModelDecoration> _lineNumberClassNameDecorations() => _viewModel.model
+      .getAllDecorations()
+      .where((ModelDecoration d) => d.options.lineNumberClassName != null)
+      .toList();
+
   void _onHandleChanged() {
     if (mounted) setState(() {});
   }
@@ -7170,6 +7265,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       node.dispose();
     }
     _hoverRowFocusNodes.clear();
+    _disposeHoverLinkRecognizers();
     _suggestTimer?.cancel();
     // Upstream `SuggestController` disposes its `OvertypingCapturer` with the
     // editor; the controller-owned capturer outlives this widget (a host can
@@ -20021,7 +20117,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
   }
 
-  bool _handleLinkActivated(Position position) {
+  bool _handleLinkActivated(Position position, {bool isLeftClick = true}) {
     final bool openToSide = _linkSideBySideModifierPressed;
     for (final MonacoDocumentLink link in _documentLinks) {
       if (!_positionInRange(link.range, position)) continue;
@@ -20033,7 +20129,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       );
       return true;
     }
-    if (widget.definitionService != null) {
+    // Upstream `goToDefinitionAtPosition.ts:285-291` `isEnabled` requires
+    // `mouseEvent.isLeftClick`: a middle click with `openLink` does not fall
+    // through to the definition picker.
+    if (isLeftClick && widget.definitionService != null) {
       unawaited(_openDefinitionPicker(position: position));
       return true;
     }
@@ -21442,6 +21541,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// 1:1: `_activeInlayHintPart`: the hovered label part only counts when it
   /// carries a `command` or `location` (`inlayHintsController.ts:340-341`).
   RenderedInlayHintLabelPart? get _inlayActivePart {
+    // `onCancel` clears `_activeInlayHintPart`
+    // (`inlayHintsController.ts:353`).
+    if (_inlayLinkGestureCancelled) return null;
     final RenderedInlayHintLabelPart? part = _inlayHoveredHit?.part;
     if (part == null) return null;
     final InlayHintLabelPart labelPart = part.part;
@@ -21465,6 +21567,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       pressed: pressed,
     );
   }
+
+  /// `ClickLinkGesture.createOptions` for the current editor options
+  /// (`clickLinkGesture.ts:101-113,146`).
+  ClickLinkOptions _clickLinkOptions() => clickLinkOptionsFor(
+    multiCursorModifier: _options.multiCursorModifier,
+    isMacintosh: currentMonacoOperatingSystem() == MonacoOperatingSystem.mac,
+    mouseMiddleClickAction: _options.mouseMiddleClickAction.key,
+  );
 
   /// Re-runs the decoration pass (`_updateHintsDecorators`) for the cached
   /// [InlayHintsFragments] with the live render mode / active label part /
@@ -21585,6 +21695,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `command` or `location` get the active-link underline, and the pointer
   /// cursor / link colour needs the ClickLinkGesture trigger modifier.
   void _onHoverInlayHint(({int lineNumber, int outputOffset})? location) {
+    // `_onEditorMouseMove` fires `onMouseMoveOrRelevantKeyDown` on every
+    // mouse move (`clickLinkGesture.ts:188-192`), which restores the active
+    // part after an `onCancel`.
+    _inlayLinkGestureCancelled = false;
     InlayHintInjectedTextHit? hit;
     if (location != null && _hoverShouldShow()) {
       hit = _inlayHitAt(location.lineNumber, location.outputOffset);
@@ -21748,6 +21862,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _onHardwareKeyForInlayHints(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyUpEvent) return false;
     if (widget.inlayHintService == null) return false;
+    // `ClickLinkGesture._onEditorKeyDown` (`clickLinkGesture.ts:211-223`)
+    // and `_onEditorKeyUp` (`:225-229`) → `onCancel` clears
+    // `_activeInlayHintPart` (`inlayHintsController.ts:353`). A trigger key
+    // (`keyCodeIsTriggerKey`) or the side key with the trigger held fires
+    // `onMouseMoveOrRelevantKeyDown` (active part restored), while any other
+    // key with the trigger held cancels; releasing the trigger key cancels.
+    final ClickLinkOptions linkOptions = _clickLinkOptions();
+    final bool triggerHeld = _inlayTriggerModifierPressed;
+    if (event is KeyDownEvent) {
+      if (clickLinkKeyPressed(linkOptions.triggerKey, event.logicalKey) ||
+          (clickLinkKeyPressed(
+                linkOptions.triggerSideBySideKey,
+                event.logicalKey,
+              ) &&
+              triggerHeld)) {
+        _inlayLinkGestureCancelled = false;
+      } else if (triggerHeld) {
+        _inlayLinkGestureCancelled = true;
+      }
+    } else if (clickLinkKeyPressed(linkOptions.triggerKey, event.logicalKey)) {
+      _inlayLinkGestureCancelled = true;
+    }
     final InlayHintRenderMode mode = _currentInlayRenderMode();
     final bool renderModeChanged = mode != _inlayObservedRenderMode;
     _inlayObservedRenderMode = mode;
@@ -26585,6 +26721,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ((item.detail?.isNotEmpty ?? false) && item.detail != item.label);
 
   void _onHoverPosition(Position? position) {
+    // `_onEditorMouseMove` fires `onMouseMoveOrRelevantKeyDown`
+    // (`clickLinkGesture.ts:188-192`), re-activating the link decoration after
+    // an `onCancel`.
+    _linkGestureCancelled = false;
     // `_hoverPosition` is cleared below; the hover's own pointer regions use
     // the last anchor to decide whether the hover is still on screen.
     if (_hoverPosition != null) _hoverPointerLeavePosition = _hoverPosition;
@@ -26824,7 +26964,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _onHardwareKeyForLinkHover(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyUpEvent) return false;
     if (_hoverPosition == null && _hoveredLinkIndex < 0) return false;
-    final bool active = _linkTriggerModifierPressed();
+    // `ClickLinkGesture._onEditorKeyDown` (`clickLinkGesture.ts:211-223`) /
+    // `_onEditorKeyUp` (`:225-229`): pressing another key with the trigger
+    // modifier held cancels the link decoration (`LinkDetector.onCancel` →
+    // `cleanUpActiveLinkDecoration`, `links.ts:73-75`), as does releasing the
+    // trigger key. The trigger key (or the side key with the trigger held)
+    // fires `onMouseMoveOrRelevantKeyDown` and re-activates the decoration.
+    final ClickLinkOptions linkOptions = _clickLinkOptions();
+    final bool triggerHeld = _linkTriggerModifierPressed();
+    if (event is KeyDownEvent) {
+      if (clickLinkKeyPressed(linkOptions.triggerKey, event.logicalKey) ||
+          (clickLinkKeyPressed(
+                linkOptions.triggerSideBySideKey,
+                event.logicalKey,
+              ) &&
+              triggerHeld)) {
+        _linkGestureCancelled = false;
+      } else if (triggerHeld) {
+        _linkGestureCancelled = true;
+      }
+    } else if (clickLinkKeyPressed(linkOptions.triggerKey, event.logicalKey)) {
+      _linkGestureCancelled = true;
+    }
+    final bool active = !_linkGestureCancelled && triggerHeld;
     if (active != _linkHoverActive) {
       setState(() => _linkHoverActive = active);
     }
@@ -26919,6 +27081,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hoverPointerLeavePosition = null;
     _hoverOverlayOnScreen = false;
     _hoverRowInnerText.clear();
+    // The overlay is gone: its markdown-link recognizers are no longer needed.
+    _disposeHoverLinkRecognizers();
     _hoverMarkerParts = const <MarkerHover>[];
     _hoverMarkerPartsAnchor = null;
     _hoverMarkerStatusKey = null;
@@ -27006,6 +27170,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           : <MonacoHoverPart>[
               MonacoHoverPart(
                 contents: hover.contents,
+                markdown: hover.markdown,
                 ordinal: 0,
                 range: hover.range,
               ),
@@ -27080,8 +27245,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final String innerText =
         _hoverRowInnerText[index] ??
         _flattenInlineSpanText(
-          parseMonacoMarkdown(
-            parts[index].contents,
+          parseMonacoMarkdownString(
+            parts[index].markdownContents,
             baseStyle: const TextStyle(),
           ),
         );
@@ -27660,6 +27825,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       inlayParts: inlayParts,
       markerParts: markerParts,
     );
+    // The rows are rebuilt this frame: release the markdown-link recognizers
+    // the previous build handed to its `TextSpan`s; the row builders below
+    // create fresh ones.
+    _disposeHoverLinkRecognizers();
     // One Flutter FocusNode per rendered row, in row order, before the rows
     // are built: `ContentHoverRendered._createListenersForPart` gives every
     // `.hover-row` `element.tabIndex = 0` (`contentHoverRendered.ts:338-350`),
@@ -27838,6 +28007,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               // button's `MouseRegion` yet when the press arrives in one frame.
               if (_copyButtonUnderPointer ||
                   _isHoverCopyButtonHit(event.position)) {
+                return;
+              }
+              // Upstream the press inside the `.monaco-hover` DOM node keeps
+              // the hover visible (`ContentHoverController.
+              // _shouldKeepHoverWidgetVisible` -> `_isMouseOnContentHoverWidget`,
+              // `contentHoverController.ts:138-158`), so `activateLink` can run
+              // the link's `actionHandler` on the click; the port's overlay
+              // `Listener` is outside the content, so a press on a rendered
+              // markdown link is kept instead of hiding the hover.
+              if (_isHoverLinkHit(event.position)) {
                 return;
               }
               _hideHover();
@@ -28277,6 +28456,60 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
   }
 
+  /// Disposes the markdown-link recognizers of the rendered hover rows.
+  void _disposeHoverLinkRecognizers() {
+    for (final GestureRecognizer recognizer in _hoverLinkRecognizers) {
+      recognizer.dispose();
+    }
+    _hoverLinkRecognizers.clear();
+    _hoverLinkTargets.clear();
+  }
+
+  /// Whether [globalPosition] is on a rendered hover markdown link (see
+  /// [_hoverLinkTargets]).
+  bool _isHoverLinkHit(Offset globalPosition) {
+    if (_hoverLinkTargets.isEmpty) return false;
+    final HitTestResult result = HitTestResult();
+    final int viewId = View.maybeOf(context)?.viewId ?? 0;
+    WidgetsBinding.instance.hitTestInView(result, globalPosition, viewId);
+    for (final HitTestEntry entry in result.path) {
+      final Object target = entry.target;
+      if (target is RenderParagraph) {
+        final Offset local = target.globalToLocal(globalPosition);
+        final TextPosition textPosition = target.getPositionForOffset(local);
+        final InlineSpan? span = target.text.getSpanForPosition(textPosition);
+        if (span is TextSpan &&
+            span.recognizer != null &&
+            _hoverLinkTargets.containsKey(span.recognizer)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// `markdownAlert.<severity>.foreground` fallbacks (`markdownColors.ts:12-34`):
+  /// note → `editorInfo.foreground`, tip → `charts.green`, important →
+  /// `charts.purple`, warning → `editorWarning.foreground`, caution →
+  /// `editorError.foreground`.
+  Map<String, Color>? _markdownAlertColors() {
+    const Map<String, String> fallbacks = <String, String>{
+      'note': 'editorInfo.foreground',
+      'tip': 'charts.green',
+      'important': 'charts.purple',
+      'warning': 'editorWarning.foreground',
+      'caution': 'editorError.foreground',
+    };
+    final Map<String, Color> colors = <String, Color>{};
+    fallbacks.forEach((String severity, String fallbackKey) {
+      final Color? color =
+          _theme.colorOrNull('markdownAlert.$severity.foreground') ??
+          _theme.colorOrNull(fallbackKey);
+      if (color != null) colors[severity] = color;
+    });
+    return colors.isEmpty ? null : colors;
+  }
+
   /// A rendered hover row's key handling.
   ///
   /// Upstream the `.hover-row` is an ordinary DOM element (`tabIndex = 0`)
@@ -28318,11 +28551,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     bool withCopyButton = false,
     double sidePadding = 0,
   }) {
-    final InlineSpan span = parseMonacoMarkdown(
-      parts[index].contents,
+    final InlineSpan span = parseMonacoMarkdownString(
+      parts[index].markdownContents,
       baseStyle: textStyle,
       codeBackground: codeBackground,
       linkColor: linkColor,
+      kbdBackground: _theme.colorOrNull('keybindingLabel.background'),
+      kbdForeground: _theme.colorOrNull('keybindingLabel.foreground'),
+      alertColors: _markdownAlertColors(),
+      onLinkTap: (String href) => unawaited(
+        _openLinkTarget(href, position: parts[index].range?.getStartPosition()),
+      ),
+      linkRecognizers: _hoverLinkRecognizers,
+      linkTargets: _hoverLinkTargets,
     );
     final Widget text = Text.rich(span);
     // `hover.css`: `.hover-row.hover-row-with-copy { position: relative;
@@ -31814,6 +32055,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         return '${(line - cursorLine).abs()}';
       case MonacoLineNumbers.interval:
         return line % 10 == 0 ? '$line' : '';
+      case MonacoLineNumbers.custom:
+        // Upstream `RenderedStickyLine` (`stickyScrollWidget.ts:506-511`):
+        // only On/Interval/Relative write inner text; Custom leaves it empty.
+        return '';
     }
   }
 
@@ -32329,6 +32574,105 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final int next = (options.zoomLevel + steps.round()).clamp(-5, 20);
     if (next == options.zoomLevel) return;
     _controller.options = options.copyWith(zoomLevel: next);
+  }
+
+  /// 1:1 `ICodeEditor.getLayoutInfo()` — see
+  /// `SemiCodeEditorStateOf.getLayoutInfo` for the port adaptations.
+  @override
+  EditorLayoutInfo getLayoutInfo() {
+    final MonacoEditorOptions options = _options;
+    final Document document = _controller.model;
+    final int lineCount = document.getLineCount();
+    final int lineNumbersDigitCount = lineCount.toString().length;
+    final ({String family, List<String> fallback}) resolved =
+        resolveMonacoFontFamily(options.fontFamily);
+    final double effectiveFontSize = _metrics.fontSize;
+    final double maxDigitWidth = measureDigitWidth(
+      fontSize: effectiveFontSize,
+      fontFamily: resolved.family,
+      fontFamilyFallback: resolved.fallback.isEmpty
+          ? null
+          : resolved.fallback,
+      letterSpacing: options.letterSpacing,
+    );
+    final bool showFoldingDecoration =
+        options.showFoldingControls != MonacoShowFoldingControls.never;
+    final double lineDecorationsWidth =
+        _lineDecorationsWidth(options) -
+        (options.folding && showFoldingDecoration ? _foldingControlsWidth : 0);
+    final List<int> lineLengths = <int>[
+      for (int lineNumber = 1; lineNumber <= lineCount; lineNumber++)
+        document.getLineLength(lineNumber),
+    ];
+    // `TextModel.LARGE_FILE_SIZE_THRESHOLD` / `LARGE_FILE_LINE_COUNT_THRESHOLD`
+    // (`textModel.ts:189-190,338-348`, under `largeFileOptimizations`).
+    final int textLength =
+        lineLengths.fold<int>(0, (int sum, int length) => sum + length) +
+        (lineCount > 1 ? lineCount - 1 : 0);
+    final bool tooLargeForTokenization =
+        options.largeFileOptimizations &&
+        (textLength > 20 * 1024 * 1024 || lineCount > 300 * 1000);
+    final Object? wordWrapOverride1Value = options.optionValue(
+      'wordWrapOverride1',
+    );
+    final Object? wordWrapOverride2Value = options.optionValue(
+      'wordWrapOverride2',
+    );
+    final Object? wordWrapIndicatorValue = options.optionValue(
+      'wordWrapIndicator',
+    );
+    return EditorLayoutInfoComputer.computeLayout(
+      EditorLayoutInfoInput(
+        outerWidth: _lastEditorWidth,
+        outerHeight: _lastEditorHeight,
+        lineHeight: _metrics.lineHeight,
+        lineNumbersDigitCount: lineNumbersDigitCount,
+        typicalHalfwidthCharacterWidth: _metrics.charWidth,
+        maxDigitWidth: maxDigitWidth,
+        // Logical pixels: the port's minimap scale/draw math is logical
+        // (`pixelRatio == 1`, `editor_minimap.dart`).
+        pixelRatio: 1,
+        viewLineCount: _viewModel.viewLineCount.toDouble(),
+        // `GlyphMarginLanesModel._requiredLanes` default 1
+        // (`glyphLanesModel.dart`): the port has no multi-lane glyph margin.
+        glyphMarginDecorationLaneCount: 1,
+        isDominatedByLongLines:
+            EditorLayoutInfoComputer.isDominatedByLongLines(
+              lineLengths,
+              tooLargeForTokenization: tooLargeForTokenization,
+            ),
+        glyphMargin: options.glyphMargin,
+        lineNumbersEnabled: options.lineNumbersEnabled,
+        lineNumbersMinChars: options.lineNumbersMinChars,
+        lineDecorationsWidth: lineDecorationsWidth,
+        folding: options.folding,
+        showFoldingDecoration: showFoldingDecoration,
+        minimapEnabled: options.minimap,
+        minimapSize: _minimapSize.optionValue,
+        minimapSide: _minimapSide.optionValue,
+        minimapRenderCharacters: _minimapRenderCharacters,
+        minimapMaxColumn: _minimapMaxColumn,
+        minimapScale: _minimapScale,
+        verticalScrollbarSize: _verticalScrollbarSize,
+        horizontalScrollbarSize: _horizontalScrollbarSize,
+        verticalHasArrows: _verticalHasArrows,
+        arrowSize: _scrollbarArrowSize,
+        scrollBeyondLastLine: options.scrollBeyondLastLine,
+        paddingTop: options.paddingTop,
+        paddingBottom: options.paddingBottom,
+        wordWrap: options.wordWrap.name,
+        wordWrapColumn: options.wordWrapColumn,
+        wordWrapOverride1: wordWrapOverride1Value is String
+            ? wordWrapOverride1Value
+            : 'inherit',
+        wordWrapOverride2: wordWrapOverride2Value is String
+            ? wordWrapOverride2Value
+            : 'inherit',
+        wordWrapIndicator: wordWrapIndicatorValue == true,
+        accessibilitySupportEnabled: _accessibilityModeEnabled,
+        minimapWidthOverride: _lastMinimapWidth,
+      ),
+    );
   }
 
   double _gutterWidth() {
@@ -33156,6 +33500,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           final double minimapWidth = options.minimap
               ? _minimapWidth(constraints.maxWidth, gutterWidth, glyphWidth)
               : 0;
+          // Record the geometry `getLayoutInfo` reports. Upstream's
+          // `outerHeight` is the container height minus the banner's reserved
+          // height (`editorConfiguration.ts:123`, `setBanner` at
+          // `codeEditorWidget.ts:1737-1749`); the port's banner is the 26px
+          // `SizedBox` in this Column.
+          if (constraints.maxWidth.isFinite) {
+            _lastEditorWidth = math.max(0, constraints.maxWidth);
+          }
+          if (constraints.maxHeight.isFinite) {
+            _lastEditorHeight = math.max(
+              0,
+              constraints.maxHeight - (_unicodeBanner != null ? 26 : 0),
+            );
+          }
+          _lastMinimapWidth = minimapWidth;
           return Semantics(
             label:
                 widget.semanticLabel ??
@@ -33397,6 +33756,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   lineHeights: _lineHeights,
                   viewZoneController: _mergedViewZones,
                   lineNumbersMode: options.lineNumbers,
+                  // Upstream `LineNumbersOverlay._renderCustomLineNumbers`
+                  // (`lineNumbers.ts:53,109-112`): Custom mode labels come from
+                  // the option's renderFn.
+                  lineNumberRenderFn: options.lineNumbersRenderFn,
+                  // Upstream `prepareRender` reads
+                  // `viewModel.getDecorationsInViewport(...)` and filters
+                  // `!!d.options.lineNumberClassName` (`lineNumbers.ts:155-158`).
+                  // Pass the model's decorations; the painter filters and sorts.
+                  lineNumberDecorations: _lineNumberClassNameDecorations(),
                   // Upstream `editor.renderFinalNewline` (`editorOptions.ts:
                   // 6750-6754`; `prepareRender` `lineNumbers.ts:186-194`):
                   // `off` hides the final line-number when the file ends with a

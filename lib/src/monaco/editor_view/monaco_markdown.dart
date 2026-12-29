@@ -74,8 +74,14 @@
 // - `**strong**`, `*em*`, `~~strike~~`,
 // - `[label](href "title")` and bare `http(s)://` autolinks: the label/href
 //   text is rendered with `--vscode-textLink-foreground` when [linkColor] is
-//   supplied, followed by the plain-text href in parentheses (the span API
-//   has no link activation or tooltip callback). A link whose target scheme
+//   supplied. Without [onLinkTap] the plain-text href is appended in
+//   parentheses (the span API has no link activation or tooltip callback by
+//   default). With [onLinkTap] the label is the whole link (upstream
+//   `<a>label</a>`, `markdownRenderer.ts:120-159`), carries a
+//   [TapGestureRecognizer] whose tap calls `onLinkTap(href)` (upstream
+//   `activateLink`, `:581-600`), and the href suffix is omitted; the
+//   recognizers are appended to [linkRecognizers] and must be disposed by the
+//   caller. A link whose target scheme
 //   the sanitizer would strip (`domSanitize.ts:147-174`: only http, https,
 //   mailto, file, vscode-file, vscode-remote, vscode-remote-resource,
 //   vscode-notebook-cell, internal, `#fragment`, relative targets with a
@@ -101,16 +107,17 @@
 // `…`, and theme-icon escaped backslashes are doubled when
 // `supportThemeIcons` is set.
 //
-// Not supported (remaining MON-F-27 gaps): real link activation (the port
-// keeps the href as text), `MarkdownString.appendText` / `appendMarkdown` /
+// Not supported (remaining MON-F-27 gaps): `MarkdownString.appendText` / `appendMarkdown` /
 // `appendCodeblock` / `appendLink` builders, theme-icon rewriting inside
 // `CodiconIcon`-backed widgets losing the code-span background, block HTML
 // content parsed as raw HTML (the port runs inline markdown over it),
-// `baseUri` resolution of link targets, sanitizer `style` expressions using
-// `var(--vscode-…)`, `span.codicon` HTML classes, and the hover / inline
-// completion pipelines do not carry `MarkdownString` flags yet (both store
-// plain `String` contents; pass flags through the renderer API explicitly).
+// sanitizer `style` expressions using `var(--vscode-…)`, `span.codicon` HTML
+// classes, and the inline completion pipeline does not carry
+// `MarkdownString` flags yet (warning messages store plain
+// `InlineCompletionMarkdownString.value`).
 import 'package:flutter/widgets.dart';
+import 'package:flutter/gestures.dart'
+    show GestureRecognizer, TapGestureRecognizer;
 
 import '../codicon/codicon_data.dart';
 import '../codicon/codicon_modifier.dart';
@@ -291,6 +298,9 @@ class _MarkdownContext {
     this.supportAlertSyntax = false,
     this.isTrusted = false,
     this.baseUri,
+    this.onLinkTap,
+    this.linkRecognizers,
+    this.linkTargets,
     this.kbdBackground,
     this.kbdForeground,
     this.alertColors,
@@ -303,6 +313,19 @@ class _MarkdownContext {
   final bool supportAlertSyntax;
   final bool isTrusted;
   final String? baseUri;
+  /// `options.actionHandler` (`markdownRenderer.ts:316-334`, `activateLink`):
+  /// called with the raw `data-href` when a link span is tapped.
+  final void Function(String href)? onLinkTap;
+
+  /// The [TapGestureRecognizer]s created for the link spans of this parse;
+  /// the caller owns and disposes them (a Flutter recognizer is not managed
+  /// by [TextSpan]).
+  final List<GestureRecognizer>? linkRecognizers;
+
+  /// Receives, for every created link recognizer, its resolved target href
+  /// (`activateLink`'s `target.dataset['href']`), so a host hit test can map
+  /// the recognizer back to the link target it activates.
+  final Map<GestureRecognizer, String>? linkTargets;
   final Color? kbdBackground;
   final Color? kbdForeground;
   final Map<String, Color>? alertColors;
@@ -318,10 +341,14 @@ InlineSpan parseMonacoMarkdown(
   bool supportThemeIcons = false,
   bool isTrusted = false,
   String? baseUri,
+  void Function(String href)? onLinkTap,
+  List<GestureRecognizer>? linkRecognizers,
+  Map<GestureRecognizer, String>? linkTargets,
   Color? kbdBackground,
   Color? kbdForeground,
   Map<String, Color>? alertColors,
 }) {
+  assert(onLinkTap == null || linkRecognizers != null);
   final _MarkdownContext ctx = _MarkdownContext(
     baseStyle: baseStyle,
     codeBackground: codeBackground,
@@ -330,6 +357,9 @@ InlineSpan parseMonacoMarkdown(
     supportAlertSyntax: supportAlertSyntax,
     isTrusted: isTrusted,
     baseUri: baseUri,
+    onLinkTap: onLinkTap,
+    linkRecognizers: linkRecognizers,
+    linkTargets: linkTargets,
     kbdBackground: kbdBackground,
     kbdForeground: kbdForeground,
     alertColors: alertColors,
@@ -622,6 +652,9 @@ InlineSpan parseMonacoMarkdownString(
   Color? kbdBackground,
   Color? kbdForeground,
   Map<String, Color>? alertColors,
+  void Function(String href)? onLinkTap,
+  List<GestureRecognizer>? linkRecognizers,
+  Map<GestureRecognizer, String>? linkTargets,
 }) => parseMonacoMarkdown(
   markdown.value,
   baseStyle: baseStyle,
@@ -632,6 +665,9 @@ InlineSpan parseMonacoMarkdownString(
   supportThemeIcons: markdown.supportThemeIcons,
   isTrusted: markdown.isTrusted,
   baseUri: markdown.baseUri,
+  onLinkTap: onLinkTap,
+  linkRecognizers: linkRecognizers,
+  linkTargets: linkTargets,
   kbdBackground: kbdBackground,
   kbdForeground: kbdForeground,
   alertColors: alertColors,
@@ -924,12 +960,82 @@ bool _isAllowedLinkHref(String href, _MarkdownContext ctx) {
   ).firstMatch(href);
   if (scheme != null) {
     final String name = scheme.group(1)!.toLowerCase();
-    if (name == 'command') return ctx.isTrusted;
+    if (name == 'command') {
+      // `rewriteRenderedLinks` (`markdownRenderer.ts:491-496`): `command:`
+      // links require `isTrusted`; `_workbench.downloadResource` is always
+      // dropped.
+      if (!ctx.isTrusted) return false;
+      return !RegExp(
+        r'^command:(///)?_workbench\.downloadResource',
+        caseSensitive: false,
+      ).hasMatch(href);
+    }
     return _allowedLinkSchemes.contains(name);
   }
   // Relative target: the sanitizer allows it only with a `baseUri`
   // (`domSanitize.ts:120-137` `allowRelativePaths`).
   return ctx.baseUri != null;
+}
+
+/// `resolveWithBaseUri` (`base/common/htmlContent.ts:306-317`): a target with
+/// a scheme is unchanged; otherwise it is resolved against [baseUri] (its
+/// directory when the base path does not end with `/`, `resolvePath`).
+/// Activated links resolve here before `actionHandler` (`activateLink`
+/// `markdownRenderer.ts:581-600`).
+String _resolveLinkHref(String href, String? baseUri) {
+  if (baseUri == null) return href;
+  if (RegExp(r'^\w[\w\d+.-]*:').hasMatch(href)) return href;
+  try {
+    return Uri.parse(baseUri).resolve(href).toString();
+  } catch (_) {
+    return href;
+  }
+}
+
+/// Creates a [TapGestureRecognizer] for [href] (`activateLink`) and records it
+/// in [ctx.linkRecognizers] for disposal.
+TapGestureRecognizer _createLinkRecognizer(
+  String href,
+  _MarkdownContext ctx,
+) {
+  final void Function(String href) onLinkTap = ctx.onLinkTap!;
+  final String resolved = _resolveLinkHref(href, ctx.baseUri);
+  final TapGestureRecognizer recognizer = TapGestureRecognizer()
+    ..onTap = () => onLinkTap(resolved);
+  ctx.linkRecognizers!.add(recognizer);
+  ctx.linkTargets?[recognizer] = resolved;
+  return recognizer;
+}
+
+/// Clones the label spans [spans] added since [start] so every text leaf
+/// carries a tap recognizer for [href] (upstream the whole `<a>` element is
+/// clickable, its children included; a Flutter `TextSpan` only dispatches taps
+/// that directly hit its own text, `text_span.dart:114-127`).
+void _attachLinkTap(
+  List<InlineSpan> spans,
+  int start,
+  String href,
+  _MarkdownContext ctx,
+) {
+  if (ctx.onLinkTap == null) return;
+  final List<InlineSpan> label = spans.sublist(start);
+  spans.removeRange(start, spans.length);
+  InlineSpan attach(InlineSpan span) {
+    if (span is! TextSpan) return span;
+    final bool hasText = span.text != null && span.text!.isNotEmpty;
+    final TapGestureRecognizer? recognizer = hasText
+        ? _createLinkRecognizer(href, ctx)
+        : null;
+    final List<InlineSpan>? children = span.children;
+    return TextSpan(
+      text: span.text,
+      style: span.style,
+      recognizer: recognizer,
+      children: children?.map(attach).toList(growable: false),
+    );
+  }
+
+  spans.addAll(label.map(attach));
 }
 
 /// Parses a `#RGB`, `#RGBA`, `#RRGGBB` or `#RRGGBBAA` colour.
@@ -962,11 +1068,21 @@ class _HtmlOpenTag {
     required this.name,
     required this.previousStyle,
     this.hrefSuffix,
+    this.href,
+    this.labelStart,
   });
 
   final String name;
   final TextStyle previousStyle;
   final String? hrefSuffix;
+
+  /// The allowed `href` of an `<a>` tag (`rewriteRenderedLinks`); null when
+  /// the tag has no allowed target or is not a link.
+  final String? href;
+
+  /// The index in the inline [spans] list where the `<a>` label started, so
+  /// the spans can be made tappable when the tag closes.
+  final int? labelStart;
 }
 
 ({String name, bool closing, bool selfClosing, Map<String, String> attrs})?
@@ -1117,6 +1233,7 @@ void _appendInline(
         final String href = link.group(2)!;
         final bool allowed = _isAllowedLinkHref(href, ctx);
         flushPlain();
+        final int labelStart = spans.length;
         _appendInline(
           spans,
           link.group(1)!,
@@ -1124,12 +1241,19 @@ void _appendInline(
           ctx,
         );
         if (allowed) {
-          // The documentation span API has no link activation callback or
-          // tooltip; the href stays as plain text after the label so the
-          // target is not lost. (`title` only feeds the unavailable tooltip
-          // upstream.) A target the sanitizer strips leaves only the label
-          // (`rewriteRenderedLinks`, `markdownRenderer.ts:486-508`).
-          spans.add(TextSpan(text: ' ($href)', style: currentStyle));
+          if (ctx.onLinkTap != null) {
+            // `activateLink` (`markdownRenderer.ts:581-600`): tapping the
+            // link's label runs the action handler with the href. Upstream
+            // renders `<a>label</a>` only, so the `(href)` suffix is omitted.
+            _attachLinkTap(spans, labelStart, href, ctx);
+          } else {
+            // The documentation span API has no link activation callback or
+            // tooltip; the href stays as plain text after the label so the
+            // target is not lost. (`title` only feeds the unavailable tooltip
+            // upstream.) A target the sanitizer strips leaves only the label
+            // (`rewriteRenderedLinks`, `markdownRenderer.ts:486-508`).
+            spans.add(TextSpan(text: ' ($href)', style: currentStyle));
+          }
         }
         i = link.end;
         continue;
@@ -1139,8 +1263,15 @@ void _appendInline(
       final Match? autolink = _autolink.matchAsPrefix(source, i);
       if (autolink != null) {
         flushPlain();
+        final String href = autolink.group(0)!;
         spans.add(
-          TextSpan(text: autolink.group(0)!, style: linkStyle()),
+          TextSpan(
+            text: href,
+            style: linkStyle(),
+            recognizer: ctx.onLinkTap == null
+                ? null
+                : _createLinkRecognizer(href, ctx),
+          ),
         );
         i = autolink.end;
         continue;
@@ -1197,7 +1328,11 @@ void _appendInline(
             }
             final _HtmlOpenTag closed = openTags.removeLast();
             currentStyle = closed.previousStyle;
-            if (closed.hrefSuffix != null) {
+            if (closed.href != null &&
+                closed.labelStart != null &&
+                ctx.onLinkTap != null) {
+              _attachLinkTap(spans, closed.labelStart!, closed.href!, ctx);
+            } else if (closed.hrefSuffix != null) {
               spans.add(
                 TextSpan(text: closed.hrefSuffix!, style: currentStyle),
               );
@@ -1246,11 +1381,17 @@ void _appendInline(
         flushPlain();
         TextStyle? newStyle;
         String? hrefSuffix;
+        String? linkHref;
+        final int linkLabelStart = spans.length;
         if (parsed.name == 'a') {
           final String? href = parsed.attrs['href'];
           if (href != null && _isAllowedLinkHref(href, ctx)) {
             newStyle = linkStyle();
-            hrefSuffix = ' ($href)';
+            if (ctx.onLinkTap != null) {
+              linkHref = href;
+            } else {
+              hrefSuffix = ' ($href)';
+            }
           }
         } else if (parsed.name == 'span') {
           final String? styleAttr = parsed.attrs['style'];
@@ -1274,6 +1415,8 @@ void _appendInline(
             name: parsed.name,
             previousStyle: currentStyle,
             hrefSuffix: hrefSuffix,
+            href: linkHref,
+            labelStart: linkHref == null ? null : linkLabelStart,
           ),
         );
         if (newStyle != null) currentStyle = newStyle;
@@ -1316,19 +1459,30 @@ InlineSpan _rewriteThemeIcons(InlineSpan span) {
   final String? text = span.text;
   if (text == null || !text.contains(r'$(')) {
     if (newChildren == null) return span;
-    return TextSpan(text: text, style: span.style, children: newChildren);
+    return TextSpan(
+      text: text,
+      style: span.style,
+      recognizer: span.recognizer,
+      children: newChildren,
+    );
   }
   final List<InlineSpan> pieces = <InlineSpan>[];
   int start = 0;
   for (final RegExpMatch match in _themeIconLabel.allMatches(text)) {
     if (match.start > start) {
       pieces.add(
-        TextSpan(text: text.substring(start, match.start), style: style),
+        TextSpan(
+          text: text.substring(start, match.start),
+          style: style,
+          recognizer: span.recognizer,
+        ),
       );
     }
     final String id = match.group(2)!;
     if (match.group(1) != null) {
-      pieces.add(TextSpan(text: '\$($id)', style: style));
+      pieces.add(
+        TextSpan(text: '\$($id)', style: style, recognizer: span.recognizer),
+      );
     } else {
       final InlineSpan? icon = _themeIconSpan(id, style);
       if (icon != null) pieces.add(icon);
@@ -1336,9 +1490,18 @@ InlineSpan _rewriteThemeIcons(InlineSpan span) {
     start = match.end;
   }
   if (start < text.length) {
-    pieces.add(TextSpan(text: text.substring(start), style: style));
+    pieces.add(
+      TextSpan(
+        text: text.substring(start),
+        style: style,
+        recognizer: span.recognizer,
+      ),
+    );
   }
   if (newChildren != null) pieces.addAll(newChildren);
+  // The rebuilt parent has no text of its own, so the recognizer belongs only
+  // on the text leaves (a Flutter `TextSpan` dispatches taps that hit its own
+  // text, never through a parent's recognizer).
   return TextSpan(style: span.style, children: pieces);
 }
 

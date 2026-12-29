@@ -105,7 +105,7 @@ import '../../editor_view/text_model.dart' show TextModel;
 import '../../editor_view/view_layout.dart';
 import '../../editor_view/view_model.dart';
 import '../../controller/editor_options.dart'
-    show MonacoLineNumbers, MonacoRenderFinalNewline;
+    show LineNumberRenderFn, MonacoLineNumbers, MonacoRenderFinalNewline;
 import '../../editor_view/view_zones.dart';
 import '../../textbuffer/document.dart';
 import '../../textbuffer/range.dart';
@@ -246,6 +246,7 @@ class DiffEditorPane extends StatefulWidget {
     this.inlineOriginalLineNumbers,
     this.inlineOriginalLineNumbersWidth = 0,
     this.inlineOriginalLineNumbersMode = MonacoLineNumbers.on,
+    this.inlineOriginalLineNumberRenderFn,
     this.inlineOriginalCursorLine,
     this.inlineOriginalFinalLineNumber = 1,
     this.inlineOriginalRenderFinalNewline = MonacoRenderFinalNewline.on,
@@ -423,6 +424,10 @@ class DiffEditorPane extends StatefulWidget {
 
   /// `editor.lineNumbers` of the original inner editor.
   final MonacoLineNumbers inlineOriginalLineNumbersMode;
+
+  /// `lineNumbers.renderFn` of the original inner editor (Custom mode).
+  final LineNumberRenderFn? inlineOriginalLineNumberRenderFn;
+
   final int? inlineOriginalCursorLine;
   final int inlineOriginalFinalLineNumber;
 
@@ -821,6 +826,10 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
   /// (`diffEditorEditors.ts` does not override it on the sub-editors).
   MonacoLineNumbers get _lineNumbersMode => widget.controller.options.lineNumbers;
 
+  /// `lineNumbers.renderFn` of the inner editor (Custom mode).
+  LineNumberRenderFn? get _lineNumberRenderFn =>
+      widget.controller.options.lineNumbersRenderFn;
+
   /// `editor.renderFinalNewline` of the inner editor
   /// (`editorOptions.ts:6750-6754`), inherited by the diff sub-editor.
   MonacoRenderFinalNewline get _renderFinalNewline =>
@@ -1103,6 +1112,8 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
 
   Widget _buildDeletedCodeOriginalNumbers(DiffDeletedCodeZone zone) {
     final MonacoLineNumbers mode = widget.inlineOriginalLineNumbersMode;
+    final LineNumberRenderFn? renderFn =
+        widget.inlineOriginalLineNumberRenderFn;
     final int cursor = widget.inlineOriginalCursorLine ?? 1;
     final MonacoRenderFinalNewline renderFinalNewline =
         widget.inlineOriginalRenderFinalNewline;
@@ -1125,6 +1136,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                     finalModelLineNumber: finalLine,
                     renderFinalNewline: renderFinalNewline,
                     finalLineIsEmpty: finalLineIsEmpty,
+                    renderFn: renderFn,
                   ),
                   key: ValueKey<String>(
                     'diff-deleted-code-number-${zone.zoneId}-$i',
@@ -2292,6 +2304,8 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                         gutterWidth: _inlineOriginalStripWidth,
                         originalLineNumbers: widget.inlineOriginalLineNumbers!,
                         lineNumbersMode: widget.inlineOriginalLineNumbersMode,
+                        lineNumberRenderFn:
+                            widget.inlineOriginalLineNumberRenderFn,
                         cursorLine: widget.inlineOriginalCursorLine,
                         finalOriginalLineNumber:
                             widget.inlineOriginalFinalLineNumber,
@@ -2332,6 +2346,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                             renderIndicators: widget.renderIndicators,
                             side: _side,
                             lineNumbersMode: _lineNumbersMode,
+                            lineNumberRenderFn: _lineNumberRenderFn,
                             cursorLine: _cursorModelLine,
                             finalModelLineNumber: widget.document.getLineCount(),
                             renderFinalNewline: _renderFinalNewline,
@@ -3107,6 +3122,7 @@ class _DiffEditorGutter extends StatelessWidget {
     required this.renderIndicators,
     required this.side,
     required this.lineNumbersMode,
+    this.lineNumberRenderFn,
     required this.finalModelLineNumber,
     this.cursorLine,
     this.renderFinalNewline = MonacoRenderFinalNewline.on,
@@ -3123,6 +3139,7 @@ class _DiffEditorGutter extends StatelessWidget {
   final bool renderIndicators;
   final String side;
   final MonacoLineNumbers lineNumbersMode;
+  final LineNumberRenderFn? lineNumberRenderFn;
   final int finalModelLineNumber;
   final int? cursorLine;
 
@@ -3153,6 +3170,7 @@ class _DiffEditorGutter extends StatelessWidget {
             theme: theme,
             textStyle: textStyle,
             lineNumbersMode: lineNumbersMode,
+            lineNumberRenderFn: lineNumberRenderFn,
             cursorLine: cursorLine,
             finalModelLineNumber: finalModelLineNumber,
             renderFinalNewline: renderFinalNewline,
@@ -3209,6 +3227,7 @@ class DiffInlineOriginalLineNumberStrip extends StatelessWidget {
     required this.gutterWidth,
     required this.originalLineNumbers,
     this.lineNumbersMode = MonacoLineNumbers.on,
+    this.lineNumberRenderFn,
     this.cursorLine,
     this.finalOriginalLineNumber = 1,
     this.renderFinalNewline = MonacoRenderFinalNewline.on,
@@ -3230,6 +3249,7 @@ class DiffInlineOriginalLineNumberStrip extends StatelessWidget {
   /// `editor.lineNumbers` of the original editor (the diff sub-editor
   /// inherits the base editor option).
   final MonacoLineNumbers lineNumbersMode;
+  final LineNumberRenderFn? lineNumberRenderFn;
   final int? cursorLine;
   final int finalOriginalLineNumber;
 
@@ -3257,6 +3277,7 @@ class DiffInlineOriginalLineNumberStrip extends StatelessWidget {
             theme: theme,
             textStyle: textStyle,
             lineNumbersMode: lineNumbersMode,
+            lineNumberRenderFn: lineNumberRenderFn,
             cursorLine: cursorLine,
             finalOriginalLineNumber: finalOriginalLineNumber,
             renderFinalNewline: renderFinalNewline,
@@ -3279,6 +3300,7 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
     required this.theme,
     required this.textStyle,
     required this.lineNumbersMode,
+    this.lineNumberRenderFn,
     required this.cursorLine,
     required this.finalOriginalLineNumber,
     this.renderFinalNewline = MonacoRenderFinalNewline.on,
@@ -3295,6 +3317,7 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
   final SemiDiffTheme theme;
   final TextStyle textStyle;
   final MonacoLineNumbers lineNumbersMode;
+  final LineNumberRenderFn? lineNumberRenderFn;
   final int? cursorLine;
   final int finalOriginalLineNumber;
 
@@ -3321,6 +3344,7 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
       finalModelLineNumber: finalOriginalLineNumber,
       renderFinalNewline: renderFinalNewline,
       finalLineIsEmpty: finalOriginalLineIsEmpty,
+      renderFn: lineNumberRenderFn,
     );
   }
 
@@ -3413,6 +3437,7 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
       oldDelegate.gutterWidth != gutterWidth ||
       oldDelegate.originalLineNumbers != originalLineNumbers ||
       oldDelegate.lineNumbersMode != lineNumbersMode ||
+      !identical(oldDelegate.lineNumberRenderFn, lineNumberRenderFn) ||
       oldDelegate.cursorLine != cursorLine ||
       oldDelegate.finalOriginalLineNumber != finalOriginalLineNumber ||
       oldDelegate.renderFinalNewline != renderFinalNewline ||
@@ -3459,6 +3484,7 @@ class DiffEditorGutterPainter extends CustomPainter {
     required this.theme,
     required this.textStyle,
     this.lineNumbersMode = MonacoLineNumbers.on,
+    this.lineNumberRenderFn,
     this.cursorLine,
     this.finalModelLineNumber = 1,
     this.renderFinalNewline = MonacoRenderFinalNewline.on,
@@ -3482,6 +3508,9 @@ class DiffEditorGutterPainter extends CustomPainter {
   /// (`diffEditorEditors.ts:180-210`), so the gutter follows the same four
   /// modes as the ordinary editor gutter.
   final MonacoLineNumbers lineNumbersMode;
+
+  /// `lineNumbers.renderFn` for `MonacoLineNumbers.custom` (`lineNumbers.ts:109-112`).
+  final LineNumberRenderFn? lineNumberRenderFn;
 
   /// Model line of the inner editor's primary cursor (relative mode measures
   /// from it; interval mode always shows it).
@@ -3510,6 +3539,7 @@ class DiffEditorGutterPainter extends CustomPainter {
     finalModelLineNumber: finalModelLineNumber,
     renderFinalNewline: renderFinalNewline,
     finalLineIsEmpty: finalLineIsEmpty,
+    renderFn: lineNumberRenderFn,
   );
 
   /// Whether [modelLineNumber] carries `dimmed-line-number`
@@ -3660,6 +3690,7 @@ class DiffEditorGutterPainter extends CustomPainter {
       oldDelegate.signLines.length != signLines.length ||
       !_sameSet(oldDelegate.signLines, signLines) ||
       oldDelegate.lineNumbersMode != lineNumbersMode ||
+      !identical(oldDelegate.lineNumberRenderFn, lineNumberRenderFn) ||
       oldDelegate.cursorLine != cursorLine ||
       oldDelegate.finalModelLineNumber != finalModelLineNumber ||
       oldDelegate.renderFinalNewline != renderFinalNewline ||

@@ -39,6 +39,7 @@ import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'language_features.dart';
 import 'marker_hover.dart';
+import 'markdown_string.dart';
 
 /// 1:1: `editor.hover.enabled` (`'on' | 'off' | 'onKeyboardModifier'`).
 enum MonacoHoverEnabled { on, off, onKeyboardModifier }
@@ -161,6 +162,7 @@ class MonacoHoverPart {
     required this.contents,
     required this.ordinal,
     this.range,
+    this.markdown,
     this.provider,
     this.sourceHover,
     this.canIncreaseVerbosity = false,
@@ -171,6 +173,23 @@ class MonacoHoverPart {
 
   /// Markdown/plain text shown to the user.
   final String contents;
+
+  /// The `IMarkdownString` with its rendering flags when the hover part came
+  /// from a `MarkdownString`-carrying source (`Hover.contents` entries are
+  /// `IMarkdownString`s upstream, `common/languages.ts` `Hover`; the long-line
+  /// warning and the inlay-hint command link are `isTrusted: true`). Null for
+  /// parts built from a plain [contents] string, which render with all flags
+  /// off ([MonacoMarkdownString(contents)]).
+  ///
+  /// The widget layer passes this to `parseMonacoMarkdownString`, so
+  /// `supportHtml` / `supportAlertSyntax` / `supportThemeIcons` / `isTrusted`
+  /// / `baseUri` travel provider → part → renderer.
+  final MonacoMarkdownString? markdown;
+
+  /// The markdown string to render for this part: [markdown] when present,
+  /// otherwise a plain [MonacoMarkdownString] over [contents].
+  MonacoMarkdownString get markdownContents =>
+      markdown ?? MonacoMarkdownString(contents);
 
   /// Optional model range the hover applies to.
   final Range? range;
@@ -240,6 +259,7 @@ class MonacoHoverPart {
       sourceHover ??
       MonacoHover(
         contents: contents,
+        markdown: markdown,
         range: range,
         canIncreaseVerbosity: canIncreaseVerbosity,
         canDecreaseVerbosity: canDecreaseVerbosity,
@@ -249,6 +269,7 @@ class MonacoHoverPart {
 class MonacoHover {
   const MonacoHover({
     required this.contents,
+    this.markdown,
     this.range,
     this.parts = const <MonacoHoverPart>[],
     this.canIncreaseVerbosity = false,
@@ -257,6 +278,13 @@ class MonacoHover {
 
   /// Markdown/plain text shown to the user.
   final String contents;
+
+  /// The same content as an `IMarkdownString` with its flags when the result
+  /// carries them (`Hover.contents` is `IMarkdownString[]` upstream; the port
+  /// joins the entries into [contents] and renders [markdown] when the
+  /// provider supplied flags). Null means the plain [contents] string with all
+  /// flags off.
+  final MonacoMarkdownString? markdown;
 
   /// Optional model range the hover applies to.
   final Range? range;
@@ -384,14 +412,20 @@ class HoverService {
           stopRenderingLineAfter >= 0 &&
           lineLength > stopRenderingLineAfter &&
           position.column - 1 >= stopRenderingLineAfter) {
+        // `markdownHoverParticipant.ts:120-132`: the warning markdown is
+        // `{ value, isTrusted: true }` whose link is
+        // `[Don't Show Again](command:...)`, so the `command:` link activates.
+        const String longLineWarning =
+            'Rendering paused for long line for performance reasons. '
+            'This can be configured via `editor.stopRenderingLineAfter`. '
+            '[Don\'t Show Again](command:$kHideLongLineWarningActionId)';
         parts.add(
           MonacoHoverPart(
-            contents: 'Rendering paused for long line for performance '
-                'reasons. This can be configured via '
-                '`editor.stopRenderingLineAfter`. '
-                '[Don\'t Show Again]('
-                '${kHideLongLineWarningActionId}'
-                ')',
+            contents: longLineWarning,
+            markdown: const MonacoMarkdownString(
+              longLineWarning,
+              isTrusted: true,
+            ),
             ordinal: ordinal++,
             range: Range(
               position.lineNumber,
@@ -428,6 +462,7 @@ class HoverService {
           parts.add(
             MonacoHoverPart(
               contents: result.contents,
+              markdown: result.markdown,
               range: result.range,
               ordinal: providerOrdinal,
               provider: provider,
@@ -471,10 +506,11 @@ class HoverService {
     return value is int ? value : null;
   }
 
-  /// `HIDE_LONG_LINE_WARNING_HOVER_ACTION_ID` (`hoverContribution.ts`): the
-  /// command the "Don't Show Again" link in the long-line warning runs.
+  /// `HIDE_LONG_LINE_WARNING_HOVER_ACTION_ID` (`hoverActionIds.ts:24`,
+  /// `hoverContribution.ts:39`): the command the "Don't Show Again" link in
+  /// the long-line warning runs.
   static const String kHideLongLineWarningActionId =
-      'editor.contrib.hideLongLineWarning';
+      'editor.action.hideLongLineWarningHover';
 
   /// Whether [hover] can run the [action] verbosity action.
   ///
@@ -596,6 +632,7 @@ class HoverService {
     ];
     updatedParts[partIndex] = MonacoHoverPart(
       contents: result.contents,
+      markdown: result.markdown,
       range: part.range,
       ordinal: part.ordinal,
       provider: provider,

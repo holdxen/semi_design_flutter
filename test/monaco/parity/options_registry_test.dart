@@ -216,10 +216,10 @@ void main() {
     int exceptions(Iterable<MonacoOptionSpec> specs) =>
         count(specs, MonacoOptionStatus.explicitException);
 
-    // 180 editor options: 90 implemented / 13 partial / 77 exceptions.
-    expect(implemented(monacoOptionSpecs), 90);
+    // 180 editor options: 91 implemented / 13 partial / 76 exceptions.
+    expect(implemented(monacoOptionSpecs), 91);
     expect(partial(monacoOptionSpecs), 13);
-    expect(exceptions(monacoOptionSpecs), 77);
+    expect(exceptions(monacoOptionSpecs), 76);
     // 7 model-level options: 4 implemented / 1 partial / 2 exceptions.
     expect(implemented(monacoModelOptionSpecs), 4);
     expect(partial(monacoModelOptionSpecs), 1);
@@ -240,9 +240,9 @@ void main() {
       ...monacoConfigOptionSpecs,
     ];
     expect(all, hasLength(190));
-    expect(implemented(all), 96);
+    expect(implemented(all), 97);
     expect(partial(all), 15);
-    expect(exceptions(all), 79);
+    expect(exceptions(all), 78);
   });
 
   test('every key has a status and matches the captured default', () {
@@ -304,6 +304,8 @@ void main() {
       // wave170: block opposite/glyph widths and fold hover modes verified.
       'cursorStyle',
       'showFoldingControls',
+      // wave173: ClickLinkGesture state machine + middle-click action wired.
+      'mouseMiddleClickAction',
     ]) {
       expect(implemented, contains(key), reason: key);
     }

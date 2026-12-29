@@ -10,8 +10,10 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart';
 
 import '../controller/editor_options.dart'
-    show MonacoLineNumbers, MonacoRenderFinalNewline;
+    show LineNumberRenderFn, MonacoLineNumbers, MonacoRenderFinalNewline;
+import '../textbuffer/decorations.dart' show ModelDecoration;
 import '../textbuffer/document.dart';
+import '../textbuffer/range.dart' show Range;
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
 import 'layers/background_layer.dart';
@@ -32,6 +34,12 @@ import 'view_zones.dart';
 /// (handled by the painter's colour, not the label). [finalLineIsEmpty] is
 /// `viewModel.getLineLength(lineCount) === 0` — note that an empty document
 /// also has a zero-length final line, so its line 1 is treated the same way.
+///
+/// `MonacoLineNumbers.custom` is upstream `RenderLineNumbersType.Custom`:
+/// `_getLineRenderLineNumber` calls `_renderCustomLineNumbers(modelLineNumber)`
+/// and returns its string verbatim (no formatting), before the mode branches
+/// (`lineNumbers.ts:107-145`). When the mode is `custom` but no function was
+/// supplied the upstream branch falls through to `String(modelLineNumber)`.
 String lineNumberLabel({
   required MonacoLineNumbers mode,
   required int modelLineNumber,
@@ -39,6 +47,7 @@ String lineNumberLabel({
   required int finalModelLineNumber,
   MonacoRenderFinalNewline renderFinalNewline = MonacoRenderFinalNewline.on,
   bool finalLineIsEmpty = false,
+  LineNumberRenderFn? renderFn,
 }) {
   final String label;
   switch (mode) {
@@ -62,6 +71,11 @@ String lineNumberLabel({
       } else {
         label = '';
       }
+    case MonacoLineNumbers.custom:
+      // `if (this._renderCustomLineNumbers) { return this._renderCustomLineNumbers(modelLineNumber); }`
+      // Upstream falls through to `String(modelLineNumber)` when no function
+      // was supplied.
+      label = renderFn != null ? renderFn(modelLineNumber) : '$modelLineNumber';
   }
   if (label.isEmpty) return label;
   // `lineNumbers.ts:186-194`:
@@ -90,6 +104,69 @@ Color? dimmedLineNumberColor({
   return lineNumberForeground.withValues(alpha: lineNumberForeground.a * 0.4);
 }
 
+/// Upstream `LineNumbersOverlay.prepareRender` (`lineNumbers.ts:155-158`): the
+/// decorations that carry a truthy `lineNumberClassName`
+/// (`!!d.options.lineNumberClassName`), sorted by
+/// `Range.compareRangesUsingEnds` (end position first, then start).
+List<ModelDecoration> sortedLineNumberDecorations(
+  Iterable<ModelDecoration> decorations,
+) {
+  // Keep equal ranges in input order: JS `Array.prototype.sort` is stable and
+  // Dart's is not. The model's decoration walk order is the upstream order.
+  final List<(ModelDecoration, int)> indexed = <(ModelDecoration, int)>[
+    for (final (int index, ModelDecoration decoration) in decorations.indexed)
+      if (decoration.options.lineNumberClassName != null &&
+          decoration.options.lineNumberClassName!.isNotEmpty)
+        (decoration, index),
+  ];
+  indexed.sort(((ModelDecoration, int) a, (ModelDecoration, int) b) {
+    final int byEnds = Range.compareRangesUsingEnds(a.$1.range, b.$1.range);
+    return byEnds != 0 ? byEnds : a.$2 - b.$2;
+  });
+  return <ModelDecoration>[for (final (ModelDecoration, int) entry in indexed) entry.$1];
+}
+
+/// Whether two decoration lists paint the same line-number classes: same
+/// decorations (id) carrying the same class strings. A tracked range shifting
+/// with an edit keeps its id and class and is repainted through the document
+/// version check instead.
+bool _sameLineNumberDecorations(
+  List<ModelDecoration> a,
+  List<ModelDecoration> b,
+) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i].id != b[i].id ||
+        a[i].options.lineNumberClassName != b[i].options.lineNumberClassName) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Upstream `lineNumbers.ts:170-179` per-line `extraClassNames`: walking the
+/// end-sorted decoration list, every decoration whose range still covers the
+/// line (`range.startLineNumber <= lineNumber`, after passing decorations whose
+/// `range.endLineNumber < lineNumber`) contributes `' ' + lineNumberClassName`.
+/// The result is the raw class string of each such decoration in that sorted
+/// order (one decoration may carry several CSS class tokens, e.g.
+/// `'coverage-deco-gutter coverage-deco-miss'`).
+List<String> lineNumberClassNamesForLine(
+  Iterable<ModelDecoration> sortedDecorations,
+  int modelLineNumber,
+) {
+  final List<String> names = <String>[];
+  for (final ModelDecoration decoration in sortedDecorations) {
+    final Range range = decoration.range;
+    if (range.startLineNumber <= modelLineNumber &&
+        range.endLineNumber >= modelLineNumber) {
+      names.add(decoration.options.lineNumberClassName!);
+    }
+  }
+  return names;
+}
+
 /// The line-number gutter.
 ///
 /// Kept as its own widget because it scrolls with the content but is not part of
@@ -115,6 +192,8 @@ class EditorLineNumberGutter extends StatelessWidget {
     this.focused = true,
     this.inactiveLineHighlightColor,
     this.lineNumbersMode = MonacoLineNumbers.on,
+    this.lineNumberRenderFn,
+    this.lineNumberDecorations = const <ModelDecoration>[],
     this.renderFinalNewline = MonacoRenderFinalNewline.on,
     this.dimmedLineNumberColor,
     this.cursorLine,
@@ -182,6 +261,17 @@ class EditorLineNumberGutter extends StatelessWidget {
 
   /// `editor.lineNumbers`; `relative`/`interval` need [cursorLine].
   final MonacoLineNumbers lineNumbersMode;
+
+  /// Upstream `lineNumbers.renderFn`: the `(lineNumber) => string` function
+  /// used by `RenderLineNumbersType.Custom` (`lineNumbers.ts:109-112`).
+  final LineNumberRenderFn? lineNumberRenderFn;
+
+  /// Model decorations whose `lineNumberClassName` is painted as extra
+  /// classes on the line-number span (`lineNumbers.ts:157-179`). Filtering and
+  /// sorting happen inside the painter; the port has no CSS, so the resulting
+  /// class names are exposed as metadata via
+  /// [EditorGutterPainter.lineNumberClassNamesForModelLine].
+  final List<ModelDecoration> lineNumberDecorations;
 
   /// `editor.renderFinalNewline` (`on`/`off`/`dimmed`): how the last line is
   /// rendered when the file ends with a newline
@@ -279,6 +369,8 @@ class EditorLineNumberGutter extends StatelessWidget {
                     focused: focused,
                     inactiveLineHighlightColor: inactiveLineHighlightColor,
                     lineNumbersMode: lineNumbersMode,
+                    lineNumberRenderFn: lineNumberRenderFn,
+                    lineNumberDecorations: lineNumberDecorations,
                     renderFinalNewline: renderFinalNewline,
                     dimmedLineNumberColor: dimmedLineNumberColor,
                     cursorLine: cursorLine,
@@ -364,6 +456,8 @@ class EditorGutterPainter extends CustomPainter {
     this.focused = true,
     this.inactiveLineHighlightColor,
     this.lineNumbersMode = MonacoLineNumbers.on,
+    this.lineNumberRenderFn,
+    this.lineNumberDecorations = const <ModelDecoration>[],
     this.renderFinalNewline = MonacoRenderFinalNewline.on,
     this.dimmedLineNumberColor,
     this.cursorLine,
@@ -414,6 +508,20 @@ class EditorGutterPainter extends CustomPainter {
   /// `editor.lineNumbers`; governs which model lines paint a label.
   final MonacoLineNumbers lineNumbersMode;
 
+  /// Upstream `lineNumbers.renderFn` for `RenderLineNumbersType.Custom`
+  /// (`lineNumbers.ts:109-112`): `labelForModelLine` calls it for the model
+  /// line and paints its string verbatim; `null` falls back to the absolute
+  /// model line number (upstream's `String(modelLineNumber)` fallthrough).
+  final LineNumberRenderFn? lineNumberRenderFn;
+
+  /// Decorations whose `lineNumberClassName` is carried on the line-number
+  /// span (`lineNumbers.ts:157-179`). No CSS in Flutter: the class tokens are
+  /// exposed via [lineNumberClassNamesForModelLine] /
+  /// [lineNumberClassNameSuffixForModelLine] for hosts/tests, while the
+  /// active-line and dimmed-final-line classes remain colour rules
+  /// ([colorForModelLine], [isDimmedFinalLine]).
+  final List<ModelDecoration> lineNumberDecorations;
+
   /// `editor.renderFinalNewline` (`on`/`off`/`dimmed`): hides the final line's
   /// number when it is empty and the mode is `off`, or paints it with the
   /// dimmed colour when the mode is `dimmed` (`lineNumbers.ts:186-194`).
@@ -462,7 +570,26 @@ class EditorGutterPainter extends CustomPainter {
     finalModelLineNumber: document.getLineCount(),
     renderFinalNewline: renderFinalNewline,
     finalLineIsEmpty: _finalLineIsEmpty,
+    renderFn: lineNumberRenderFn,
   );
+
+  /// The `lineNumberClassName` values that upstream would append to the
+  /// line-number div of [modelLineNumber] (`lineNumbers.ts:157-179`), in
+  /// `Range.compareRangesUsingEnds` order. Decorations are first filtered to
+  /// those with a non-empty class name ([sortedLineNumberDecorations]).
+  List<String> lineNumberClassNamesForModelLine(int modelLineNumber) =>
+      lineNumberClassNamesForLine(
+        sortedLineNumberDecorations(lineNumberDecorations),
+        modelLineNumber,
+      );
+
+  /// Upstream's `extraClassNames` decoration contribution for
+  /// [modelLineNumber]: each class string prefixed with a space, in sorted
+  /// order (`lineNumbers.ts:177`: `extraClassNames += ' ' + className`).
+  String lineNumberClassNameSuffixForModelLine(int modelLineNumber) =>
+      lineNumberClassNamesForModelLine(
+        modelLineNumber,
+      ).map((String name) => ' $name').join();
 
   /// Whether [modelLineNumber] carries `dimmed-line-number`
   /// (`lineNumbers.ts:191-193`: `lineNumber === lineCount &&
@@ -557,6 +684,7 @@ class EditorGutterPainter extends CustomPainter {
         finalModelLineNumber: finalModelLineNumber,
         renderFinalNewline: renderFinalNewline,
         finalLineIsEmpty: _finalLineIsEmpty,
+        renderFn: lineNumberRenderFn,
       );
       // `off` and the hidden rows of `interval` paint no text; the line
       // highlight above still shows for the active line.
@@ -638,6 +766,11 @@ class EditorGutterPainter extends CustomPainter {
       old.focused != focused ||
       old.inactiveLineHighlightColor != inactiveLineHighlightColor ||
       old.lineNumbersMode != lineNumbersMode ||
+      !identical(old.lineNumberRenderFn, lineNumberRenderFn) ||
+      !_sameLineNumberDecorations(
+        old.lineNumberDecorations,
+        lineNumberDecorations,
+      ) ||
       old.renderFinalNewline != renderFinalNewline ||
       old.dimmedLineNumberColor != dimmedLineNumberColor ||
       old.cursorLine != cursorLine ||

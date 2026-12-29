@@ -1,9 +1,9 @@
 # Monaco Editor — M0 基线记录（2026-12-16 快照；当前状态见文首）
 
 > **当前状态（2026-12-29，wave172 后；验证记录）**：`flutter test test/monaco` =
-> **24036 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-29-monaco-tests-after-wave172.log`）；
-> options 注册表 **190 spec = 180 editor（90 implemented / 13 partial / 77 explicitException）
-> + 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 96 implemented / 15 partial / 79 explicitException**；
+> **24194 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-29-monaco-tests-after-wave173.log`）；
+> options 注册表 **190 spec = 180 editor（91 implemented / 13 partial / 76 explicitException）
+> + 7 model（4/1/2）+ 2 standalone（1/1/0）+ 1 config-schema（1/0/0）= 97 implemented / 15 partial / 78 explicitException**；
 > 独立审计 **86 条（84 行为项 + 2 support 库存项）：29 VERIFIED / 54 PARTIAL / 1 APPROXIMATE /
 > 2 NOT_APPLICABLE / 0 MISSING / 0 UNVERIFIED**（`PORTING_MONACO_MANIFEST.json` /
 > `docs/porting_audit/monaco_summary.md`）；旧 78 条 gap registry **36 verified / 42 partial /

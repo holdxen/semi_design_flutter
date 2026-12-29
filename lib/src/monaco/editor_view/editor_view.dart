@@ -18,6 +18,7 @@ export 'editor_cursors.dart';
 export 'editor_layer.dart';
 export 'editor_line.dart';
 export 'editor_line_metrics.dart';
+export 'editor_layout_info.dart';
 export 'editor_row_source.dart';
 export 'editor_row_window.dart';
 export 'editor_layer_metrics_bridge.dart';

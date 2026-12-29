@@ -65,8 +65,8 @@ class ClickLinkOptions {
 
   /// Upstream `MouseMiddleClickAction = 'default' | 'openLink' |
   /// 'ctrlLeftClick'` (`editorOptions.ts:7102`). Carried through like
-  /// `ClickLinkOptions`; the port does not wire middle-click actions
-  /// (`options_registry.dart`: `mouseMiddleClickAction` explicit exception).
+  /// `ClickLinkOptions` and consumed by [ClickLinkMouseEvent] /
+  /// [ClickLinkGestureState] exactly like `clickLinkGesture.ts:39-47,206`.
   final String mouseMiddleClickAction;
 
   /// `ClickLinkMouseEvent.hasTriggerModifier` /
@@ -89,7 +89,265 @@ class ClickLinkOptions {
   /// (`clickLinkGesture.ts:56-66`: `source.keyCode === opts.triggerKey`).
   bool isSideBySideKey(LogicalKeyboardKey key) =>
       clickLinkKeyPressed(triggerSideBySideKey, key);
+
+  /// Upstream `ClickLinkOptions.equals` (`clickLinkGesture.ts:90-98`).
+  bool equals(ClickLinkOptions other) =>
+      triggerKey == other.triggerKey &&
+      triggerModifier == other.triggerModifier &&
+      triggerSideBySideKey == other.triggerSideBySideKey &&
+      triggerSideBySideModifier == other.triggerSideBySideModifier &&
+      mouseMiddleClickAction == other.mouseMiddleClickAction;
 }
+
+/// 1:1 port of `ClickLinkMouseEvent` (`clickLinkGesture.ts:22-51`) plus the
+/// line number `_extractLineNumberFromMouseEvent` yields for it
+/// (`clickLinkGesture.ts:145`: `target.position ? target.position.lineNumber
+/// : 0`).
+class ClickLinkMouseEvent {
+  const ClickLinkMouseEvent({
+    required this.hasTriggerModifier,
+    required this.hasSideBySideModifier,
+    required this.isNoneOrSingleMouseDown,
+    required this.isLeftClick,
+    required this.isMiddleClick,
+    required this.isRightClick,
+    required this.mouseMiddleClickAction,
+    required this.lineNumber,
+  });
+
+  /// Mirrors `new ClickLinkMouseEvent(source, opts)`
+  /// (`clickLinkGesture.ts:34-50`):
+  ///  - `isLeftClick`/`isMiddleClick`/`isRightClick` come from the mouse
+  ///    event's `leftButton`/`middleButton`/`rightButton`;
+  ///  - `isMiddleClick && opts.mouseMiddleClickAction === 'ctrlLeftClick'`
+  ///    redirects a middle click to a left click with `hasTriggerModifier`
+  ///    forced true (`:42-47`);
+  ///  - `hasSideBySideModifier` and `isNoneOrSingleMouseDown` follow `:48-49`.
+  factory ClickLinkMouseEvent.fromMouse({
+    required ClickLinkOptions options,
+    required bool leftButton,
+    required bool middleButton,
+    required bool rightButton,
+    required bool triggerModifierPressed,
+    required bool sideBySideModifierPressed,
+    int detail = 1,
+    int lineNumber = 0,
+  }) {
+    bool isLeft = leftButton;
+    bool isMiddle = middleButton;
+    bool hasTrigger = triggerModifierPressed;
+    final String action = options.mouseMiddleClickAction;
+    if (isMiddle && action == 'ctrlLeftClick') {
+      // Redirect middle click to left click with modifier
+      isMiddle = false;
+      isLeft = true;
+      hasTrigger = true;
+    }
+    return ClickLinkMouseEvent(
+      hasTriggerModifier: hasTrigger,
+      hasSideBySideModifier: sideBySideModifierPressed,
+      isNoneOrSingleMouseDown: detail <= 1,
+      isLeftClick: isLeft,
+      isMiddleClick: isMiddle,
+      isRightClick: rightButton,
+      mouseMiddleClickAction: action,
+      lineNumber: lineNumber,
+    );
+  }
+
+  /// `ClickLinkMouseEvent.hasTriggerModifier` (`clickLinkGesture.ts:25,40,46`).
+  final bool hasTriggerModifier;
+
+  /// `ClickLinkMouseEvent.hasSideBySideModifier` (`clickLinkGesture.ts:26,48`).
+  final bool hasSideBySideModifier;
+
+  /// `(source.event.detail <= 1)` (`clickLinkGesture.ts:27,49`).
+  final bool isNoneOrSingleMouseDown;
+
+  /// `source.event.leftButton` (`clickLinkGesture.ts:28,36`), after the
+  /// `ctrlLeftClick` redirect (`:45`).
+  final bool isLeftClick;
+
+  /// `source.event.middleButton` (`clickLinkGesture.ts:29,37`), false after
+  /// the `ctrlLeftClick` redirect (`:44`).
+  final bool isMiddleClick;
+
+  /// `source.event.rightButton` (`clickLinkGesture.ts:30,38`).
+  final bool isRightClick;
+
+  /// `opts.mouseMiddleClickAction` (`clickLinkGesture.ts:32,39`).
+  final String mouseMiddleClickAction;
+
+  /// `_extractLineNumberFromMouseEvent`
+  /// (`clickLinkGesture.ts:145`): target position line, or `0`.
+  final int lineNumber;
+}
+
+/// 1:1 port of `ClickLinkKeyboardEvent` (`clickLinkGesture.ts:56-67`).
+class ClickLinkKeyboardEvent {
+  const ClickLinkKeyboardEvent({
+    required this.keyCodeIsTriggerKey,
+    required this.keyCodeIsSideBySideKey,
+    required this.hasTriggerModifier,
+  });
+
+  /// Mirrors `new ClickLinkKeyboardEvent(source, opts)`: key equality with
+  /// `opts.triggerKey` / `opts.triggerSideBySideKey` and the modifier flag
+  /// from the event (`clickLinkGesture.ts:62-66`).
+  factory ClickLinkKeyboardEvent.fromKey({
+    required ClickLinkOptions options,
+    required LogicalKeyboardKey key,
+    required Set<LogicalKeyboardKey> pressed,
+  }) => ClickLinkKeyboardEvent(
+    keyCodeIsTriggerKey: options.isTriggerKey(key),
+    keyCodeIsSideBySideKey: options.isSideBySideKey(key),
+    hasTriggerModifier: options.triggerModifierPressed(pressed),
+  );
+
+  /// `source.keyCode === opts.triggerKey` (`clickLinkGesture.ts:58,63`).
+  final bool keyCodeIsTriggerKey;
+
+  /// `source.keyCode === opts.triggerSideBySideKey` (`clickLinkGesture.ts:59,64`).
+  final bool keyCodeIsSideBySideKey;
+
+  /// `hasModifier(source, opts.triggerModifier)` (`clickLinkGesture.ts:60,65`).
+  final bool hasTriggerModifier;
+}
+
+/// Outcome of `ClickLinkGesture._onEditorKeyDown` (`clickLinkGesture.ts:211-223`).
+class ClickLinkKeyDownOutcome {
+  const ClickLinkKeyDownOutcome._({
+    this.lastMouseMoveEvent,
+    this.keyboardEvent,
+    this.cancel = false,
+  });
+
+  /// `this._onMouseMoveOrRelevantKeyDown.fire([this._lastMouseMoveEvent, e])`
+  /// (`clickLinkGesture.ts:219`).
+  const ClickLinkKeyDownOutcome.fireMouseMoveOrRelevantKeyDown(
+    ClickLinkMouseEvent lastMouseMoveEvent,
+    ClickLinkKeyboardEvent keyboardEvent,
+  ) : this._(
+        lastMouseMoveEvent: lastMouseMoveEvent,
+        keyboardEvent: keyboardEvent,
+      );
+
+  /// `this._onCancel.fire()` (`clickLinkGesture.ts:221`).
+  const ClickLinkKeyDownOutcome.cancel() : this._(cancel: true);
+
+  /// Neither branch of `_onEditorKeyDown` matched (`clickLinkGesture.ts:212-222`).
+  const ClickLinkKeyDownOutcome.none() : this._();
+
+  final ClickLinkMouseEvent? lastMouseMoveEvent;
+  final ClickLinkKeyboardEvent? keyboardEvent;
+  final bool cancel;
+
+  bool get firesMouseMoveOrRelevantKeyDown => lastMouseMoveEvent != null;
+}
+
+/// 1:1 port of the state machine of `ClickLinkGesture`
+/// (`clickLinkGesture.ts:122-235`), minus the emitters:
+///  - [`onMouseMove`] stores `_lastMouseMoveEvent` (`:188-192`);
+///  - [`onMouseDown`] captures `_hasTriggerKeyOnMouseDown` and
+///    `_lineNumberOnMouseDown` (`:194-201`);
+///  - [`onMouseUp`] returns the mouse event when `onExecute` would fire
+///    (`:203-209`);
+///  - [`onKeyDown`] returns the `onMouseMoveOrRelevantKeyDown` payload or the
+///    `onCancel` outcome (`:211-223`);
+///  - [`onKeyUp`] returns whether `onCancel` fires for a trigger-key release
+///    (`:225-229`);
+///  - [`reset`] mirrors `_resetHandler` (`:231-235`);
+///  - [`setOptions`] mirrors the configuration-change listener (`:152-164`).
+class ClickLinkGestureState {
+  ClickLinkGestureState({ClickLinkOptions options = defaultClickLinkOptions})
+    : _opts = options;
+
+  ClickLinkOptions _opts;
+  ClickLinkMouseEvent? _lastMouseMoveEvent;
+  bool _hasTriggerKeyOnMouseDown = false;
+  int _lineNumberOnMouseDown = 0;
+
+  ClickLinkOptions get options => _opts;
+  ClickLinkMouseEvent? get lastMouseMoveEvent => _lastMouseMoveEvent;
+  bool get hasTriggerKeyOnMouseDown => _hasTriggerKeyOnMouseDown;
+  int get lineNumberOnMouseDown => _lineNumberOnMouseDown;
+
+  /// `onDidChangeConfiguration` (`clickLinkGesture.ts:152-164`): when
+  /// `multiCursorModifier` or `mouseMiddleClickAction` changed the options,
+  /// reset the gesture state and fire `onCancel`. Returns true when `onCancel`
+  /// fires (the new options differ from the current ones).
+  bool setOptions(ClickLinkOptions newOptions) {
+    if (_opts.equals(newOptions)) return false;
+    _opts = newOptions;
+    _lastMouseMoveEvent = null;
+    _hasTriggerKeyOnMouseDown = false;
+    _lineNumberOnMouseDown = 0;
+    return true;
+  }
+
+  /// `_onEditorMouseMove` (`clickLinkGesture.ts:188-192`): stores the event and
+  /// would fire `onMouseMoveOrRelevantKeyDown([mouseEvent, null])`.
+  void onMouseMove(ClickLinkMouseEvent mouseEvent) {
+    _lastMouseMoveEvent = mouseEvent;
+  }
+
+  /// `_onEditorMouseDown` (`clickLinkGesture.ts:194-201`).
+  void onMouseDown(ClickLinkMouseEvent mouseEvent) {
+    _hasTriggerKeyOnMouseDown = mouseEvent.hasTriggerModifier;
+    _lineNumberOnMouseDown = mouseEvent.lineNumber;
+  }
+
+  /// `_onEditorMouseUp` (`clickLinkGesture.ts:203-209`): returns the event when
+  /// `onExecute` fires, else null.
+  ClickLinkMouseEvent? onMouseUp(ClickLinkMouseEvent mouseEvent) {
+    final int currentLineNumber = mouseEvent.lineNumber;
+    final bool lineNumbersCorrect =
+        _lineNumberOnMouseDown != 0 &&
+        _lineNumberOnMouseDown == currentLineNumber;
+    if (lineNumbersCorrect &&
+        (_hasTriggerKeyOnMouseDown ||
+            (mouseEvent.isMiddleClick &&
+                mouseEvent.mouseMiddleClickAction == 'openLink'))) {
+      return mouseEvent;
+    }
+    return null;
+  }
+
+  /// `_onEditorKeyDown` (`clickLinkGesture.ts:211-223`).
+  ClickLinkKeyDownOutcome onKeyDown(ClickLinkKeyboardEvent e) {
+    final ClickLinkMouseEvent? last = _lastMouseMoveEvent;
+    if (last != null &&
+        (e.keyCodeIsTriggerKey ||
+            (e.keyCodeIsSideBySideKey && e.hasTriggerModifier))) {
+      return ClickLinkKeyDownOutcome.fireMouseMoveOrRelevantKeyDown(last, e);
+    } else if (e.hasTriggerModifier) {
+      return const ClickLinkKeyDownOutcome.cancel();
+    }
+    return const ClickLinkKeyDownOutcome.none();
+  }
+
+  /// `_onEditorKeyUp` (`clickLinkGesture.ts:225-229`): returns true when
+  /// `onCancel` fires.
+  bool onKeyUp(ClickLinkKeyboardEvent e) {
+    return e.keyCodeIsTriggerKey;
+  }
+
+  /// `_resetHandler` (`clickLinkGesture.ts:231-235`). Note the upstream reset
+  /// does NOT clear `_lineNumberOnMouseDown`; only `setOptions` does (`:161`).
+  void reset() {
+    _lastMouseMoveEvent = null;
+    _hasTriggerKeyOnMouseDown = false;
+  }
+}
+
+/// `createOptions` for macOS + `altKey` with the default middle-click action;
+/// used only as a convenient default for [ClickLinkGestureState] tests.
+const ClickLinkOptions defaultClickLinkOptions = ClickLinkOptions(
+  triggerKey: ClickLinkKey.meta,
+  triggerModifier: TriggerModifier.metaKey,
+  triggerSideBySideKey: ClickLinkKey.alt,
+  triggerSideBySideModifier: TriggerModifier.altKey,
+);
 
 /// Flutter's `LogicalKeyboardKey` distinguishes left/right modifier keys; the
 /// upstream modifier flags are shared, so both sides count as held.

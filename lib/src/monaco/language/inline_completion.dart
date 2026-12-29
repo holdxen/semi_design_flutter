@@ -1,5 +1,6 @@
 // Inline-completion providers and their feature service.
 import 'dart:math' as math;
+import 'markdown_string.dart';
 
 import '../controller/monaco_editor_controller.dart';
 import '../diff/abstract_text.dart'
@@ -444,20 +445,72 @@ List<MonacoInlineCompletion> inlineCompletionVisibleItems(
     if (inlineCompletionItemIsVisible(item, model, cursorPosition)) item,
 ];
 
-/// `IMarkdownString` subset for [InlineCompletionWarning.message]
-/// (`editor/common/languages.ts:908-911`; only `value` is needed by the hints
-/// warning node).
+/// `IMarkdownString` for [InlineCompletionWarning.message]
+/// (`editor/common/languages.ts:908-911`; `extHostLanguageFeatures.ts:1536-1538`
+/// converts the warning message with `typeConvert.MarkdownString.from`, which
+/// keeps `isTrusted`, `supportThemeIcons`, `supportHtml`,
+/// `supportAlertSyntax` and `baseUri` — `extHostTypeConverters.ts:369-397`).
+///
+/// The hints widget renders the message with `renderMarkdown(warning.message,
+/// { sanitizerConfig })` (`inlineCompletionsHintsWidget.ts:183-190`), so those
+/// flags reach the renderer; [toMonacoMarkdownString] converts this value to
+/// the shared renderer model.
 class InlineCompletionMarkdownString {
-  const InlineCompletionMarkdownString(this.value);
+  const InlineCompletionMarkdownString(
+    this.value, {
+    this.isTrusted = false,
+    this.supportThemeIcons = false,
+    this.supportHtml = false,
+    this.supportAlertSyntax = false,
+    this.baseUri,
+  });
 
   final String value;
 
-  @override
-  bool operator ==(Object other) =>
-      other is InlineCompletionMarkdownString && other.value == value;
+  /// `IMarkdownString.isTrusted` (`?? false` when absent).
+  final bool isTrusted;
+
+  /// `IMarkdownString.supportThemeIcons`.
+  final bool supportThemeIcons;
+
+  /// `IMarkdownString.supportHtml`.
+  final bool supportHtml;
+
+  /// `IMarkdownString.supportAlertSyntax`.
+  final bool supportAlertSyntax;
+
+  /// `IMarkdownString.baseUri` (serialized URI string).
+  final String? baseUri;
+
+  /// The shared renderer model carrying these flags.
+  MonacoMarkdownString toMonacoMarkdownString() => MonacoMarkdownString(
+    value,
+    isTrusted: isTrusted,
+    supportThemeIcons: supportThemeIcons,
+    supportHtml: supportHtml,
+    supportAlertSyntax: supportAlertSyntax,
+    baseUri: baseUri,
+  );
 
   @override
-  int get hashCode => value.hashCode;
+  bool operator ==(Object other) =>
+      other is InlineCompletionMarkdownString &&
+      other.value == value &&
+      other.isTrusted == isTrusted &&
+      other.supportThemeIcons == supportThemeIcons &&
+      other.supportHtml == supportHtml &&
+      other.supportAlertSyntax == supportAlertSyntax &&
+      other.baseUri == baseUri;
+
+  @override
+  int get hashCode => Object.hash(
+    value,
+    isTrusted,
+    supportThemeIcons,
+    supportHtml,
+    supportAlertSyntax,
+    baseUri,
+  );
 
   @override
   String toString() => 'InlineCompletionMarkdownString($value)';

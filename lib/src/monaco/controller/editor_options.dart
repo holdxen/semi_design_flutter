@@ -301,6 +301,37 @@ enum MonacoInlineSuggestShowOnSuggestConflict {
 /// Mirrors `editor.multiCursorModifier`.
 enum MonacoMultiCursorModifier { altKey, ctrlCmd }
 
+/// Mirrors `editor.mouseMiddleClickAction` (upstream `EditorStringEnumOption`,
+/// `editorOptions.ts:6645-6649`), whose type is `MouseMiddleClickAction =
+/// 'default' | 'openLink' | 'ctrlLeftClick'` (`editorOptions.ts:7102`).
+///
+/// `EditorStringEnumOption.validate` (`editorOptions.ts:1432-1434`) uses
+/// `stringSet(input, defaultValue, allowedValues)`: any value outside the
+/// allowed set falls back to `'default'`.
+enum MonacoMouseMiddleClickAction {
+  defaultAction('default'),
+  openLink('openLink'),
+  ctrlLeftClick('ctrlLeftClick');
+
+  const MonacoMouseMiddleClickAction(this.key);
+
+  /// Upstream option value string.
+  final String key;
+
+  /// Upstream `EditorStringEnumOption.validate` (`editorOptions.ts:1432-1434`).
+  static MonacoMouseMiddleClickAction fromValue(Object? value) {
+    if (value is MonacoMouseMiddleClickAction) return value;
+    if (value == 'openLink') return MonacoMouseMiddleClickAction.openLink;
+    if (value == 'ctrlLeftClick') {
+      return MonacoMouseMiddleClickAction.ctrlLeftClick;
+    }
+    return MonacoMouseMiddleClickAction.defaultAction;
+  }
+
+  /// The upstream JSON value (`'default' | 'openLink' | 'ctrlLeftClick'`).
+  String get jsonValue => key;
+}
+
 /// Mirrors `editor.cursorStyle` (numeric values follow Monaco: 1..6).
 enum MonacoCursorStyle {
   line(1),
@@ -362,11 +393,19 @@ enum MonacoSelectedTextMatchMode {
   };
 }
 
+/// `editor.lineNumbers` render function: upstream `LineNumbersType`'s
+/// `(lineNumber: number) => string` form
+/// (`editorOptions.ts:4010-4012`), passed as the `lineNumbers` option value and
+/// stored in [MonacoEditorOptions.lineNumbersRenderFn] with
+/// [MonacoLineNumbers.custom].
+typedef LineNumberRenderFn = String Function(int lineNumber);
+
 /// Mirrors upstream `RenderLineNumbersType` (`editor.lineNumbers`).
 ///
 /// Upstream `editorOptions.ts` `EditorRenderLineNumbersOption.validate` maps
-/// `'off' | 'on' | 'relative' | 'interval'` to numeric render types 0..3; the
-/// `Custom` mode (a render function) has no Dart port yet.
+/// `'off' | 'on' | 'relative' | 'interval'` to numeric render types 0..3, and a
+/// function value to `RenderLineNumbersType.Custom` (4) with that function as
+/// the option's `renderFn` (see [MonacoEditorOptions.lineNumbersRenderFn]).
 enum MonacoLineNumbers {
   /// `'off'`: line numbers are not rendered (`RenderLineNumbersType.Off`).
   off(0, 'off'),
@@ -380,7 +419,13 @@ enum MonacoLineNumbers {
 
   /// `'interval'`: absolute line numbers every 10 lines
   /// (`RenderLineNumbersType.Interval`).
-  interval(3, 'interval');
+  interval(3, 'interval'),
+
+  /// `RenderLineNumbersType.Custom`: the label comes from the option's
+  /// `renderFn` (the upstream `(lineNumber: number) => string` function; Dart
+  /// hosts pass it through `MonacoEditorOptions(lineNumbers: fn)`, stored in
+  /// [MonacoEditorOptions.lineNumbersRenderFn]).
+  custom(4, 'custom');
 
   const MonacoLineNumbers(this.renderType, this.key);
 
@@ -401,14 +446,21 @@ enum MonacoLineNumbers {
 
   /// Upstream `validate` semantics, tolerant of the port's legacy boolean form:
   /// enum values pass through, booleans use [fromBool], strings match
-  /// [key] (anything unrecognized is `off` like upstream), and `null` keeps
-  /// upstream's `'on'` default.
+  /// [key] (anything unrecognized is `off` like upstream — `'custom'` is not
+  /// an upstream schema string), a function selects [custom] (the caller
+  /// stores the function itself in [MonacoEditorOptions.lineNumbersRenderFn]),
+  /// and `null` keeps upstream's `'on'` default.
   static MonacoLineNumbers fromValue(Object? value) {
     if (value is MonacoLineNumbers) return value;
+    if (value is LineNumberRenderFn) return MonacoLineNumbers.custom;
     if (value is bool) return fromBool(value);
     if (value is String) {
+      // [MonacoLineNumbers.custom] is only reachable through a function value;
+      // the schema strings are the four upstream ones (`'custom'` is not one).
       for (final MonacoLineNumbers option in MonacoLineNumbers.values) {
-        if (option.key == value) return option;
+        if (option != MonacoLineNumbers.custom && option.key == value) {
+          return option;
+        }
       }
       return MonacoLineNumbers.off;
     }
@@ -1372,6 +1424,7 @@ class MonacoEditorOptions {
     this.unusualLineTerminators = MonacoUnusualLineTerminators.prompt,
     this.wordSeparators = usualWordSeparators,
     this.multiCursorModifier = MonacoMultiCursorModifier.altKey,
+    Object? mouseMiddleClickAction = MonacoMouseMiddleClickAction.defaultAction,
     this.cursorStyle = MonacoCursorStyle.line,
     this.cursorBlinking = MonacoCursorBlinking.blink,
     this.cursorWidth = 0,
@@ -1426,6 +1479,9 @@ class MonacoEditorOptions {
            ? _defaultFontFamily()
            : fontFamily as String?,
        lineNumbers = MonacoLineNumbers.fromValue(lineNumbers),
+       lineNumbersRenderFn = lineNumbers is LineNumberRenderFn
+           ? lineNumbers
+           : null,
        lineNumbersMinChars = lineNumbersMinChars.clamp(1, 300),
        lineDecorationsWidthValidated =
            lineDecorationsWidthValidated ??
@@ -1438,6 +1494,9 @@ class MonacoEditorOptions {
        ),
        renderFinalNewline = MonacoRenderFinalNewline.fromValue(
          renderFinalNewline,
+       ),
+       mouseMiddleClickAction = MonacoMouseMiddleClickAction.fromValue(
+         mouseMiddleClickAction,
        ),
        revealHorizontalRightPadding = revealHorizontalRightPadding.clamp(
          0,
@@ -1561,8 +1620,18 @@ class MonacoEditorOptions {
   /// = 45`, `diffEditorEditors.ts:174`); the original pane keeps this value.
   final int revealHorizontalRightPadding;
 
-  /// `editor.lineNumbers` (upstream `'off' | 'on' | 'relative' | 'interval'`).
+  /// `editor.lineNumbers` render type (upstream `'off' | 'on' | 'relative' |
+  /// 'interval'`, or [MonacoLineNumbers.custom] when the option was given a
+  /// [LineNumberRenderFn]).
   final MonacoLineNumbers lineNumbers;
+
+  /// Upstream `InternalEditorRenderLineNumbersOptions.renderFn`
+  /// (`editorOptions.ts:4022-4025`): the host's `(lineNumber) => string`
+  /// function when `lineNumbers` was given a function, else `null` (the
+  /// captured default `{renderType: On, renderFn: null}`). Mirrors
+  /// `EditorRenderLineNumbersOption.validate`: only a function value produces
+  /// a non-null `renderFn`; any other value clears it.
+  final LineNumberRenderFn? lineNumbersRenderFn;
 
   /// `editor.lineNumbersMinChars` (upstream default 5, range `1..300`).
   ///
@@ -1913,6 +1982,14 @@ class MonacoEditorOptions {
   /// `editor.multiCursorModifier`.
   final MonacoMultiCursorModifier multiCursorModifier;
 
+  /// `editor.mouseMiddleClickAction` (`'default' | 'openLink' |
+  /// 'ctrlLeftClick'`, default `'default'`; `editorOptions.ts:6645-6649,7102`).
+  /// Consumed by the port's `ClickLinkGesture` implementation
+  /// (`click_link_trigger_modifier.dart`): middle click with `openLink` opens
+  /// document links / inlay-hint links without a modifier; `ctrlLeftClick`
+  /// redirects middle click to a trigger-modified left click.
+  final MonacoMouseMiddleClickAction mouseMiddleClickAction;
+
   /// `editor.cursorStyle`.
   final MonacoCursorStyle cursorStyle;
 
@@ -2111,6 +2188,7 @@ class MonacoEditorOptions {
     MonacoUnusualLineTerminators? unusualLineTerminators,
     String? wordSeparators,
     MonacoMultiCursorModifier? multiCursorModifier,
+    Object? mouseMiddleClickAction,
     MonacoCursorStyle? cursorStyle,
     MonacoCursorBlinking? cursorBlinking,
     double? cursorWidth,
@@ -2142,6 +2220,15 @@ class MonacoEditorOptions {
     final num validatedLineDecorationsWidth = lineDecorationsWidth == null
         ? lineDecorationsWidthValidated
         : validateLineDecorationsWidth(lineDecorationsWidth);
+    // `validate` keeps the render function only for a function value: an
+    // omitted/copied custom mode carries [lineNumbersRenderFn] through, any
+    // explicit non-function value (e.g. `'on'`) clears it.
+    final Object? lineNumbersValue =
+        lineNumbers ??
+        (this.lineNumbers == MonacoLineNumbers.custom &&
+                lineNumbersRenderFn != null
+            ? lineNumbersRenderFn
+            : this.lineNumbers);
     return MonacoEditorOptions(
       readOnly: readOnly ?? this.readOnly,
       fontSize: fontSize ?? this.fontSize,
@@ -2191,9 +2278,10 @@ class MonacoEditorOptions {
           scrollBeyondLastColumn ?? this.scrollBeyondLastColumn,
       revealHorizontalRightPadding:
           revealHorizontalRightPadding ?? this.revealHorizontalRightPadding,
-      lineNumbers: lineNumbers == null
-          ? this.lineNumbers
-          : MonacoLineNumbers.fromValue(lineNumbers),
+      // `validate` keeps the render function only for a function value: an
+      // omitted/copied custom mode carries [lineNumbersRenderFn] through, any
+      // explicit non-function value (e.g. `'on'`) clears it.
+      lineNumbers: lineNumbersValue,
       lineNumbersMinChars: lineNumbersMinChars ?? this.lineNumbersMinChars,
       lineDecorationsWidth: lineDecorationsWidth ?? this.lineDecorationsWidth,
       lineDecorationsWidthValidated: validatedLineDecorationsWidth,
@@ -2253,6 +2341,9 @@ class MonacoEditorOptions {
           unusualLineTerminators ?? this.unusualLineTerminators,
       wordSeparators: wordSeparators ?? this.wordSeparators,
       multiCursorModifier: multiCursorModifier ?? this.multiCursorModifier,
+      mouseMiddleClickAction: mouseMiddleClickAction == null
+          ? this.mouseMiddleClickAction
+          : MonacoMouseMiddleClickAction.fromValue(mouseMiddleClickAction),
       cursorStyle: cursorStyle ?? this.cursorStyle,
       cursorBlinking: cursorBlinking ?? this.cursorBlinking,
       cursorWidth: cursorWidth ?? this.cursorWidth,
@@ -2381,7 +2472,7 @@ class MonacoEditorOptions {
       case 'lineNumbers':
         return <String, Object?>{
           'renderType': lineNumbers.renderType,
-          'renderFn': null,
+          'renderFn': lineNumbersRenderFn,
         };
       case 'lineNumbersMinChars':
         return lineNumbersMinChars;
@@ -2457,6 +2548,8 @@ class MonacoEditorOptions {
         return wordSeparators;
       case 'multiCursorModifier':
         return multiCursorModifier.name;
+      case 'mouseMiddleClickAction':
+        return mouseMiddleClickAction.key;
       case 'cursorStyle':
         return cursorStyle.monacoValue;
       case 'cursorBlinking':
@@ -2626,6 +2719,7 @@ class MonacoEditorOptions {
         other.scrollBeyondLastColumn == scrollBeyondLastColumn &&
         other.revealHorizontalRightPadding == revealHorizontalRightPadding &&
         other.lineNumbers == lineNumbers &&
+        identical(other.lineNumbersRenderFn, lineNumbersRenderFn) &&
         other.lineNumbersMinChars == lineNumbersMinChars &&
         other.lineDecorationsWidth == lineDecorationsWidth &&
         other.lineDecorationsWidthValidated == lineDecorationsWidthValidated &&
@@ -2669,6 +2763,7 @@ class MonacoEditorOptions {
         other.unusualLineTerminators == unusualLineTerminators &&
         other.wordSeparators == wordSeparators &&
         other.multiCursorModifier == multiCursorModifier &&
+        other.mouseMiddleClickAction == mouseMiddleClickAction &&
         other.cursorStyle == cursorStyle &&
         other.cursorBlinking == cursorBlinking &&
         other.cursorWidth == cursorWidth &&
@@ -2715,6 +2810,7 @@ class MonacoEditorOptions {
     scrollBeyondLastColumn,
     revealHorizontalRightPadding,
     lineNumbers,
+    lineNumbersRenderFn,
     lineNumbersMinChars,
     lineDecorationsWidth,
     lineDecorationsWidthValidated,
@@ -2759,6 +2855,7 @@ class MonacoEditorOptions {
     unusualLineTerminators,
     wordSeparators,
     multiCursorModifier,
+    mouseMiddleClickAction,
     cursorStyle,
     cursorBlinking,
     cursorWidth,
@@ -2798,6 +2895,7 @@ class MonacoEditorOptions {
       'tabSize: $tabSize, insertSpaces: $insertSpaces, wordWrap: $wordWrap, '
       'wordWrapColumn: $wordWrapColumn, '
       'scrollBeyondLastLine: $scrollBeyondLastLine, lineNumbers: $lineNumbers, '
+      'lineNumbersRenderFn: $lineNumbersRenderFn, '
       'lineNumbersMinChars: $lineNumbersMinChars, '
       'lineDecorationsWidth: $lineDecorationsWidth, '
       'selectedTextMatchMode: ${selectedTextMatchMode.name}, '
