@@ -52,6 +52,8 @@ import '../textbuffer/strings.dart' show nextCharLength;
 import '../textbuffer/selection.dart';
 import '../textbuffer/word_character_classifier.dart' show usualWordSeparators;
 import '../controller/monaco_editor_controller.dart';
+import '../controller/column_selection.dart';
+import '../controller/goto_line.dart' show visibleColumnFromColumn;
 import '../controller/editor_options.dart'
     show MonacoEditorOptions, MonacoMultiCursorModifier, MonacoRenderWhitespace;
 import '../commands/context_key_service.dart';
@@ -70,6 +72,7 @@ import 'editor_layer.dart';
 import 'editor_layer_stack.dart';
 import 'editor_line.dart';
 import 'editor_line_metrics.dart';
+import 'click_link_trigger_modifier.dart';
 import 'editor_inlay_hint.dart';
 import 'inlay_hints_layer.dart'
     show InlayHintCssProperties, injectedTextCellsForRun;
@@ -3143,13 +3146,18 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
     return _positionInRange(primary.getRange(), target);
   }
 
-  bool _ctrlOrMetaPressed() {
+  /// `ClickLinkGesture`'s `hasTriggerModifier` for document links / inlay
+  /// hint link parts (`clickLinkGesture.ts:101-113`): strict per-platform
+  /// trigger modifier. The hover `onKeyboardModifier` gate (`hoverUtils.ts:
+  /// 51-62`) keeps accepting Ctrl OR Cmd for `altKey`.
+  bool _linkTriggerModifierPressed() {
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
-    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
-        pressed.contains(LogicalKeyboardKey.controlRight) ||
-        pressed.contains(LogicalKeyboardKey.metaLeft) ||
-        pressed.contains(LogicalKeyboardKey.metaRight);
+    return clickLinkTriggerModifierPressedFor(
+      multiCursorModifier: widget.multiCursorModifier,
+      isMacintosh: defaultTargetPlatform == TargetPlatform.macOS,
+      pressed: pressed,
+    );
   }
 
   /// Last local pointer position while a mouse hover is over the content.
@@ -3213,12 +3221,9 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
   }
 
   /// 1:1: `ClickLinkGesture`'s `hasTriggerModifier` (`clickLinkGesture.ts`
-  /// `createOptions`): with `editor.multiCursorModifier === 'altKey'` the
-  /// trigger is Ctrl/Cmd, otherwise it is Alt.
-  bool _inlayLinkTriggerPressed() =>
-      widget.multiCursorModifier == MonacoMultiCursorModifier.altKey
-      ? _ctrlOrMetaPressed()
-      : _altPressed();
+  /// `createOptions`): strict per-platform trigger modifier (`altKey` ->
+  /// Meta on macOS, Ctrl elsewhere; `ctrlCmd` -> Alt).
+  bool _inlayLinkTriggerPressed() => _linkTriggerModifierPressed();
 
   /// 1:1: `_installDblClickGesture` — a double click on a label part is
   /// consumed even when the hint has no `textEdits` (`preventDefault` runs as
@@ -3234,23 +3239,51 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
     return handler(part.lineNumber, part.outputOffset);
   }
 
-  void _updateColumnSelection(Position current) {
+  /// Visible column under [localPosition], matching upstream
+  /// `MouseTargetFactory._getMouseColumn` (`mouseTarget.ts:466-472,859-872`):
+  /// inside a line, the position's visible column; past the line end, the
+  /// character cell under the mouse (typical half-width character width).
+  int _mouseVisibleColumnAt(Offset localPosition, Position position) {
+    final String lineText = widget.document.getLineContent(position.lineNumber);
+    if (position.column <
+        widget.document.getLineMaxColumn(position.lineNumber)) {
+      return visibleColumnFromColumn(
+        lineText,
+        position.column,
+        widget.tabSize,
+      );
+    }
+    final double contentX = localPosition.dx + _scroll.scrollLeft;
+    final double charWidth = widget.metrics.charWidth;
+    if (contentX < 0 || charWidth <= 0) return 0;
+    return (contentX / charWidth).round();
+  }
+
+  /// 1:1: mouse column selection (`coreCommands.ts` `ColumnSelect` /
+  /// `viewController.ts:331-341`): the anchor is fixed at the press position
+  /// and the active end follows the mouse's *visible* column. Upstream
+  /// `ColumnSelection.columnSelect` (`cursorColumnSelection.ts:12-77`) then
+  /// converts both visible columns per line and applies the LTR/RTL skip
+  /// rules, with the line-end fallback.
+  void _updateColumnSelection(Position current, Offset localPosition) {
     final MonacoEditorController? controller = widget.controller;
     final Position? start = _columnDragStart;
     if (controller == null || start == null) return;
-    final int startLine = start.lineNumber <= current.lineNumber
-        ? start.lineNumber
-        : current.lineNumber;
-    final int endLine = start.lineNumber <= current.lineNumber
-        ? current.lineNumber
-        : start.lineNumber;
-    final List<Selection> selections = <Selection>[];
-    for (int line = startLine; line <= endLine; line++) {
-      final int maxColumn = widget.document.getLineMaxColumn(line);
-      final int anchor = start.column.clamp(1, maxColumn);
-      final int active = current.column.clamp(1, maxColumn);
-      selections.add(Selection(line, anchor, line, active));
-    }
+    final int fromVisibleColumn = visibleColumnFromColumn(
+      widget.document.getLineContent(start.lineNumber),
+      start.column,
+      widget.tabSize,
+    );
+    final int toVisibleColumn = _mouseVisibleColumnAt(localPosition, current);
+    final ColumnSelectResult result = columnSelect(
+      model: DocumentColumnSelectModel(widget.document),
+      fromLineNumber: start.lineNumber,
+      fromVisibleColumn: fromVisibleColumn,
+      toLineNumber: current.lineNumber,
+      toVisibleColumn: toVisibleColumn,
+      tabSize: widget.tabSize,
+    );
+    final List<Selection> selections = columnSelectSelectionsByLine(result);
     if (selections.isNotEmpty) controller.setSelections(selections);
   }
 
@@ -4210,7 +4243,7 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
               if (widget.controller != null && target != null) {
                 _columnDragStart = target;
                 _isColumnDragging = true;
-                _updateColumnSelection(target);
+                _updateColumnSelection(target, event.localPosition);
               }
               return;
             }
@@ -4261,7 +4294,8 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
                 return;
               }
             }
-            if (widget.onLinkActivated != null && _ctrlOrMetaPressed()) {
+            if (widget.onLinkActivated != null &&
+                _linkTriggerModifierPressed()) {
               final Position? target = _modelPositionAt(event.localPosition);
               if (target != null && widget.onLinkActivated!(target)) {
                 _pendingTouchTap = false;
@@ -4330,7 +4364,9 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
             }
             if (_middlePointer == event.pointer && _isColumnDragging) {
               final Position? position = _modelPositionAt(event.localPosition);
-              if (position != null) _updateColumnSelection(position);
+              if (position != null) {
+                _updateColumnSelection(position, event.localPosition);
+              }
             }
           },
           onPointerCancel: (PointerCancelEvent event) {
@@ -4382,7 +4418,9 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
                 return;
               }
               if (widget.focusable) _focus.requestFocus();
-              if (widget.controller != null && _multiCursorPressed()) {
+              if (widget.controller != null &&
+                  (_multiCursorPressed() ||
+                      widget.controller!.options.columnSelection)) {
                 final Position? start = _modelPositionAt(
                   _pressPosition ?? details.localPosition,
                 );
@@ -4391,6 +4429,7 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
                   _columnDragStart = start;
                   _updateColumnSelection(
                     _modelPositionAt(details.localPosition) ?? start,
+                    details.localPosition,
                   );
                   return;
                 }
@@ -4478,7 +4517,9 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
                 final Position? position = _modelPositionAt(
                   details.localPosition,
                 );
-                if (position != null) _updateColumnSelection(position);
+                if (position != null) {
+                  _updateColumnSelection(position, details.localPosition);
+                }
                 return;
               }
               // …and every subsequent move extends it. A position past the viewport keeps

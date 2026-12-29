@@ -253,7 +253,10 @@ int visibleColumnFromColumn(String lineContent, int column, int tabSize) {
   int result = 0;
   int offset = 0;
   while (offset < limit) {
-    final int codePoint = _codePointAt(lineContent, offset);
+    // Upstream iterates the *truncated* prefix (`text = lineContent.substring(0,
+    // textLen)`): a column that splits a surrogate pair sees the lone high
+    // surrogate as one visible column, not the pair as two.
+    final int codePoint = _codePointAt(lineContent, offset, limit);
     final int length = _graphemeLength(lineContent, offset, limit);
     offset += length;
     result = _nextVisibleColumn(codePoint, result, tabSize);
@@ -275,7 +278,7 @@ int columnFromVisibleColumn(
   int beforeColumn = 1;
   int offset = 0;
   while (offset < length) {
-    final int codePoint = _codePointAt(lineContent, offset);
+    final int codePoint = _codePointAt(lineContent, offset, length);
     final int charLength = _graphemeLength(lineContent, offset, length);
     offset += charLength;
     final int afterVisibleColumn = _nextVisibleColumn(
@@ -299,15 +302,16 @@ int _nextVisibleColumn(int codePoint, int visibleColumn, int tabSize) {
   if (codePoint == 0x09) {
     return nextGotoLineTabStop(visibleColumn, tabSize);
   }
-  if (_isFullWidthCharacter(codePoint)) {
+  if (_isFullWidthCharacter(codePoint) || _isEmojiImprecise(codePoint)) {
     return visibleColumn + 2;
   }
   return visibleColumn + 1;
 }
 
-int _codePointAt(String text, int offset) {
+int _codePointAt(String text, int offset, [int? limit]) {
   final int first = text.codeUnitAt(offset);
-  if (first >= 0xD800 && first <= 0xDBFF && offset + 1 < text.length) {
+  final int end = limit ?? text.length;
+  if (first >= 0xD800 && first <= 0xDBFF && offset + 1 < end) {
     final int second = text.codeUnitAt(offset + 1);
     if (second >= 0xDC00 && second <= 0xDFFF) {
       return 0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00);
@@ -324,12 +328,12 @@ int _graphemeLength(String text, int offset, int limit) {
   // `characters` is a transitive dependency of the package (used by the
   // textbuffer helpers); avoid adding an import here by handling the common
   // cases: surrogate pairs and combining marks.
-  final int first = _codePointAt(text, offset);
+  final int first = _codePointAt(text, offset, limit);
   int length = first > 0xFFFF ? 2 : 1;
   // Trailing combining marks / variation selectors / ZWJ sequences stay with
   // the base character so column math does not split them.
   while (offset + length < limit) {
-    final int next = _codePointAt(text, offset + length);
+    final int next = _codePointAt(text, offset + length, limit);
     if (_isCombining(next) || next == 0x200D || next == 0xFE0F) {
       length += next > 0xFFFF ? 2 : 1;
       continue;
@@ -356,3 +360,22 @@ bool _isFullWidthCharacter(int charCode) =>
     (charCode >= 0xF900 && charCode <= 0xFAFF) ||
     (charCode >= 0xFF01 && charCode <= 0xFF5E) ||
     (charCode >= 0xFFE0 && charCode <= 0xFFE6);
+
+/// 1:1: `strings.isEmojiImprecise` (`base/common/strings.ts:769-777`).
+///
+/// Upstream's `CursorColumns._nextVisibleColumn` counts these code points as
+/// two visible columns, just like full-width CJK characters.
+bool _isEmojiImprecise(int x) =>
+    (x >= 0x1F1E6 && x <= 0x1F1FF) ||
+    x == 8986 ||
+    x == 8987 ||
+    x == 9200 ||
+    x == 9203 ||
+    (x >= 9728 && x <= 10175) ||
+    x == 11088 ||
+    x == 11093 ||
+    (x >= 127744 && x <= 128591) ||
+    (x >= 128640 && x <= 128764) ||
+    (x >= 128992 && x <= 129008) ||
+    (x >= 129280 && x <= 129535) ||
+    (x >= 129648 && x <= 129782);

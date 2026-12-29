@@ -12,6 +12,7 @@ class CodeAction {
     this.edit = const <MonacoTextEdit>[],
     this.disabled,
     this.isPreferred = false,
+    this.isAI = false,
     this.command,
     this.commandArguments = const <Object?>[],
     this.diagnostics = const <Object>[],
@@ -29,6 +30,11 @@ class CodeAction {
 
   /// Mirrors `CodeAction.isPreferred`; preferred actions sort first.
   final bool isPreferred;
+
+  /// Mirrors `CodeAction.isAI` (`common/languages.ts:1151`): the action is an
+  /// AI fix. `allAIFixes`/`hasAIFix` (`contrib/codeAction/browser/codeAction.ts:
+  /// 89-95`) and the lightbulb icon/title selection consume it.
+  final bool isAI;
 
   /// Command id to execute when chosen (in addition to any [edit]).
   final String? command;
@@ -127,9 +133,14 @@ bool _providerMayMatch(
   return false;
 }
 
-/// Upstream `ManagedCodeActionSet.codeActionsComparator`: actions with
-/// diagnostics come first, then preferred actions; ties keep provider order.
+/// Upstream `ManagedCodeActionSet.codeActionsComparator` (`codeAction.ts:53-65`):
+/// non-AI actions first, then actions with diagnostics, then preferred
+/// actions; ties keep provider order.
 int compareCodeActions(CodeAction a, CodeAction b) {
+  // `ManagedCodeActionSet.codeActionsComparator` (`codeAction.ts:53-65`):
+  // non-AI actions sort before AI ones.
+  if (a.isAI && !b.isAI) return 1;
+  if (!a.isAI && b.isAI) return -1;
   final bool aHasDiagnostics = a.diagnostics.isNotEmpty;
   final bool bHasDiagnostics = b.diagnostics.isNotEmpty;
   if (aHasDiagnostics && bHasDiagnostics) {

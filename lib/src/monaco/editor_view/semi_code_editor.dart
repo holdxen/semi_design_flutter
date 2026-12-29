@@ -86,6 +86,7 @@ import '../find/history_input_box_model.dart';
 import '../input/flutter_keymap.dart';
 import '../input/tab_key_bridge.dart';
 import '../language/code_action.dart';
+import '../language/lightbulb_widget.dart';
 import '../language/code_lens.dart';
 import '../language/language_features.dart'
     show CancellationToken, CancellationTokenSource, MonacoDisposable;
@@ -206,6 +207,7 @@ import 'font_family.dart';
 import 'lib_text_metrics.dart';
 import 'line_heights.dart';
 import 'long_lines_helper.dart';
+import 'click_link_trigger_modifier.dart';
 import 'monaco_editor_view.dart';
 import 'drop_into_editor.dart';
 import 'drag_and_drop.dart';
@@ -2624,6 +2626,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   int _lightbulbRequest = 0;
   bool _lightbulbVisible = false;
   List<CodeAction> _lightbulbActions = const <CodeAction>[];
+  LightBulbPlacement? _lightbulbPlacement;
   bool _renameVisible = false;
   final TextEditingController _renameController = TextEditingController();
   final FocusNode _renameFocus = FocusNode();
@@ -15977,15 +15980,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _lightbulbToken?.cancel();
     _lightbulbToken = null;
     _lightbulbRequest++;
-    if (!_lightbulbVisible && _lightbulbActions.isEmpty) return;
+    if (!_lightbulbVisible &&
+        _lightbulbActions.isEmpty &&
+        _lightbulbPlacement == null) {
+      return;
+    }
     if (!mounted) {
       _lightbulbVisible = false;
       _lightbulbActions = const <CodeAction>[];
+      _lightbulbPlacement = null;
       return;
     }
     setState(() {
       _lightbulbVisible = false;
       _lightbulbActions = const <CodeAction>[];
+      _lightbulbPlacement = null;
     });
   }
 
@@ -16032,52 +16041,278 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final List<CodeAction> valid = actions
         .where((CodeAction action) => action.disabled == null)
         .toList();
+    // `LightBulbWidget.update` (`lightBulbWidget.ts:293-418`): placement uses
+    // the trigger's start position (`CodeActionsState.Triggered.position` =
+    // `trigger.selection.getStartPosition()`, the normalised range start).
+    final Document model = _controller.model;
+    final ViewLayout layout = _viewLayout();
+    final Position triggerPosition = Position(
+      selection.startLineNumber,
+      selection.startColumn,
+    );
+    final LightBulbPlacement placement = computeCodeLightBulbPlacement(
+      LightBulbUpdateContext(
+        validActionCount: valid.length,
+        selectionIsEmpty:
+            selection.selectionStartLineNumber == selection.positionLineNumber &&
+            selection.selectionStartColumn == selection.positionColumn,
+        hasTextFocus: _focus.hasFocus,
+        lightbulbEnabled: _lightbulbMode != 'off',
+        modelAvailable: true,
+        cursorLine: triggerPosition.lineNumber,
+        cursorColumn: triggerPosition.column,
+        selectionStartLine: selection.startLineNumber,
+        lineCount: model.getLineCount(),
+        lineContentAt: model.getLineContent,
+        tabSize: _controller.tabSize,
+        spaceWidth: _metrics.charWidth,
+        lineTop: (int line) =>
+            layout.lineTop(_viewModel.modelToViewLine(line, 1)),
+        hasOtherGlyphDecoration: _effectiveGlyphMarkers.any(
+          (EditorGlyphMarker marker) =>
+              marker.lineNumber == triggerPosition.lineNumber,
+        ),
+      ),
+    );
     setState(() {
-      _lightbulbActions = valid;
-      _lightbulbVisible = valid.isNotEmpty;
+      _lightbulbActions = placement.visible ? valid : const <CodeAction>[];
+      _lightbulbPlacement = placement.visible ? placement : null;
+      _lightbulbVisible = placement.visible;
     });
+  }
+
+  /// `LightBulbInfo` for the current valid actions (upstream
+  /// `computeLightBulbInfo(actions, trigger, preferredKbLabel, quickFixKbLabel,
+  /// forGutter)`). The keybinding labels come from the same keymap helper the
+  /// quick-access tooltips use (`IKeybindingService.lookupKeybinding(id)
+  /// ?.getLabel()`), with `widget.extraKeybindings` merged on top of the
+  /// defaults.
+  LightBulbInfo? _currentLightBulbInfo() {
+    if (_lightbulbActions.isEmpty) return null;
+    final MonacoOperatingSystem os = currentMonacoOperatingSystem();
+    final List<KeybindingRule> extras = _quickAccessExtraKeybindings();
+    return computeLightBulbInfo(
+      _lightbulbActions,
+      preferredKbLabel: monacoCommandKeybindingLabel(
+        'editor.action.autoFix',
+        os: os,
+        extraKeybindings: extras,
+      ),
+      quickFixKbLabel: monacoCommandKeybindingLabel(
+        'editor.action.quickFix',
+        os: os,
+        extraKeybindings: extras,
+      ),
+      forGutter: _lightbulbPlacement?.isGutter ?? false,
+    );
+  }
+
+  /// `ThemeIcon.asClassName(Codicon.xxx)` for each of the five lightbulb
+  /// variants (`lightBulbWidget.ts:65-86`).
+  IconData _lightBulbCodicon(LightBulbIcon icon) {
+    switch (icon) {
+      case LightBulbIcon.lightBulb:
+        return Codicon.lightBulb;
+      case LightBulbIcon.lightbulbAutofix:
+        return Codicon.lightbulbAutofix;
+      case LightBulbIcon.lightbulbSparkle:
+        return Codicon.lightbulbSparkle;
+      case LightBulbIcon.lightbulbSparkleAutofix:
+        return Codicon.lightbulbSparkleAutofix;
+      case LightBulbIcon.sparkleFilled:
+        return Codicon.sparkleFilled;
+    }
+  }
+
+  /// `lightBulbWidget.css:16-29`: the foreground follows the icon class:
+  /// `editorLightBulb.foreground` for the plain and sparkle glyphs,
+  /// `editorLightBulbAutoFix.foreground` (falling back to
+  /// `editorLightBulb.foreground`) for the autofix glyphs, and
+  /// `editorLightBulbAi.foreground` (falling back to `icon.foreground`) for
+  /// `sparkle-filled`.
+  Color _lightBulbColor(LightBulbIcon icon) {
+    final Color base = _theme.color(
+      'editorLightBulb.foreground',
+      fallback: const Color(0xFFD7BA7D),
+    );
+    switch (icon) {
+      case LightBulbIcon.lightbulbAutofix:
+      case LightBulbIcon.lightbulbSparkleAutofix:
+        return _theme.color('editorLightBulbAutoFix.foreground', fallback: base);
+      case LightBulbIcon.sparkleFilled:
+        return _theme.color(
+          'editorLightBulbAi.foreground',
+          fallback: _theme.color('icon.foreground', fallback: base),
+        );
+      case LightBulbIcon.lightBulb:
+      case LightBulbIcon.lightbulbSparkle:
+        return base;
+    }
+  }
+
+  /// `CodeActionController.showCodeActionsFromLightbulb`
+  /// (`codeActionController.ts:146-161`): when every valid action is an AI fix
+  /// and there is exactly one, apply it directly; otherwise show the action
+  /// list.
+  void _activateLightBulb(LightBulbInfo info) {
+    if (info.autoRun && info.validActions.length == 1) {
+      final CodeAction action = info.validActions.first;
+      if (action.command == 'inlineChat.start' &&
+          action.commandArguments.isNotEmpty &&
+          action.commandArguments.first is Map) {
+        final Map<Object?, Object?> argument = Map<Object?, Object?>.from(
+          action.commandArguments.first as Map,
+        );
+        argument['autoSend'] = false;
+        _runCodeAction(
+          CodeAction(
+            title: action.title,
+            kind: action.kind,
+            edit: action.edit,
+            disabled: action.disabled,
+            isPreferred: action.isPreferred,
+            isAI: action.isAI,
+            command: action.command,
+            commandArguments: <Object?>[
+              argument,
+              ...action.commandArguments.skip(1),
+            ],
+            diagnostics: action.diagnostics,
+          ),
+        );
+      } else {
+        _runCodeAction(action);
+      }
+      return;
+    }
+    unawaited(_openCodeActionPicker());
   }
 
   Widget _buildLightbulbOverlay() {
     if (!_lightbulbVisible || _lightbulbActions.isEmpty) {
       return const SizedBox.shrink();
     }
-    final Position caret = _controller.primarySelection.getPosition();
-    final int viewLine = _viewModel.modelToViewLine(
-      caret.lineNumber,
-      caret.column,
-    );
+    final LightBulbInfo? info = _currentLightBulbInfo();
+    if (info == null) return const SizedBox.shrink();
+    // Gutter variant (`info.isGutter`) is rendered by `_buildLightBulbGutter`
+    // in the glyph margin when that margin is visible; without a glyph margin
+    // the port keeps the content-widget placement as a fallback (upstream
+    // defaults `glyphMargin` to true, the port to false).
+    if (info.isGutter && _options.glyphMargin) {
+      return const SizedBox.shrink();
+    }
+    final LightBulbPlacement? placement = _lightbulbPlacement;
+    final Position fallback = _controller.primarySelection.getPosition();
+    final int anchorLine = placement?.lineNumber ?? fallback.lineNumber;
+    final int anchorColumn = placement?.column ?? 1;
+    final int viewLine = _viewModel.modelToViewLine(anchorLine, anchorColumn);
     final ViewLayout layout = _viewLayout();
     final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
-    final double top = (rowTop + (layout.lineHeightFor(viewLine) - 18) / 2)
-        .clamp(0.0, math.max(0.0, _scroll.viewportHeight - 18));
-    final Color color = _theme.color(
-      'editorLightBulb.foreground',
-      fallback: const Color(0xFFD7BA7D),
+    final double top =
+        (rowTop + (layout.lineHeightFor(viewLine) - 18) / 2).clamp(
+          0.0,
+          math.max(0.0, _scroll.viewportHeight - 18),
+        );
+    // Content widget EXACT placement (`contentWidgets.ts:432,533`): the
+    // anchor's horizontal position is the column offset, translated by the
+    // horizontal scroll and clamped to the content's left edge
+    // (`_layoutBoxInViewport`, `contentWidgets.ts:333-340`).
+    final double left = math.max(
+      0.0,
+      (anchorColumn - 1) * _metrics.charWidth - _scroll.scrollLeft,
     );
-    final String title = _lightbulbActions.first.title;
-    return Positioned(
-      left: 2,
-      top: top,
-      child: Semantics(
-        button: true,
-        label: '代码操作：$title',
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            key: const ValueKey<String>('monaco-lightbulb'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              unawaited(_openCodeActionPicker());
-            },
-            // `lightBulbWidget.ts:86`: the non-gutter bulb is
-            // `Codicon.lightBulb` (`codiconsLibrary.ts:17`,
-            // `register('light-bulb', 0xea61)`); `lightBulbWidget.css:18-20`
-            // colours `.codicon-light-bulb` with `editorLightBulb.foreground`.
-            child: CodiconIcon(Codicon.lightBulb, size: 16, color: color),
-          ),
+    final Color color = _lightBulbColor(info.icon);
+    final String title = info.title;
+    final Widget bulb = Semantics(
+      button: true,
+      label: '代码操作：$title',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: SemiGestureDetector(
+          key: const ValueKey<String>('monaco-lightbulb'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _activateLightBulb(info),
+          // `lightBulbWidget.ts:65-86` + `lightBulbWidget.css:16-29`: the icon
+          // is the `computeLightBulbInfo` codicon, coloured per icon class.
+          child: CodiconIcon(_lightBulbCodicon(info.icon), size: 16, color: color),
         ),
       ),
+    );
+    return Positioned(
+      left: left,
+      top: top,
+      child: Overlay.maybeOf(context) != null
+          ? Tooltip(
+              message: title,
+              excludeFromSemantics: true,
+              child: bulb,
+            )
+          : bulb,
+    );
+  }
+
+  /// Gutter variant of the lightbulb: upstream adds a glyph-margin decoration
+  /// on `selection.startLineNumber` with
+  /// `glyphMarginClassName: ThemeIcon.asClassName(info.icon)` and
+  /// `glyphMargin: { position: GlyphMarginLane.Left }`, then renders it as a
+  /// `cgmr codicon` in the left lane (`glyphMargin.ts:415,441`). The port's
+  /// `EditorGlyphMargin` only paints `EditorGlyphMarker` dots, so the gutter
+  /// bulb is rendered as an editor-root overlay at the same lane/row, keeping
+  /// the icon, colour, automatic run and click-to-open behaviour of the
+  /// content-widget variant.
+  Widget _buildLightBulbGutter({required double leftInset}) {
+    if (!_lightbulbVisible) return const SizedBox.shrink();
+    final LightBulbPlacement? placement = _lightbulbPlacement;
+    if (placement == null || !placement.isGutter) {
+      return const SizedBox.shrink();
+    }
+    final LightBulbInfo? info = _currentLightBulbInfo();
+    if (info == null) return const SizedBox.shrink();
+    final int lineNumber =
+        placement.gutterDecorationLine ??
+        _controller.primarySelection.startLineNumber;
+    final Color color = _lightBulbColor(info.icon);
+    return ListenableBuilder(
+      listenable: _scroll,
+      builder: (BuildContext context, Widget? child) {
+        final int viewLine = _viewModel.modelToViewLine(lineNumber, 1);
+        final ViewLayout layout = _viewLayout();
+        final double rowHeight = layout.lineHeightFor(viewLine);
+        final double top = layout.lineTop(viewLine) - _scroll.scrollTop;
+        if (top + rowHeight < 0 || top > _scroll.viewportHeight) {
+          return const SizedBox.shrink();
+        }
+        return Stack(
+          clipBehavior: Clip.hardEdge,
+          children: <Widget>[
+            Positioned(
+              left: leftInset,
+              top: top,
+              width: _metrics.lineHeight,
+              height: rowHeight,
+              child: Semantics(
+                button: true,
+                label: '代码操作：${info.title}',
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: SemiGestureDetector(
+                    key: const ValueKey<String>('monaco-lightbulb-gutter'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _activateLightBulb(info),
+                    child: Center(
+                      child: CodiconIcon(
+                        _lightBulbCodicon(info.icon),
+                        size: 16,
+                        color: color,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -21131,18 +21366,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   /// `ClickLinkGesture`'s `hasTriggerModifier` for this editor's
-  /// `editor.multiCursorModifier` (`clickLinkGesture.ts:112-125`):
-  /// `altKey` is the Ctrl/Cmd modifier, else Alt. Matches the view's
-  /// `_inlayLinkTriggerPressed` gate that decides whether a click executes
-  /// the active link.
+  /// `editor.multiCursorModifier` (`clickLinkGesture.ts:101-113`):
+  /// `altKey` -> Meta on macOS, Ctrl elsewhere; `ctrlCmd` (normalized to
+  /// `metaKey` on macOS / `ctrlKey` elsewhere, `editorOptions.ts:3723-3727`)
+  /// -> Alt. Strict per platform; matches the view's `_inlayLinkTriggerPressed`
+  /// gate that decides whether a click executes the active link.
   bool get _inlayTriggerModifierPressed {
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
-    if (_options.multiCursorModifier == MonacoMultiCursorModifier.altKey) {
-      return _ctrlOrMetaPressed();
-    }
-    return pressed.contains(LogicalKeyboardKey.altLeft) ||
-        pressed.contains(LogicalKeyboardKey.altRight);
+    return clickLinkTriggerModifierPressedFor(
+      multiCursorModifier: _options.multiCursorModifier,
+      isMacintosh: currentMonacoOperatingSystem() == MonacoOperatingSystem.mac,
+      pressed: pressed,
+    );
   }
 
   /// Re-runs the decoration pass (`_updateHintsDecorators`) for the cached
@@ -22987,13 +23223,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     final String prefix = _completionPrefix(position);
+    // `SuggestInlineCompletions.provideInlineCompletions` constructs its
+    // `CompletionModel` with `{ boostFullMatch: false, firstMatchCanBeWeak:
+    // false }` (`suggestInlineCompletions.ts:212`) — independent of
+    // `suggest.matchOnWordStartOnly` — and the model's `filterGraceful`
+    // scorer switch still applies (`completionModel.ts:140`).
+    final bool filterGraceful =
+        _options.suggest.filterGraceful && result.items.length <= 2000;
     for (final CompletionItem item in result.items) {
-      final int? score = fuzzyMatchScore(
+      if (prefix.isEmpty) continue;
+      final FuzzyScore? match = scoreSuggestItem(
         prefix,
-        item.filterText ?? item.label,
-        matchOnWordStartOnly: _options.suggest.matchOnWordStartOnly,
+        label: item.label,
+        filterText: item.filterText,
+        matchOnWordStartOnly: false,
+        filterGraceful: filterGraceful,
+        boostFullMatch: false,
       );
-      if (score == null) continue;
+      if (match == null) continue;
       final String tail = _inlineQuickSuggestionTail(item);
       if (tail.isEmpty) return;
       setState(() {
@@ -23323,24 +23570,40 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             List<int> matches,
           })
         >[];
+    // `CompletionModel._createCachedState` (`completionModel.ts:140`):
+    // `fuzzyScoreGracefulAggressive` when `suggest.filterGraceful` is on and
+    // the item source has at most 2000 entries, otherwise `fuzzyScore`.
+    final bool filterGraceful =
+        _options.suggest.filterGraceful && result.items.length <= 2000;
     for (int i = 0; i < result.items.length; i++) {
       final CompletionItem item = result.items[i];
-      final int? score = fuzzyMatchScore(
-        prefix,
-        item.filterText ?? item.label,
-        matchOnWordStartOnly: _options.suggest.matchOnWordStartOnly,
-      );
-      if (score == null) continue;
-      // `CompletionModel`: when `filterText` differs from the label the rank
-      // comes from the filterText match while the highlights are recomputed
-      // against the label (`anyScore`); no label match means no highlight.
-      final List<int> matches = fuzzyMatchIndices(prefix, item.label);
+      // `CompletionModel`: when `filterText` is a string it must match the
+      // word and supplies the rank; the highlights are recomputed against the
+      // label with `anyScore` when `filterText` differs from the label. No
+      // label match means no highlight.
+      // `completionModel.ts:169-180`: with nothing to score against
+      // (`wordLen === 0`) the item gets `FuzzyScore.Default` (-100) and no
+      // scorer call is made; it still participates in the list.
+      final FuzzyScore match;
+      if (prefix.isEmpty) {
+        match = FuzzyScore(-100, 0, const <int>[]);
+      } else {
+        final FuzzyScore? scoredMatch = scoreSuggestItem(
+          prefix,
+          label: item.label,
+          filterText: item.filterText,
+          matchOnWordStartOnly: _options.suggest.matchOnWordStartOnly,
+          filterGraceful: filterGraceful,
+        );
+        if (scoredMatch == null) continue;
+        match = scoredMatch;
+      }
       scored.add((
         item: item,
-        score: score,
+        score: match.score,
         distance: distances[item.label] ?? 0,
         index: i,
-        matches: matches,
+        matches: fuzzyScoreIndices(match),
       ));
     }
     if (scored.isEmpty) {
@@ -26275,9 +26538,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         break;
       }
     }
-    // `ClickLinkGesture.isEnabled`: the trigger modifier is Ctrl/Cmd; the
-    // active link decoration requires it, while the hover message does not.
-    final bool active = _ctrlOrMetaPressed();
+    // `LinkDetector.isEnabled` (`links.ts:296-301`) + `ClickLinkGesture`:
+    // the per-platform trigger modifier (Meta on macOS / Ctrl elsewhere for
+    // `altKey`, Alt otherwise, `clickLinkGesture.ts:101-113`); the active link
+    // decoration requires it, while the hover message does not.
+    final bool active = _linkTriggerModifierPressed();
     if (linkIndex != _hoveredLinkIndex || active != _linkHoverActive) {
       setState(() {
         _hoveredLinkIndex = linkIndex;
@@ -26433,13 +26698,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         position.column,
       );
 
-  bool _ctrlOrMetaPressed() {
+  /// `ClickLinkGesture`'s `hasTriggerModifier` for document-link hover and
+  /// click (`clickLinkGesture.ts:101-113`): strict per-platform trigger
+  /// modifier. The hover `onKeyboardModifier` gate (`hoverUtils.ts:51-62`)
+  /// stays on `_hoverShouldShow()`, which deliberately accepts Ctrl OR Cmd
+  /// for `altKey`.
+  bool _linkTriggerModifierPressed() {
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
-    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
-        pressed.contains(LogicalKeyboardKey.controlRight) ||
-        pressed.contains(LogicalKeyboardKey.metaLeft) ||
-        pressed.contains(LogicalKeyboardKey.metaRight);
+    return clickLinkTriggerModifierPressedFor(
+      multiCursorModifier: _options.multiCursorModifier,
+      isMacintosh: currentMonacoOperatingSystem() == MonacoOperatingSystem.mac,
+      pressed: pressed,
+    );
   }
 
   /// Upstream `ClickLinkGesture.onMouseMoveOrRelevantKeyDown`: a modifier key
@@ -26447,7 +26718,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _onHardwareKeyForLinkHover(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyUpEvent) return false;
     if (_hoverPosition == null && _hoveredLinkIndex < 0) return false;
-    final bool active = _ctrlOrMetaPressed();
+    final bool active = _linkTriggerModifierPressed();
     if (active != _linkHoverActive) {
       setState(() => _linkHoverActive = active);
     }
@@ -28909,10 +29180,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final String label = (link.tooltip != null && link.tooltip!.isNotEmpty)
         ? link.tooltip!
         : (isCommandLink ? 'Execute command' : 'Follow link');
-    final String keyHint =
-        currentMonacoOperatingSystem() == MonacoOperatingSystem.mac
-        ? 'cmd + click'
-        : 'ctrl + click';
+    // `links.ts:363-378` `getHoverMessage`: `cmd/ctrl + click` when
+    // `multiCursorModifier === 'altKey'`, else `option/alt + click`.
+    final String keyHint = clickLinkKeyHintLabelFor(
+      multiCursorModifier: _options.multiCursorModifier,
+      isMacintosh: currentMonacoOperatingSystem() == MonacoOperatingSystem.mac,
+    );
     final int viewLine = _viewModel.modelToViewLine(
       link.range.startLineNumber,
       link.range.startColumn,
@@ -33880,6 +34153,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           gutterWidth: gutterWidth,
           leftInset: minimapLeftInset,
         ),
+        if (_lightbulbVisible &&
+            _options.glyphMargin &&
+            _lightbulbPlacement?.isGutter == true)
+          Positioned.fill(
+            child: _buildLightBulbGutter(leftInset: minimapLeftInset),
+          ),
         if (options.stickyScroll)
           Positioned(
             top: 0,

@@ -63,6 +63,7 @@ import '../textbuffer/word_character_classifier.dart'
         usualWordSeparators;
 import 'auto_closing_token_type.dart' show AutoClosingTokenTypeGate;
 import 'clipboard.dart';
+import 'column_selection.dart';
 import 'caret_operations.dart';
 import 'cursor_collection.dart';
 import 'cursor_configuration.dart';
@@ -2230,11 +2231,9 @@ class _MonacoEditorController implements MonacoEditorController {
   double Function()? _cursorHistoryReadScrollLeft;
   void Function(double scrollTop, double scrollLeft)?
   _cursorHistoryRestoreScroll;
-  int _columnSelectFromLine = 1;
-  int _columnSelectToLine = 1;
-  int _columnSelectFromColumn = 1;
-  int _columnSelectToColumn = 1;
+  ColumnSelectData? _columnSelectData;
   List<Selection>? _columnSelectLastSelections;
+  bool _preserveColumnSelectData = false;
   String? _lastClipboardText;
   bool _lastClipboardFromEmptySelection = false;
   List<String>? _lastClipboardMulticursorText;
@@ -8231,57 +8230,88 @@ class _MonacoEditorController implements MonacoEditorController {
   }) {
     final List<Selection> current = _cursors.selections;
     final List<Selection>? last = _columnSelectLastSelections;
-    if (last == null || !Selection.selectionsArrEqual(current, last)) {
-      final Position position = _cursors.primarySelection.getPosition();
-      _columnSelectFromLine = position.lineNumber;
-      _columnSelectToLine = position.lineNumber;
-      _columnSelectFromColumn = position.column;
-      _columnSelectToColumn = position.column;
-    }
-    final int lineCount = _document.getLineCount();
-    final int step = steps < 1 ? 1 : steps;
+    // 1:1: `Cursor.getCursorColumnSelectData()` when no real column-select
+    // data is stored (`common/cursor/cursor.ts:289-302`) — `setStates` clears
+    // the stored data on every cursor change, so an external selection change
+    // starts a new rectangle from the primary cursor's anchor/active ends.
+    //
+    // `ColumnSelection` works in visible columns (`cursorColumnSelection.ts`)
+    // via `CursorColumns.columnFromVisibleColumn`/`visibleColumnFromColumn`.
+    final ColumnSelectModel model = DocumentColumnSelectModel(_document);
+    final int tabSize = this.tabSize;
+    final ColumnSelectData prev =
+        last != null &&
+            Selection.selectionsArrEqual(current, last) &&
+            _columnSelectData != null
+        ? _columnSelectData!
+        : columnSelectDataFromSelection(
+            model: model,
+            primarySelection: _cursors.primarySelection,
+            tabSize: tabSize,
+          );
+    final int pageSize = steps < 1 ? 1 : steps;
+    final ColumnSelectResult result;
     switch (direction) {
       case _ColumnSelectDirection.up:
-        _columnSelectToLine = (_columnSelectToLine - step).clamp(1, lineCount);
+        result = columnSelectUp(
+          model: model,
+          prevColumnSelectData: prev,
+          pageSize: pageSize,
+          tabSize: tabSize,
+          isPaged: true,
+        );
         break;
       case _ColumnSelectDirection.down:
-        _columnSelectToLine = (_columnSelectToLine + step).clamp(1, lineCount);
+        result = columnSelectDown(
+          model: model,
+          prevColumnSelectData: prev,
+          pageSize: pageSize,
+          tabSize: tabSize,
+          isPaged: true,
+        );
         break;
       case _ColumnSelectDirection.left:
-        if (_columnSelectToColumn > 1) _columnSelectToColumn--;
+        result = columnSelectLeft(
+          model: model,
+          prevColumnSelectData: prev,
+          tabSize: tabSize,
+        );
         break;
       case _ColumnSelectDirection.right:
-        final int minLine = _columnSelectFromLine <= _columnSelectToLine
-            ? _columnSelectFromLine
-            : _columnSelectToLine;
-        final int maxLine = _columnSelectFromLine <= _columnSelectToLine
-            ? _columnSelectToLine
-            : _columnSelectFromLine;
-        int maxColumn = 1;
-        for (int line = minLine; line <= maxLine; line++) {
-          final int lineMax = _document.getLineMaxColumn(line);
-          if (lineMax > maxColumn) maxColumn = lineMax;
-        }
-        if (_columnSelectToColumn < maxColumn) _columnSelectToColumn++;
+        result = columnSelectRight(
+          model: model,
+          prevColumnSelectData: prev,
+          tabSize: tabSize,
+        );
         break;
     }
-    final int startLine = _columnSelectFromLine <= _columnSelectToLine
-        ? _columnSelectFromLine
-        : _columnSelectToLine;
-    final int endLine = _columnSelectFromLine <= _columnSelectToLine
-        ? _columnSelectToLine
-        : _columnSelectFromLine;
-    final List<Selection> selections = <Selection>[];
-    for (int line = startLine; line <= endLine; line++) {
-      final int lineMax = _document.getLineMaxColumn(line);
-      final int startColumn = _columnSelectFromColumn.clamp(1, lineMax);
-      final int endColumn = _columnSelectToColumn.clamp(1, lineMax);
-      selections.add(Selection(line, startColumn, line, endColumn));
-    }
+    // Upstream keeps `result.viewStates` in from→to order (the anchor line is
+    // the primary cursor) and then normalizes only for overlapping merges.
+    // The port's `CursorCollection` is ordered ascending (`cursors[0]` is the
+    // primary), which is the order its existing column-select tests assert, so
+    // sort the per-line selections by line to preserve that contract.
+    final List<Selection> selections = columnSelectSelectionsByLine(result);
     if (selections.isEmpty) return;
     _cursors.setSelections(selections);
-    _columnSelectLastSelections = selections;
-    _emit(selection: true, userInitiated: true);
+    _columnSelectLastSelections = _cursors.selections;
+    _columnSelectData = ColumnSelectData(
+      isReal: true,
+      fromViewLineNumber: result.fromLineNumber,
+      fromViewVisualColumn: result.fromVisualColumn,
+      toViewLineNumber: result.toLineNumber,
+      toViewVisualColumn: result.toVisualColumn,
+    );
+    // `Cursor.setStates` clears the stored data on every cursor change
+    // (`common/cursor/cursor.ts:134`), then the column-select command stores
+    // the fresh data right after setting the states (`coreCommands.ts:428`).
+    // Keep `_emit` from clearing the data we just stored while still clearing
+    // it for every other selection change.
+    _preserveColumnSelectData = true;
+    try {
+      _emit(selection: true, userInitiated: true);
+    } finally {
+      _preserveColumnSelectData = false;
+    }
   }
 
   /// `getSelectionSearchOptions` (`contrib/multicursor/browser/multicursor.ts`
@@ -13127,6 +13157,7 @@ class _MonacoEditorController implements MonacoEditorController {
       _cursorUndoStack.clear();
       _cursorRedoStack.clear();
       _lastCursorSelection = _cursors.selections;
+      _columnSelectData = null;
       _columnSelectLastSelections = null;
       _pruneAutoClosedPairs();
     } else if (selection) {
@@ -13137,6 +13168,10 @@ class _MonacoEditorController implements MonacoEditorController {
         _pushCursorHistory(_lastCursorSelection);
       }
       _lastCursorSelection = current;
+      if (!_preserveColumnSelectData) {
+        _columnSelectData = null;
+        _columnSelectLastSelections = null;
+      }
     }
     // Smart select forgets its range stack when a cursor moves
     // (`SmartSelectController._selectionListener`).

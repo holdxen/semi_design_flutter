@@ -10,6 +10,8 @@
 //  * clicking text without a link keeps the Go to Definition fallback.
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -243,36 +245,53 @@ void main() {
     },
   );
 
-  testWidgets('Ctrl+click and Cmd+click open the link target', (
-    WidgetTester tester,
-  ) async {
-    final DocumentLinkService service = DocumentLinkService();
-    service.registry.register(
-      selector: const LanguageSelector.language('plaintext'),
-      provider: _LinkProvider(<MonacoDocumentLink>[
-        MonacoDocumentLink(
-          range: Range(1, 1, 1, 10),
-          target: 'https://example.com',
-        ),
-      ]),
-    );
-    final List<String> opened = <String>[];
-    await _pump(tester, linkService: service, onOpenLink: opened.add);
-    await _waitLinks(tester);
-    final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
-    final MonacoEditorView view = tester.widget<MonacoEditorView>(
-      find.byType(MonacoEditorView),
-    );
-    final Offset target =
-        origin +
-        Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2);
+  testWidgets(
+    'link click follows the strict platform trigger modifier '
+    '(clickLinkGesture.ts:101-113)',
+    (WidgetTester tester) async {
+      final DocumentLinkService service = DocumentLinkService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _LinkProvider(<MonacoDocumentLink>[
+          MonacoDocumentLink(
+            range: Range(1, 1, 1, 10),
+            target: 'https://example.com',
+          ),
+        ]),
+      );
+      final List<String> opened = <String>[];
+      await _pump(tester, linkService: service, onOpenLink: opened.add);
+      await _waitLinks(tester);
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
+      final Offset target =
+          origin +
+          Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2);
+      final bool isMacintosh =
+          defaultTargetPlatform == TargetPlatform.macOS;
 
-    await _ctrlClick(tester, target);
-    expect(opened, <String>['https://example.com']);
+      // `ClickLinkGesture.createOptions` (`clickLinkGesture.ts:101-113`):
+      // `multiCursorModifier: 'altKey'` -> trigger Meta/metaKey on macOS,
+      // Ctrl/ctrlKey elsewhere. The non-trigger key must not open the link.
+      await _ctrlClick(tester, target);
+      expect(
+        opened,
+        isMacintosh ? isEmpty : <String>['https://example.com'],
+      );
 
-    await _ctrlClick(tester, target, meta: true);
-    expect(opened, <String>['https://example.com', 'https://example.com']);
-  });
+      await _ctrlClick(tester, target, meta: true);
+      expect(opened, <String>['https://example.com']);
+      if (!isMacintosh) {
+        expect(
+          opened,
+          hasLength(1),
+          reason: 'Cmd+click must not open a link off macOS',
+        );
+      }
+    },
+  );
 
   testWidgets(
     'a target-less link is resolved through the provider before opening',

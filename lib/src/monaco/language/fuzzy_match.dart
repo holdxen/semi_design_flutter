@@ -1,11 +1,19 @@
 // Fuzzy matching for completion / quick-pick filtering.
 //
-// Monaco scores suggestions with a fuzzy matcher (`filters.ts` ->
-// `scoreItem`): every character of the pattern must appear in order, and the
-// score favours prefix matches, word boundaries and consecutive characters.
-// This is a compact approximation of that scoring; the important behavioural
-// difference from a plain `startsWith` filter is that e.g. `fb` matches
-// `fooBar`.
+// Suggestions are scored with the real upstream scorer in `filters.ts`
+// (`fuzzyScore` / `fuzzyScoreGracefulAggressive`, invoked by
+// `completionModel.ts:140,203,219`): every character of the pattern must
+// appear in order, and the score favours prefix matches, camel-case /
+// separator word starts and consecutive characters. That scorer is ported
+// faithfully in `fuzzy_scorer.dart`; the wrappers below delegate to it.
+//
+// `quickOutlineMatchScore` (Go to Symbol / Go to Line quick-open filters)
+// intentionally stays a documented approximation of `fuzzyScorer.ts`'s
+// `scoreFuzzy2`:
+
+import 'fuzzy_scorer.dart';
+
+export 'fuzzy_scorer.dart';
 
 bool _isWordBoundary(String text, int index) {
   if (index == 0) return true;
@@ -41,35 +49,105 @@ int? fuzzyMatchScore(
   String pattern,
   String candidate, {
   bool matchOnWordStartOnly = true,
+  bool filterGraceful = false,
 }) {
   if (pattern.isEmpty) return 0;
-  final String p = pattern.toLowerCase();
-  final String c = candidate.toLowerCase();
-  int pi = 0;
-  int score = 0;
-  int lastMatch = -2;
-  for (int i = 0; i < c.length && pi < p.length; i++) {
-    if (c.codeUnitAt(i) != p.codeUnitAt(pi)) continue;
-    // Monaco's default `suggest.matchOnWordStartOnly` rejects a match whose
-    // first typed character occurs inside a word (`a` must not match only the
-    // final letter of `beta`). Further pattern characters may match inside a
-    // word, which permits `fb` to match `fooBar`. With the option off the
-    // first match may be weak, exactly like `firstMatchCanBeWeak`.
-    if (pi == 0 &&
-        matchOnWordStartOnly &&
-        !_isWordBoundary(candidate, i)) {
-      continue;
+  final FuzzyScore? score = scoreFuzzyText(
+    pattern,
+    candidate,
+    matchOnWordStartOnly: matchOnWordStartOnly,
+    filterGraceful: filterGraceful,
+  );
+  return score?.score;
+}
+
+/// Upstream `FuzzyScore` for [pattern] against [candidate] with the suggest
+/// scorer options (`FuzzyScoreOptions.default` with
+/// `firstMatchCanBeWeak: !matchOnWordStartOnly`, `boostFullMatch: true`).
+///
+/// [filterGraceful] selects `fuzzyScoreGracefulAggressive` instead of the
+/// strict `fuzzyScore`, mirroring `completionModel.ts:140`.
+FuzzyScore? scoreFuzzyText(
+  String pattern,
+  String candidate, {
+  bool matchOnWordStartOnly = true,
+  bool filterGraceful = false,
+  bool boostFullMatch = true,
+}) {
+  final FuzzyScorer scorer = filterGraceful
+      ? fuzzyScoreGracefulAggressive
+      : fuzzyScore;
+  return scorer(
+    pattern,
+    pattern.toLowerCase(),
+    0,
+    candidate,
+    candidate.toLowerCase(),
+    0,
+    FuzzyScoreOptions(
+      firstMatchCanBeWeak: !matchOnWordStartOnly,
+      boostFullMatch: boostFullMatch,
+    ),
+  );
+}
+
+/// Scores one suggest item the way `CompletionModel` does
+/// (`completionModel.ts:194-225`): the rank comes from matching the typed
+/// [word] against `filterText` when it is a string (else the [label]), using
+/// [matchOnWordStartOnly] / [filterGraceful]. When `filterText` differs from
+/// the label the highlights are recomputed against the label with `anyScore`
+/// (`completionModel.ts:213`) — no label match means no highlights, even
+/// though the item matched via `filterText`. Returns null when the item does
+/// not match.
+///
+/// The returned score's [FuzzyScore.matches] are label-relative (matching
+/// upstream `item.score` as consumed by `suggestWidgetRenderer.ts:172`).
+FuzzyScore? scoreSuggestItem(
+  String word, {
+  required String label,
+  String? filterText,
+  int wordPos = 0,
+  bool matchOnWordStartOnly = true,
+  bool filterGraceful = false,
+  bool boostFullMatch = true,
+}) {
+  final String lowWord = word.toLowerCase();
+  final FuzzyScorer scorer = filterGraceful
+      ? fuzzyScoreGracefulAggressive
+      : fuzzyScore;
+  final FuzzyScoreOptions options = FuzzyScoreOptions(
+    firstMatchCanBeWeak: !matchOnWordStartOnly,
+    boostFullMatch: boostFullMatch,
+  );
+  final String lowLabel = label.toLowerCase();
+  if (filterText != null) {
+    final FuzzyScore? match = scorer(
+      word,
+      lowWord,
+      wordPos,
+      filterText,
+      filterText.toLowerCase(),
+      0,
+      options,
+    );
+    if (match == null) return null;
+    if (compareIgnoreCase(filterText, label) == 0) {
+      // filterText and label are actually the same -> use good highlights
+      return match;
     }
-    score += 1;
-    if (i == 0) score += 12;
-    if (i == lastMatch + 1) score += 6;
-    if (_isWordBoundary(candidate, i)) score += 4;
-    lastMatch = i;
-    pi++;
+    // Re-run the scorer on the label in the hope of a result BUT use the rank
+    // of the filterText-match.
+    final FuzzyScore labelScore = anyScore(
+      word,
+      lowWord,
+      wordPos,
+      label,
+      lowLabel,
+      0,
+    );
+    return FuzzyScore(match.score, labelScore.wordStart, labelScore.matches);
   }
-  if (pi < p.length) return null;
-  // Prefer shorter candidates when the match quality is equal.
-  return score - (c.length ~/ 16);
+  return scorer(word, lowWord, wordPos, label, lowLabel, 0, options);
 }
 
 /// Subsequence score for editor quick-open filters (`scoreFuzzy2`), without the
@@ -157,18 +235,19 @@ int? quickOutlineMatchScore(String pattern, String candidate) {
 }
 
 /// Character indices of [candidate] matched by [pattern] (for highlighting).
-List<int> fuzzyMatchIndices(String pattern, String candidate) {
+List<int> fuzzyMatchIndices(
+  String pattern,
+  String candidate, {
+  bool matchOnWordStartOnly = true,
+  bool filterGraceful = false,
+}) {
   if (pattern.isEmpty) return const <int>[];
-  final String p = pattern.toLowerCase();
-  final String c = candidate.toLowerCase();
-  final List<int> indices = <int>[];
-  int pi = 0;
-  for (int i = 0; i < c.length && pi < p.length; i++) {
-    if (c.codeUnitAt(i) == p.codeUnitAt(pi)) {
-      if (pi == 0 && !_isWordBoundary(candidate, i)) continue;
-      indices.add(i);
-      pi++;
-    }
-  }
-  return pi == p.length ? indices : const <int>[];
+  return fuzzyScoreIndices(
+    scoreFuzzyText(
+      pattern,
+      candidate,
+      matchOnWordStartOnly: matchOnWordStartOnly,
+      filterGraceful: filterGraceful,
+    ),
+  );
 }
