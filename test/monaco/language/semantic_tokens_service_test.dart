@@ -154,6 +154,13 @@ void main() {
     service.registry.register(
       selector: const LanguageSelector.language('dart'),
       provider: _Provider(),
+      // The service now selects through the candidate-aware
+      // `highestPriorityGroupForCandidate`, whose score is the upstream
+      // selector score when no registration priority was supplied
+      // (`_effectiveScore`: `language('dart')` scores 10). An explicit
+      // lower priority keeps this provider in a *lower* group — the port's
+      // `register(priority:)` override (`LanguageFeatureRegistry` §4.4).
+      priority: 5,
     );
     final MonacoEditorController controller =
         MonacoEditorController(text: 'var x', languageId: 'dart');

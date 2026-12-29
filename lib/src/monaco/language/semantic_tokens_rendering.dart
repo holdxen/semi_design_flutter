@@ -52,7 +52,11 @@ import '../editor_view/text_model.dart' show TextModel;
 import '../textbuffer/document.dart';
 import 'semantic_token_merge.dart';
 import 'semantic_token_styling.dart';
-import 'language_features.dart' show CancellationTokenSource, MonacoDisposable;
+import 'language_features.dart'
+    show
+        CancellationTokenSource,
+        LanguageFeatureCandidate,
+        MonacoDisposable;
 import 'semantic_tokens.dart';
 
 /// 1:1: `ModelSemanticColoring.REQUEST_MIN_DELAY` (300ms).
@@ -146,6 +150,7 @@ class SemanticTokenRendering {
     required this.model,
     required this.languageId,
     required this.styling,
+    this.documentUri,
     this.requestDelay = kSemanticTokensRequestMinDelay,
     this.isEnabled = true,
     this.onDidChange,
@@ -174,6 +179,14 @@ class SemanticTokenRendering {
 
   /// The model's language id, used for provider selection and styling.
   final String languageId;
+
+  /// The host's `documentUri` — the port's stand-in for upstream `model.uri`
+  /// (`MonacoEditorController.documentUri`), because the port's [TextModel]
+  /// carries no URI of its own. Null when the owner had none.
+  ///
+  /// It only feeds [LanguageFeatureCandidate]'s `candidateUri` for provider
+  /// selection (see [_candidate]); nothing else in this driver reads it.
+  final String? documentUri;
 
   /// The theme-derived styling (`SemanticTokensProviderStyling`).
   final SemanticTokenStyling styling;
@@ -329,12 +342,31 @@ class SemanticTokenRendering {
     schedule();
   }
 
+  /// The registry scoring candidate for this model — the port's counterpart
+  /// of upstream's `MatchCandidate(model.uri, model.getLanguageId(), …)` built
+  /// by `LanguageFeatureRegistry._updateScores`
+  /// (`languageFeatureRegistry.ts:171-179`) and scored with
+  /// `shouldSynchronizeModel(model)` (`model.ts:1629-1633`).
+  ///
+  /// The candidate language is [languageId] (the model's language id; upstream
+  /// never scores against `getLanguageIdAtPosition`), the URI is the host's
+  /// [documentUri] (null when the host supplied none) and `isSynchronized`
+  /// comes from the model's buffer length.
+  LanguageFeatureCandidate get _candidate => LanguageFeatureCandidate
+      .forDocument(
+        languageId: languageId,
+        documentUri: documentUri,
+        modelValueLength: model.getValueLength(),
+      );
+
   /// 1:1: `_updateRelevantProviders` (`documentSemanticTokens.ts:212-214`) —
-  /// `this._relevantProviders = new Set(this._provider.all(this._model))`.
+  /// `this._relevantProviders = new Set(this._provider.all(this._model))`,
+  /// where `all(model)` scores every registration against the model
+  /// (`languageFeatureRegistry.ts:105-121`).
   void _updateRelevantProviders() {
     _relevantProviders
       ..clear()
-      ..addAll(service.registry.providersFor(languageId));
+      ..addAll(service.registry.providersForCandidate(_candidate));
   }
 
   /// 1:1: `bindProviderChangeListeners` (`documentSemanticTokens.ts:77-86`):
@@ -376,7 +408,10 @@ class SemanticTokenRendering {
       }
       return;
     }
-    if (!service.registry.hasProvidersFor(languageId)) {
+    // 1:1: `hasDocumentSemanticTokensProvider(this._provider, this._model)`
+    // (`documentSemanticTokens.ts:237` -> `getSemanticTokens.ts:36-38`:
+    // `registry.has(model)`).
+    if (!service.registry.hasProvidersForCandidate(_candidate)) {
       // "there is no provider" -> clear the tokens.
       if (_hasDisposableResponse) {
         _setDocumentSemanticTokens(null, complete: false);
@@ -397,6 +432,7 @@ class SemanticTokenRendering {
       tokens = await effectiveService.provideTokensForModel(
         model: model.document,
         languageId: languageId,
+        documentUri: documentUri,
         token: tokenSource.token,
       );
     } catch (caught) {

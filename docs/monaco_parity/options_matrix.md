@@ -171,7 +171,7 @@ construction option.
 | 156 | `useShadowDOM` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 157 | `useTabStops` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 158 | `wordBreak` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 159 | `wordSegmenterLocales` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 159 | `wordSegmenterLocales` | explicit exception | —（显式例外，无需行为测试）；显式例外：wave176 起值流入 `getConfiguredWordAtPosition` 的 `getMapForWordSeparators` 缓存键（`cursorWordOperations.ts:728-739` 路径已接 `wordSeparators`+`wordSegmenterLocales`），但端口无 Intl.Segmenter 分词数据、locale 目前无可观测行为（`ja`/`zh-CN` 整段不切分由测试钉住），行为仍未接入（见计划 §8）。 |
 | 160 | `wordSeparators` | implemented | options_behavior_test.dart（wordSeparators）；已接入光标词移动/词范围/deleteWordRight。 |
 | 161 | `wordWrap` | implemented | word_wrap_test.dart / options_behavior_test.dart； |
 | 162 | `wordWrapIndicator` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |

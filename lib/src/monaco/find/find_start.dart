@@ -16,7 +16,7 @@ import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
 import 'find_controller.dart' show findTextClipboard;
 import '../language/document_highlight.dart'
-    show WordAtPosition, getWordAtPosition;
+    show WordAtPosition;
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import '../textbuffer/strings.dart';
@@ -171,11 +171,12 @@ String? getSelectionSearchString(
       seedSearchStringFromSelection == FindSeedSearchString.multiple) {
     final Range selectionRange = selection.getRange();
     if (selectionRange.isEmptyRange()) {
-      // 1:1: `editor.getConfiguredWordAtPosition(selection.getStartPosition())`.
-      final WordAtPosition? wordAtPosition = getWordAtPosition(
-        editor.model,
-        selection.getStartPosition(),
-      );
+      // 1:1: `editor.getConfiguredWordAtPosition(selection.getStartPosition())`
+      // (`findController.ts:54`) — the `wordSeparators` /
+      // `wordSegmenterLocales` classifier word, not the language `wordPattern`
+      // behind the model-level `getWordAtPosition`.
+      final WordAtPosition? wordAtPosition = editor
+          .getConfiguredWordAtPosition(selection.getStartPosition());
       if (wordAtPosition != null && !seedSearchStringFromNonEmptySelection) {
         return wordAtPosition.word;
       }
@@ -196,10 +197,15 @@ String? getSelectionSearchString(
 /// when the computed value is truthy, and empty strings are falsy). A regex
 /// find escapes the seeded text so the literal selection still matches
 /// (`issue #6149: Auto-escape highlighted text for search and replace regex mode`).
+///
+/// [updateSearchScope] is `opts.updateSearchScope` as the widget ORs it
+/// (`FindController._start`, `findController.ts:494-512`): it gates the
+/// `'multiple'` branch only (`findController.ts:341`).
 String? seedSearchStringForFindStart(
   MonacoEditorController editor,
   FindStartSeedOptions seed, {
   required bool isRegex,
+  bool updateSearchScope = false,
 }) {
   final String? selectionSearchString;
   if (seed.seedSearchStringFromSelection == FindSeedSearchString.single) {
@@ -208,13 +214,19 @@ String? seedSearchStringForFindStart(
       seedSearchStringFromNonEmptySelection:
           seed.seedSearchStringFromNonEmptySelection,
     );
-  } else {
+  } else if (!updateSearchScope) {
+    // 1:1: `findController.ts:341`
+    // `opts.seedSearchStringFromSelection === 'multiple' &&
+    //  !opts.updateSearchScope`: Cmd/Ctrl+E's selection seed is skipped when
+    //  the same start turns the selections into the find scope.
     // 1:1: `_start` calls `getSelectionSearchString(this._editor, 'multiple')`
     // for the multiple branch (no second argument).
     selectionSearchString = getSelectionSearchString(
       editor,
       seedSearchStringFromSelection: FindSeedSearchString.multiple,
     );
+  } else {
+    selectionSearchString = null;
   }
   if (selectionSearchString == null || selectionSearchString.isEmpty) {
     if (seed.seedSearchStringFromGlobalClipboard) {

@@ -21,6 +21,7 @@ import '../commands/context_key_service.dart';
 import '../commands/structural_diff_command.dart';
 import '../language/auto_closing.dart' as auto_closing;
 import '../language/collation.dart';
+import '../language/completion.dart' show CompletionProvider, CompletionService;
 import '../language/document_highlight.dart';
 import '../language/formatting.dart';
 import '../language/language_features.dart';
@@ -34,6 +35,7 @@ import '../language/snippet.dart'
         SnippetParser,
         SnippetVariableInfo,
         SnippetVariableOccurrenceResolver;
+import '../language/snippet_choice_completions.dart';
 import '../language/snippet_session.dart';
 import '../language/structural_diff.dart';
 import '../find/find_controller.dart';
@@ -86,6 +88,7 @@ import 'tab_focus_mode.dart';
 import 'unusual_line_terminators.dart';
 import 'word_highlighter.dart';
 import 'word_part_operations.dart';
+import 'word_part_operations.dart' as word_ops;
 
 export 'cursor_configuration.dart'
     show CursorConfiguration, CursorShouldAutoCloseBefore;
@@ -924,6 +927,20 @@ abstract interface class MonacoEditorController {
   /// upstream `URI.fsPath` (`mem:fff.ts` -> `fff.ts`).
   String? get documentPath;
 
+  /// The registry scoring candidate for [model] — the port's counterpart of
+  /// the `MatchCandidate` that upstream's `LanguageFeatureRegistry
+  /// ._updateScores` builds from the model (`languageFeatureRegistry.ts:
+  /// 171-179`: `new MatchCandidate(model.uri, model.getLanguageId(), …)`,
+  /// scored with `shouldSynchronizeModel(model)`, `model.ts:1629-1633`).
+  ///
+  /// The port's `Document` has no URI of its own, so [documentUri] is the
+  /// honest stand-in for `model.uri` (null when the host supplied none, which
+  /// zeroes every `scheme` / `pattern` / `globPattern` selector score — see
+  /// [LanguageSelector.score]); the model's buffer length drives
+  /// `isSynchronized`, and the candidate language is the *model's* language id
+  /// (upstream never scores against `getLanguageIdAtPosition`).
+  LanguageFeatureCandidate get languageFeatureCandidate;
+
   /// The single-folder workspace root (a file-system path or a `file://` URI)
   /// for the built-in snippet variables `WORKSPACE_NAME`, `WORKSPACE_FOLDER`
   /// and `RELATIVE_FILEPATH`, like upstream `IWorkspaceContextService`'s
@@ -1003,6 +1020,13 @@ abstract interface class MonacoEditorController {
   /// subscription dispatches the refresh before notifying
   /// [addLanguageConfigurationChangeListener] consumers.
   CursorConfiguration get cursorConfiguration;
+
+  /// 1:1: `ICodeEditor.getConfiguredWordAtPosition(position)`
+  /// (`codeEditorWidget.ts:465-470`): the `WordOperations.getWordAtPosition`
+  /// body driven by the `wordSeparators` and `wordSegmenterLocales` options —
+  /// word-navigation semantics, unlike the language-`wordPattern` model-level
+  /// [getWordAtPosition] of `language/document_highlight.dart`.
+  WordAtPosition? getConfiguredWordAtPosition(Position position);
 
   /// The service-wide language-configuration layer behind
   /// [languageConfiguration] and [languageConfigurationRegistry].
@@ -1943,6 +1967,50 @@ abstract interface class MonacoEditorController {
   /// and ends snippet mode (`cancel(false)`).
   void finishSnippet();
 
+  /// Upstream `jumpToNextSnippetPlaceholder` (`snippetController2.ts:348-357`):
+  /// `next()` while `InSnippetMode && HasNextTabstop` (the port's
+  /// `modeState.inSnippetMode` already implies a next tab stop, `:248-251`).
+  /// No-op when snippet mode is off, like upstream's `EditorCommand`
+  /// precondition check (`editorExtensions.ts:314-326`).
+  ///
+  /// This is the `CompletionItem.command` the snippet-choice provider puts on
+  /// every option (`snippetController2.ts:190-193`), so accepting an option
+  /// replaces the choice range and then walks the session on.
+  void jumpToNextSnippetPlaceholder();
+
+  /// The completion service whose registry hosts the transient snippet-choice
+  /// completion provider (upstream
+  /// `languageFeaturesService.completionProvider`, the registry
+  /// `SnippetController2` registers into at `snippetController2.ts:211-215`).
+  ///
+  /// Views sync it from the `completionService` they were built with, the way
+  /// they sync [renameService]; `null` leaves the provider unregistered, so
+  /// the choice picker can never open (the port has no suggest UI without a
+  /// completion service either).
+  CompletionService? get completionService;
+  set completionService(CompletionService? value);
+
+  /// The `snippetChoiceCompletions` provider
+  /// (`snippetController2.ts:169`) while the current snippet session has a
+  /// choice placeholder; null when there is no choice session.
+  CompletionProvider? get snippetChoiceCompletionProvider;
+
+  /// Whether [snippetChoiceCompletionProvider] is currently registered in
+  /// [completionService]'s registry (`enable()` / `disable()`,
+  /// `snippetController2.ts:197-216`). Views use it to restrict every suggest
+  /// request to the choice provider while a choice is active, which is how
+  /// the port reproduces upstream's `exclusive: true` registration.
+  bool get snippetChoiceCompletionsRegistered;
+
+  /// View hook: upstream `showSimpleSuggestions(this._editor, provider)`
+  /// (`snippetController2.ts:283-287`), i.e.
+  /// `SuggestController.triggerSuggest(onlyFrom: {provider}, auto: false,
+  /// noFilter: true)` (`suggest.ts:434-438`). Set by the hosting view; called
+  /// from a microtask when a choice tab stop becomes active (upstream's
+  /// `queueMicrotask`), so the view can open its suggest widget.
+  void Function()? get onShowSnippetChoiceSuggestions;
+  set onShowSnippetChoiceSuggestions(void Function()? value);
+
   void addListener(MonacoEditorListener listener);
   void removeListener(MonacoEditorListener listener);
 
@@ -2247,6 +2315,23 @@ class _MonacoEditorController implements MonacoEditorController {
   /// state re-reads the same id (undo back to the "before" state), the session
   /// is cancelled. `-1` mirrors upstream's "no session" sentinel.
   int _snippetModelVersionId = -1;
+  /// Upstream `_choiceCompletions` (`snippetController2.ts:75,220`): the
+  /// `snippetChoiceCompletions` holder built by `insertSnippet` when the
+  /// session has a choice placeholder, plus the `CompletionService` the
+  /// registration goes into (see [MonacoEditorController.completionService]).
+  SnippetChoiceCompletions? _choiceCompletions;
+  /// Upstream `_currentChoice` (`snippetController2.ts:74`): the options list
+  /// of the choice the picker was last shown for. Compared by identity like
+  /// upstream's `_currentChoice !== activeChoice.choice` (`:277`), because
+  /// every placeholder occurrence carries its own `List<String>` (the port's
+  /// counterpart of the `Choice` marker of one placeholder).
+  List<String>? _currentChoice;
+  /// Upstream `showSimpleSuggestions` seam, see
+  /// [MonacoEditorController.onShowSnippetChoiceSuggestions].
+  void Function()? _onShowSnippetChoiceSuggestions;
+  /// Upstream `languageFeaturesService.completionProvider`
+  /// (`snippetController2.ts:211`).
+  CompletionService? _completionService;
   /// Upstream `_doInsert` clears `_snippetListener` while inserting so the
   /// in-flight edits/selection updates do not cancel the session
   /// (`snippetController2.ts:140-142`). This counter ports that: greater than
@@ -2342,6 +2427,21 @@ class _MonacoEditorController implements MonacoEditorController {
       // snapshot before notifying its own listeners, like the view model
       // (`viewModelImpl.ts:88,528-536`).
       listenToService: false,
+    );
+  }
+
+  @override
+  WordAtPosition? getConfiguredWordAtPosition(Position position) {
+    _checkNotDisposed();
+    // `codeEditorWidget.ts:465-470` reads `EditorOption.wordSeparators` and
+    // `EditorOption.wordSegmenterLocales` from the editor's option store; the
+    // port's typed `wordSeparators` field and the `extraOptions`-backed
+    // `CursorConfiguration.wordSegmenterLocales` are the same two values.
+    return word_ops.getConfiguredWordAtPosition(
+      _document,
+      position,
+      wordSeparators: _options.wordSeparators,
+      wordSegmenterLocales: cursorConfiguration.wordSegmenterLocales,
     );
   }
 
@@ -3599,6 +3699,14 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   @override
+  LanguageFeatureCandidate get languageFeatureCandidate =>
+      LanguageFeatureCandidate.forDocument(
+        languageId: languageId,
+        documentUri: documentUri,
+        modelValueLength: model.getValueLengthInRange(model.getFullModelRange()),
+      );
+
+  @override
   bool removeUnusualLineTerminators() {
     _checkNotDisposed();
     if (_options.readOnly) return false;
@@ -4717,6 +4825,17 @@ class _MonacoEditorController implements MonacoEditorController {
     _register(
       'acceptSnippet',
       (Object? _) => acceptSnippet(),
+      allowReadOnly: true,
+    );
+    // `snippetController2.ts:348-357`: `jumpToNextSnippetPlaceholder` is an
+    // `EditorCommand` with the `InSnippetMode && HasNextTabstop` precondition
+    // and no `writable` precondition. The port's Tab keybinding routes
+    // through `_insertTab` instead (upstream binds Tab to this command), so
+    // the command id itself is only reached by the snippet-choice
+    // completion's `command` (`:190-193`) and by `executeCommand` callers.
+    _register(
+      'jumpToNextSnippetPlaceholder',
+      (Object? _) => jumpToNextSnippetPlaceholder(),
       allowReadOnly: true,
     );
 
@@ -6679,6 +6798,11 @@ class _MonacoEditorController implements MonacoEditorController {
     String? Function()? readClipboardText,
   }) {
     _checkNotDisposed();
+    // Upstream `_doInsert` clears `_snippetListener` before it inserts
+    // (`snippetController2.ts:140-142`), which disposes the registration the
+    // previous choice holder had pushed into it; the holder is rebuilt below
+    // (`:165-220`), exactly like upstream's fresh `_choiceCompletions`.
+    _clearChoiceCompletions();
     final SnippetSession? active = _snippetSession;
     if (active != null && active.modeState.inSnippetMode) {
       // Upstream `_doInsert`: `this._session.merge(template, opts)`
@@ -6713,6 +6837,12 @@ class _MonacoEditorController implements MonacoEditorController {
         active.dispose();
         _snippetSession = null;
         _snippetModelVersionId = -1;
+      } else {
+        // The merged template may carry a choice placeholder; `_doInsert`
+        // re-runs `_updateState` after the merge (`snippetController2.ts:223`),
+        // whose `_handleChoice` tail (`:261-296`) registers and shows it.
+        _syncChoiceCompletions();
+        _handleChoice();
       }
       return active;
     }
@@ -6761,6 +6891,7 @@ class _MonacoEditorController implements MonacoEditorController {
     } finally {
       _snippetStateUpdatesSuspended--;
     }
+    _syncChoiceCompletions();
     // Upstream `_doInsert` ends with `_updateState`, which cancels a snippet
     // without placeholders or one that starts at its final tab stop
     // (`snippetController2.ts:242-251`). The returned session stays readable
@@ -6847,6 +6978,7 @@ class _MonacoEditorController implements MonacoEditorController {
     if (session == null) return false;
     _snippetSession = null;
     _snippetModelVersionId = -1;
+    _clearChoiceCompletions();
     final bool wasActive = session.isActive;
     session.dispose();
     return wasActive;
@@ -6886,6 +7018,7 @@ class _MonacoEditorController implements MonacoEditorController {
     final SnippetSession? session = _snippetSession;
     _snippetSession = null;
     _snippetModelVersionId = -1;
+    _clearChoiceCompletions();
     session?.dispose();
     if (resetSelection) {
       final Selection primary = _cursors.primarySelection;
@@ -6930,6 +7063,67 @@ class _MonacoEditorController implements MonacoEditorController {
     }
   }
 
+  /// Port of upstream `jumpToNextSnippetPlaceholder`
+  /// (`snippetController2.ts:348-357`): the `EditorCommand` handler runs
+  /// `ctrl.next()` behind the `InSnippetMode && HasNextTabstop` precondition,
+  /// checked here as `modeState.inSnippetMode` (`_updateState` already
+  /// implies `HasNextTabstop`, `:248-251`).
+  ///
+  /// The snippet-choice provider puts this command on every option
+  /// (`snippetController2.ts:190-193`), so accepting one replaces the choice
+  /// range and then walks the session to the next tab stop
+  /// (`suggestController.ts:459-471` runs the accepted item's `command`).
+  @override
+  void jumpToNextSnippetPlaceholder() {
+    _checkNotDisposed();
+    final SnippetSession? session = _snippetSession;
+    if (session == null || !session.modeState.inSnippetMode) return;
+    session.next();
+    if (identical(_snippetSession, session) &&
+        !session.modeState.inSnippetMode) {
+      _cancelSnippetSession(session);
+      return;
+    }
+    // Upstream `next()` runs `_updateState()` after the move
+    // (`snippetController2.ts:318-321`); only the `_handleChoice` tail
+    // (`:261-296`) is left to run here, the cancel conditions were evaluated
+    // above.
+    _handleChoice();
+  }
+
+  @override
+  CompletionService? get completionService => _completionService;
+
+  @override
+  set completionService(CompletionService? value) {
+    if (identical(value, _completionService)) return;
+    _completionService = value;
+    // A live registration belongs to the previous registry; drop it and
+    // re-evaluate so an active choice re-registers in the new one (upstream
+    // keeps one editor-scoped `languageFeaturesService` for the whole editor
+    // lifetime, `snippetController2.ts:211-215`, so it never has to move).
+    _choiceCompletions?.disable();
+    _currentChoice = null;
+    if (value != null) _handleChoice();
+  }
+
+  @override
+  CompletionProvider? get snippetChoiceCompletionProvider =>
+      _choiceCompletions?.provider;
+
+  @override
+  bool get snippetChoiceCompletionsRegistered =>
+      _choiceCompletions?.isRegistered ?? false;
+
+  @override
+  void Function()? get onShowSnippetChoiceSuggestions =>
+      _onShowSnippetChoiceSuggestions;
+
+  @override
+  set onShowSnippetChoiceSuggestions(void Function()? value) {
+    _onShowSnippetChoiceSuggestions = value;
+  }
+
   /// Clears [activeSnippetSession] and disposes [session] when [session] is
   /// the controller's current snippet session (upstream
   /// `SnippetController2` disposes its session when snippet mode ends,
@@ -6939,6 +7133,7 @@ class _MonacoEditorController implements MonacoEditorController {
     if (!identical(_snippetSession, session)) return false;
     _snippetSession = null;
     _snippetModelVersionId = -1;
+    _clearChoiceCompletions();
     session.dispose();
     return true;
   }
@@ -7012,6 +7207,11 @@ class _MonacoEditorController implements MonacoEditorController {
       if (identical(_snippetSession, snippet) &&
           !snippet.modeState.inSnippetMode) {
         _cancelSnippetSession(snippet);
+      } else {
+        // Upstream `SnippetController2.next` ends with `_updateState()`
+        // (`snippetController2.ts:318-321`), whose `_handleChoice` tail
+        // (`:261-296`) re-evaluates the choice picker after the move.
+        _handleChoice();
       }
       return;
     }
@@ -8477,30 +8677,24 @@ class _MonacoEditorController implements MonacoEditorController {
     if (offsets.start != offsets.end) {
       return _document.getValue().substring(offsets.start, offsets.end);
     }
-    final PositionRange? word = wordRangeAt(
-      _document,
+    // 1:1: `editor.getConfiguredWordAtPosition(s.getStartPosition())`
+    // (`multicursor.ts:331`, `MultiCursorSession.create`): the Regular word
+    // containing the caret under the `wordSeparators` option.
+    final WordAtPosition? word = getConfiguredWordAtPosition(
       primary.getPosition(),
-      wordSeparators: _options.wordSeparators,
     );
     if (word == null) return null;
     final Selection wordSelection = Selection(
-      word.start.lineNumber,
-      word.start.column,
-      word.end.lineNumber,
-      word.end.column,
+      primary.startLineNumber,
+      word.startColumn,
+      primary.startLineNumber,
+      word.endColumn,
     );
     if (selectWord) {
       _cursors.setSelections(<Selection>[wordSelection]);
       _emit(selection: true, userInitiated: true);
     }
-    return _document.getValueInRange(
-      Range(
-        word.start.lineNumber,
-        word.start.column,
-        word.end.lineNumber,
-        word.end.column,
-      ),
-    );
+    return _document.getValueInRange(wordSelection.getRange());
   }
 
   void _addOccurrence({required bool forward}) {
@@ -8613,17 +8807,15 @@ class _MonacoEditorController implements MonacoEditorController {
       // `MultiCursorSession.create` for an empty primary selection: whole-word
       // and case-sensitive matching, and `currentMatch` is the word under the
       // caret, so the first move selects that word.
-      final PositionRange? word = wordRangeAt(
-        _document,
+      final WordAtPosition? word = getConfiguredWordAtPosition(
         primary.getPosition(),
-        wordSeparators: _options.wordSeparators,
       );
       if (word == null) return;
       candidate = Selection(
-        word.start.lineNumber,
-        word.start.column,
-        word.end.lineNumber,
-        word.end.column,
+        primary.startLineNumber,
+        word.startColumn,
+        primary.startLineNumber,
+        word.endColumn,
       );
     } else {
       final String searchText = _document
@@ -9787,10 +9979,10 @@ class _MonacoEditorController implements MonacoEditorController {
       int end = offsets.end;
       final bool wasEmpty = start == end;
       if (wasEmpty) {
-        final PositionRange? word = wordRangeAt(
-          _document,
+        // 1:1: `editor.getConfiguredWordAtPosition(cursor)`
+        // (`linesOperations.ts:1133`, `AbstractCaseAction.run`).
+        final WordAtPosition? word = getConfiguredWordAtPosition(
           selection.getPosition(),
-          wordSeparators: _options.wordSeparators,
         );
         if (word == null) {
           plans.add(
@@ -9803,8 +9995,11 @@ class _MonacoEditorController implements MonacoEditorController {
           );
           continue;
         }
-        start = _document.getOffsetAt(word.start.lineNumber, word.start.column);
-        end = _document.getOffsetAt(word.end.lineNumber, word.end.column);
+        start = _document.getOffsetAt(
+          selection.startLineNumber,
+          word.startColumn,
+        );
+        end = _document.getOffsetAt(selection.startLineNumber, word.endColumn);
       }
       final String selected = value.substring(start, end);
       final String transformed = transform(selected);
@@ -11231,6 +11426,10 @@ class _MonacoEditorController implements MonacoEditorController {
       if (identical(_snippetSession, snippet) &&
           !snippet.modeState.inSnippetMode) {
         _cancelSnippetSession(snippet);
+      } else {
+        // Upstream `SnippetController2.prev` ends with `_updateState()`
+        // (`snippetController2.ts:313-316`) -> `_handleChoice` (`:261-296`).
+        _handleChoice();
       }
       return;
     }
@@ -13339,7 +13538,17 @@ class _MonacoEditorController implements MonacoEditorController {
     // `next()`'s contract that arriving at the final group leaves it active
     // (the controller's Tab handler cancels that session itself, see
     // `_insertTab`/`_changeLineIndent`).
-    if (session.isSelectingPlaceholder) return;
+    if (session.isSelectingPlaceholder) {
+      // Upstream's `onDidChangeCursorSelection` listener still runs
+      // `_updateState` while the session moves the selection itself
+      // (`snippetController2.ts:227,319-322`), so its `_handleChoice` tail
+      // (`:261-296`) fires for every tab-stop move. The port only skips the
+      // cancel evaluation here (see [isSelectingPlaceholder]); the choice
+      // state must still be re-evaluated, or tabbing into a choice would
+      // never open the picker.
+      _handleChoice();
+      return;
+    }
     if (!change.model && !change.selection && !change.content) return;
     _updateSnippetState();
   }
@@ -13389,6 +13598,7 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     // `:253-258`: still in snippet mode; the port's `modeState` derives the
     // same context keys and `activeChoices` is the `_handleChoice` flag.
+    _handleChoice();
   }
 
   /// Port of upstream `SnippetController2.cancel` (`snippetController2.ts:296-315`)
@@ -13398,7 +13608,76 @@ class _MonacoEditorController implements MonacoEditorController {
     if (!identical(_snippetSession, session)) return;
     _snippetSession = null;
     _snippetModelVersionId = -1;
+    _clearChoiceCompletions();
     session.dispose();
+  }
+
+  /// Port of upstream `SnippetController2._handleChoice`
+  /// (`snippetController2.ts:261-296`), which `_updateState` runs after its
+  /// cancel checks (`:258`) and `next()` / `prev()` run after their move
+  /// (`:319-322`).
+  ///
+  ///  * no session, no `snippetChoiceCompletions` holder or no active choice
+  ///    (`:266-274`) -> unregister the provider and forget the last choice;
+  ///    the port derives `inSnippetChoice` live from `SnippetSession.modeState`
+  ///    instead of resetting a context key;
+  ///  * a choice is active (`:275-280`) -> make sure the provider is
+  ///    registered (`enable()`, `:281`) and, only when the choice *instance*
+  ///    changed (`_currentChoice !== activeChoice.choice`, `:277`), queue
+  ///    `showSimpleSuggestions` through
+  ///    [onShowSnippetChoiceSuggestions] (upstream `queueMicrotask`, `:282-287`).
+  void _handleChoice() {
+    final SnippetChoiceCompletions? choiceCompletions = _choiceCompletions;
+    final SnippetSession? session = _snippetSession;
+    if (session == null ||
+        choiceCompletions == null ||
+        !session.modeState.inSnippetMode) {
+      choiceCompletions?.disable();
+      _currentChoice = null;
+      return;
+    }
+    final SnippetChoice? activeChoice = choiceCompletions.activeChoice;
+    if (activeChoice == null || activeChoice.options.isEmpty) {
+      choiceCompletions.disable();
+      _currentChoice = null;
+      return;
+    }
+    if (identical(_currentChoice, activeChoice.options)) return;
+    _currentChoice = activeChoice.options;
+    choiceCompletions.enable();
+    final void Function()? onShow = _onShowSnippetChoiceSuggestions;
+    if (onShow == null) return;
+    // `queueMicrotask(() => showSimpleSuggestions(...))` (`:282-287`): the
+    // suggest request must not run while the snippet is still moving the
+    // selection. Upstream fires it unconditionally once queued, so a session
+    // cancelled in between still asks for suggestions (which then resolve to
+    // an empty list); the port does the same.
+    Future<void>.microtask(onShow);
+  }
+
+  /// Upstream `cancel()`'s snippet-choice cleanup
+  /// (`snippetController2.ts:301-303`): `_currentChoice = undefined` plus the
+  /// registration dispose that `_snippetListener.clear()` performs for the
+  /// registration `enable()` pushed into it (`:211`). The holder itself is
+  /// dropped too, because upstream rebuilds it on every `_doInsert`
+  /// (`:165-220`) and a stale `isRegistered` would block a later `enable()`.
+  void _clearChoiceCompletions() {
+    _choiceCompletions?.disable();
+    _choiceCompletions = null;
+    _currentChoice = null;
+  }
+
+  /// Upstream `snippetController2.ts:165-220`: build the
+  /// `snippetChoiceCompletions` holder once the current session (fresh or
+  /// merged) is installed and has a choice placeholder. The holder reads the
+  /// session through `_snippetSession`, so it always serves the live one.
+  void _syncChoiceCompletions() {
+    final SnippetSession? session = _snippetSession;
+    if (session == null || !session.hasChoice) return;
+    _choiceCompletions ??= SnippetChoiceCompletions(
+      controller: this,
+      session: () => _snippetSession,
+    );
   }
 
   void _checkNotDisposed() {
@@ -13435,6 +13714,7 @@ class _MonacoEditorController implements MonacoEditorController {
     _snippetSession?.dispose();
     _snippetSession = null;
     _snippetModelVersionId = -1;
+    _clearChoiceCompletions();
     _smartSelectState = null;
     _smartSelectPositions = null;
     _cursorConfiguration?.dispose();

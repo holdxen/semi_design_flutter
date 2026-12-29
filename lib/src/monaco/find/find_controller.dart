@@ -376,6 +376,7 @@ class FindController {
       editor,
       seedOptions,
       isRegex: _options.regex,
+      updateSearchScope: startOptions.updateSearchScope,
     );
     if (seed != null) next = next.copyWith(searchString: seed);
     if (startOptions.loop != null) loop = startOptions.loop!;

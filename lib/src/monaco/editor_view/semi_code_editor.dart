@@ -5516,7 +5516,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _options.foldingStrategy == MonacoFoldingStrategy.indentation;
     if (indentationStrategy ||
         service == null ||
-        service.registry.providersFor(_controller.languageId).isEmpty) {
+        service.registry
+                .providersForCandidate(_controller.languageFeatureCandidate)
+                .isEmpty) {
       // `FoldingController.getRangeProvider`: `_useFoldingProviders` is false
       // for `indentation`, and the `IndentRangeProvider` is also the fallback
       // when no provider matches the model.
@@ -6378,6 +6380,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _attachMarkerNavigationHooks();
     _attachFindHighlightHook();
     _attachCursorRevealHook();
+    _attachSnippetChoiceHooks();
     _attachWordHighlighterHooks();
     _registerViewCommands();
     // `symbolNavigation.ts` `SymbolNavigationService`: the view owns the
@@ -6743,6 +6746,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           .closeMessage();
       (oldWidget.controller ?? _ownedController)?.attachViewModel(null);
       (oldWidget.controller ?? _ownedController)?.attachCursorHistoryScroll();
+      // The snippet-choice completion registration and its suggest seam are
+      // view wiring on the controller: drop them from the previous one before
+      // attaching them to the new controller below.
+      previousController?.completionService = null;
+      if (identical(
+        previousController?.onShowSnippetChoiceSuggestions,
+        _showSnippetChoiceSuggestions,
+      )) {
+        previousController?.onShowSnippetChoiceSuggestions = null;
+      }
       previousController?.stopWordHighlighting();
       // Linked editing is a view contribution upstream too: switching the
       // controller ends the previous editor's session.
@@ -6889,6 +6902,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _controller.renameService = null;
       }
     }
+    // The snippet-choice hooks follow the widget's completion service and
+    // controller on every update (`_attachSnippetChoiceHooks` is idempotent).
+    _attachSnippetChoiceHooks();
 
     if (monacoChanged && !controllerChanged && previousController != null) {
       oldMonaco.detachEditor(previousController);
@@ -7527,6 +7543,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // decorations, which would otherwise call setState on a defunct element).
     _detachFindHighlightHook();
     _detachCursorRevealHook();
+    _detachSnippetChoiceHooks();
     _controller.removeListener(_onControllerChanged);
     _controller.removeAnnouncementListener(_onControllerAnnouncement);
     _controller.removeLanguageConfigurationChangeListener(
@@ -10665,6 +10682,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     ];
     final MonacoSeedSearchStringFromSelection seedMode =
         _options.find.seedSearchStringFromSelection;
+    // `FindController._start` (`editor.find.autoFindInSelection`): decide
+    // whether the current selections become the find scope before the widget
+    // researches. Upstream applies `opts.updateSearchScope =
+    // opts.updateSearchScope || updateSearchScope` **before** `super._start`
+    // seeds (`findController.ts:494-512`), so this value also gates the
+    // `'multiple'` selection seed (`:341`); the scope itself is only set when
+    // some selection is non-empty (`CommonFindController._start`).
+    final bool autoScope = autoFindInSelectionUpdatesScope(
+      _options.find.autoFindInSelection,
+      selection,
+    );
     // 1:1: `StartFindAction` (`findController.ts:590-592`) maps the option onto
     // `seedSearchStringFromSelection: 'single' | 'none'` +
     // `seedSearchStringFromNonEmptySelection: option === 'selection'`, while
@@ -10681,6 +10709,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 _controller,
                 seedOptions,
                 isRegex: _findRegex,
+                updateSearchScope: autoScope,
               ) ??
               '');
     // 1:1: `CommonFindController._start` (`findController.ts:347-359`): when
@@ -10688,8 +10717,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // (`editor.find.globalFindClipboard`), the global find term seeds the
     // search string. `StartFindAction` / `StartFindReplaceAction` pass
     // `seedSearchStringFromGlobalClipboard: editor.getOption(...)` and
-    // `StartFindAction` writes the resulting state back (`:662`).
-    if (seed.isEmpty && _options.find.globalFindClipboard) {
+    // `StartFindAction` writes the resulting state back (`:662`), while
+    // `StartFindWithSelectionAction` (`:690-692`, Cmd/Ctrl+E) passes
+    // `seedSearchStringFromGlobalClipboard: false` — so this fallback must
+    // not run for `forceSelectionSeed`.
+    if (!forceSelectionSeed &&
+        seed.isEmpty &&
+        _options.find.globalFindClipboard) {
       seed = _readFindClipboard();
       // `CommonFindController._start` auto-escapes a seeded string when the
       // find state is a regex (`issue #6149: Auto-escape highlighted text for
@@ -10698,15 +10732,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         seed = escapeRegExpCharacters(seed);
       }
     }
-    // `FindController._start` (`editor.find.autoFindInSelection`): decide
-    // whether the current selections become the find scope before the widget
-    // researches. Upstream then applies `opts.updateSearchScope =
-    // opts.updateSearchScope || updateSearchScope` and only sets the scope when
-    // some selection is non-empty (`CommonFindController._start`).
-    final bool autoScope = autoFindInSelectionUpdatesScope(
-      _options.find.autoFindInSelection,
-      selection,
-    );
     setState(() {
       _findVisible = true;
       _findReplaceVisible = focusReplace || (wasVisible && _findReplaceVisible);
@@ -11351,14 +11376,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // Upstream's context view holds one menu at a time: the `MenuId.EditorContext`
     // request replaces a `MenuId.StickyScrollContext` menu that is still open.
     _closeStickyScrollContextMenu();
+    // Upstream `ContextMenuController._onContextMenu` order
+    // (`contextmenu.ts:81-143`): option/target gate (`:86-115`) →
+    // `this._editor.focus()` (`:117-118`, "Ensure the editor gets focus if it
+    // hasn't, so the right events are being sent to other contributions") →
+    // cursor placement (`:121-133`) → `showContextMenu(anchor)` (`:142`).
+    // Requesting focus before the menu is shown means the menu key handler on
+    // the editor node already receives arrow/Enter/Escape keys the moment the
+    // menu appears, and the wave175 `onHide` refocus
+    // ([_onContextMenuHidden]) finds focus where it already is — requesting it
+    // twice is a no-op.
+    final bool enabled = _contextMenuEnabled;
+    if (enabled) _focus.requestFocus();
+    // Cursor placement runs in both upstream branches: the option-off gate
+    // (`:88-91`) and the main path (`:121-133`). The gate opens no menu and,
+    // unlike upstream's `:87` `focus()` (pinned by the wave175 suite), does
+    // not move focus on this content path.
     final Position? target = _modelPositionAtLocal(position);
     if (target != null && !_positionInSelections(target)) {
       _controller.setSelections(<Selection>[Selection.collapsed(target)]);
     }
-    // Upstream `ContextMenuController._onContextMenu`: when the
-    // `editor.contextmenu` option is off the menu is suppressed, but the
-    // cursor still moves to the click position and the editor keeps focus.
-    if (!_contextMenuEnabled) return;
+    if (!enabled) return;
     setState(() {
       _contextMenuPosition = position;
       _contextMenuIndex = 0;
@@ -20855,11 +20893,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // Widget-supplied service wins; otherwise the `Monaco` facade's shared
     // provider registry is the fallback (`standaloneEditor.ts`).
     final SemanticTokensService service = _effectiveSemanticTokensService;
-    if (service.registry.hasProvidersFor(_controller.languageId)) {
+    if (service.registry.hasProvidersForCandidate(
+      _controller.languageFeatureCandidate,
+    )) {
       _semanticRendering = SemanticTokenRendering(
         service: service,
         model: model,
         languageId: _controller.languageId,
+        documentUri: _controller.documentUri,
         styling: SemanticTokenStyling(
           legend: _semanticLegendFor(service),
           rules: _semanticTokenStyleRules(),
@@ -22780,7 +22821,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           context: context,
           versionId: _controller.model.getVersionId(),
           providers: service.registry
-              .providersFor(_controller.languageId)
+              .providersForCandidate(_controller.languageFeatureCandidate)
               .toSet(),
         );
     // `this._updateOperation.value?.request.satisfies(request)`: an identical
@@ -24145,7 +24186,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final Iterable<CompletionProvider>? providers = widget
         .completionService
         ?.registry
-        .providersFor(_controller.languageId);
+        .providersForCandidate(_controller.languageFeatureCandidate);
     if (providers == null) return false;
     for (final CompletionProvider provider in providers) {
       if (provider is CompletionTriggerCharacterProvider) {
@@ -24257,6 +24298,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Future<void> _requestSuggestions({
     String? triggerCharacter,
     bool auto = true,
+    // `triggerSuggest(onlyFrom, auto, noFilter)` (`suggestController.ts:598-607`):
+    // restrict the request to these providers (the snippet-choice picker passes
+    // its own) and skip the `editor.suggest.show*` kind filter.
+    Set<CompletionProvider>? onlyFrom,
   }) async {
     final CompletionService? service = widget.completionService;
     if (service == null || _controller.readOnly) {
@@ -24301,12 +24346,31 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final CancellationTokenSource tokenSource = CancellationTokenSource();
     _suggestToken = tokenSource;
     final Position position = _controller.primarySelection.getPosition();
+    // Upstream registers the choice provider with `exclusive: true`
+    // (`snippetController2.ts:211-215`), which zeroes every other provider for
+    // that model (`languageFeatureRegistry.ts:191-203`): while a choice is
+    // active *every* request only sees the choice options. The port's
+    // `providersFor(languageId)` path has no exclusive takeover, so the
+    // restriction is applied here; an explicit `onlyFrom` (the
+    // `showSimpleSuggestions` trigger) always wins.
+    final CompletionProvider? choiceProvider =
+        _controller.snippetChoiceCompletionProvider;
+    final Set<CompletionProvider>? providerFilter =
+        onlyFrom ??
+        (_controller.snippetChoiceCompletionsRegistered &&
+                choiceProvider != null
+            ? <CompletionProvider>{choiceProvider}
+            : null);
     final CompletionList? result = await service.provideCompletions(
       controller: _controller,
       position: position,
       token: tokenSource.token,
       inlineCompletionsAvailable: widget.inlineCompletionService != null,
-      includeWordBasedSuggestions: true,
+      // Word-based suggestions are a provider upstream, so an exclusive /
+      // `providerFilter` request excludes them too.
+      includeWordBasedSuggestions: providerFilter == null,
+      providerFilter: providerFilter,
+      noFilter: onlyFrom != null,
     );
     if (!mounted || request != _suggestRequest || tokenSource.isCancelled) {
       return;
@@ -31096,6 +31160,55 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   void _detachCursorRevealHook() {
     _controller.onRevealCursor = null;
+  }
+
+  /// The snippet-choice picker wiring
+  /// (`snippetController2.ts:165-220,261-296`): the controller registers its
+  /// `snippetChoiceCompletions` provider into this widget's completion
+  /// registry (upstream `languageFeaturesService.completionProvider`,
+  /// `:211-215`) and, when a choice becomes active, raises
+  /// [MonacoEditorController.onShowSnippetChoiceSuggestions] so the view can
+  /// open its suggest widget — upstream does both from the contribution
+  /// (`enable()` plus `showSimpleSuggestions(editor, provider)`,
+  /// `suggest.ts:434-438`).
+  void _attachSnippetChoiceHooks() {
+    _controller.completionService = widget.completionService;
+    _controller.onShowSnippetChoiceSuggestions = _showSnippetChoiceSuggestions;
+  }
+
+  /// Drops the hooks this view installed, keeping a hook another view owns on
+  /// the same controller intact (the "only when it is ours" rule the
+  /// `renameService` wiring uses too).
+  void _detachSnippetChoiceHooks() {
+    if (identical(
+      _controller.onShowSnippetChoiceSuggestions,
+      _showSnippetChoiceSuggestions,
+    )) {
+      _controller.onShowSnippetChoiceSuggestions = null;
+    }
+    if (identical(_controller.completionService, widget.completionService)) {
+      _controller.completionService = null;
+    }
+  }
+
+  /// `showSimpleSuggestions(editor, provider)` (`suggest.ts:434-438`): an
+  /// explicit suggest request restricted to the snippet-choice provider
+  /// (`triggerSuggest(onlyFrom: {provider}, auto: false, noFilter: true)`,
+  /// `suggestController.ts:598-607`), raised by
+  /// `SnippetController2._handleChoice` (`:282-287`) from a microtask.
+  void _showSnippetChoiceSuggestions() {
+    if (!mounted) return;
+    final CompletionProvider? provider =
+        _controller.snippetChoiceCompletionProvider;
+    if (provider == null || !_controller.snippetChoiceCompletionsRegistered) {
+      return;
+    }
+    unawaited(
+      _requestSuggestions(
+        auto: false,
+        onlyFrom: <CompletionProvider>{provider},
+      ),
+    );
   }
 
   /// `revealTopMostCursor`/`revealBottomMostCursor` → reveal the added cursor

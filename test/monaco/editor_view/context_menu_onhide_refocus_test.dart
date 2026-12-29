@@ -84,10 +84,9 @@ class _Host {
 }
 
 /// Hosts a focusable sentinel *above* the editor. With `focusEditor: false`
-/// the sentinel owns focus for the whole test, which is the state a right
-/// click leaves behind: upstream focuses the editor first
-/// (`contextmenu.ts:118`), the port does not, so the menu can open while a
-/// host widget still owns focus — and `onHide` has to end on the editor.
+/// the sentinel owns focus until the right click: upstream focuses the editor
+/// first (`contextmenu.ts:118`) and, since wave176, the port does too, so the
+/// menu opens with the editor focused — and `onHide` has to end there as well.
 Widget _host(
   Widget child, {
   required FocusNode hostFocus,
@@ -207,7 +206,8 @@ void main() {
         final _Host h = await _pump(tester, focusEditor: false);
         await _rightClickEditor(tester);
         expect(find.byKey(_menuKey), findsOneWidget);
-        expect(h.editorFocus.hasFocus, isFalse);
+        // `contextmenu.ts:118`: the open path focused the editor first.
+        expect(h.editorFocus.hasFocus, isTrue);
 
         final Offset outside = _outsideTheMenu(tester, find.byKey(_menuKey));
         await tester.tapAt(outside);
@@ -224,7 +224,8 @@ void main() {
       final _Host h = await _pump(tester, focusEditor: false);
       await _rightClickEditor(tester);
       expect(find.byKey(_menuKey), findsOneWidget);
-      expect(h.editorFocus.hasFocus, isFalse);
+      // `contextmenu.ts:118`: the open path focused the editor first.
+      expect(h.editorFocus.hasFocus, isTrue);
 
       await tester.tap(find.text('全选'));
       await tester.pump();
@@ -241,7 +242,8 @@ void main() {
       final _Host h = await _pump(tester, focusEditor: false);
       await _rightClickEditor(tester);
       expect(find.byKey(_menuKey), findsOneWidget);
-      expect(h.editorFocus.hasFocus, isFalse);
+      // `contextmenu.ts:118`: the open path focused the editor first.
+      expect(h.editorFocus.hasFocus, isTrue);
 
       final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
       final TestPointer pointer = TestPointer(2, PointerDeviceKind.mouse);

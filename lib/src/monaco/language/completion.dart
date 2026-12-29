@@ -530,6 +530,16 @@ class CompletionService {
     // The service only appends them when the widget asks (see
     // `SemiCodeEditor`); the raw provider merge keeps the provider list intact.
     bool includeWordBasedSuggestions = false,
+    // `CompletionOptions.providerFilter` (`suggest.ts:169-180`), set by
+    // `SuggestController.triggerSuggest(onlyFrom, …)` (`:598-607`): only the
+    // listed providers are asked — upstream's snippet-choice picker passes
+    // its own provider (`showSimpleSuggestions`, `suggest.ts:434-438`).
+    Set<CompletionProvider>? providerFilter,
+    // `noFilter` of the same `triggerSuggest` call (`:602`): an empty
+    // `kindFilter`, i.e. the `editor.suggest.show*` toggles do not hide
+    // kinds. The word-based suggestions are a provider upstream, so they are
+    // excluded by `providerFilter` rather than by this flag.
+    bool noFilter = false,
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
@@ -539,6 +549,11 @@ class CompletionService {
     for (final CompletionProvider provider in registry.providersFor(
       controller.languageId,
     )) {
+      // "check if this provider is filtered out"
+      // (`suggest.ts:306-308`).
+      if (providerFilter != null && !providerFilter.contains(provider)) {
+        continue;
+      }
       if (effectiveToken.isCancelled) break;
       try {
         final CompletionList? result = await provider.provideCompletionItems(
@@ -559,7 +574,9 @@ class CompletionService {
     // `kindFilter` (`createSuggestFilter` + `provideSuggestionItems`): hidden
     // kinds and deprecated items (when `showDeprecated` is off) are dropped
     // before the merge, so they cannot influence sorting or selection either.
-    final Set<CompletionItemKind> hiddenKinds = hiddenCompletionKinds(options);
+    final Set<CompletionItemKind> hiddenKinds = noFilter
+        ? const <CompletionItemKind>{}
+        : hiddenCompletionKinds(options);
     final bool showDeprecated = options.suggest.showDeprecated;
     final List<CompletionItem> filtered = <CompletionItem>[
       for (final CompletionItem item in items)
@@ -569,7 +586,7 @@ class CompletionService {
     ];
     final List<CompletionItem> merged = <CompletionItem>[
       ...filtered,
-      if (includeWordBasedSuggestions)
+      if (includeWordBasedSuggestions && providerFilter == null)
         // The word-based provider is a normal provider upstream, so its items
         // pass the same `kindFilter` (e.g. `editor.suggest.showWords: false`
         // hides them).

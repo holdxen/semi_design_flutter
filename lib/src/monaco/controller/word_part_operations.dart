@@ -22,6 +22,7 @@ import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import '../textbuffer/word_character_classifier.dart';
+import '../language/document_highlight.dart' show WordAtPosition;
 
 /// 1:1: `WordNavigationType` (only the variants word-part operations use).
 ///
@@ -267,6 +268,78 @@ int _findStartOfWord(
     }
   }
   return 0;
+}
+
+/// 1:1: `WordOperations._createWordAtPosition`
+/// (`cursorWordOperations.ts:719-726`).
+WordAtPosition _createWordAtPosition(
+  Document model,
+  int lineNumber,
+  _FindWordResult word,
+) {
+  final Range range = Range(
+    lineNumber,
+    word.start + 1,
+    lineNumber,
+    word.end + 1,
+  );
+  return WordAtPosition(
+    word: model.getValueInRange(range),
+    startColumn: range.startColumn,
+    endColumn: range.endColumn,
+  );
+}
+
+/// 1:1: `WordOperations.getWordAtPosition(model, _wordSeparators,
+/// _intlSegmenterLocales, position)` (`cursorWordOperations.ts:728-739`) —
+/// the body of `ICodeEditor.getConfiguredWordAtPosition`
+/// (`codeEditorWidget.ts:465-470`).
+///
+/// The classifier comes from the `wordSeparators` **option** (plus
+/// `wordSegmenterLocales`), not from the language `wordPattern`: the result
+/// is the `WordType.Regular` word *containing* `position`, taken from
+/// [_findPreviousWordOnLine] first and [_findNextWordOnLine] second, with the
+/// inclusive containment `word.start <= position.column - 1 <= word.end`
+/// (`end` is exclusive). Separator and whitespace runs, and positions no
+/// Regular word contains, give null.
+///
+/// The port's classifier carries no `Intl.Segmenter` data
+/// (`word_character_classifier.dart`), so [wordSegmenterLocales] only
+/// participates in the classifier cache key — see the wave176 report for the
+/// remaining locale gap.
+WordAtPosition? getConfiguredWordAtPosition(
+  Document model,
+  Position position, {
+  required String wordSeparators,
+  List<String> wordSegmenterLocales = const <String>[],
+}) {
+  final WordCharacterClassifier separators = getMapForWordSeparators(
+    wordSeparators,
+    wordSegmenterLocales,
+  );
+  final _FindWordResult? prevWord = _findPreviousWordOnLine(
+    separators,
+    model,
+    position,
+  );
+  if (prevWord != null &&
+      prevWord.wordType == _wordTypeRegular &&
+      prevWord.start <= position.column - 1 &&
+      position.column - 1 <= prevWord.end) {
+    return _createWordAtPosition(model, position.lineNumber, prevWord);
+  }
+  final _FindWordResult? nextWord = _findNextWordOnLine(
+    separators,
+    model,
+    position,
+  );
+  if (nextWord != null &&
+      nextWord.wordType == _wordTypeRegular &&
+      nextWord.start <= position.column - 1 &&
+      position.column - 1 <= nextWord.end) {
+    return _createWordAtPosition(model, position.lineNumber, nextWord);
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------

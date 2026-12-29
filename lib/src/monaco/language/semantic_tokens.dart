@@ -162,15 +162,33 @@ class SemanticTokensService {
   /// view layer owns; the render-side driver owns a `TextModel` instead, so it
   /// calls this entry point and both share one code path (upstream has a single
   /// `model`-based API, so this is the faithful shape).
+  ///
+  /// Provider selection is the candidate-aware
+  /// [LanguageFeatureRegistry.highestPriorityGroupForCandidate] — upstream
+  /// `getDocumentSemanticTokensProviders` (`getSemanticTokens.ts:39-43`:
+  /// `registry.orderedGroups(model)` first group). [documentUri] stands in for
+  /// `model.uri`; the candidate's `isSynchronized` comes from the model's
+  /// buffer length (`shouldSynchronizeModel`, `model.ts:1629-1633`). A caller
+  /// that knows no URI keeps every plain language-id registration behaving
+  /// exactly as before.
   Future<SemanticTokens?> provideTokensForModel({
     required Document model,
     required String languageId,
+    String? documentUri,
     CancellationToken? token,
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<SemanticTokensProvider> providers =
-        registry.highestPriorityGroupFor(languageId);
+        registry.highestPriorityGroupForCandidate(
+          LanguageFeatureCandidate.forDocument(
+            languageId: languageId,
+            documentUri: documentUri,
+            modelValueLength: model.getValueLengthInRange(
+              model.getFullModelRange(),
+            ),
+          ),
+        );
     _lastTouchedModel = model;
     if (providers.isEmpty) return null;
     // A new request starts from a clean slate; a previous request's
@@ -192,6 +210,7 @@ class SemanticTokensService {
       provideTokensForModel(
         model: controller.model,
         languageId: controller.languageId,
+        documentUri: controller.documentUri,
         token: token,
       );
 

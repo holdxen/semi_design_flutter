@@ -628,6 +628,28 @@ class LanguageSelector {
   static String? _fsPathOf(Uri? uri) => uriToFsPathOrNull(uri);
 }
 
+/// 1:1: `TextModel._MODEL_SYNC_LIMIT` (`textModel.ts:188`: 50 MB), the limit
+/// behind `model.isTooLargeForSyncing()` (`textModel.ts:368,633-634`).
+///
+/// Upstream has exactly one such constant; the port currently carries it in
+/// three layers (`find_controller.dart`'s `_modelSyncLimit`,
+/// `section_headers.dart`'s `kSectionHeaderModelSyncLimit` and this one)
+/// because a lower layer must not import the widget layer.
+const int kModelSyncLimit = 50 * 1024 * 1024;
+
+/// 1:1: upstream `shouldSynchronizeModel(model)` (`model.ts:1629-1633`:
+/// `!model.isTooLargeForSyncing() && !model.isForSimpleWidget`).
+///
+/// The port models the first conjunct from the model's buffer length
+/// (`bufferTextLength`, upstream `textModel.ts:333`); it has no
+/// `isForSimpleWidget` model state, so the second conjunct is vacuously true.
+/// A model above [limit] scores 0 for every selector filter that does not set
+/// `hasAccessToAllModels` (`languageSelector.ts:66-68`).
+bool shouldSynchronizeModel({
+  required int modelValueLength,
+  int limit = kModelSyncLimit,
+}) => modelValueLength <= limit;
+
 /// The scoring candidate for a selector: the port's counterpart of upstream
 /// `score(selector, candidateUri, candidateLanguage, candidateIsSynchronized,
 /// candidateNotebookUri, candidateNotebookType)`'s arguments
@@ -648,6 +670,36 @@ class LanguageFeatureCandidate {
     this.notebookType,
     this.path,
   });
+
+  /// Builds the candidate for a model the port can identify only by its
+  /// language id, the host's `documentUri` and its buffer length — the facts
+  /// upstream reads off `model` in `LanguageFeatureRegistry._updateScores`
+  /// (`languageFeatureRegistry.ts:171-179`: `new MatchCandidate(model.uri,
+  /// model.getLanguageId(), …)` scored with `shouldSynchronizeModel(model)`).
+  ///
+  /// * [documentUri] is the port's stand-in for `model.uri`
+  ///   (`MonacoEditorController.documentUri`; the port's `TextModel`/
+  ///   `Document` has no URI of its own). Null or empty leaves [uri] null,
+  ///   which scores 0 for every `scheme` / `pattern` / `globPattern` filter
+  ///   (see [LanguageSelector.score]) — only language/notebook-only selectors
+  ///   can still match.
+  /// * [modelValueLength] is the model's `bufferTextLength`; null leaves
+  ///   [isSynchronized] `true` because the caller had no model to measure.
+  /// * The candidate language is always the *model's* language id: upstream
+  ///   never feeds `getLanguageIdAtPosition` into the registry score.
+  factory LanguageFeatureCandidate.forDocument({
+    required String languageId,
+    String? documentUri,
+    int? modelValueLength,
+  }) {
+    final String raw = documentUri ?? '';
+    return LanguageFeatureCandidate(
+      languageId: languageId,
+      uri: raw.isEmpty ? null : Uri.tryParse(raw),
+      isSynchronized: modelValueLength == null ||
+          shouldSynchronizeModel(modelValueLength: modelValueLength),
+    );
+  }
 
   /// `candidateLanguage` (`languageSelector.ts:29`): the model's language id.
   final String languageId;

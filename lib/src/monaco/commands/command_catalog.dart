@@ -1786,6 +1786,21 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       when: 'inSnippetMode',
       aliases: <String>['Accept Snippet', 'Finish Snippet', '完成代码片段'],
     ),
+    // `snippetController2.ts:348-357`: `jumpToNextSnippetPlaceholder` is an
+    // `EditorCommand` with precondition `InSnippetMode && HasNextTabstop` and
+    // no `writable` precondition (its default Tab keybinding is routed
+    // through the port's `tab` command instead).
+    _d(
+      'jumpToNextSnippetPlaceholder',
+      '跳到下一个代码片段占位符',
+      _edit,
+      when: 'inSnippetMode && hasNextTabstop',
+      aliases: <String>[
+        'Jump To Next Snippet Placeholder',
+        'Next Placeholder',
+        '下一个占位符',
+      ],
+    ),
     _d(
       'deleteLeft',
       '删除左侧字符',
