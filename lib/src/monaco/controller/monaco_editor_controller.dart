@@ -45,6 +45,7 @@ import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
 import '../language/tokenization/null_tokenize.dart'
     show NullTokenizeState, nullTokenize, nullTokenizeToken;
+import 'edit_operation_result.dart';
 import '../editor_view/bracket_matcher.dart';
 import '../editor_view/monaco_builtin_themes.dart' show MonacoThemes;
 import '../editor_view/text_model_tokens.dart'
@@ -1742,6 +1743,17 @@ abstract interface class MonacoEditorController {
   /// plainly, and lets `CompositionEndOvertypeOperation`
   /// (`cursorTypeEditOperations.ts:413-426`) overtype on the commit only.
   /// Ordinary typing keeps both flags false, byte-for-byte unchanged.
+  ///
+  /// [editOperationResult] carries upstream's undo-stack push flags
+  /// (`EditOperationResult.shouldPushStackElementBefore` /
+  /// `shouldPushStackElementAfter`, `cursorCommon.ts:407-408`). Passing one
+  /// hands the *before* push for this edit to the flags instead of the port's
+  /// `_prepareEditGroup` group-type heuristic (`cursor.ts:361`), and adds the
+  /// trailing push of `cursor.ts:389` on top of [closeUndoGroup]. The default
+  /// `null` keeps the heuristic and the trailing push exactly as they were, so
+  /// every existing call site is byte-for-byte unchanged; a producer that
+  /// wants upstream's `After: false` simply passes `closeUndoGroup: false`
+  /// alongside a result whose `shouldPushStackElementAfter` is false.
   bool applyTextInput(
     String newText, {
     required int selectionAnchorOffset,
@@ -1750,6 +1762,7 @@ abstract interface class MonacoEditorController {
     bool captureOvertyping = true,
     bool isDoingComposition = false,
     bool isCompositionCommit = false,
+    EditOperationResult? editOperationResult,
   });
 
   /// `editor.edit(textEdit)` for inline suggestion acceptance
@@ -4037,6 +4050,7 @@ class _MonacoEditorController implements MonacoEditorController {
     bool captureOvertyping = true,
     bool isDoingComposition = false,
     bool isCompositionCommit = false,
+    EditOperationResult? editOperationResult,
   }) {
     _checkNotDisposed();
     final String oldValue = _document.getValue();
@@ -4315,7 +4329,11 @@ class _MonacoEditorController implements MonacoEditorController {
           ),
         );
       }
-      _applyUserEditPlans(plans, groupType: _activeCommandId ?? 'typing');
+      _applyUserEditPlans(
+        plans,
+        groupType: _activeCommandId ?? 'typing',
+        editOperationResult: editOperationResult,
+      );
       if (closeUndoGroup) {
         _document.pushStackElement();
         _editGroupType = null;
@@ -4342,6 +4360,11 @@ class _MonacoEditorController implements MonacoEditorController {
     int editEnd = oldEndOffset;
     String editText = inserted;
     int selectionOffsetDelta = 0;
+    // The undo-stack pushes for this edit. A caller-supplied result already
+    // owns them; the electric interceptor below replaces it with its own
+    // result, exactly like upstream where `InterceptorElectricCharOperation`
+    // *is* the operation that produced the `EditOperationResult`.
+    EditOperationResult? typingStackPush = editOperationResult;
     // Upstream `typeWithInterceptors(isDoingComposition, ...)` passes the
     // flag into `EnterOperation` (`cursorTypeOperations.ts:167`,
     // `cursorTypeEditOperations.ts:576`), `AutoIndentOperation` (`:172`,
@@ -4366,6 +4389,14 @@ class _MonacoEditorController implements MonacoEditorController {
         editEnd = autoIndentEdit.end;
         editText = autoIndentEdit.text;
         selectionOffsetDelta = autoIndentEdit.caretDelta;
+        // `cursorTypeEditOperations.ts:97` — `AutoIndentOperation` always
+        // returns `shouldPushStackElementBefore: true,
+        // shouldPushStackElementAfter: false`, so the re-indent opens its own
+        // undo element (`cursor.ts:361`) and leaves it open (`cursor.ts:389`
+        // pushes nothing).
+        typingStackPush = const EditOperationResult(
+          shouldPushStackElementBefore: true,
+        );
       } else {
         // Upstream `TypeOperations.typeWithInterceptors` chains
         // `InterceptorElectricCharOperation` after `AutoIndentOperation`
@@ -4387,6 +4418,16 @@ class _MonacoEditorController implements MonacoEditorController {
           editEnd = electricEdit.end;
           editText = electricEdit.text;
           selectionOffsetDelta = electricEdit.caretDelta;
+          // `cursorTypeEditOperations.ts:546-547`: the re-indent is its own
+          // undo boundary *after* the edit (`shouldPushStackElementAfter:
+          // true`, `cursor.ts:389`) but does not close whatever element is
+          // open before it (`shouldPushStackElementBefore: false`,
+          // `cursor.ts:361`), so it can merge with a preceding delete the way
+          // upstream lets it.
+          typingStackPush = const EditOperationResult(
+            shouldPushStackElementBefore: false,
+            shouldPushStackElementAfter: true,
+          );
         }
       }
     }
@@ -4395,7 +4436,17 @@ class _MonacoEditorController implements MonacoEditorController {
 
     _suspendModelSync = true;
     try {
-      _prepareEditGroup(_activeCommandId ?? 'typing');
+      if (typingStackPush != null) {
+        // Upstream `_executeEditOperation` (`cursor.ts:361`): the operation
+        // result owns the push *before* the command batch, so the port's
+        // `_prepareEditGroup` group-type heuristic does not run for it.
+        if (typingStackPush.shouldPushStackElementBefore) {
+          _document.pushStackElement();
+          _editGroupType = null;
+        }
+      } else {
+        _prepareEditGroup(_activeCommandId ?? 'typing');
+      }
       _document.pushEditOperations(
         before,
         <ValidAnnotatedEditOperation>[
@@ -4426,7 +4477,11 @@ class _MonacoEditorController implements MonacoEditorController {
           return after;
         },
       );
-      if (closeUndoGroup) {
+      // `cursor.ts:389` pushes the stack element after the batch, whether or
+      // not the commands produced an edit. `closeUndoGroup` is the platform's
+      // own explicit group close and stays independent of the flags.
+      if (closeUndoGroup ||
+          (typingStackPush?.shouldPushStackElementAfter ?? false)) {
         _document.pushStackElement();
         _editGroupType = null;
       }
@@ -7809,10 +7864,13 @@ class _MonacoEditorController implements MonacoEditorController {
   /// wave181 the platform seam carries that flag (`applyTextInput`'s
   /// `isDoingComposition`, fed by the input bridge's composition paths), so
   /// the caller above skips this method for composition edits instead of
-  /// re-indenting a committed electric character (the wave180 residual). The
-  /// edit uses the port's typing undo group (`_prepareEditGroup('typing')`)
-  /// instead of upstream's `shouldPushStackElementBefore: false` /
-  /// `After: true` pair.
+  /// re-indenting a committed electric character (the wave180 residual).
+  /// Since wave183 the caller also takes upstream's undo-stack push pair for
+  /// the edit this method produces — `shouldPushStackElementBefore: false`,
+  /// `shouldPushStackElementAfter: true`
+  /// (`cursorTypeEditOperations.ts:546-547`, consumed at `cursor.ts:361` and
+  /// `:389`) — instead of the port's typing undo group
+  /// (`_prepareEditGroup('typing')`).
   ({int start, int end, String text, int caretDelta})?
   _typingElectricCharEdit({
     required int caretOffset,
@@ -13555,7 +13613,17 @@ class _MonacoEditorController implements MonacoEditorController {
     List<({int anchor, int extent})>? resultingOffsets,
     List<Selection> Function(List<Selection> selections)? adjustSelections,
     bool pushUndoStopBefore = false,
+    EditOperationResult? editOperationResult,
   }) {
+    // Upstream `_executeEditOperation` pushes before
+    // `CommandExecutor.executeCommands` (`cursor.ts:361`) no matter what the
+    // commands turn out to do, so a supplied result is honoured even when the
+    // batch carries no plan at all. With no result nothing here runs and the
+    // group-type heuristic below decides, exactly as before.
+    if (editOperationResult?.shouldPushStackElementBefore ?? false) {
+      _document.pushStackElement();
+      _editGroupType = null;
+    }
     if (plans.isEmpty) return false;
     final String resolvedGroupType = groupType ?? _activeCommandId ?? 'command';
     if (pushUndoStopBefore) {
@@ -13563,7 +13631,7 @@ class _MonacoEditorController implements MonacoEditorController {
       // `pushUndoStop()` before the edit batch, closing any open typing group.
       _document.pushStackElement();
       _editGroupType = null;
-    } else {
+    } else if (editOperationResult == null) {
       _prepareEditGroup(resolvedGroupType);
     }
     final List<Selection> before = _cursors.selections;
@@ -13630,7 +13698,12 @@ class _MonacoEditorController implements MonacoEditorController {
       // call `pushUndoStop` both before and after the edit so consecutive
       // identical commands are separate undo steps. Typing and deletion
       // commands stay in their open group.
-      if (_shouldPushUndoStopAfter(resolvedGroupType)) {
+      // `cursor.ts:389` — the `After` flag owns the trailing push when a
+      // result is supplied; otherwise the port's per-group-type table keeps
+      // deciding it.
+      if (editOperationResult != null
+          ? editOperationResult.shouldPushStackElementAfter
+          : _shouldPushUndoStopAfter(resolvedGroupType)) {
         _document.pushStackElement();
         _editGroupType = null;
       }

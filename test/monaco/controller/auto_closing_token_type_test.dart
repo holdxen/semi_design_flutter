@@ -45,12 +45,14 @@ import 'package:semi_design_flutter/src/monaco/editor_view/view_model.dart';
 import 'package:semi_design_flutter/src/monaco/language/auto_closing.dart'
     show findNeutralCharacter;
 import 'package:semi_design_flutter/src/monaco/language/language_configuration.dart';
+import 'package:semi_design_flutter/src/monaco/language/tokenization/encoded_tokens_provider.dart';
 import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_registry.dart';
 import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_types.dart';
 import 'package:semi_design_flutter/src/monaco/languages/html_tokenizer.dart'
     show HtmlTokenizer;
 import 'package:semi_design_flutter/src/monaco/languages/script_tokenizer.dart'
     show JavaScriptTokenizer;
+import 'package:semi_design_flutter/src/monaco/textmate/encoded_token_attributes.dart';
 
 MonacoEditorController _controller({
   required String text,
@@ -329,6 +331,73 @@ class _EmptyLineCommentTokenizer
     );
   }
 }
+
+class _EncodedGateState extends TokenizerState {
+  const _EncodedGateState({this.inComment = false});
+
+  final bool inComment;
+
+  @override
+  TokenizerState clone() => this;
+
+  @override
+  bool equals(TokenizerState other) =>
+      other is _EncodedGateState && other.inComment == inComment;
+}
+
+/// An ENCODED-ONLY provider (wave182's `_EncodedCommentProvider` shape in
+/// `electric_character_typing_test.dart`): only `tokenizeEncoded` is
+/// implemented — the base `tokenize` throws `UnsupportedError('Not
+/// supported!')` — so `forceTokenization` fills ONLY the model's ENCODED
+/// store and the typed store keeps its documented `nullTokenize` fallback
+/// (one whole-line `Other` token). Lines inside a carried `/* … */` block
+/// (or opening one) are `comment`, a line containing `"` is `string`,
+/// everything else is `other`.
+class _EncodedCommentStringProvider extends MonacoEncodedTokensProvider {
+  _EncodedCommentStringProvider();
+
+  @override
+  TokenizerState getInitialState() => const _EncodedGateState();
+
+  @override
+  MonacoEncodedLineTokens tokenizeEncoded(String line, TokenizerState state) {
+    final bool inComment = state is _EncodedGateState && state.inComment;
+    final bool opens = line.contains('/*');
+    final bool closes = line.contains('*/');
+    final bool comment = inComment || opens;
+    final bool string = !comment && line.contains('"');
+    final int metadata = EncodedTokenAttributes.set(
+      0,
+      // The controller tests install no language codec, so the store's own
+      // encoded language id is 0 (`LanguageId.Null`) — the token's language
+      // slot matches it (top-level language), like wave182's provider.
+      languageId: 0,
+      tokenType: comment
+          ? OptionalStandardTokenType.comment
+          : string
+          ? OptionalStandardTokenType.string
+          : OptionalStandardTokenType.other,
+      fontStyle: FontStyle.none,
+      foreground: 1,
+      background: 2,
+    );
+    final bool nextInComment = opens ? true : (closes ? false : inComment);
+    return MonacoEncodedLineTokens(
+      tokens: <int>[0, metadata],
+      endState: _EncodedGateState(inComment: nextInComment),
+    );
+  }
+}
+
+/// Language configuration for the wave183 encoded-store gate tests: a
+/// comment-notIn paren and a string-notIn quote, the two `notIn` directions
+/// the gate reads tokens for.
+const LanguageConfiguration _encGateConfiguration = LanguageConfiguration(
+  autoClosingPairs: <CharacterPair>[
+    CharacterPair('(', ')', notIn: <String>['comment']),
+    CharacterPair('"', '"', notIn: <String>['string']),
+  ],
+);
 
 void main() {
   group('standard token type mirrors upstream toStandardTokenType', () {
@@ -1124,6 +1193,105 @@ void main() {
         _CountingTokenizer(),
       );
       expect(c.canAutoClosePair(_noCommentParen, _endOfLine(c, 2)), isTrue);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // wave183: the auto-closing gate's bound read of a NON-empty
+  // comment/string line when the provider is ENCODED-ONLY (wave182 §6.2).
+  // An encoded-only provider fills only the model's ENCODED store
+  // (`forceTokenization` -> `_ensureEncodedValidThrough`), while the gate's
+  // bound read went through the typed store and saw the default whole-line
+  // `Other` stream — so the gate allowed auto-close where upstream reads the
+  // encoded store and rejects (`cursorTypeEditOperations.ts:301-310` ->
+  // `model.tokenization.getLineTokens` -> `contiguousTokensStore.ts:36-52`).
+  // The fix mirrors wave182's electric `_boundLineTokens`: encoded store
+  // first, null -> typed read + fold. The headless registry walk and the
+  // no-tokenizer paths are untouched (control tests below).
+  // -------------------------------------------------------------------------
+  group('encoded-only token store (wave183)', () {
+    LanguageTokenizationRegistry encodedRegistry() =>
+        LanguageTokenizationRegistry()
+          ..register(
+            'encGate',
+            EncodedTokensProviderTokenizationSupport(
+              languageId: 'encGate',
+              provider: _EncodedCommentStringProvider(),
+              tokenPostfix: 'eg',
+            ),
+          );
+
+    MonacoEditorController encodedController() {
+      final LanguageConfigurationRegistry configs =
+          LanguageConfigurationRegistry()
+            ..register('encGate', _encGateConfiguration);
+      return _controller(
+        text: '  {\n/*\n   \n*/',
+        languageId: 'encGate',
+        registry: configs,
+      );
+    }
+
+    test('an encoded-only provider gates a non-empty comment line (bound '
+        'model path)', () {
+      // Line 3 is a whitespace-only line INSIDE the block comment: upstream
+      // reads its encoded `comment` token, `pair.shouldAutoClose` rejects
+      // and the pair does not close. Reading the typed store instead yields
+      // the default whole-line `Other`, the neutral-character probe agrees
+      // and the pair closes — the RED-before divergence.
+      final MonacoEditorController c = encodedController();
+      _attachBoundModel(c, encodedRegistry());
+      expect(c.canAutoClosePair(_noCommentParen, _endOfLine(c, 3)), isFalse);
+    });
+
+    test('an encoded-only provider gates a non-empty string line (bound '
+        'model path)', () {
+      // The `string` direction: the caret sits directly after the opening
+      // quote of a string line, so the token at `column - 2` is the encoded
+      // `string` token and the string-notIn quote is rejected. (The typed
+      // store's `nullTokenize` fallback reads `Other` and would close the
+      // pair — the RED-before divergence.)
+      final LanguageConfigurationRegistry configs =
+          LanguageConfigurationRegistry()
+            ..register('encGate', _encGateConfiguration);
+      final MonacoEditorController c = _controller(
+        text: '"',
+        languageId: 'encGate',
+        registry: configs,
+      );
+      _attachBoundModel(c, encodedRegistry());
+      expect(c.canAutoClosePair(_dQuote, 1), isFalse);
+    });
+
+    test('an encoded-only provider keeps non-comment lines auto-closable '
+        '(bound model path)', () {
+      // The other direction: line 1 carries encoded `Other` metadata, the
+      // decoded stream reads `Other` too, so the token gate passes and the
+      // neutral-character probe (`0`, re-tokenized through the throwing
+      // classic `tokenize` -> `nullTokenize`) is `Other` as well — the
+      // encoded read must not over-reject.
+      final MonacoEditorController c = encodedController();
+      _attachBoundModel(c, encodedRegistry());
+      expect(c.canAutoClosePair(_noCommentParen, _endOfLine(c, 1)), isTrue);
+    });
+
+    test('an encoded-only provider headless walk is unchanged (nullTokenize '
+        'Other)', () {
+      // No bound model: the registry walk `safeTokenizeLine`s the caret line
+      // with the encoded support, whose classic `tokenize` throws
+      // `UnsupportedError` -> the `nullTokenize` fallback -> whole-line
+      // `Other` -> the pair closes. The wave183 fix only touches the bound
+      // model read, so this control must stay green before AND after.
+      final LanguageConfigurationRegistry configs =
+          LanguageConfigurationRegistry()
+            ..register('encGate', _encGateConfiguration);
+      final MonacoEditorController c = _controller(
+        text: '  {\n/*\n   \n*/',
+        languageId: 'encGate',
+        registry: configs,
+      );
+      c.tokenizationRegistry = encodedRegistry();
+      expect(c.canAutoClosePair(_noCommentParen, _endOfLine(c, 3)), isTrue);
     });
   });
 }

@@ -1331,6 +1331,7 @@ class EditorMinimap extends StatefulWidget {
     required this.colors,
     this.width = 84,
     this.editorOuterSize,
+    this.verticalScrollbarSize = 14,
     this.lineHeight = 20,
     this.metrics,
     this.lineHeights,
@@ -1366,17 +1367,32 @@ class EditorMinimap extends StatefulWidget {
   /// `outerHeight` (`editorOptions.ts:3017-3018`), the same numbers
   /// `getLayoutInfo()` reports as `width` / `height`.
   ///
-  /// The widget's own box is **not** that size: in the host it is the Row's
-  /// one-strip slot (incoming width is unbounded, so the widget sizes itself
-  /// from [width]) and it is `band` shorter than the viewpart while the Find
-  /// view zone is reserved (`find.addExtraSpaceOnTop`). Upstream computes the
-  /// layout over the editor's outer size and its minimap node keeps
-  /// `layoutInfo.height` (`minimap.ts:131`) with only `left`/`width`/`height`
-  /// written by `_applyLayout` (`minimap.ts:1536-1539`), so this — not the
-  /// box — owns `minimapLeft` (`editorOptions.ts:2999`) and `minimapHeight`.
+  /// The widget's own box is **not** that size: in the host it is the
+  /// one-strip slot the Row reserves (incoming width is unbounded, so the
+  /// widget sizes itself from [width]). The strip itself is the absolute
+  /// sibling of the band-shifted content (upstream `view.ts:290`,
+  /// `minimap.ts:1322`): at the viewpart's top and full `layout.height`, so
+  /// the box and this size agree in height even while the Find view zone
+  /// reserves its band (`find.addExtraSpaceOnTop`) — the band shifts only
+  /// the content. Upstream computes the layout over the editor's outer size
+  /// and its minimap node keeps `layoutInfo.height` (`minimap.ts:131`) with
+  /// only `left`/`width`/`height` written by `_applyLayout`
+  /// (`minimap.ts:1536-1539`), so this — not the Row slot — owns
+  /// `minimapLeft` (`editorOptions.ts:2999`) and `minimapHeight`.
   ///
   /// `null` (a standalone mount) falls back to the widget's own box.
   final Size? editorOuterSize;
+
+  /// `editor.scrollbar.verticalScrollbarSize` — upstream's
+  /// `verticalScrollbarWidth` inside `_computeMinimapLayout`
+  /// (`const verticalScrollbarWidth = scrollbar.verticalScrollbarSize`,
+  /// `editorOptions.ts:3042`, default 14 `:4317`), the term
+  /// `minimapLeft = outerWidth - minimapWidth - verticalScrollbarWidth`
+  /// (`:2999`) is measured with. The host passes its effective option so
+  /// the widget's layout agrees with `getLayoutInfo().minimap` (which reads
+  /// the same option, `editor_layout_info.dart:806,752`); a standalone
+  /// mount keeps the upstream default.
+  final double verticalScrollbarSize;
 
   /// Height of one model line in the editor, used to map minimap positions
   /// back to scroll offsets.
@@ -2068,6 +2084,7 @@ class _EditorMinimapState extends State<EditorMinimap> {
       :scrollBeyondLastLine,
       :foldedBackgroundMinimap,
       :foldedLinesRevision,
+      :verticalScrollbarSize,
     ) = widget;
     final Widget body = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -2136,6 +2153,8 @@ class _EditorMinimapState extends State<EditorMinimap> {
                   scrollBeyondLastLine: scrollBeyondLastLine,
                   paddingTop: metrics?.paddingTop ?? 0,
                   paddingBottom: metrics?.paddingBottom ?? 0,
+                  // `editorOptions.ts:3042` (the option, not a literal 14).
+                  verticalScrollbarWidth: verticalScrollbarSize,
                 );
                 final MinimapVerticalMapping mapping =
                     MinimapVerticalMapping.resolve(
@@ -2229,6 +2248,7 @@ class _EditorMinimapState extends State<EditorMinimap> {
                       autohideScrollActive: _autohideScrollActive,
                       outerWidth: editorOuterWidth,
                       outerHeight: editorOuterHeight,
+                      verticalScrollbarSize: verticalScrollbarSize,
                     ),
                   ),
                 );
@@ -2334,6 +2354,7 @@ class MinimapPainter extends CustomPainter {
     this.sliderActive = false,
     this.sliderScrolling = false,
     this.autohideScrollActive = false,
+    this.verticalScrollbarSize = 14,
     double? outerWidth,
     double? outerHeight,
   }) : tokenTheme = tokenTheme ?? MonacoThemes.currentTheme.tokenTheme,
@@ -2469,10 +2490,19 @@ class MinimapPainter extends CustomPainter {
   /// `env.outerHeight`, `editorOptions.ts:3126`), used only for the
   /// height-dependent fields of [layoutInfoFor] (`minimapHeight`, the
   /// `fill`/`fit` line-height/scale/advance math). The host passes it so the
-  /// Find view-zone band — which shortens the widget's own box — cannot make
-  /// the painter's advance flip against the width the host allocated;
+  /// Find view-zone band — which shifts the content below the bar while the
+  /// strip stays at the editor's top (`view.ts:290`) — cannot make the
+  /// painter's advance flip against the width the host allocated;
   /// `0` (a standalone painter) falls back to the box height.
   final double outerHeight;
+
+  /// `editor.scrollbar.verticalScrollbarSize` — the `verticalScrollbarWidth`
+  /// term of `minimapLeft = outerWidth - minimapWidth - verticalScrollbarWidth`
+  /// (`editorOptions.ts:2999`, read from the option at `:3042`, default 14
+  /// `:4317`). The host passes its effective option so [layoutInfoFor]
+  /// agrees with `getLayoutInfo().minimap`; a standalone painter defaults to
+  /// the upstream 14.
+  final double verticalScrollbarSize;
 
   /// Whether the minimap is painted for the current autohide state: upstream
   /// applies `opacity: 0` to the whole minimap node for
@@ -2498,8 +2528,10 @@ class MinimapPainter extends CustomPainter {
 
   /// Resolves upstream's layout for a minimap box of [boxSize].
   ///
-  /// [boxSize] is the box the widget actually got (the strip slot, `band`
-  /// shorter while the Find view zone is reserved); the *editor's* outer size
+  /// [boxSize] is the box the widget actually got (the strip slot the Row
+  /// reserved — with the Find view zone reserved the strip itself stays at
+  /// the editor's top and full height, `view.ts:290`, so the two only
+  /// differ on standalone mounts); the *editor's* outer size
   /// owns the upstream geometry fields: [outerWidth] →
   /// [MinimapLayoutInfo.minimapLeft] (`editorOptions.ts:2999`), [outerHeight]
   /// → [MinimapLayoutInfo.minimapHeight] and the `fill`/`fit` scale math
@@ -2518,6 +2550,7 @@ class MinimapPainter extends CustomPainter {
     scrollBeyondLastLine: scrollBeyondLastLine,
     paddingTop: metrics?.paddingTop ?? 0,
     paddingBottom: metrics?.paddingBottom ?? 0,
+    verticalScrollbarWidth: verticalScrollbarSize,
   );
 
   @override

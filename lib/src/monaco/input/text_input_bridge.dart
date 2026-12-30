@@ -28,6 +28,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show FocusNode;
 
 import '../controller/monaco_editor_controller.dart';
+import '../controller/edit_operation_result.dart';
 import '../language/language_configuration.dart';
 import '../textbuffer/selection.dart';
 
@@ -243,6 +244,10 @@ class EditorInputBridge with TextInputClient {
         // overtype mode deletes as many characters after the committed range
         // as the composition inserted. The non-overtype path returns null and
         // leaves the commit a plain insert.
+        // Set when `CompositionEndOvertypeOperation` is what produced the
+        // adjusted text; only then does the edit carry upstream's own
+        // undo-stack push flags (see the `applyTextInput` call below).
+        bool compositionEndOvertype = false;
         if (adjusted == null) {
           final ({String text, TextSelection selection})? overtype =
               _adjustCompositionOvertype(
@@ -250,6 +255,7 @@ class EditorInputBridge with TextInputClient {
             value: value,
           );
           if (overtype != null) {
+            compositionEndOvertype = true;
             adjusted = (
               text: overtype.text,
               selection: overtype.selection,
@@ -266,7 +272,15 @@ class EditorInputBridge with TextInputClient {
                 adjusted?.selection.baseOffset ?? anchor,
             selectionExtentOffset:
                 adjusted?.selection.extentOffset ?? extent,
-            closeUndoGroup: changedText,
+            // `CompositionEndOvertypeOperation` returns
+            // `shouldPushStackElementBefore: true,
+            //  shouldPushStackElementAfter: false`
+            // (`cursorTypeEditOperations.ts:422-423`): the commit opens its
+            // own undo element (`cursor.ts:361`) and leaves it open for the
+            // next keystroke (`cursor.ts:389` pushes nothing), so the port's
+            // "a finished composition closes the group" signal must stay off
+            // for it. Every other commit keeps `changedText` unchanged.
+            closeUndoGroup: changedText && !compositionEndOvertype,
             // Upstream fires `_onWillType` only from the keyboard `_type`
             // (`codeEditorWidget.ts:1191-1197`); `_endComposition`
             // (`:1178-1186`) never fires it, so a commit must not snapshot or
@@ -283,6 +297,9 @@ class EditorInputBridge with TextInputClient {
             // auto-closing step upstream does run at composition end.
             isDoingComposition: true,
             isCompositionCommit: true,
+            editOperationResult: compositionEndOvertype
+                ? const EditOperationResult(shouldPushStackElementBefore: true)
+                : null,
           );
           _composing = TextRange.empty;
           if (adjusted?.autoClosedOpenStart != null &&

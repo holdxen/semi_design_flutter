@@ -522,4 +522,109 @@ void main() {
       },
     );
   });
+
+  group(
+    'CompositionEndOvertypeOperation undo grouping '
+    '(cursorTypeEditOperations.ts:422-423)',
+    () {
+      testWidgets(
+        'the commit opens its own undo element '
+        '(shouldPushStackElementBefore: true, cursor.ts:361)',
+        (WidgetTester tester) async {
+          final MonacoEditorController controller = MonacoEditorController(
+            text: 'abcdef',
+          );
+          final FocusNode focus = FocusNode();
+          addTearDown(controller.dispose);
+          addTearDown(focus.dispose);
+          controller.setSelections(<Selection>[caret(1, 4)]);
+          await _pumpEditor(tester, controller, focus);
+
+          // Ordinary typing opens one undo element.
+          _input(tester, 'abczdef', caret: 4);
+          await tester.pump();
+          expect(controller.value, 'abczdef');
+
+          controller.executeCommand('editor.action.toggleOvertypeInsertMode');
+
+          // Preedit `X` is staged in the input layer; the model is untouched.
+          _input(
+            tester,
+            'abczXdef',
+            caret: 5,
+            composing: const TextRange(start: 4, end: 5),
+          );
+          await tester.pump();
+          expect(controller.value, 'abczdef');
+
+          // Commit: `CompositionEndOvertypeOperation` inserts `X` and deletes
+          // the character after it.
+          _input(tester, 'abczXdef', caret: 5);
+          await tester.pump();
+          expect(controller.value, 'abczXef');
+
+          controller.undo();
+          expect(
+            controller.value,
+            'abczdef',
+            reason:
+                '`shouldPushStackElementBefore: true` must close the typing '
+                'element before the commit, so the commit undoes on its own',
+          );
+          controller.undo();
+          expect(controller.value, 'abcdef');
+        },
+      );
+
+      testWidgets(
+        'the element stays open for the next keystroke '
+        '(shouldPushStackElementAfter: false, cursor.ts:389)',
+        (WidgetTester tester) async {
+          final MonacoEditorController controller = MonacoEditorController(
+            text: 'abcdef',
+          );
+          final FocusNode focus = FocusNode();
+          addTearDown(controller.dispose);
+          addTearDown(focus.dispose);
+          controller.setSelections(<Selection>[caret(1, 4)]);
+          await _pumpEditor(tester, controller, focus);
+
+          _input(tester, 'abczdef', caret: 4);
+          await tester.pump();
+          expect(controller.value, 'abczdef');
+
+          controller.executeCommand('editor.action.toggleOvertypeInsertMode');
+
+          _input(
+            tester,
+            'abczXdef',
+            caret: 5,
+            composing: const TextRange(start: 4, end: 5),
+          );
+          await tester.pump();
+          _input(tester, 'abczXdef', caret: 5);
+          await tester.pump();
+          expect(controller.value, 'abczXef');
+
+          // Back to insert mode so the following keystroke inserts instead of
+          // overtyping, then type one ordinary character.
+          controller.executeCommand('editor.action.toggleOvertypeInsertMode');
+          _input(tester, 'abczXwef', caret: 6);
+          await tester.pump();
+          expect(controller.value, 'abczXwef');
+
+          controller.undo();
+          expect(
+            controller.value,
+            'abczdef',
+            reason:
+                '`shouldPushStackElementAfter: false` leaves the commit\'s '
+                'element open, so the keystroke that follows undoes with it',
+          );
+          controller.undo();
+          expect(controller.value, 'abcdef');
+        },
+      );
+    },
+  );
 }

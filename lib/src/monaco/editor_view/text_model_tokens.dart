@@ -912,7 +912,16 @@ class TextModelTokenization extends ChangeNotifier {
   /// Port deviation: upstream `getLineTokens` only reads the token store and
   /// never tokenizes (see [getLineTokensWithoutTokenizing]); this method
   /// lazily tokenizes the invalid suffix through [lineNumber] first, which is
-  /// what all existing port consumers rely on.
+  /// what all existing port consumers rely on. The read that follows is the
+  /// SAME store read upstream's `TokenizerSyntaxTokenBackend.getLineTokens`
+  /// performs (`tokenizerSyntaxTokenBackend.ts:279-300` ->
+  /// `ContiguousTokensStore.getTokens`, `contiguousTokensStore.ts:36-52`), so
+  /// it applies the same folds as [getLineTokensWithoutTokenizing] (see
+  /// [_readStoredLine]): a tokenized empty line reads back as one default
+  /// `Other` token, a stored stream without tokens reads back as the default
+  /// whole-line `Other` token, and the embedded-region escape is kept — the
+  /// raw cache entry (the port stores the provider stream unmassaged) is
+  /// never returned as-is, so neither read reports `[]` for a tokenized line.
   ModelLineTokens getLineTokens(int lineNumber) {
     final int line = _clampedLine(lineNumber);
     final TokenizationSupport? support = _support;
@@ -930,8 +939,17 @@ class TextModelTokenization extends ChangeNotifier {
 
     _ensureValidThrough(line);
     final ModelLineTokens? cached = _lineCache[line - 1];
-    return cached ??
-        const ModelLineTokens(tokens: <TokenizedToken>[], endState: null);
+    if (cached != null) return _readStoredLine(line, cached);
+    // Upstream `ContiguousTokensStore.getTokens` (`:44-51`): a line missing
+    // from the store reads back as the default whole-line `Other` stream —
+    // the same value [getLineTokensWithoutTokenizing] returns for a line that
+    // has not been tokenized. Unreachable after `_ensureValidThrough` (it
+    // fills every line through [line]) except through the `setTokens` test
+    // seam's unfilled slots.
+    return ModelLineTokens(
+      tokens: <TokenizedToken>[nullTokenizeToken(_lineLength(line))],
+      endState: null,
+    );
   }
 
   /// Encoded counterpart of [getLineTokensWithoutTokenizing]: the pure store

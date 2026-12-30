@@ -588,6 +588,72 @@ void main() {
   );
 
   testWidgets(
+    'with the Find band open the strip covers the editor top and its press '
+    'maps through the band (view.ts:290)',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = await _pump(
+        tester,
+        text: _document(60),
+        options: MonacoEditorOptions(minimap: true),
+      );
+      // `find.addExtraSpaceOnTop` defaults to true (`editorOptions.ts:1811`),
+      // so opening Find reserves the band above the band-shifted content.
+      expect(
+        controller.executeCommand(
+          'editor.actions.findWithArgs',
+          <String, Object?>{'searchString': 'line'},
+        ),
+        isTrue,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-find-search')),
+        findsOneWidget,
+      );
+
+      final Rect editor = tester.getRect(find.byType(SemiCodeEditor));
+      final Rect viewport = tester.getRect(find.byType(MonacoEditorView));
+      final Rect strip = tester.getRect(find.byKey(_minimapKey));
+      // The band is reserved: the content viewport starts below it …
+      expect(viewport.top, greaterThan(editor.top));
+      // … while the strip is upstream's absolute sibling (`view.ts:290`,
+      // `minimap.ts:1322`, `_applyLayout` `:1537-1539`): at the editor's
+      // top, full height — the band shifts only the view zones
+      // (`view.ts:279`), never the minimap node.
+      expect(strip.top, closeTo(editor.top, 0.01));
+      expect(strip.height, closeTo(editor.height, 0.01));
+
+      // A secondary press in the strip's top pixel row — inside the band the
+      // band-shifted Row no longer covers — still reaches the strip.
+      await rightClickAt(tester, Offset(strip.center.dx, editor.top + 10));
+      await tester.pump();
+      expect(find.byKey(_scrollbarMenuKey), findsOneWidget);
+      // The menu anchor y is viewport-relative: the strip's local y minus
+      // the band (`_scrollbarContextMenuAnchor` translates only x), clamped
+      // at the viewport's top by `_scrollbarMenuOffset`.
+      final Rect menu = tester.getRect(find.byKey(_scrollbarMenuKey));
+      expect(menu.top, closeTo(viewport.top, 0.01));
+
+      // Close on the barrier, then press lower in the strip: the target line
+      // maps *through* the band (strip y - band = viewport y), so at
+      // scrollTop 0 a strip y of 60 is still on the first line — not on the
+      // line the raw strip y would name.
+      await tester.tapAt(const Offset(250, 235));
+      await tester.pump();
+      expect(find.byKey(_scrollbarMenuKey), findsNothing);
+      await rightClickAt(tester, Offset(strip.center.dx, editor.top + 60));
+      await tester.pump();
+      expect(find.byKey(_scrollbarMenuKey), findsOneWidget);
+      expect(
+        controller.primarySelection.startLineNumber,
+        1,
+        reason: 'strip y 60 - band(< 60) is viewport y < 20 → line 1',
+      );
+    },
+  );
+
+  testWidgets(
     'right-click on non-scrollbar content still opens MenuId.EditorContext, '
     'not the minimap menu',
     (WidgetTester tester) async {

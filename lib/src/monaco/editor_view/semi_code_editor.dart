@@ -3570,7 +3570,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///
   /// Upstream highlights only the sticky line content
   /// (`editorStickyScrollHover.background` on `.sticky-line-content:hover`);
-  /// this view paints the whole row so the hit target and the highlight agree.
+  /// this view paints the line-content box (`_buildStickyLine`'s
+/// `monaco-sticky-line-bg-<line>` `Container` inside the row's `Expanded`),
+/// so the hit target and the highlight agree.
   /// The index (not the model line) is what upstream's
   /// `StickyScrollController._showEndForLine` stores, so the Shift end-line
   /// preview keeps pointing at the same stack slot when the row it labels is
@@ -11598,11 +11600,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// (`_wrapWithScrollbars`: the vertical bar at
   /// `(viewportWidth - verticalThickness, local.dy)`, the horizontal bar at
   /// `(local.dx, viewportHeight - horizontalThickness + local.dy)`), so the
-  /// position is used as-is. The minimap wrapper's `Listener` reports its own
-  /// minimap-local position instead: the strip is a Row sibling that precedes
-  /// the content when `side: left` (or follows it on the right, after the
-  /// content and a scrollbar stripe), so the x needs the offset from the
-  /// content viewport's origin.
+  /// position is used as-is. The minimap wrapper's `Listener` reports the
+  /// strip's own position instead: the strip is the absolute sibling of the
+  /// band-shifted content (upstream `view.ts:290`, at the editor's top), so
+  /// its x is strip-local — it precedes the glyph margin + gutter + content
+  /// when `side: left`, or follows the content viewport on the right, and
+  /// needs the offset from the content viewport's origin here — while its y
+  /// is the editor's and already lost the Find band in the `Listener` (the
+  /// content viewport starts `_findBand` px lower, `view.ts:279`), so it
+  /// passes through as the content-viewport y.
   Offset _scrollbarContextMenuAnchor(
     Offset contentPosition, {
     bool fromMinimap = false,
@@ -32629,6 +32635,38 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     setState(() => _stickyShowEndForLine = null);
   }
 
+  /// Index of the sticky row resolved from the last pointer movement inside
+  /// the sticky widget: upstream `StickyScrollController._mouseTarget`
+  /// (`stickyScrollController.ts:77`).
+  ///
+  /// Exactly one place writes it — the window `MOUSE_MOVE` listener
+  /// (`:323-328`, "Only remember targets inside the widget": the event target
+  /// inside the widget root stores its row, any other movement stores `null`)
+  /// — and exactly one place reads it — `_onMouseMoveOrKeyDown`
+  /// (`:421-436`, called from `MOUSE_MOVE` and `KEY_DOWN`) resolving
+  /// `getLineIndexFromChildDomNode` (`stickyScrollWidget.ts:392-395`) into
+  /// `_showEndForLine`. Nothing else clears it: `KEY_UP`, a scroll-top change,
+  /// a candidate-model change and the relative-line-number cursor change clear
+  /// `_showEndForLine` only, and the controller installs no `mouseleave`
+  /// listener, so an exit that carries no pointer movement (the widget
+  /// rebuilt under a stationary pointer, an overlay covering it, the pointing
+  /// device removed) keeps the target.
+  ///
+  /// The port's [MouseRegion] enter/exit callbacks fire for exactly those
+  /// movement-free exits, which is why this is tracked from pointer movement
+  /// alone ([_onStickyRowHover] with `pointerMoved`) and only dropped by
+  /// [_onStickyRowExit] when the exit position differs from the last movement.
+  int? _stickyMouseTargetIndex;
+
+  /// Global position of the last pointer movement seen over the sticky widget
+  /// (the `mouseEvent.position` the upstream `MOUSE_MOVE` listener reacts to).
+  ///
+  /// A row [MouseRegion] exit at a different position is the movement that
+  /// left the widget (`stickyScrollController.ts:326` nulling `_mouseTarget`);
+  /// an exit at this very position is a hit-path change that upstream never
+  /// observes and must not clear the retained target.
+  Offset? _stickyLastPointerMovePosition;
+
   /// Pointer entered or moved over sticky row [index].
   ///
   /// The hover index drives the port's hover background and folding-icon
@@ -32637,7 +32675,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// listener: `mouseEvent.shiftKey` plus `_mouseTarget` inside the sticky
   /// widget). Re-entering a row after a scroll that cleared the preview arms
   /// it again on the next pointer move.
-  void _onStickyRowHover(int index) {
+  ///
+  /// [pointerMoved] keeps the two upstream states apart: a real pointer
+  /// movement (`PointerHoverEvent` -> the window `MOUSE_MOVE` listener) also
+  /// re-resolves the retained [_stickyMouseTargetIndex]
+  /// (`stickyScrollController.ts:326`), while a frame-driven enter — the
+  /// widget appearing under a stationary pointer — only paints, because
+  /// upstream installs no `mouseenter` listener and so never learns about it.
+  void _onStickyRowHover(int index, {required bool pointerMoved}) {
+    if (pointerMoved) {
+      _stickyMouseTargetIndex = index;
+    }
     final bool preview = _isStickyShiftHeld && _options.stickyScroll;
     int? startLine;
     if (preview) {
@@ -32665,24 +32713,61 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     });
   }
 
+  /// Pointer stopped hovering sticky row [index] (`MouseRegion.onExit`).
+  ///
+  /// Two upstream states part ways here. The paint state is CSS `:hover`, so
+  /// it always drops. The retained [_stickyMouseTargetIndex] is different:
+  /// upstream has no `mouseleave` listener and recomputes `_mouseTarget` only
+  /// from a window `MOUSE_MOVE` (`stickyScrollController.ts:323-328`), so an
+  /// exit that carries no pointer movement — the widget rebuilt or moved
+  /// under a stationary pointer, an overlay taking it out of the hit path,
+  /// the pointing device being removed — must keep the target.
+  ///
+  /// The exit position tells the two apart: an exit at the position of the
+  /// last movement *is* the movement that left the row (and, since the rows
+  /// tile the widget, the widget), anything else is a layout/hit-path change
+  /// upstream never sees. Exits are dispatched before the hover event of the
+  /// same pointer move (`RendererBinding.dispatchEvent` runs
+  /// `MouseTracker.updateWithEvent` before the hit-test dispatch), so moving
+  /// between rows clears the target and immediately re-resolves it in the
+  /// hover that follows.
+  void _onStickyRowExit(int index, PointerExitEvent event) {
+    if (!mounted) return;
+    final bool hoverLost = _stickyHoveredIndex == index;
+    final bool movementOutOfWidget =
+        _stickyMouseTargetIndex != null &&
+        event.position != _stickyLastPointerMovePosition;
+    if (!hoverLost && !movementOutOfWidget) return;
+    setState(() {
+      if (hoverLost) _stickyHoveredIndex = null;
+      if (movementOutOfWidget) _stickyMouseTargetIndex = null;
+    });
+  }
+
   /// Upstream `StickyScrollController`'s window keyboard listeners:
   ///
   ///  * `KEY_DOWN` -> `_onMouseMoveOrKeyDown`: with Shift held while the
   ///    pointer is over a sticky row, preview that row's end line
-  ///    (`mouseEvent.shiftKey` + `_mouseTarget` inside the widget);
+  ///    (`mouseEvent.shiftKey` + `_mouseTarget` inside the widget — the
+  ///    retained [_stickyMouseTargetIndex], not the transient hover);
   ///  * `KEY_UP` (any key): clear `_showEndForLine` and re-render.
   ///
   /// Flutter delivers pointer movement through [MouseRegion] (see the sticky
-  /// row build), so this handler owns the keyboard half: pressing Shift while
-  /// the pointer already rests on a row starts the preview, and releasing any
+  /// row build), so this handler owns the keyboard half: pressing Shift after
+  /// a pointer movement resolved a row starts the preview, and releasing any
   /// key ends it. Returning false leaves the event for the editor's key maps.
   bool _onHardwareKeyForStickyScroll(KeyEvent event) {
     if (event is KeyDownEvent) {
       if (!_options.stickyScroll || !_isStickyShiftHeld) return false;
-      final int? hovered = _stickyHoveredIndex;
-      if (hovered == null) return false;
-      if (hovered >= _stickyLines().length) return false;
-      _setStickyShowEndForLine(hovered);
+      // `_onMouseMoveOrKeyDown` resolves the retained `_mouseTarget` through
+      // `getLineIndexFromChildDomNode` (`stickyScrollController.ts:425-431`),
+      // not the transient hover state: KEY_DOWN works from whatever the last
+      // pointer movement left behind, even after an exit that carried no
+      // movement.
+      final int? target = _stickyMouseTargetIndex;
+      if (target == null) return false;
+      if (target < 0 || target >= _stickyLines().length) return false;
+      _setStickyShowEndForLine(target);
     } else if (event is KeyUpEvent) {
       if (_stickyShowEndForLine == null) return false;
       _clearStickyShowEndForLine();
@@ -33435,13 +33520,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           onKeyEvent: (FocusNode node, KeyEvent event) =>
               _handleStickyRowKeyEvent(index, event),
           child: MouseRegion(
-            onEnter: (_) => _onStickyRowHover(index),
-            onHover: (_) => _onStickyRowHover(index),
-            onExit: (_) {
-              if (_stickyHoveredIndex == index) {
-                setState(() => _stickyHoveredIndex = null);
-              }
+            // `onEnter`/`onHover` paint (CSS `:hover`); only a hover — a real
+            // pointer movement — re-resolves the retained upstream
+            // `_mouseTarget` (`stickyScrollController.ts:326`) and starts the
+            // Shift preview (`_onMouseMoveOrKeyDown`, `:426`).
+            onEnter: (_) => _onStickyRowHover(index, pointerMoved: false),
+            onHover: (PointerHoverEvent event) {
+              _stickyLastPointerMovePosition = event.position;
+              _onStickyRowHover(index, pointerMoved: true);
             },
+            onExit: (PointerExitEvent event) => _onStickyRowExit(index, event),
             child: GestureDetector(
               key: ValueKey<String>('monaco-sticky-line-${entry.line}'),
               behavior: HitTestBehavior.opaque,
@@ -33452,10 +33540,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 gutterWidth: gutterWidth,
                 glyphWidth: glyphWidth,
               ),
-              child: Container(
-                key: ValueKey<String>('monaco-sticky-line-bg-${entry.line}'),
+              // The row itself carries no background: upstream's hover rule
+              // (`.sticky-line-content:hover`, `stickyScroll.css:70-73`) and
+              // the focus outline both belong to the line-content box painted
+              // below, so the line-number/glyph strip keeps its own gutter
+              // background (`stickyScroll.css:16-19`).
+              child: SizedBox(
                 height: layout.defaultLineHeight,
-                color: (hovered || focused) ? hoverBackground : null,
                 child: Row(
                   children: <Widget>[
                     if (glyphWidth > 0) SizedBox(width: glyphWidth),
@@ -33533,29 +33624,54 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                             ),
                     ),
                     Expanded(
-                      child: ClipRect(
-                        child: Transform.translate(
-                          key: ValueKey<String>(
-                            'monaco-sticky-line-text-${entry.line}',
-                          ),
-                          // `stickyScrollWidget._updateScrollLeftPosition`: the
-                          // line text follows the editor's horizontal scroll unless
-                          // `scrollWithEditor` is disabled; gutter stays fixed.
-                          offset: Offset(
-                            _stickyScrollScrollWithEditor
-                                ? -_scroll.scrollLeft
-                                : 0,
-                            0,
-                          ),
-                          child: OverflowBox(
-                            alignment: Alignment.centerLeft,
-                            maxWidth: double.infinity,
-                            child: _stickyLineText(
-                              displayLine,
-                              content,
-                              doc,
-                              totalLines,
-                              foreground,
+                      // Upstream `.sticky-line-content` (`stickyScroll.css:
+                      // 42-63`): `position: absolute`, `top` only
+                      // (`stickyScrollWidget.ts:315-331`) and width
+                      // `--vscode-editorStickyScroll-scrollableWidth`
+                      // (`stickyScroll.css:59-63`, set at
+                      // `stickyScrollWidget.ts:192` to `getScrollWidth() -
+                      // verticalScrollbarWidth`), starting where the
+                      // `.sticky-line-number` strip ends —
+                      // `layoutInfo.contentLeft` (`stickyScrollWidget.ts:
+                      // 503-504`, `editorOptions.ts:3066-3069`). The hover
+                      // background
+                      // (`editorStickyScrollHover.background`, `:70-73`) and
+                      // the focus indication therefore cover this content box
+                      // only, never the gutter; the focus also lands here
+                      // because `focusLineWithIndex` focuses the line DOM node
+                      // (`stickyScrollWidget.ts:349-352`).
+                      child: Container(
+                        key: ValueKey<String>(
+                          'monaco-sticky-line-bg-${entry.line}',
+                        ),
+                        height: layout.defaultLineHeight,
+                        color: (hovered || focused) ? hoverBackground : null,
+                        child: ClipRect(
+                          child: Transform.translate(
+                            key: ValueKey<String>(
+                              'monaco-sticky-line-text-${entry.line}',
+                            ),
+                            // `stickyScrollWidget.
+                            // _updateScrollLeftPosition`: the line text
+                            // follows the editor's horizontal scroll unless
+                            // `scrollWithEditor` is disabled; gutter stays
+                            // fixed.
+                            offset: Offset(
+                              _stickyScrollScrollWithEditor
+                                  ? -_scroll.scrollLeft
+                                  : 0,
+                              0,
+                            ),
+                            child: OverflowBox(
+                              alignment: Alignment.centerLeft,
+                              maxWidth: double.infinity,
+                              child: _stickyLineText(
+                                displayLine,
+                                content,
+                                doc,
+                                totalLines,
+                                foreground,
+                              ),
                             ),
                           ),
                         ),
@@ -34133,7 +34249,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// MINIMAP_GUTTER_WIDTH)`, over
   /// `remainingWidth = outerWidth - glyphMarginWidth - lineNumbersWidth -
   /// lineDecorationsWidth` (`editorOptions.ts:3071`) — here `totalWidth -
-  /// glyphWidth - gutterWidth`.
+  /// glyphWidth - gutterWidth`. `verticalScrollbarWidth` is the effective
+  /// `scrollbar.verticalScrollbarSize` option (`editorOptions.ts:3042`,
+  /// default 14 `:4317`), the same number `getLayoutInfo()`'s own equation
+  /// reads (`editor_layout_info.dart:806`), so a non-default option moves
+  /// both widths together.
   ///
   /// `minimapCharWidth` is mode-dependent (`editorOptions.ts:2905,2927,2963`):
   /// `proportional` advances `minimapScale / pixelRatio`, i.e. the configured
@@ -34169,7 +34289,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     required double outerHeight,
   }) {
     const double minimapGutterWidth = 8;
-    const double verticalScrollbarWidth = 14;
+    // `editorOptions.ts:3042`: `const verticalScrollbarWidth =
+    // scrollbar.verticalScrollbarSize` — the OPTION (default 14,
+    // `editorOptions.ts:4317`), read for the width equation's
+    // `remainingWidth - verticalScrollbarWidth - 2` (`:2991-2992`) and for
+    // `minimapLeft` (`:2999`), not a hard-coded literal.
+    final double verticalScrollbarWidth = _verticalScrollbarSize;
     // Same layout the widget/painter resolves for its own box
     // (`editor_minimap.dart`): only `minimapCharWidth` is read from it —
     // `minimapLeft`/`minimapHeight` are the *editor*-space fields
@@ -34188,6 +34313,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       scrollBeyondLastLine: _options.scrollBeyondLastLine,
       paddingTop: _options.paddingTop,
       paddingBottom: _options.paddingBottom,
+      verticalScrollbarWidth: verticalScrollbarWidth,
     );
     final double minimapCharWidth = layout.minimapCharWidth;
     final double remaining =
@@ -35018,6 +35144,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// The band `FindWidgetViewZoneLayout` last shifted the content Row by, in
+  /// viewpart coordinates — `0` while the Find widget is hidden or
+  /// `find.addExtraSpaceOnTop` is off.
+  ///
+  /// Only the content Row moves with the band (the port's stand-in for
+  /// `_linesContent`, `view.ts:279`); the minimap strip is an absolute
+  /// sibling of this host (upstream `view.ts:290`, `minimap.ts:1322`), so a
+  /// strip-local y means "editor y" and loses the band before it means a
+  /// content-viewport y (see the strip's `Listener` below).
+  double _findBand = 0;
+
   /// Hosts the viewpart [content] and, while the Find widget is visible, the
   /// Find bar itself.
   ///
@@ -35027,19 +35164,34 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// the zone the bar overlays the content. Laying the bar out in the same
   /// pass as the content keeps the band equal to the rendered bar instead of
   /// a fixed guess.
+  ///
+  /// The minimap strip is not one of this host's children: upstream appends
+  /// the minimap node to the overflow guard as a sibling of the view zones
+  /// (`view.ts:279` vs `view.ts:290`), absolutely positioned
+  /// (`minimap.ts:1322`), so the band can neither shift nor shorten it —
+  /// the strip lives in the enclosing [Stack] instead (see below).
   Widget _findBandHost({
     required MonacoEditorOptions options,
     required double minimapWidth,
     required Widget content,
   }) {
-    if (!_findVisible) return content;
+    if (!_findVisible) {
+      _findBand = 0;
+      return content;
+    }
     return CustomMultiChildLayout(
       delegate: FindWidgetViewZoneLayout(
         reserveBand: options.find.addExtraSpaceOnTop,
         paddingTop: options.paddingTop,
         // `OverlayWidgets._renderWidget`:
-        // `maxRight = 2 * verticalScrollbarWidth + minimapWidth`.
-        rightInset: 2 * 14 + minimapWidth,
+        // `maxRight = 2 * verticalScrollbarWidth + minimapWidth`
+        // (`overlayWidgets.ts:183`), fed from `layoutInfo.verticalScrollbarWidth`
+        // = `scrollbar.verticalScrollbarSize` (`overlayWidgets.ts:54`,
+        // `editorOptions.ts:3042`, default 14 `:4317`).
+        rightInset: 2 * _verticalScrollbarSize + minimapWidth,
+        // The band the content was shifted by, for the strip's pointer
+        // mapping (the strip itself is not shifted — `view.ts:290`).
+        onBandLaidOut: (double band) => _findBand = band,
       ),
       children: <Widget>[
         LayoutId(id: FindWidgetViewZonePart.content, child: content),
@@ -35104,11 +35256,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             builder: (BuildContext context, Widget? child) => Listener(
               onPointerDown: (PointerDownEvent event) {
                 if ((event.buttons & kSecondaryButton) == 0) return;
-                // The minimap strip is a Row sibling (after/before the gutter),
-                // so its local coordinates are already in the row's space,
-                // unlike the scrollbars' content-viewport coordinates.
+                // The strip is an absolute sibling of the band-shifted
+                // content (upstream `view.ts:290`, `minimap.ts:1322`): its
+                // local x still needs `_scrollbarContextMenuAnchor`'s offset
+                // to the content viewport's origin, while its local y is the
+                // editor's — the content viewport starts `_findBand` px lower
+                // while the Find view zone is reserved (`view.ts:279`), so
+                // the y loses the band here and reaches
+                // `_showScrollbarContextMenu` in the content-viewport
+                // coordinates that function documents (the scrollbars report
+                // those directly).
                 _showScrollbarContextMenu(
-                  event.localPosition,
+                  Offset(
+                    event.localPosition.dx,
+                    event.localPosition.dy - _findBand,
+                  ),
                   fromMinimap: true,
                 );
               },
@@ -35119,12 +35281,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 width: minimapWidth,
                 // The editor's outer size (`editorOptions.ts:3017-3018`, the
                 // same numbers `getLayoutInfo()` reports): the Row gives the
-                // widget a one-strip-wide slot (and `_findBandHost` a box
-                // `band` shorter while the Find view zone is reserved), so the
-                // upstream geometry — `minimapLeft` (`:2999`) and the
-                // `layout.height` the `fill`/`fit` scale is computed from
-                // (`minimap.ts:131`) — has to come from here.
+                // widget a one-strip-wide slot, so the upstream geometry —
+                // `minimapLeft` (`:2999`) and the `layout.height` the
+                // `fill`/`fit` scale is computed from (`minimap.ts:131`) —
+                // has to come from here.
                 editorOuterSize: Size(_lastEditorWidth, _lastEditorHeight),
+                // `editorOptions.ts:3042`: `minimapLeft`'s
+                // `verticalScrollbarWidth` term reads the option (default
+                // 14, `:4317`), the same value the host's width equation
+                // and `getLayoutInfo()` use.
+                verticalScrollbarSize: _verticalScrollbarSize,
                 lineHeight: _metrics.lineHeight,
                 metrics: _metrics,
                 lineHeights: _lineHeights,
@@ -35202,9 +35368,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           content: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              // Minimap first when `side: left` (upstream `editorOptions.ts:
-              // 3099-3105` moves the gutter/content right by `minimapWidth`).
-              if (minimapOnLeft && minimapWidget != null) minimapWidget,
+              // The strip's width slot when `side: left` (upstream
+              // `editorOptions.ts:3099-3105` moves the gutter/content right
+              // by `minimapWidth`): the Row only reserves the width
+              // (`contentWidth = remainingWidth - minimapWidth`, `:3110`) —
+              // the strip itself is the absolute sibling of `_findBandHost`
+              // below, like upstream's node in the overflow guard
+              // (`view.ts:290`).
+              if (minimapOnLeft && minimapWidget != null)
+                SizedBox(width: minimapWidth),
               if (options.glyphMargin)
                 EditorGlyphMargin(
                   document: document,
@@ -36090,12 +36262,36 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               // Upstream `mouseTarget.ts` `_hitTestMinimap` classifies a
               // minimap press as `MouseTargetType.SCROLLBAR`. The minimap owns
               // primary-pointer interaction, so its secondary presses are
-              // forwarded to the same handler as the scrollbars' (the
-              // `Listener` wrapping `EditorMinimap` above).
-              if (!minimapOnLeft && minimapWidget != null) minimapWidget,
+              // forwarded to the same handler as the scrollbars' — by the
+              // `Listener` wrapping `EditorMinimap` in the strip's `Positioned`
+              // sibling of `_findBandHost` below (the slot here only reserves
+              // the width, `editorOptions.ts:3110`, so the text view, the
+              // find-bar inset and the sticky overlays keep consuming the one
+              // strip width).
+              if (!minimapOnLeft && minimapWidget != null)
+                SizedBox(width: minimapWidth),
             ],
           ),
         ),
+        // Upstream keeps the minimap node a sibling of the view zones in the
+        // overflow guard (`view.ts:279` band inside `_linesContent` vs
+        // `view.ts:290` node in the guard), absolutely positioned
+        // (`minimap.ts:1322`) with only `left`/`width`/`height` ever written
+        // (`minimap.ts:1537-1539`, `minimapHeight = layoutInfo.height` at
+        // `:135`): the Find band can neither shift nor shorten it. The Row
+        // slot above only reserves the width; the strip itself lives here,
+        // at the viewpart's top and full `layout.height` — and, as the
+        // later DOM sibling it is (`view.ts:290` appends it after the
+        // overlay widgets), it paints above the Find bar.
+        if (minimapWidget != null)
+          Positioned(
+            top: 0,
+            bottom: 0,
+            left: minimapOnLeft ? 0 : null,
+            right: minimapOnLeft ? null : 0,
+            width: minimapWidth,
+            child: minimapWidget,
+          ),
         _buildFoldControls(
           glyphWidth: glyphWidth,
           gutterWidth: gutterWidth,

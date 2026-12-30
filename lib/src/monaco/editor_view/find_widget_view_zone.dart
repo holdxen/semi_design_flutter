@@ -34,12 +34,22 @@ enum FindWidgetViewZonePart { content, findBar }
 /// The host lays the bar out first and then places the content below the
 /// reserved band, so the band always equals the rendered bar instead of a
 /// fixed guess.
+///
+/// The minimap strip is deliberately **not** one of this host's children:
+/// upstream appends the minimap node to the overflow guard as a sibling of
+/// the view zones (`view.ts:279` band inside `_linesContent` vs `view.ts:290`
+/// node in the guard) and positions it absolutely (`minimap.ts:1322`), so
+/// the band can neither shift nor shorten it. The port keeps the strip in
+/// the viewpart `Stack` for the same reason; this delegate only reports the
+/// band it reserved ([FindWidgetViewZoneLayout.onBandLaidOut]) so the strip's
+/// pointer mapping can subtract it.
 class FindWidgetViewZoneLayout extends MultiChildLayoutDelegate {
   FindWidgetViewZoneLayout({
     required this.reserveBand,
     required this.paddingTop,
     required this.rightInset,
     this.topInset = 4,
+    this.onBandLaidOut,
   });
 
   /// `find.addExtraSpaceOnTop`: whether the band is reserved.
@@ -55,6 +65,18 @@ class FindWidgetViewZoneLayout extends MultiChildLayoutDelegate {
   /// `.find-widget { margin-top: 4px }`.
   final double topInset;
 
+  /// Reports the band [performLayout] shifted the content by — `0` without a
+  /// reserved band — so the host can translate a y out of the **strip's**
+  /// coordinate space into the band-shifted content viewport's.
+  ///
+  /// The minimap strip is an absolute sibling of this host (upstream
+  /// `view.ts:290`, `minimap.ts:1322`: at the editor's top, full
+  /// `layout.height`), while the content Row this delegate positions starts
+  /// `band` px lower — so a strip-local y means "editor y", and the
+  /// content-viewport y a scrollbar press reports is `strip y - band`. Called
+  /// on every layout pass with the exact band used.
+  final void Function(double band)? onBandLaidOut;
+
   @override
   void performLayout(Size size) {
     final Size barSize = layoutChild(
@@ -65,6 +87,7 @@ class FindWidgetViewZoneLayout extends MultiChildLayoutDelegate {
     final double band = reserveBand
         ? math.max(topInset + barSize.height - paddingTop, 0.0)
         : 0.0;
+    onBandLaidOut?.call(band);
     layoutChild(
       FindWidgetViewZonePart.content,
       BoxConstraints.tightFor(width: size.width, height: size.height - band),

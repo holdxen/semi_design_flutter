@@ -176,10 +176,15 @@ class AutoClosingTokenTypeGate {
     if (line.notCheap) return false;
     final List<TokenizedToken>? rawTokens = line.tokens;
     if (rawTokens == null) return true; // No tokenizer: Other everywhere.
-    final List<TokenizedToken> tokens = _emptyLineTokens(
-      position.lineNumber,
-      rawTokens,
-    );
+    // The encoded store's decode already applied upstream's `_massageTokens`
+    // folds with the exact 8-bit language-slot comparison (wave182), so the
+    // empty-line fold must not run over it again — the same rule
+    // `_boundLineTokens` applies (`monaco_editor_controller.dart:14594-14605`,
+    // wave182); the typed store read and the headless walk keep the fold
+    // (idempotent with the store since wave182 / needed headless).
+    final List<TokenizedToken> tokens = line.storeFolded
+        ? rawTokens
+        : _emptyLineTokens(position.lineNumber, rawTokens);
 
     // `StandardAutoClosingPairConditional.shouldAutoClose` reads the token at
     // `column - 2` (the character before the caret; negative offsets resolve
@@ -218,7 +223,10 @@ class AutoClosingTokenTypeGate {
   /// (`monaco_editor_controller.dart:14501-14544`, wave181), sharing
   /// [languageIdOfTokenPostfix] for the `hasDifferentLanguageId` test. The
   /// bound-model path already receives the store's folded read
-  /// (`getLineTokensWithoutTokenizing`), making this idempotent there.
+  /// (`getLineTokensWithoutTokenizing`), making this idempotent there; the
+  /// bound ENCODED read (wave183) skips it entirely (`storeFolded`) because
+  /// its decode applies the same folds with the exact language-slot
+  /// comparison this postfix-based test can only approximate.
   ///
   /// Non-empty lines are returned unchanged (upstream folds only zero-length
   /// lines), `null` ("no tokenizer") never reaches this method, and the
@@ -261,6 +269,17 @@ class AutoClosingTokenTypeGate {
   /// the port's no-background-tokenizer catch-up) and the following read is
   /// the pure store read (`getLineTokensWithoutTokenizing`); later lines are
   /// never tokenized.
+  ///
+  /// The token read goes to the model's ENCODED store first (wave183): an
+  /// encoded-only provider fills only that store (`forceTokenization` →
+  /// `_ensureEncodedValidThrough`), while upstream's single model store IS
+  /// the encoded one (`safeTokenize` → `tokenizeEncoded` →
+  /// `ContiguousTokensStore`), so a typed-only read would report the default
+  /// whole-line `Other` stream and never reject a comment/string line. Null
+  /// means "the typed store holds the tokens" (classic dual projection, no
+  /// encoded store, or a line beyond the encoded prefix) and the typed read
+  /// follows — the identical pattern `_boundLineTokens` applies to the
+  /// electric gate (`monaco_editor_controller.dart:14594-14605`, wave182).
   _CaretLineTokenization _caretLineFromModel(
     TextModelTokenization model,
     TokenizationSupport support,
@@ -279,9 +298,10 @@ class AutoClosingTokenTypeGate {
         // background tokenizer). Later lines stay untouched.
       }
       model.forceTokenization(lineNumber);
-      final ModelLineTokens lineTokens = model.getLineTokensWithoutTokenizing(
-        lineNumber,
-      );
+      final ModelLineTokens? fromEncoded = model
+          .getLineTokensFromEncodedStoreWithoutTokenizing(lineNumber);
+      final ModelLineTokens lineTokens =
+          fromEncoded ?? model.getLineTokensWithoutTokenizing(lineNumber);
       // `TokenizerWithStateStoreAndTextModel.getTokenTypeIfInsertingCharacter`
       // reads `getStartState(position.lineNumber)`; line 1 starts from the
       // support's initial state, later lines from the previous cached line.
@@ -291,6 +311,7 @@ class AutoClosingTokenTypeGate {
       return _CaretLineTokenization(
         tokens: lineTokens.tokens,
         startState: startState,
+        storeFolded: fromEncoded != null,
       );
     } catch (_) {
       // A tokenizer whose `getInitialState()` throws is treated as no
@@ -408,6 +429,7 @@ class _CaretLineTokenization {
     this.tokens,
     this.startState,
     this.notCheap = false,
+    this.storeFolded = false,
   });
 
   /// The caret line's tokens; `null` means "no tokenizer" (Other everywhere).
@@ -420,4 +442,13 @@ class _CaretLineTokenization {
   /// The caret line is at/above `CHEAP_TOKENIZATION_LENGTH_LIMIT`: upstream
   /// (`isCheapToTokenize` false) returns null without forcing tokenization.
   final bool notCheap;
+
+  /// The tokens came from a store read that already applied upstream's
+  /// `_massageTokens` folds with the exact 8-bit language-slot comparison
+  /// (the encoded store decode, wave183), so [AutoClosingTokenTypeGate]'s
+  /// `_emptyLineTokens` must not run over them again — the rule
+  /// `_boundLineTokens` applies (`monaco_editor_controller.dart:14594-14605`,
+  /// wave182). False for the typed store read (its fold is idempotent with
+  /// the store since wave182) and for the headless walk (no store to fold).
+  final bool storeFolded;
 }
