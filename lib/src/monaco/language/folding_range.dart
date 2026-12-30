@@ -158,9 +158,18 @@ class FoldingRangeService {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final int lineCount = controller.model.getLineCount();
-    final List<FoldingRangeProvider> providers = registry.providersFor(
-      controller.languageId,
-    );
+    // Candidate-scoring selection: upstream `FoldingController
+    // .getFoldingRangeProviders` asks `foldingRangeProvider.ordered(model)`
+    // (`folding.ts:79`), i.e. the score-ordered list the `SyntaxRangeProvider`
+    // then walks with `rank` = its index (`syntaxRangeProvider.ts:66-93`).
+    // The candidate carries the host `documentUri` (stand-in for `model.uri`)
+    // and the model's buffer length (`shouldSynchronizeModel`,
+    // `model.ts:1629-1633`), so glob / relative-pattern / `scheme` selectors
+    // and the 50 MB sync gate now score here; plain `languages` selectors
+    // keep scoring 10 exactly as before. [rank] below stays the index in this
+    // upstream-ordered list.
+    final List<FoldingRangeProvider> providers = registry
+        .providersForCandidate(controller.languageFeatureCandidate);
     bool anyProviderReturnedArray = false;
     final List<MonacoFoldingRange> candidates = <MonacoFoldingRange>[];
     for (int rank = 0; rank < providers.length; rank++) {

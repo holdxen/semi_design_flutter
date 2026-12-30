@@ -176,12 +176,19 @@ void main() {
         final _FoldingProvider fallback = _FoldingProvider(<MonacoFoldingRange>[
           MonacoFoldingRange(startLine: 1, endLine: 2),
         ]);
+        // The cancelling provider must be *asked first* for the assertion to
+        // hold. Provider order now comes from the candidate score
+        // (`LanguageFeatureRegistry._effectiveScore`): a default-priority
+        // registration scores the upstream selector score (10 for
+        // `language('dart')`), which outranks an explicit priority of 2, so
+        // the explicit priority is raised above the selector score to keep
+        // this fixture's order on the candidate path too.
         cancelling.registry.register(
           selector: const LanguageSelector.language('dart'),
           provider: _FoldingProvider(<MonacoFoldingRange>[
             MonacoFoldingRange(startLine: 3, endLine: 4),
           ], onCall: (CancellationToken token) => source.cancel()),
-          priority: 2,
+          priority: 99,
         );
         cancelling.registry.register(
           selector: const LanguageSelector.language('dart'),

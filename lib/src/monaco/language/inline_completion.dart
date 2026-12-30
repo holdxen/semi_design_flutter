@@ -1021,9 +1021,17 @@ class InlineCompletionService {
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    for (final InlineCompletionProvider provider in registry.providersFor(
-      controller.languageId,
-    )) {
+    // Candidate-scoring selection: upstream feeds this loop's provider set
+    // from `inlineCompletionsProvider.all(this.textModel)`
+    // (`inlineCompletionsModel.ts:456`, also `:215`), the same candidate the
+    // host already puts into `InlineCompletionUpdateRequest.providers`
+    // (`semi_code_editor.dart`, `providersForCandidate`) — a language-id-only
+    // loop here would let a provider answer that the request's own provider
+    // set excluded (or drop one it included). The candidate carries the host
+    // `documentUri` and the model's buffer length (`shouldSynchronizeModel`,
+    // `model.ts:1629-1633`); plain `languages` selectors keep scoring 10.
+    for (final InlineCompletionProvider provider in registry
+        .providersForCandidate(controller.languageFeatureCandidate)) {
       if (effectiveToken.isCancelled) return null;
       try {
         final InlineCompletionContextProvider? contextual =

@@ -546,8 +546,21 @@ class CompletionService {
     final MonacoEditorOptions options = controller.options;
     final List<CompletionItem> items = <CompletionItem>[];
     bool incomplete = false;
-    for (final CompletionProvider provider in registry.providersFor(
-      controller.languageId,
+    // Candidate-scoring selection: upstream asks
+    // `completionProvider.orderedGroups(model)` for the items
+    // (`provideSuggestionItems`, `suggest.ts:293`) and `completionProvider
+    // .all(model)` for the trigger-character / `has(model)` gates
+    // (`suggestModel.ts:232,337,444`, `suggestInlineCompletions.ts:233`,
+    // `codeEditorWidget.ts:2407`) — every upstream lookup is scored against
+    // the model, never against a bare language id. The candidate carries the
+    // host's `documentUri` (stand-in for `model.uri`) and the model's buffer
+    // length (`shouldSynchronizeModel`, `model.ts:1629-1633`), so glob /
+    // relative-pattern / `scheme` selectors and the 50 MB sync gate now apply
+    // here exactly as they do upstream; plain `languages` selectors keep
+    // scoring 10 exactly as before. Provider ordering is the candidate path's
+    // (`_compareByScoreAndTime`, `languageFeatureRegistry.ts:210-232`).
+    for (final CompletionProvider provider in registry.providersForCandidate(
+      controller.languageFeatureCandidate,
     )) {
       // "check if this provider is filtered out"
       // (`suggest.ts:306-308`).

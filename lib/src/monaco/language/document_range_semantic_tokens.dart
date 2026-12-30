@@ -91,6 +91,16 @@ class DocumentRangeSemanticTokensService {
   bool hasProvidersFor(String languageId) =>
       registry.hasProvidersFor(languageId);
 
+  /// Candidate-scoring counterpart of [hasProvidersFor]: whether any
+  /// registration scores > 0 for [candidate] — upstream
+  /// `hasDocumentRangeSemanticTokensProvider` is `providers.has(model)`
+  /// (`getSemanticTokens.ts:96-98`), and `LanguageFeatureRegistry.has(model)`
+  /// is `_score > 0` over the model candidate (`languageFeatureRegistry.ts
+  /// :92-94,171-189`). Production gates use this; the language-id-only
+  /// [hasProvidersFor] is kept for legacy callers and tests.
+  bool hasProvidersForCandidate(LanguageFeatureCandidate candidate) =>
+      registry.hasProvidersForCandidate(candidate);
+
   /// Legend of the highest-priority matching provider, or `null` when none
   /// matches.
   ///
@@ -103,8 +113,12 @@ class DocumentRangeSemanticTokensService {
   SemanticTokensLegend? legendFor({
     required MonacoEditorController controller,
   }) {
+    // `_provideDocumentRangeSemanticTokensLegend` selects through
+    // `getDocumentRangeSemanticTokensProviders` = `providers.orderedGroups
+    // (model)` first group (`getSemanticTokens.ts:100-102`), i.e. the
+    // candidate-scored top group for the controller's model.
     final List<DocumentRangeSemanticTokensProvider> providers = registry
-        .topPriorityProvidersFor(controller.languageId);
+        .topPriorityProvidersForCandidate(controller.languageFeatureCandidate);
     if (providers.isEmpty) return null;
     return providers.first.legend;
   }
@@ -124,13 +138,14 @@ class DocumentRangeSemanticTokensService {
     CancellationToken? token,
   }) async {
     final List<DocumentRangeSemanticTokensProvider> providers = registry
-        .topPriorityProvidersFor(controller.languageId);
+        .topPriorityProvidersForCandidate(controller.languageFeatureCandidate);
     if (providers.isEmpty) return null;
     if (providers.length == 1) return providers.first.legend;
     final DocumentRangeSemanticTokensResult? result =
         await provideResultForModel(
           model: controller.model,
           languageId: controller.languageId,
+          documentUri: controller.documentUri,
           range: range,
           token: token,
         );
@@ -147,6 +162,7 @@ class DocumentRangeSemanticTokensService {
         await provideResultForModel(
           model: controller.model,
           languageId: controller.languageId,
+          documentUri: controller.documentUri,
           range: range,
           token: token,
         );
@@ -166,13 +182,26 @@ class DocumentRangeSemanticTokensService {
   Future<DocumentRangeSemanticTokensResult?> provideResultForModel({
     required Document model,
     required String languageId,
+    // `model.uri` stand-in (`MonacoEditorController.documentUri`): null leaves
+    // the candidate URI null, so every `scheme` / `pattern` / `globPattern`
+    // filter scores 0 and only language/notebook-only selectors match — the
+    // plain-language behaviour callers without a URI had before.
+    String? documentUri,
     required Range range,
     CancellationToken? token,
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<DocumentRangeSemanticTokensProvider> providers = registry
-        .topPriorityProvidersFor(languageId);
+        .topPriorityProvidersForCandidate(
+          LanguageFeatureCandidate.forDocument(
+            languageId: languageId,
+            documentUri: documentUri,
+            modelValueLength: model.getValueLengthInRange(
+              model.getFullModelRange(),
+            ),
+          ),
+        );
     if (providers.isEmpty) return null;
     // Get tokens from all providers at the same time.
     final List<DocumentRangeSemanticTokensResult> results =
@@ -196,6 +225,7 @@ class DocumentRangeSemanticTokensService {
   }) => provideResultForModel(
     model: controller.model,
     languageId: controller.languageId,
+    documentUri: controller.documentUri,
     range: range,
     token: token,
   );
@@ -211,6 +241,7 @@ class DocumentRangeSemanticTokensService {
   Future<SemanticTokens?> provideTokensForModel({
     required Document model,
     required String languageId,
+    String? documentUri,
     required Range range,
     CancellationToken? token,
   }) async {
@@ -218,6 +249,7 @@ class DocumentRangeSemanticTokensService {
         await provideResultForModel(
           model: model,
           languageId: languageId,
+          documentUri: documentUri,
           range: range,
           token: token,
         );

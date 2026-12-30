@@ -258,12 +258,19 @@ void main() {
 
       final FoldingRangeService cancellingService = FoldingRangeService();
       final CancellationTokenSource source = CancellationTokenSource();
+      // The cancelling provider must be *asked first*. Provider order now
+      // comes from the candidate score (`_effectiveScore`): a default
+      // registration scores the upstream selector score (10 for
+      // `language('dart')`), which ties an explicit `priority: 10` and loses
+      // only on registration order (later registration first), so the
+      // explicit priority is raised above the selector score to keep this
+      // fixture's order on the candidate path too.
       _registerDart(
         cancellingService,
         _FoldingProvider(const <MonacoFoldingRange>[
           MonacoFoldingRange(startLine: 3, endLine: 4),
         ], onCall: (CancellationToken _) => source.cancel()),
-        priority: 10,
+        priority: 99,
       );
       final _FoldingProvider fallback = _FoldingProvider(
         const <MonacoFoldingRange>[

@@ -423,8 +423,15 @@ void main() {
       );
       expect(
         all!.items.map((CompletionItem i) => i.label),
-        contains('other'),
-        reason: 'an unfiltered request asks every provider',
+        <String>['one', 'two', 'three'],
+        reason:
+            'the choice provider is registered with `exclusive: true` '
+            '(`snippetController2.ts:208-214`), so a matching exclusive '
+            'selector takes the registry over: every other entry scores 0 '
+            '(`languageFeatureRegistry.ts:191-200`) and an unfiltered '
+            'request answers with the choice items only — this is the '
+            'candidate path the service now scores, the legacy language-id '
+            'path ignored `exclusive`',
       );
 
       final CompletionList? filtered = await h.service.provideCompletions(
@@ -439,6 +446,22 @@ void main() {
         'two',
         'three',
       ]);
+
+      // Ending the choice disposes the exclusive registration
+      // (`snippetController2.ts:197-199`) and every provider is asked again.
+      h.controller.jumpToNextSnippetPlaceholder();
+      expect(h.controller.snippetChoiceCompletionsRegistered, isFalse);
+      final CompletionList? after = await h.service.provideCompletions(
+        controller: h.controller,
+        position: h.controller.primarySelection.getPosition(),
+      );
+      expect(
+        after!.items.map((CompletionItem i) => i.label),
+        contains('other'),
+        reason:
+            'an unfiltered request asks every provider once the '
+            'exclusive registration is gone',
+      );
     });
   });
 }

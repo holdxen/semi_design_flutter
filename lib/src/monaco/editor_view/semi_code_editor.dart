@@ -184,6 +184,7 @@ import 'content_widgets.dart'
         EditorContentWidgetPosition;
 import 'display_text.dart';
 import 'folding_controls_visibility.dart';
+import 'context_menu_labels.dart';
 import 'menu_submenu_layout.dart';
 import 'editor_decoration.dart';
 import 'editor_cursor_style.dart';
@@ -946,6 +947,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.onUnusualLineTerminatorsPrompt,
     this.onMoveFocus,
     this.onAnnounce,
+    this.contextMenuLabels,
     this.workbenchScrollbarContextMenu = false,
     this.extraKeybindings = const <KeybindingRule>[],
     this.decorations = const <EditorDecoration>[],
@@ -1679,6 +1681,39 @@ class SemiCodeEditor extends StatefulWidget {
   /// press moves the caret / focuses only when `editor.contextmenu` is false,
   /// and otherwise does nothing.
   final bool workbenchScrollbarContextMenu;
+
+  /// Host copy for the editor context-menu rows, keyed by the upstream `nls`
+  /// key that produces each label (the stable id a VS Code localization
+  /// bundle overrides through `ILocalizationService` / `nls.localize`).
+  ///
+  /// `null` (the default) renders the port's current labels unchanged, and a
+  /// key missing from the map keeps its default too, so a partial map only
+  /// replaces the rows the host cares about. [MonacoContextMenuLabels] lists
+  /// every key the port reads together with its default and the default
+  /// English upstream renders for it
+  /// ([MonacoContextMenuLabels.upstreamEnglish]); passing that map verbatim
+  /// reproduces upstream-identical English:
+  ///
+  /// ```dart
+  /// SemiCodeEditor(
+  ///   contextMenuLabels: Map<String, String>.of(
+  ///     MonacoContextMenuLabels.upstreamEnglish,
+  ///   ),
+  ///   ...
+  /// )
+  /// ```
+  ///
+  /// Wired into all three menus whose rows upstream localises:
+  ///  * `MenuId.EditorContext` — `_contextMenuItems`;
+  ///  * `MenuId.StickyScrollContext` — `_stickyContextMenuItems`
+  ///    (`stickyScrollActions.ts:33`);
+  ///  * the workbench scrollbar/minimap menu and its submenus —
+  ///    `_scrollbarContextMenuItems` / `_scrollbarContextSubmenuEntries`
+  ///    (`contextmenu.ts:312-365`).
+  ///
+  /// The separator row has no label upstream (`actions.push(new Separator())`,
+  /// `contextmenu.ts:318`) and takes no key.
+  final Map<String, String>? contextMenuLabels;
 
   /// Extra keybinding rules merged with the platform defaults.
   final List<KeybindingRule> extraKeybindings;
@@ -7675,8 +7710,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _findOptionsWidgetHideTimer?.cancel();
     _findOptionsWidgetHideTimer = null;
     _quickAccessScrollController.dispose();
-    // `SuggestMemoryService` saves the strategy on dispose
-    // (`suggestMemory.ts:301-310`).
+    // `SuggestMemoryService.dispose` (`suggestMemory.ts:248-252`) disposes
+    // `_persistSoon`, and `RunOnceScheduler.dispose()` is `cancel()` +
+    // `runner = null` (`base/common/async.ts:1206-1210`): a queued debounced
+    // write is *dropped*, never flushed, and `dispose()` itself never calls
+    // `_saveState()`. The port cancels the pending timer the same way.
+    _suggestPersistTimer?.cancel();
+    _suggestPersistTimer = null;
+    // What upstream does at shutdown instead — `storageService.onWillSaveState`
+    // with `WillSaveStateReason.SHUTDOWN` -> `_saveState()`
+    // (`suggestMemory.ts:242-246`) — is modelled here: disposing the widget is
+    // the port's shutdown point (the batched `_commandHistory.save()` below is
+    // flushed for the same reason), so the memory is written once under the
+    // current mode/scope.
     _saveSuggestMemory(
       mode: _loadedSuggestSelectionMode ?? _options.suggestSelection.name,
       replace: true,
@@ -11750,6 +11796,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (refocus) _onContextMenuHidden();
   }
 
+  /// Resolves one menu row's copy: the host's
+  /// [SemiCodeEditor.contextMenuLabels] entry for [key] when it supplies one,
+  /// else [fallback] (the port's current label). Mirrors upstream
+  /// `nls.localize('<key>', '<default English>')`, where the workbench
+  /// localization bundle wins over the built-in default and a missing key
+  /// falls back to the default string.
+  String _menuLabel(String key, String fallback) =>
+      widget.contextMenuLabels?[key] ?? fallback;
+
   // -------------------------------------------------------------------------
   // Workbench scrollbar (minimap settings) context menu
   // -------------------------------------------------------------------------
@@ -11801,19 +11856,25 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           ({String label, bool enabled, bool? checked, VoidCallback onTap})
         >[
           (
-            label: '比例',
+            label: _menuLabel(
+              MonacoContextMenuLabels.minimapSizeProportional,
+              '比例',
+            ),
             enabled: true,
             checked: configured == 'proportional',
             onTap: () => _updateMinimapOption('size', 'proportional'),
           ),
           (
-            label: '填充',
+            label: _menuLabel(
+              MonacoContextMenuLabels.minimapSizeFill,
+              '填充',
+            ),
             enabled: true,
             checked: configured == 'fill',
             onTap: () => _updateMinimapOption('size', 'fill'),
           ),
           (
-            label: '适应',
+            label: _menuLabel(MonacoContextMenuLabels.minimapSizeFit, '适应'),
             enabled: true,
             checked: configured == 'fit',
             onTap: () => _updateMinimapOption('size', 'fit'),
@@ -11825,13 +11886,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           ({String label, bool enabled, bool? checked, VoidCallback onTap})
         >[
           (
-            label: '鼠标悬停时',
+            label: _menuLabel(
+              MonacoContextMenuLabels.minimapSliderMouseover,
+              '鼠标悬停时',
+            ),
             enabled: true,
             checked: configured == 'mouseover',
             onTap: () => _updateMinimapOption('showSlider', 'mouseover'),
           ),
           (
-            label: '始终',
+            label: _menuLabel(
+              MonacoContextMenuLabels.minimapSliderAlways,
+              '始终',
+            ),
             enabled: true,
             checked: configured == 'always',
             onTap: () => _updateMinimapOption('showSlider', 'always'),
@@ -11843,13 +11910,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           ({String label, bool enabled, bool? checked, VoidCallback onTap})
         >[
           (
-            label: '右侧',
+            label: _menuLabel(
+              MonacoContextMenuLabels.minimapSideRight,
+              '右侧',
+            ),
             enabled: true,
             checked: configured == 'right',
             onTap: () => _updateMinimapOption('side', 'right'),
           ),
           (
-            label: '左侧',
+            label: _menuLabel(MonacoContextMenuLabels.minimapSideLeft, '左侧'),
             enabled: true,
             checked: configured == 'left',
             onTap: () => _updateMinimapOption('side', 'left'),
@@ -11900,7 +11970,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       })
     >[
       _scrollbarContextMenuItem(
-        '小地图',
+        _menuLabel(MonacoContextMenuLabels.minimapMinimap, '小地图'),
         checked: minimapEnabled,
         onTap: () => _updateMinimapOption('enabled', !minimapEnabled),
       ),
@@ -11908,24 +11978,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // (`contextmenu.ts:311-320`); rendered as a 1px divider row.
       _scrollbarContextMenuItem(''),
       _scrollbarContextMenuItem(
-        '渲染字符',
+        _menuLabel(
+          MonacoContextMenuLabels.minimapRenderCharacters,
+          '渲染字符',
+        ),
         enabled: minimapEnabled,
         checked: _minimapRenderCharacters,
         onTap: () =>
             _updateMinimapOption('renderCharacters', !_minimapRenderCharacters),
       ),
       _scrollbarContextMenuItem(
-        '垂直大小',
+        _menuLabel(MonacoContextMenuLabels.minimapSize, '垂直大小'),
         enabled: minimapEnabled,
         submenu: _ScrollbarContextSubmenu.size,
       ),
       _scrollbarContextMenuItem(
-        '滑块',
+        _menuLabel(MonacoContextMenuLabels.minimapSlider, '滑块'),
         enabled: minimapEnabled,
         submenu: _ScrollbarContextSubmenu.slider,
       ),
       _scrollbarContextMenuItem(
-        '边侧',
+        _menuLabel(MonacoContextMenuLabels.minimapSide, '边侧'),
         enabled: minimapEnabled,
         submenu: _ScrollbarContextSubmenu.side,
       ),
@@ -12032,7 +12105,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   _stickyContextMenuItems() =>
       <({String label, bool enabled, bool checked, VoidCallback onTap})>[
         (
-          label: '粘性滚动',
+          label: _menuLabel(
+            MonacoContextMenuLabels.stickyScroll,
+            '粘性滚动',
+          ),
           enabled: true,
           checked: _options.stickyScroll,
           onTap: () {
@@ -12741,33 +12817,33 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ({String label, String? shortcut, bool enabled, VoidCallback onTap})
     >[
       (
-        label: '撤销',
+        label: _menuLabel(MonacoContextMenuLabels.undo, '撤销'),
         shortcut: 'Ctrl+Z',
         enabled: _controller.canUndo,
         onTap: () => _controller.executeCommand('undo'),
       ),
       (
-        label: '重做',
+        label: _menuLabel(MonacoContextMenuLabels.redo, '重做'),
         shortcut: 'Ctrl+Shift+Z',
         enabled: _controller.canRedo,
         onTap: () => _controller.executeCommand('redo'),
       ),
       (
-        label: '剪切',
+        label: _menuLabel(MonacoContextMenuLabels.clipboardCut, '剪切'),
         shortcut: 'Ctrl+X',
         enabled: !readOnly,
         onTap: () =>
             _controller.executeCommand('editor.action.clipboardCutAction'),
       ),
       (
-        label: '复制',
+        label: _menuLabel(MonacoContextMenuLabels.clipboardCopy, '复制'),
         shortcut: 'Ctrl+C',
         enabled: true,
         onTap: () =>
             _controller.executeCommand('editor.action.clipboardCopyAction'),
       ),
       (
-        label: '粘贴',
+        label: _menuLabel(MonacoContextMenuLabels.clipboardPaste, '粘贴'),
         shortcut: 'Ctrl+V',
         enabled: !readOnly,
         onTap: () =>
@@ -12778,7 +12854,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // contributions; the standalone port exposes plain-text copy and the
       // host hooks for syntax-highlighted HTML and share.
       (
-        label: '复制为纯文本',
+        label: _menuLabel(
+          MonacoContextMenuLabels.copyAsPlainText,
+          '复制为纯文本',
+        ),
         shortcut: null,
         enabled: true,
         onTap: () =>
@@ -12786,20 +12865,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ),
       if (widget.onCopyAsHtml != null)
         (
-          label: '复制为 HTML',
+          label: _menuLabel(
+            MonacoContextMenuLabels.copyAsHtml,
+            '复制为 HTML',
+          ),
           shortcut: null,
           enabled: true,
           onTap: () => widget.onCopyAsHtml!(selectedOrAll),
         ),
       (
-        label: '全选',
+        label: _menuLabel(MonacoContextMenuLabels.selectAll, '全选'),
         shortcut: 'Ctrl+A',
         enabled: true,
         onTap: () => _controller.executeCommand('editor.action.selectAll'),
       ),
       if (hasDefinitionProvider)
         (
-          label: '转到定义',
+          label: _menuLabel(MonacoContextMenuLabels.goToDecl, '转到定义'),
           shortcut: 'F12',
           enabled: true,
           onTap: () => unawaited(_openDefinitionPicker()),
@@ -12807,7 +12889,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `MenuId.EditorContextPeek` submenu (gotoSymbol/goToCommands.ts).
       if (hasDefinitionProvider)
         (
-          label: '速览定义',
+          label: _menuLabel(MonacoContextMenuLabels.previewDecl, '速览定义'),
           shortcut: 'Alt+F12',
           enabled: true,
           // Peek always opens the preview list, even for a single target
@@ -12816,7 +12898,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         ),
       if (hasReferenceProvider)
         (
-          label: '速览引用',
+          label: _menuLabel(
+            MonacoContextMenuLabels.referencesAction,
+            '速览引用',
+          ),
           shortcut: 'Shift+Alt+F12',
           enabled: true,
           // `MenuId.EditorContextPeek` item for `editor.action.referenceSearch
@@ -12832,14 +12917,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         ),
       if (hasRenameProvider)
         (
-          label: '重命名符号',
+          label: _menuLabel(
+            MonacoContextMenuLabels.rename,
+            '重命名符号',
+          ),
           shortcut: 'F2',
           enabled: !readOnly,
           onTap: _openRename,
         ),
       if (!readOnly && hasFormatting)
         (
-          label: _commandTitle('editor.action.formatDocument', '格式化文档'),
+          label: _menuLabel(
+            MonacoContextMenuLabels.formatDocument,
+            _commandTitle('editor.action.formatDocument', '格式化文档'),
+          ),
           shortcut: 'Shift+Alt+F',
           enabled: true,
           onTap: () =>
@@ -12847,7 +12938,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         ),
       if (!readOnly && hasCodeActionProvider)
         (
-          label: '源代码操作…',
+          label: _menuLabel(
+            MonacoContextMenuLabels.sourceAction,
+            '源代码操作…',
+          ),
           shortcut: 'Ctrl+.',
           enabled: true,
           onTap: () => unawaited(
@@ -12861,14 +12955,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `CodeActionKind.Refactor`).
       if (!readOnly && hasCodeActionProvider)
         (
-          label: '重构…',
+          label: _menuLabel(MonacoContextMenuLabels.refactor, '重构…'),
           shortcut: 'Ctrl+Shift+R',
           enabled: true,
           onTap: () => unawaited(_openCodeActionPicker(onlyKind: 'refactor')),
         ),
       if (!readOnly && hasCodeActionProvider)
         (
-          label: '组织导入',
+          label: _menuLabel(
+            MonacoContextMenuLabels.organizeImports,
+            '组织导入',
+          ),
           shortcut: 'Shift+Alt+O',
           enabled: true,
           onTap: () => unawaited(_organizeImports()),
@@ -12876,7 +12973,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       if (!readOnly &&
           _controller.isCommandRegistered('editor.action.selectHighlights'))
         (
-          label: '更改所有匹配项',
+          label: _menuLabel(
+            MonacoContextMenuLabels.changeAll,
+            '更改所有匹配项',
+          ),
           shortcut: 'Ctrl+F2',
           enabled: true,
           onTap: () =>
@@ -12884,13 +12984,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         ),
       if (widget.onShare != null)
         (
-          label: '分享…',
+          label: _menuLabel(MonacoContextMenuLabels.share, '分享…'),
           shortcut: null,
           enabled: true,
           onTap: () => widget.onShare!(selectedOrAll),
         ),
       (
-        label: _commandTitle(MonacoQuickAccessCommands.quickCommand, '显示并运行命令'),
+        label: _menuLabel(
+          MonacoContextMenuLabels.quickCommandAction,
+          _commandTitle(
+            MonacoQuickAccessCommands.quickCommand,
+            '显示并运行命令',
+          ),
+        ),
         shortcut: 'F1',
         enabled: true,
         onTap: _openQuickCommand,
@@ -20965,6 +21071,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         return service.provideTokensForModel(
           model: model.document,
           languageId: _controller.languageId,
+          documentUri: _controller.documentUri,
           range: range,
           token: token,
         );
@@ -20983,7 +21090,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           ),
       visibleRanges: () => visibleRanges,
       isEnabled: _semanticColoringEnabled,
-      hasProvider: () => service.hasProvidersFor(_controller.languageId),
+      hasProvider: () => service.hasProvidersForCandidate(
+        _controller.languageFeatureCandidate,
+      ),
       hasCompleteSemanticTokens: () =>
           _semanticRendering?.hasCompleteSemanticTokens ?? false,
       onDidChange: () {
@@ -21003,7 +21112,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ) {
     _clearRangeProviderChangeListeners();
     for (final DocumentRangeSemanticTokensProvider provider
-        in service.registry.topPriorityProvidersFor(_controller.languageId)) {
+        in service.registry.topPriorityProvidersForCandidate(
+          _controller.languageFeatureCandidate,
+        )) {
       final Object candidate = provider;
       if (candidate is! DocumentRangeSemanticTokensChangeNotifier) continue;
       final subscribe = candidate.onDidChange;
@@ -24748,6 +24859,30 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _suggestPrefixRecency.clear();
   }
 
+  /// `SuggestMemoryService._persistSoon`
+  /// (`suggestMemory.ts:232,241`): a
+  /// `new RunOnceScheduler(() => this._saveState(), 500)`.
+  Timer? _suggestPersistTimer;
+
+  /// Queues the debounced `_saveState()` that upstream's `memorize()` ends
+  /// with (`suggestMemory.ts:254-257` `this._persistSoon.schedule()`).
+  ///
+  /// `RunOnceScheduler.schedule()` cancels the pending run first
+  /// (`base/common/async.ts:1227-1231`), so a burst of accepts writes once,
+  /// 500 ms after the *last* accept.
+  void _scheduleSuggestMemoryPersist() {
+    _suggestPersistTimer?.cancel();
+    _suggestPersistTimer = Timer(const Duration(milliseconds: 500), () {
+      _suggestPersistTimer = null;
+      // `_saveState()` stores under `this._strategy.name`, i.e. the mode that
+      // is current when the timer fires, so a mode switch in between needs no
+      // extra work here.
+      _saveSuggestMemory(
+        mode: _loadedSuggestSelectionMode ?? _options.suggestSelection.name,
+      );
+    });
+  }
+
   /// Restores the memory the host stored for [mode]
   /// (`SuggestMemoryService._withStrategy`'s `fromJSON` path).
   void _loadSuggestMemory(String mode) {
@@ -24777,7 +24912,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return 0;
   }
 
-  /// `SuggestMemoryService.memorize`, in memory instead of persisted storage.
+  /// `SuggestMemoryService.memorize` (`suggestMemory.ts:254-257`): the record
+  /// lands in the in-memory maps first, then `this._persistSoon.schedule()`
+  /// queues the debounced `_saveState()` 500 ms out.
   void _memorizeSuggestion(CompletionItem item) {
     final String languageId = _controller.languageId;
     final ({int touch, CompletionItemKind kind, String insertText}) memory = (
@@ -24792,6 +24929,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (prefix.isNotEmpty) {
       _suggestPrefixRecency['$languageId/$prefix'] = memory;
     }
+    // `suggestMemory.ts:254-257`: `memorize()` ends with
+    // `this._persistSoon.schedule()`.
+    _scheduleSuggestMemoryPersist();
   }
 
   /// Whether the current list may keep its ghost text. `showOnSuggestConflict`

@@ -170,6 +170,7 @@ import '../language/references_model.dart';
 import '../language/symbol_navigation.dart' show hasSymbolsContextKey;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import 'drop_into_editor.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
 import 'syntax_highlighter.dart';
 
@@ -1456,6 +1457,32 @@ class ReferencePeekDragAndDrop {
   }
 }
 
+/// Maps the upstream `ReferencesDragAndDrop.onDragStart` payload onto the
+/// port's drag-data convention.
+///
+/// Upstream writes two `DataTransfer` entries:
+/// `DataTransfers.RESOURCES` (`'ResourceURLs'`) with
+/// `JSON.stringify(resources)` and `DataTransfers.TEXT` (`'text/plain'`) with
+/// `resources.join('\n')`. Flutter's drag system carries a single typed value,
+/// and the port's convention for handing data to a drop handler is a
+/// MIME-keyed [EditorDataTransfer] (what `EditorDataTransfer.tryFrom` and the
+/// editor's `DragTarget<Object>` consume), so the two upstream writes become
+/// the two entries keyed by [referencePeekDragResourcesMimeType] and
+/// [referencePeekDragTextMimeType]. [EditorDataTransfer] normalises MIME keys
+/// to lower case (MIME types are case-insensitive) and resolves lookups
+/// through the same normalisation, so `entry('ResourceURLs')` still finds the
+/// JSON.
+///
+/// Returns null when [data] is null: upstream's `if (resources.length)` guard
+/// means nothing was written and the element is not draggable.
+EditorDataTransfer? referencePeekDragTransfer(ReferencePeekDragData? data) {
+  if (data == null) return null;
+  return EditorDataTransfer(<String, Object?>{
+    referencePeekDragResourcesMimeType: data.resourcesJson,
+    referencePeekDragTextMimeType: data.text,
+  });
+}
+
 /// The references peek panel.
 ///
 /// Rendering only: the host supplies the model, the theme, the controller that
@@ -2305,6 +2332,57 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     );
   }
 
+  /// Wraps a tree row in the `Draggable` that upstream's `dnd:` tree option
+  /// adds (`referencesWidget.ts:381` → `ReferencesDragAndDrop`).
+  ///
+  /// Only elements with an upstream `getDragURI` target become draggable: a
+  /// null payload returns [child] unchanged, so rows whose element maps to
+  /// nothing (upstream `getDragURI` → `null`, e.g. the root `ReferencesModel`)
+  /// keep no drag handle at all. The payload is upstream's `onDragStart` write
+  /// mapped by [referencePeekDragTransfer] — `ResourceURLs` JSON plus the
+  /// newline-joined `text/plain` list — handed to Flutter's drag system as one
+  /// [EditorDataTransfer], the type the editor's `DragTarget<Object>` and a
+  /// host drop handler consume through `EditorDataTransfer.tryFrom`.
+  ///
+  /// Click and keyboard behaviour stay on the inner `SemiGestureDetector`
+  /// (tap / double-tap / arrow-key row walking are untouched): the drag
+  /// recognizer only wins the arena once the pointer moves past the touch
+  /// slop, and taps resolve before it.
+  ///
+  /// Flutter approximations:
+  ///  * No native drag ghost or drag label (MON-F-15): [feedback] re-renders
+  ///    the row in the overlay, and upstream `getDragLabel`'s `', '`-joined
+  ///    basenames have no browser image to attach to.
+  ///  * `affinity: Axis.horizontal`: the peek tree is a vertically scrolling
+  ///    `ListView`, and Flutter documents that a null- or vertical-affinity
+  ///    `Draggable` out-competes the `Scrollable` for vertical gestures.
+  ///    Horizontal (or diagonal) pointer motion starts the row drag; vertical
+  ///    motion keeps scrolling the tree. Upstream lists never scroll by
+  ///    pointer drag, so there is no upstream behaviour for that case.
+  ///  * Upstream keeps the original row in the list while dragging;
+  ///    Flutter's default `childWhenDragging` does the same.
+  Widget _rowDrag({
+    required ValueKey<String> key,
+    required List<Object> elements,
+    required Widget child,
+  }) {
+    final EditorDataTransfer? payload = referencePeekDragTransfer(
+      const ReferencePeekDragAndDrop().onDragStart(elements),
+    );
+    if (payload == null) return child;
+    return Draggable<Object>(
+      key: key,
+      data: payload,
+      affinity: Axis.horizontal,
+      feedback: SizedBox(
+        height: referencePeekRowHeight,
+        width: widget.geometry?.viewportWidth,
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
+      child: child,
+    );
+  }
+
   Widget _buildFileRow(
     ReferencePeekController controller,
     ReferencePeekColors colors,
@@ -2319,56 +2397,60 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       button: true,
       excludeSemantics: true,
       label: group.ariaMessage,
-      child: SemiGestureDetector(
-        key: ValueKey<String>('monaco-reference-peek-file-${group.uri}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => controller.toggleGroup(group),
-        child: Container(
-          color: focused ? colors.selectionBackground : null,
-          padding: const EdgeInsets.only(left: 4, right: 8),
-          child: Row(
-            children: <Widget>[
-              // `IconLabel`'s expand/collapse twistie.
-              CodiconIcon.byName(
-                collapsed ? 'chevron-right' : 'chevron-down',
-                size: 14,
-                color: colors.fileForeground,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  uriBasename(group.uri),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: colors.fileForeground,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+      child: _rowDrag(
+        key: ValueKey<String>('monaco-reference-peek-file-drag-${group.uri}'),
+        elements: <Object>[group],
+        child: SemiGestureDetector(
+          key: ValueKey<String>('monaco-reference-peek-file-${group.uri}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => controller.toggleGroup(group),
+          child: Container(
+            color: focused ? colors.selectionBackground : null,
+            padding: const EdgeInsets.only(left: 4, right: 8),
+            child: Row(
+              children: <Widget>[
+                // `IconLabel`'s expand/collapse twistie.
+                CodiconIcon.byName(
+                  collapsed ? 'chevron-right' : 'chevron-down',
+                  size: 14,
+                  color: colors.fileForeground,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    uriBasename(group.uri),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.fileForeground,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  _uriDirname(group.uri),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: colors.lineForeground,
-                    fontSize: 11,
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    _uriDirname(group.uri),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.lineForeground,
+                      fontSize: 11,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              // `CountBadge` in `.count` (`margin-right: 12px`).
-              Text(
-                '${group.children.length}',
-                key: ValueKey<String>(
-                  'monaco-reference-peek-count-${group.uri}',
+                const SizedBox(width: 8),
+                // `CountBadge` in `.count` (`margin-right: 12px`).
+                Text(
+                  '${group.children.length}',
+                  key: ValueKey<String>(
+                    'monaco-reference-peek-count-${group.uri}',
+                  ),
+                  style: TextStyle(color: colors.lineForeground, fontSize: 11),
                 ),
-                style: TextStyle(color: colors.lineForeground, fontSize: 11),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -2392,20 +2474,19 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       selected: selected,
       excludeSemantics: true,
       label: reference.ariaMessage,
-      child: SemiGestureDetector(
-        key: ValueKey<String>('monaco-reference-peek-ref-${reference.id}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _onReferenceTap(reference),
-        onDoubleTap: () => _onReferenceDoubleTap(reference),
-        child: Container(
-          color: selected ? colors.selectionBackground : null,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.centerLeft,
-          child: _buildReferenceLabel(
-            reference,
-            preview,
-            foreground,
-            colors,
+      child: _rowDrag(
+        key: ValueKey<String>('monaco-reference-peek-ref-drag-${reference.id}'),
+        elements: <Object>[reference],
+        child: SemiGestureDetector(
+          key: ValueKey<String>('monaco-reference-peek-ref-${reference.id}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _onReferenceTap(reference),
+          onDoubleTap: () => _onReferenceDoubleTap(reference),
+          child: Container(
+            color: selected ? colors.selectionBackground : null,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            alignment: Alignment.centerLeft,
+            child: _buildReferenceLabel(reference, preview, foreground, colors),
           ),
         ),
       ),
