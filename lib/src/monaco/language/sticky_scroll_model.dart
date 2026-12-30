@@ -796,16 +796,22 @@ class StickyModelFromOutlineProvider extends StickyModelCandidateProvider {
       // Upstream `const provider = registry.ordered(textModel)`: one list
       // ordered by selector score (priority) descending, equal priorities
       // non-builtin before builtin, then later registration first.
-      // `orderedOutlineProviders` merges the port's hierarchical and legacy
-      // registries into that single list.
+      // `orderedOutlineProvidersForCandidate` merges the port's hierarchical
+      // and legacy registries into that single list, scored against this
+      // document like upstream's `ordered(textModel)`
+      // (`outlineModel.ts:440-441`).
       final List<OutlineProviderEntry> providers = service
-          .orderedOutlineProviders(controller.languageId);
+          .orderedOutlineProvidersForCandidate(
+            controller.languageFeatureCandidate,
+          );
       // Upstream captures the ordered provider list up front and compares it
       // to the live list on every registry change (`equals(newProvider,
       // provider)`): object identity and order both matter.
       bool providerListChanged() => !_sameProviderList(
         providers,
-        service.orderedOutlineProviders(controller.languageId),
+        service.orderedOutlineProvidersForCandidate(
+          controller.languageFeatureCandidate,
+        ),
       );
       // `const cts = new CancellationTokenSource(token)` upstream.
       final CancellationTokenSource batchToken = CancellationTokenSource(token);

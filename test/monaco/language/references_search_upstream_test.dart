@@ -122,12 +122,16 @@ void main() {
             location('file:///b.dart', 2, 1, 2, 4),
           ],
         ),
-        priority: 10,
+        // The walk scores selectors candidate-aware
+        // (`goToSymbol.ts:77-88` → `ordered(model)`): a default registration
+        // scores the selector's 10, so the explicit priorities must exceed it
+        // to keep this order (`language_features.dart` `_effectiveScore`).
+        priority: 100,
       );
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
         provider: _FailingReferences(),
-        priority: 5,
+        priority: 50,
       );
       service.registry.register(
         selector: const LanguageSelector.language('dart'),

@@ -33,12 +33,20 @@ class OnTypeFormattingService {
 
   /// Trigger characters of the highest-priority provider for [languageId].
   ///
-  /// Upstream reads the trigger list from `providers[0]` only, so a
-  /// lower-priority provider's characters never trigger formatting.
-  List<String> triggerCharactersFor(String languageId) {
-    final List<OnTypeFormattingEditProvider> providers = registry.providersFor(
-      languageId,
-    );
+  /// Upstream reads the trigger list from `providers[0]` only
+  /// (`formatActions.ts:79`: `const [support] =
+  /// this._languageFeaturesService.onTypeFormattingEditProvider.ordered(model)`),
+  /// so a lower-priority provider's characters never trigger formatting. When
+  /// [candidate] is supplied the ordered list comes from the candidate-scored
+  /// walk (the port counterpart of `ordered(model)`); without it the legacy
+  /// language-id-only walk is kept for callers that only know a language id.
+  List<String> triggerCharactersFor(
+    String languageId, {
+    LanguageFeatureCandidate? candidate,
+  }) {
+    final List<OnTypeFormattingEditProvider> providers = candidate != null
+        ? registry.providersForCandidate(candidate)
+        : registry.providersFor(languageId);
     if (providers.isEmpty) return const <String>[];
     return List<String>.unmodifiable(
       providers.first.autoFormatTriggerCharacters,
@@ -58,9 +66,13 @@ class OnTypeFormattingService {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     if (effectiveToken.isCancelled) return null;
-    final List<OnTypeFormattingEditProvider> providers = registry.providersFor(
-      controller.languageId,
-    );
+    // Upstream `getOnTypeFormattingEdits` asks
+    // `onTypeFormattingEditProvider.ordered(model)` (`format.ts:448`) and
+    // `formatActions.ts:79` reads `providers[0]` the same way; the candidate
+    // walk scores the model's URI/synchronization state instead of only the
+    // language id.
+    final List<OnTypeFormattingEditProvider> providers = registry
+        .providersForCandidate(controller.languageFeatureCandidate);
     if (providers.isEmpty) return null;
     final OnTypeFormattingEditProvider provider = providers.first;
     if (!provider.autoFormatTriggerCharacters.contains(ch)) return null;

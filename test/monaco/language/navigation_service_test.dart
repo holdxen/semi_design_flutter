@@ -285,7 +285,11 @@ void main() {
         cancelling.registry.register(
           selector: const LanguageSelector.language('dart'),
           provider: _CancellingGoto(source),
-          priority: 2,
+          // Candidate scoring (`goToSymbol.ts:34-37` → `ordered(model)`):
+          // a default registration scores the selector's 10, so an explicit
+          // priority must exceed it to keep this cancelling provider first
+          // (`language_features.dart` `_effectiveScore`).
+          priority: 100,
         );
         cancelling.registry.register(
           selector: const LanguageSelector.language('dart'),
@@ -370,7 +374,9 @@ void main() {
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
         provider: _CancellingGoto(source),
-        priority: 2,
+        // Candidate scoring: keep the cancelling provider first (see the
+        // declaration test above).
+        priority: 100,
       );
       service.registry.register(
         selector: const LanguageSelector.language('dart'),

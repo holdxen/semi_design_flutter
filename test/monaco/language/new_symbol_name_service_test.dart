@@ -286,7 +286,12 @@ void main() {
           provider: _NewSymbolNameProvider(<NewSymbolName>[
             NewSymbolName(newSymbolName: 'cancelled'),
           ], onCall: (CancellationToken token) => source.cancel()),
-          priority: 5,
+          // The walk now scores selectors candidate-aware
+          // (`rename.ts:246` → `all(model)`): a default registration scores
+          // the selector's 10, so an explicit priority must exceed it to keep
+          // this cancelling provider first (`language_features.dart`
+          // `_effectiveScore`).
+          priority: 100,
         );
         cancelling.registry.register(
           selector: const LanguageSelector.language('dart'),

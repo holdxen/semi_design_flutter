@@ -191,12 +191,17 @@ void main() {
       final _LegacyProvider winner = _LegacyProvider();
       service.registry.register(
         selector: const LanguageSelector.language('plain'),
-        priority: 10,
+        // The walk scores selectors candidate-aware
+        // (`provideSignatureHelp.ts:32` → `ordered(model)`): a default
+        // registration scores the selector's 10, so the explicit priorities
+        // must exceed it to keep this order (`language_features.dart`
+        // `_effectiveScore`).
+        priority: 100,
         provider: nullProvider,
       );
       service.registry.register(
         selector: const LanguageSelector.language('plain'),
-        priority: 5,
+        priority: 50,
         provider: failing,
       );
       service.registry.register(

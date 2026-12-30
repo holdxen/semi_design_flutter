@@ -600,8 +600,12 @@ class InlayHintService {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<MonacoInlayHint> result = <MonacoInlayHint>[];
-    for (final InlayHintProvider provider
-        in registry.providersFor(controller.languageId)) {
+    // Upstream `provideInlayHints` walks `registry.ordered(model)`
+    // (`inlayHints.ts:76`), i.e. candidate-scored selection
+    // (`languageFeatureRegistry.ts:171-189`), not a language-id-only query.
+    for (final InlayHintProvider provider in registry.providersForCandidate(
+      controller.languageFeatureCandidate,
+    )) {
       if (effectiveToken.isCancelled) break;
       final List<MonacoInlayHint>? hints = await _provide(provider,
           controller.model, range, effectiveToken);
@@ -624,7 +628,12 @@ class InlayHintService {
     List<TokenSpan> Function(int lineNumber)? lineTokens,
   }) {
     return InlayHintsFragments.create(
-      providers: registry.providersFor(controller.languageId),
+      // Upstream `InlayHintsFragments.create` walks `registry.ordered(model)`
+      // (`inlayHints.ts:76`): candidate-scored selection for the controller's
+      // document, not the language-id-only `providersFor(languageId)`.
+      providers: registry.providersForCandidate(
+        controller.languageFeatureCandidate,
+      ),
       model: controller.model,
       ranges: ranges,
       token: token,
@@ -655,16 +664,28 @@ class InlayHintService {
   ///
   /// The registry itself is also watched so providers registered later start
   /// notifying without a new provide pass.
+  ///
+  /// [candidate] selects the watched providers on the upstream path: the port
+  /// mirrors `InlayHintsController._update` (`inlayHintsController.ts:189`
+  /// `inlayHintsProvider.has(model)` then `:250-260` subscribing
+  /// `provider.onDidChangeInlayHints` for the providers that gate let
+  /// through), so a provider whose `pattern` / `globPattern` / `scheme`
+  /// constraint does not match the document must not be watched. Callers
+  /// without a document URI keep the legacy language-id-only selection by
+  /// omitting it.
   MonacoDisposable listenForChanges({
     required String languageId,
+    LanguageFeatureCandidate? candidate,
     required void Function() listener,
   }) {
     final List<StreamSubscription<void>> subscriptions =
         <StreamSubscription<void>>[];
     final Set<InlayHintProvider> watched = <InlayHintProvider>{};
+    List<InlayHintProvider> select() => candidate == null
+        ? registry.providersFor(languageId)
+        : registry.providersForCandidate(candidate);
     void subscribeToChanges() {
-      for (final InlayHintProvider provider
-          in registry.providersFor(languageId)) {
+      for (final InlayHintProvider provider in select()) {
         final Object candidate = provider;
         if (candidate is! InlayHintChangeProvider) continue;
         if (!watched.add(provider)) continue;

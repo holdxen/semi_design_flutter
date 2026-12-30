@@ -3257,18 +3257,32 @@ class _MonacoEditorController implements MonacoEditorController {
     _renameService = value;
   }
 
+  // `codeEditorWidget.ts:2418`: `renameProvider.has(model)` inside `_update()`
+  // — candidate-scored (`languageFeatureRegistry.ts:92-94` -> `_updateScores`,
+  // `:171-203`), never the language-id-only `hasProvidersFor`, which cannot
+  // see a `pattern` / `globPattern` / `scheme` constraint
+  // (`language_features.dart:1341-1342`). The value feeds
+  // `EditorContextKeys.hasRenameProvider` (`editorHasRenameProvider` /
+  // `hasRenameProvider` below) and the `RenameAction` precondition.
   @override
   bool get hasRenameProvider =>
-      _renameService?.registry.hasProvidersFor(_languageId) ?? false;
+      _renameService?.registry
+          .hasProvidersForCandidate(languageFeatureCandidate) ??
+      false;
 
   @override
   bool get hasDocumentFormattingProvider {
     final DocumentFormattingService service =
         _formattingService ?? DocumentFormattingService();
+    // `codeEditorWidget.ts:2421`: `documentFormattingEditProvider.has(model) ||
+    // documentRangeFormattingEditProvider.has(model)` — candidate-scored, so a
+    // glob/scoped registration this document does not match must not enable
+    // the Format Document menu entry.
     return service
         .documentFormattersFor(
           _languageId,
           rangeFormattingService: _rangeFormattingService,
+          candidate: languageFeatureCandidate,
         )
         .isNotEmpty;
   }

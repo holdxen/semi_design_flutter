@@ -68,6 +68,10 @@ void main() {
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
         provider: low,
+        // Explicit low priority: a default (`priority: 0`) registration takes
+        // its selector score (10 for an exact language match) on the
+        // candidate-scored path, which would outrank `high`'s priority 5.
+        priority: 1,
       );
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
@@ -175,6 +179,9 @@ void main() {
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
         provider: fallback,
+        // Explicit low priority (see the `low` registration above): keeps the
+        // throwing priority-5 provider first on the candidate-scored path too.
+        priority: 1,
       );
       final MonacoEditorController controller = _controller();
       expect(

@@ -65,10 +65,15 @@ abstract interface class ReferenceProvider {
 ///
 /// Mirrors upstream `getLocationLinks` (goToSymbol.ts): query all matching
 /// providers in priority order, merge every non-null result, ignore providers
-/// that throw and drop results that arrive after cancellation.
+/// that throw and drop results that arrive after cancellation. Upstream
+/// builds the list with `registry.ordered(model, recursive)`
+/// (`goToSymbol.ts:34-37`; every production call passes `recursive = false`),
+/// so [candidate] scores each selector like `_updateScores`
+/// (`languageFeatureRegistry.ts:171-203`): a glob / relative-pattern /
+/// `scheme` filter and the 50 MB synchronization gate apply.
 Future<List<MonacoLocation>> _collectLocations<P>({
   required LanguageFeatureRegistry<P> registry,
-  required String languageId,
+  required LanguageFeatureCandidate candidate,
   required Future<List<MonacoLocation>?> Function(
     P provider,
     CancellationToken token,
@@ -79,7 +84,7 @@ Future<List<MonacoLocation>> _collectLocations<P>({
   final CancellationToken effectiveToken =
       token ?? (CancellationTokenSource()..token).token;
   final List<MonacoLocation> result = <MonacoLocation>[];
-  for (final P provider in registry.providersFor(languageId)) {
+  for (final P provider in registry.providersForCandidate(candidate)) {
     if (effectiveToken.isCancelled) break;
     try {
       final List<MonacoLocation>? locations = await provide(
@@ -109,7 +114,7 @@ class DefinitionService {
   }) {
     return _collectLocations<DefinitionProvider>(
       registry: registry,
-      languageId: controller.languageId,
+      candidate: controller.languageFeatureCandidate,
       token: token,
       provide: (DefinitionProvider provider, CancellationToken token) =>
           provider.provideDefinition(controller.model, position, token),
@@ -131,7 +136,7 @@ class DeclarationService {
   }) {
     return _collectLocations<DeclarationProvider>(
       registry: registry,
-      languageId: controller.languageId,
+      candidate: controller.languageFeatureCandidate,
       token: token,
       provide: (DeclarationProvider provider, CancellationToken token) =>
           provider.provideDeclaration(controller.model, position, token),
@@ -154,7 +159,7 @@ class ImplementationService {
   }) {
     return _collectLocations<ImplementationProvider>(
       registry: registry,
-      languageId: controller.languageId,
+      candidate: controller.languageFeatureCandidate,
       token: token,
       provide: (ImplementationProvider provider, CancellationToken token) =>
           provider.provideImplementation(controller.model, position, token),
@@ -177,7 +182,7 @@ class TypeDefinitionService {
   }) {
     return _collectLocations<TypeDefinitionProvider>(
       registry: registry,
-      languageId: controller.languageId,
+      candidate: controller.languageFeatureCandidate,
       token: token,
       provide: (TypeDefinitionProvider provider, CancellationToken token) =>
           provider.provideTypeDefinition(controller.model, position, token),
@@ -199,7 +204,7 @@ class ReferenceService {
   }) {
     return _collectLocations<ReferenceProvider>(
       registry: registry,
-      languageId: controller.languageId,
+      candidate: controller.languageFeatureCandidate,
       token: token,
       provide: (ReferenceProvider provider, CancellationToken token) =>
           provider.provideReferences(
@@ -236,9 +241,10 @@ class ReferenceService {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<ReferenceLocation> result = <ReferenceLocation>[];
-    for (final ReferenceProvider provider in registry.providersFor(
-      controller.languageId,
-    )) {
+    // Same candidate-scored selection as `getLocationLinks`
+    // (`goToSymbol.ts:34-37`, `:77-88`).
+    for (final ReferenceProvider provider in registry
+        .providersForCandidate(controller.languageFeatureCandidate)) {
       if (effectiveToken.isCancelled) break;
       try {
         final List<MonacoLocation>? declared = await provider.provideReferences(

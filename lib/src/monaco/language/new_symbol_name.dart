@@ -141,9 +141,14 @@ class NewSymbolNameService {
         token ?? (CancellationTokenSource()..token).token;
     final List<NewSymbolName> result = <NewSymbolName>[];
     final Set<String> seenNames = <String>{};
-    for (final NewSymbolNameProvider provider in registry.providersFor(
-      controller.languageId,
-    )) {
+    // Candidate-scoring selection: upstream feeds the rename widget's
+    // suggestion request from `newSymbolNamesProvider.all(model)`
+    // (`rename.ts:246`, `languageFeatureRegistry.ts:104-120`: entries with
+    // `_score > 0` after `_updateScores(model, false)`), so a glob /
+    // relative-pattern / `scheme` selector and the 50 MB synchronization gate
+    // (`languageSelector.ts:66-68,78-86,108-126`) apply here too.
+    for (final NewSymbolNameProvider provider in registry
+        .providersForCandidate(controller.languageFeatureCandidate)) {
       if (effectiveToken.isCancelled) break;
       if (triggerKind == NewSymbolNameTriggerKind.automatic) {
         if (provider is! AutomaticNewSymbolNameProvider) continue;

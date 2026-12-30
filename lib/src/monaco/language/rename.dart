@@ -133,13 +133,24 @@ class RenameSkeleton {
     required this.languageId,
     required this.model,
     required this.position,
-  }) : providers = registry.providersFor(languageId);
+    LanguageFeatureCandidate? candidate,
+  }) : providers = candidate == null
+           ? registry.providersFor(languageId)
+           : registry.providersForCandidate(candidate);
 
   final String languageId;
   final Document model;
   final Position position;
 
-  /// Ranked providers (`registry.ordered(model)` upstream).
+  /// Ranked providers (`registry.ordered(model)` upstream, `rename.ts:52-54`).
+  ///
+  /// Built from the candidate-aware selection when the caller passes a
+  /// [LanguageFeatureCandidate] (the production path via
+  /// [RenameService.skeletonFor]): the selector is then scored against the
+  /// document URI / synchronization state exactly like upstream's
+  /// `_updateScores(model, ...)` (`languageFeatureRegistry.ts:171-203`).
+  /// Without a candidate the legacy language-id-only [LanguageFeatureRegistry
+  /// .providersFor] keeps the pre-scoring behaviour for direct callers.
   final List<RenameProvider> providers;
 
   /// Upstream `_providerRenameIdx`: the provider that prepared the location.
@@ -325,9 +336,13 @@ class RenameService {
   /// [applyRenameEdits], so this is only needed for multi-resource edits.
   Document? Function(String resource)? modelForResource;
 
-  /// Upstream `hasProvider(registry, model)`.
+  /// Upstream `hasProvider(registry, model)` (`rename.ts:117-120`:
+  /// `registry.ordered(model).length > 0`, i.e. `has(model)` /
+  /// `all(model).length > 0`, `languageFeatureRegistry.ts:92-94`), scored
+  /// against the controller's candidate so a `scheme` / `pattern` /
+  /// synchronization constraint applies.
   bool hasProvider(MonacoEditorController controller) =>
-      registry.hasProvidersFor(controller.languageId);
+      registry.hasProvidersForCandidate(controller.languageFeatureCandidate);
 
   /// The ranked provider list for this controller/position
   /// (`new RenameSkeleton(model, position, registry)` upstream).
@@ -339,6 +354,7 @@ class RenameService {
     languageId: controller.languageId,
     model: controller.model,
     position: position,
+    candidate: controller.languageFeatureCandidate,
   );
 
   /// Upstream `prepareRename(registry, model, position)`.

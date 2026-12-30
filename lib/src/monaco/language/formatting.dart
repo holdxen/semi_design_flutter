@@ -187,14 +187,27 @@ class DocumentFormattingService {
 
   /// Ordered document formatters for [languageId]: all document formatters
   /// followed by range formatters wrapped as synthetic document formatters.
+  ///
+  /// When [candidate] is supplied both registries are walked with the
+  /// candidate-aware API — the port counterpart of upstream
+  /// `documentFormattingEditProvider.ordered(model)` /
+  /// `documentRangeFormattingEditProvider.ordered(model)`
+  /// (`format.ts:44,53`), which scores the model's URI, synchronization state
+  /// and notebook info (`languageFeatureRegistry.ts:171-203`) instead of only
+  /// comparing language ids. Without [candidate] the legacy language-id-only
+  /// [LanguageFeatureRegistry.providersFor] walk is kept for callers that have
+  /// no controller (tests, LSP bindings).
   List<DocumentFormattingProvider> documentFormattersFor(
     String languageId, {
     DocumentRangeFormattingService? rangeFormattingService,
+    LanguageFeatureCandidate? candidate,
   }) {
+    final Iterable<DocumentFormattingProvider> documentProviders =
+        candidate != null
+        ? registry.providersForCandidate(candidate)
+        : registry.providersFor(languageId);
     final List<DocumentFormattingProvider> result =
-        <DocumentFormattingProvider>[
-          ...registry.providersFor(languageId),
-        ];
+        <DocumentFormattingProvider>[...documentProviders];
     final Set<String> seenExtensionIds = <String>{};
     for (final DocumentFormattingProvider provider in result) {
       final Object identity = provider;
@@ -206,8 +219,11 @@ class DocumentFormattingService {
     final DocumentRangeFormattingService? rangeService =
         rangeFormattingService ?? _rangeFormattingService;
     if (rangeService != null) {
-      for (final DocumentRangeFormattingProvider provider
-          in rangeService.registry.providersFor(languageId)) {
+      final Iterable<DocumentRangeFormattingProvider> rangeProviders =
+          candidate != null
+          ? rangeService.registry.providersForCandidate(candidate)
+          : rangeService.registry.providersFor(languageId);
+      for (final DocumentRangeFormattingProvider provider in rangeProviders) {
         final Object identity = provider;
         if (identity is FormattingProviderIdentity &&
             identity.extensionId != null &&
@@ -235,6 +251,7 @@ class DocumentFormattingService {
     final List<DocumentFormattingProvider> providers = documentFormattersFor(
       controller.languageId,
       rangeFormattingService: rangeFormattingService,
+      candidate: controller.languageFeatureCandidate,
     );
     if (providers.isEmpty || effectiveToken.isCancelled) return null;
     final DocumentFormattingProvider? selected =
@@ -272,6 +289,7 @@ class DocumentFormattingService {
     final List<DocumentFormattingProvider> providers = documentFormattersFor(
       controller.languageId,
       rangeFormattingService: rangeFormattingService,
+      candidate: controller.languageFeatureCandidate,
     );
     for (final DocumentFormattingProvider provider in providers) {
       if (effectiveToken.isCancelled) return null;
@@ -319,8 +337,12 @@ class DocumentRangeFormattingService {
         token ?? (CancellationTokenSource()..token).token;
     final List<Range> input = ranges ?? <Range>[if (range != null) range];
     if (input.isEmpty || effectiveToken.isCancelled) return null;
-    final List<DocumentRangeFormattingProvider> providers =
-        registry.providersFor(controller.languageId);
+    // Upstream `formatDocumentRangesWithProvider` asks
+    // `documentRangeFormattingEditProvider.ordered(model)` (`format.ts:393`),
+    // which is candidate-scored; the language-id-only `providersFor` kept
+    // scheme/glob/unsynchronized registrations out of the ordered list.
+    final List<DocumentRangeFormattingProvider> providers = registry
+        .providersForCandidate(controller.languageFeatureCandidate);
     if (providers.isEmpty) return null;
     final DocumentRangeFormattingProvider? selected =
         await FormattingConflicts.select<DocumentRangeFormattingProvider>(

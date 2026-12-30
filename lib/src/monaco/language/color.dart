@@ -611,13 +611,24 @@ class DocumentColorService {
   /// `DefaultDocumentColorProviderFeature`
   /// (`colorProvider.register('*', new DefaultDocumentColorProvider(...))`).
   ///
+  /// The selector is the same `'*'` string registration upstream uses (and
+  /// that `textualHighlightProvider.ts:86` uses for the textual highlight
+  /// provider): `LanguageSelector.language('*')` scores 5 for every candidate
+  /// language (`languageSelector.ts:54-56`), so the default provider is
+  /// selected on the candidate path even when the port has no `documentUri`
+  /// for the document. The previous `LanguageSelector.pattern(RegExp('.*'))`
+  /// hack matched the legacy language-id-only `matches`, but its `pattern`
+  /// filter scores against the candidate's fs path (`languageSelector.ts:
+  /// 108-126`) and returned 0 for a null URI — dropping the default provider
+  /// from `ordered(model)` entirely.
+  ///
   /// The registry only ranks providers by priority, so the wildcard provider
   /// takes the lowest priority and sorts after every language-specific
   /// provider. That preserves the ordering `_findColorData` relies on: the
   /// reversed `ordered(model)` loop reaches the default provider last and only
   /// uses it as a fallback.
   MonacoDisposable registerDefaultDocumentColorProvider() => registry.register(
-    selector: LanguageSelector.pattern(RegExp(r'.*')),
+    selector: const LanguageSelector.language('*'),
     provider: const DefaultDocumentColorProvider(),
     priority: -1,
   );
@@ -648,9 +659,8 @@ class DocumentColorService {
     final List<MonacoColorInformation> result = <MonacoColorInformation>[];
     bool validDocumentColorProviderFound = false;
     DefaultDocumentColorProvider? defaultProvider;
-    final List<DocumentColorProvider> providers = registry.providersFor(
-      controller.languageId,
-    );
+    final List<DocumentColorProvider> providers = registry
+        .providersForCandidate(controller.languageFeatureCandidate);
     for (int i = providers.length - 1; i >= 0; i--) {
       if (effectiveToken.isCancelled) break;
       final DocumentColorProvider provider = providers[i];

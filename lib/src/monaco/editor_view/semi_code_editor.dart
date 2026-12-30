@@ -1871,6 +1871,16 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// visible).
   Map<String, Object?> quickAccessContextKeysForTest();
 
+  /// The applied values of [keys] in the `ContextKeyService` the keybinding
+  /// resolver evaluates (`_keyContext` -> `_buildKeyContext`), for tests of
+  /// provider-presence keys whose computation is otherwise unobservable from
+  /// a widget test: `_buildKeyContext` is private and rebuilt per evaluation.
+  /// Nothing is cached — every call re-reads the live values, so a model, a
+  /// language or a provider-registry change shows up on the next read (the
+  /// port's equivalent of `codeEditorWidget.ts:2346-2355` re-registering
+  /// `update()`).
+  Map<String, Object?> appliedContextKeysForTest(Iterable<String> keys);
+
   /// The completion-provider presence context keys, for tests: the values
   /// `_buildKeyContext` applies for `EditorContextKeys
   /// .hasCompletionItemProvider` (`codeEditorWidget.ts:2407`), read back from
@@ -12815,11 +12825,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   List<({String label, String? shortcut, bool enabled, VoidCallback onTap})>
   _contextMenuItems() {
     final bool readOnly = _controller.readOnly;
-    final String languageId = _controller.languageId;
+    // `codeEditorWidget.ts:2410` / `:2417`: Go to Definition and Find All
+    // References bind `definitionProvider.has(model)` /
+    // `referenceProvider.has(model)`. `has(model)` is candidate-scored
+    // (`languageFeatureRegistry.ts:92-94` -> `_updateScores`, `:171-203`), so
+    // a `pattern` / `globPattern` / `scheme` registration whose selector does
+    // not match this document must not enable the entry. The language-id-only
+    // `hasProvidersFor` only compares the language id
+    // (`language_features.dart:1341-1342`) and would answer `true` here.
     final bool hasDefinitionProvider =
-        widget.definitionService?.registry.hasProvidersFor(languageId) ?? false;
+        widget.definitionService?.registry
+            .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
+        false;
     final bool hasReferenceProvider =
-        widget.referenceService?.registry.hasProvidersFor(languageId) ?? false;
+        widget.referenceService?.registry
+            .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
+        false;
     final bool hasRenameProvider =
         widget.renameService != null && _controller.hasRenameProvider;
     // Upstream binds this from `codeActionProvider.has(model)`
@@ -13772,11 +13793,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _controller.applyContextKeys(context);
     // View-owned feature keys (the controller does not own provider registries
     // or overlay state).
-    final String languageId = _controller.languageId;
+    // Every `has*Provider` key below binds upstream's `provider.has(model)`
+    // from `codeEditorWidget.ts:2407-2419` inside `_update()`, and `has` is
+    // candidate-scored (`languageFeatureRegistry.ts:92-94` -> `_updateScores`,
+    // `:171-203`): a registration whose `pattern` / `globPattern` / `scheme`
+    // constraint excludes this document scores 0 and must leave the key false,
+    // even when its language id matches. The legacy language-id-only
+    // `hasProvidersFor` (`language_features.dart:1341-1342`) ignores those
+    // constraints, so none of these keys may read it.
     final bool hasCodeLensProvider =
-        widget.codeLensService?.registry.hasProvidersFor(languageId) ?? false;
+        widget.codeLensService?.registry
+            .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
+        false;
     final bool hasSignatureHelpProvider =
-        widget.signatureHelpService?.registry.hasProvidersFor(languageId) ??
+        widget.signatureHelpService?.registry
+            .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
         false;
     // `codeEditorWidget.ts:2408`: `codeActionProvider.has(model)` —
     // candidate-scored, so a scheme/glob registration the language-id-only
@@ -13786,25 +13817,31 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
         false;
     final bool hasDocumentSymbolProvider =
-        widget.documentSymbolService?.registry.hasProvidersFor(languageId) ??
+        widget.documentSymbolService?.registry
+            .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
         false;
     final bool hasDefinitionProvider =
-        widget.definitionService?.registry.hasProvidersFor(languageId) ?? false;
+        widget.definitionService?.registry
+            .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
+        false;
     // `EditorContextKeys.hasDeclarationProvider`. The port's
     // `editor.action.peekDeclaration` falls back to the definition provider
     // when no declaration service is configured, so the key mirrors the
     // provider the command would actually query.
     final bool hasDeclarationProvider =
-        (widget.declarationService?.registry.hasProvidersFor(languageId) ??
+        (widget.declarationService?.registry
+                .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
             false) ||
         hasDefinitionProvider;
     final bool hasReferenceProvider =
-        widget.referenceService?.registry.hasProvidersFor(languageId) ?? false;
-    // `codeEditorWidget.ts:2414`: `hoverProvider.has(model)` —
-    // candidate-scored (`languageFeatureRegistry.ts:92-94`), unlike the
-    // language-id-only `hasProvidersFor`. `hasCompletionItemProvider` below
-    // follows the same candidate path (`codeEditorWidget.ts:2407`); the
-    // remaining `has*Provider` keys still use the legacy walk.
+        widget.referenceService?.registry
+            .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
+        false;
+    // `codeEditorWidget.ts:2414`: `hoverProvider.has(model)`, and
+    // `hasCompletionItemProvider` below the same path at `:2407`. Both are
+    // candidate-scored (`languageFeatureRegistry.ts:92-94`) — as is every
+    // `has*Provider` key above, which wave179 converted off the legacy
+    // language-id-only `hasProvidersFor`.
     final bool hasHoverProvider =
         widget.hoverService?.registry
             .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
@@ -19714,13 +19751,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _scheduleSignatureHelp({String? inserted}) {
     final SignatureHelpService? service = widget.signatureHelpService;
     if (service == null || !_options.parameterHints.enabled) return;
-    final String languageId = _controller.languageId;
-    final Set<String> triggerCharacters = service.triggerCharactersFor(
-      languageId,
+    // Upstream `ParameterHintsModel.onModelChanged` builds both sets from
+    // `providers.ordered(model)` (`parameterHintsModel.ts:261`), so the gate
+    // scores its selectors: glob / relative-pattern / `scheme` filters and
+    // the synchronization gate apply (`languageSelector.ts:66-68,78-86,
+    // 108-126`), exactly like `provideSignatureHelp`'s own walk
+    // (`provideSignatureHelp.ts:32`).
+    final Set<String> triggerCharacters = service.triggerCharactersForCandidate(
+      _controller.languageFeatureCandidate,
     );
-    final Set<String> retriggerCharacters = service.retriggerCharactersFor(
-      languageId,
-    );
+    final Set<String> retriggerCharacters = service
+        .retriggerCharactersForCandidate(_controller.languageFeatureCandidate);
     final bool strict =
         triggerCharacters.isNotEmpty || retriggerCharacters.isNotEmpty;
     final bool active = _signatureTriggered;
@@ -21287,8 +21328,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     final Document model = _controller.model;
-    final bool hasProviders = service.registry.hasProvidersFor(
-      _controller.languageId,
+    // `codelensController.ts:149`: `if (!codeLensProvider.has(model)) return;`
+    // — a candidate-scored query (`languageFeatureRegistry.ts:171-189`), so a
+    // registration whose `pattern` / `globPattern` / `scheme` constraint does
+    // not match this document must take the no-provider branch below (cached
+    // lenses kept with the 30s expiry) instead of running the provider pass.
+    // The legacy `hasProvidersFor(languageId)` cannot see that constraint.
+    final bool hasProviders = service.registry.hasProvidersForCandidate(
+      _controller.languageFeatureCandidate,
     );
     final List<MonacoCodeLens>? cached = service.cache.get(model);
     if (!hasProviders) {
@@ -21805,7 +21852,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _scheduleDocumentColors() {
     _colorTimer?.cancel();
     _lensTimer?.cancel();
-    if (widget.documentColorService == null || !_options.colorDecorators) {
+    final DocumentColorService? colorService = widget.documentColorService;
+    // `ColorDetector.updateColors` bails out when the model has no color
+    // provider (`colorDetector.ts:136`: `if (!model || !colorProvider.has(model))
+    // return;`) — it neither subscribes to further content changes nor starts a
+    // compute. `colorProvider.has(model)` is candidate-scored
+    // (`languageFeatureRegistry.ts:92-94` → `_updateScores`, `:171-203`), so a
+    // `{scheme}` / `glob` registration the language-id-only `hasProvidersFor`
+    // cannot see still opens the gate. Port delta: like the
+    // `documentColorService == null` branch above, the port clears stale
+    // decorators instead of leaving them behind (upstream's bare `return`
+    // keeps them; see `color_picker_activation_test.dart` "unregistering
+    // providers removes decorators and closes").
+    final bool hasColorProvider =
+        colorService?.registry.hasProvidersForCandidate(
+          _controller.languageFeatureCandidate,
+        ) ??
+        false;
+    if (!hasColorProvider || !_options.colorDecorators) {
       if (_documentColors.isNotEmpty && mounted) {
         setState(() => _documentColors = const <MonacoColorInformation>[]);
       }
@@ -22250,6 +22314,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final int version = _controller.model.getVersionId();
     final int lineCount = _controller.model.getLineCount();
     _syncInlayChangeSubscription(service);
+    // `inlayHintsController.ts:189`: `if (!model ||
+    // !inlayHintsProvider.has(model)) return;` — upstream clears its session
+    // decorations first and then skips the whole provide/subscribe pass for a
+    // document no registration scores for. The port keeps the change
+    // subscription established above (upstream registers
+    // `inlayHintsProvider.onDidChange(() => this._update())` in the
+    // constructor, `:161`), so a provider registered later still wakes the
+    // scheduler up, but no fragment pass runs and the decorations stay
+    // cleared.
+    if (!service.registry.hasProvidersForCandidate(
+      _controller.languageFeatureCandidate,
+    )) {
+      _clearInlayHints();
+      return;
+    }
     _inlayToken?.cancel();
     final CancellationTokenSource tokenSource = _inlayToken =
         CancellationTokenSource();
@@ -22430,6 +22509,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _inlayChangeLanguage = languageId;
     _inlayChangeSubscription = service.listenForChanges(
       languageId: languageId,
+      candidate: _controller.languageFeatureCandidate,
       listener: _scheduleInlayHints,
     );
   }
@@ -28230,16 +28310,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   @override
-  Map<String, Object?> completionProviderContextKeysForTest() {
+  Map<String, Object?> appliedContextKeysForTest(Iterable<String> keys) {
     final ContextKeyService context = _keyContext();
     return <String, Object?>{
-      for (final String key in <String>[
-        'editorHasCompletionItemProvider',
-        'hasCompletionItemProvider',
-      ])
-        key: context.get(key),
+      for (final String key in keys) key: context.get(key),
     };
   }
+
+  @override
+  Map<String, Object?> completionProviderContextKeysForTest() =>
+      appliedContextKeysForTest(const <String>[
+        'editorHasCompletionItemProvider',
+        'hasCompletionItemProvider',
+      ]);
 
   @override
   List<({String uri, String? languageId})>
@@ -32015,11 +32098,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _syncStickyModelProvider() {
     final String defaultModel = _stickyScrollDefaultModel;
     final DocumentSymbolService? service = widget.documentSymbolService;
+    // `documentSymbolProvider.has(model)` (candidate-scored) behind
+    // `gotoSymbolQuickAccess.ts:81,120,128` and `outlineModel.ts:440`: both
+    // port registries must score a registration for *this* document, so a
+    // `pattern` / `globPattern` / `scheme`-scoped provider that does not match
+    // leaves the sticky model on the synchronous folding / indentation
+    // models, like upstream having no `documentSymbolProvider` for the model.
     final bool hasSymbolProviders =
         service != null &&
-        (service.registry.hasProvidersFor(_controller.languageId) ||
-            service.symbolInformationRegistry.hasProvidersFor(
-              _controller.languageId,
+        (service.registry.hasProvidersForCandidate(
+              _controller.languageFeatureCandidate,
+            ) ||
+            service.symbolInformationRegistry.hasProvidersForCandidate(
+              _controller.languageFeatureCandidate,
             ));
     if (!hasSymbolProviders) {
       _stickyModelProvider?.dispose();

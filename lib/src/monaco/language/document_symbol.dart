@@ -624,10 +624,41 @@ class DocumentSymbolService {
   /// `OutlineGroup.order`); [OutlineProviderEntry.displayName] is resolved
   /// through [documentSymbolProviderLabel] (registration label, else
   /// [labelResolver], else the provider's structural `displayName`).
-  List<OutlineProviderEntry> orderedOutlineProviders(String languageId) {
+  ///
+  /// Legacy language-id-only selection, kept byte-compatible for existing
+  /// callers and tests; production paths use
+  /// [orderedOutlineProvidersForCandidate].
+  List<OutlineProviderEntry> orderedOutlineProviders(String languageId) =>
+      _orderedOutlineProviders(
+        registry.orderedEntriesFor(languageId),
+        symbolInformationRegistry.orderedEntriesFor(languageId),
+      );
+
+  /// Candidate-scored counterpart of [orderedOutlineProviders]: the port
+  /// counterpart of upstream's `registry.ordered(textModel)` read by
+  /// `OutlineModelService.getOrCreate` (`outlineModel.ts:440-441`) and
+  /// `OutlineModel.create`. Each registry scores its registrations against
+  /// [LanguageFeatureCandidate] (`languageFeatureRegistry.ts:171-189`), so a
+  /// `pattern` / `globPattern` / `scheme` / `isSynchronized` constraint that
+  /// does not match this document drops the provider, and the exclusive
+  /// selector takeover applies; the merge order below is unchanged.
+  List<OutlineProviderEntry> orderedOutlineProvidersForCandidate(
+    LanguageFeatureCandidate candidate,
+  ) => _orderedOutlineProviders(
+    registry.orderedEntriesForCandidate(candidate),
+    symbolInformationRegistry.orderedEntriesForCandidate(candidate),
+  );
+
+  /// Merges the two port registries' already-ordered entries into the single
+  /// upstream provider list (shared by the language-id-only and the
+  /// candidate-scored entry points above).
+  List<OutlineProviderEntry> _orderedOutlineProviders(
+    List<LanguageFeatureEntry<DocumentSymbolProvider>> hierarchical,
+    List<LanguageFeatureEntry<SymbolInformationProvider>> legacy,
+  ) {
     final List<_OutlineProviderCandidate> merged = <_OutlineProviderCandidate>[
       for (final LanguageFeatureEntry<DocumentSymbolProvider> entry
-          in registry.orderedEntriesFor(languageId))
+          in hierarchical)
         (
           provider: entry.provider,
           isLegacy: false,
@@ -637,7 +668,7 @@ class DocumentSymbolService {
           displayName: _labelFor(entry.provider, entry.label),
         ),
       for (final LanguageFeatureEntry<SymbolInformationProvider> entry
-          in symbolInformationRegistry.orderedEntriesFor(languageId))
+          in legacy)
         (
           provider: entry.provider,
           isLegacy: true,
@@ -694,9 +725,13 @@ class DocumentSymbolService {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<DocumentSymbol> result = <DocumentSymbol>[];
-    for (final OutlineProviderEntry entry in orderedOutlineProviders(
-      controller.languageId,
-    )) {
+    // Upstream `OutlineModelService.getOrCreate` reads
+    // `documentSymbolProvider.ordered(textModel)` (`outlineModel.ts:440-441`),
+    // i.e. candidate-scored selection for this document.
+    for (final OutlineProviderEntry entry
+        in orderedOutlineProvidersForCandidate(
+          controller.languageFeatureCandidate,
+        )) {
       if (effectiveToken.isCancelled) break;
       try {
         if (entry.isLegacy) {

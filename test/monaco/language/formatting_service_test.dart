@@ -59,9 +59,16 @@ void main() {
       provider: _FailingProvider(),
       priority: 10,
     );
+    // Explicit low priority: on the candidate-scored path a default
+    // (`priority: 0`) registration takes its selector score (10 for an exact
+    // language match, `language_selector_score_test.dart` "legacy explicit
+    // priority stays as the score when matched"), which would tie with the
+    // priority-10 registration above and lose on registration order. The
+    // assertion below still requires the priority-10 provider to be selected.
     service.registry.register(
       selector: const LanguageSelector.language('dart'),
       provider: _Provider(),
+      priority: 1,
     );
     final MonacoEditorController controller =
         MonacoEditorController(text: 'foo', languageId: 'dart');

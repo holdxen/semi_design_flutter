@@ -173,8 +173,15 @@ class CodeLensService {
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    final List<CodeLensProvider> providers = registry.providersFor(
-      controller.languageId,
+    // Upstream `CodeLensModel` asks `languageFeaturesService.codeLensProvider`
+    // for the *model* (`codelensController.ts:164`
+    // `codeLensProvider.all(model)`), which is candidate-scored
+    // (`languageFeatureRegistry.ts:171-189`): a `pattern` / `globPattern` /
+    // `scheme` constraint that does not match this document scores 0 and is
+    // skipped, while the language-id-only `providersFor(languageId)` cannot
+    // see that constraint at all.
+    final List<CodeLensProvider> providers = registry.providersForCandidate(
+      controller.languageFeatureCandidate,
     );
     // `_providersByLens` only describes the latest provide pass; a lens whose
     // object identity is reused by a later provider still resolves against the

@@ -126,9 +126,12 @@ class SignatureHelpService {
         token ?? (CancellationTokenSource()..token).token;
     final SignatureHelpContext effectiveContext =
         context ?? const SignatureHelpContext();
-    for (final SignatureHelpProvider provider in registry.providersFor(
-      controller.languageId,
-    )) {
+    // Candidate-scoring selection: upstream's provide walk is
+    // `registry.ordered(model)` (`provideSignatureHelp.ts:32`), so a glob /
+    // relative-pattern / `scheme` selector and the 50 MB synchronization gate
+    // (`languageSelector.ts:66-68,78-86,108-126`) apply here too.
+    for (final SignatureHelpProvider provider in registry
+        .providersForCandidate(controller.languageFeatureCandidate)) {
       if (effectiveToken.isCancelled) return null;
       try {
         final SignatureHelp? result = provider is SignatureHelpContextProvider
@@ -155,18 +158,35 @@ class SignatureHelpService {
   /// All `signatureHelpTriggerCharacters` of the providers for [languageId].
   /// Upstream adds every trigger character to the retrigger set as well.
   Set<String> triggerCharactersFor(String languageId) =>
-      _charactersFor(languageId, trigger: true);
+      _charactersFor(registry.providersFor(languageId), trigger: true);
 
   /// All trigger and retrigger characters (`triggerChars` ∪ `retriggerChars`
   /// in `ParameterHintsModel.onModelChanged`).
   Set<String> retriggerCharactersFor(String languageId) =>
-      _charactersFor(languageId, trigger: false);
+      _charactersFor(registry.providersFor(languageId), trigger: false);
 
-  Set<String> _charactersFor(String languageId, {required bool trigger}) {
+  /// Candidate-scored counterpart of [triggerCharactersFor]: upstream builds
+  /// the sets from `providers.ordered(model)`
+  /// (`parameterHintsModel.ts:261`, `:250-275`), so the selector's `scheme` /
+  /// `pattern` filters and the synchronization gate apply. The production
+  /// trigger gate (`semi_code_editor.dart` `_scheduleSignatureHelp`) uses
+  /// these; the language-id-only methods above stay for existing callers.
+  Set<String> triggerCharactersForCandidate(
+    LanguageFeatureCandidate candidate,
+  ) => _charactersFor(registry.providersForCandidate(candidate), trigger: true);
+
+  /// Candidate-scored counterpart of [retriggerCharactersFor].
+  Set<String> retriggerCharactersForCandidate(
+    LanguageFeatureCandidate candidate,
+  ) =>
+      _charactersFor(registry.providersForCandidate(candidate), trigger: false);
+
+  Set<String> _charactersFor(
+    Iterable<SignatureHelpProvider> providers, {
+    required bool trigger,
+  }) {
     final Set<String> result = <String>{};
-    for (final SignatureHelpProvider provider in registry.providersFor(
-      languageId,
-    )) {
+    for (final SignatureHelpProvider provider in providers) {
       if (provider is! SignatureHelpTriggerProvider) continue;
       final SignatureHelpTriggerProvider metadata =
           provider as SignatureHelpTriggerProvider;
