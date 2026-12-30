@@ -56,6 +56,15 @@
 // applies the same `CHEAP_TOKENIZATION_LENGTH_LIMIT` test to the caret line
 // before touching the tokenizer.
 //
+// Encoded-only providers (wave184): upstream's single model store IS the
+// encoded one, so both halves of `getTokenTypeIfInsertingCharacter` read it —
+// `getStartState` comes from the encoded state store
+// (`TextModelTokenization.getStartStateFromEncodedStore`, the port mirror of
+// `textModelTokens.ts:35-37`/`:271-274`) and the probe re-tokenizes through
+// `safeTokenize` -> `tokenizeEncoded` (`:426-443`) instead of the classic
+// `tokenizeLine` an encoded-only provider does not implement. The headless
+// registry walk keeps its recorded classic fallback (no model store).
+//
 // Cheap-guard deviation (recorded): upstream's `getAutoClosingPair` returns
 // null when `isCheapToTokenize` is false ("Do not force tokenization") because
 // its background tokenizer normally advances the valid prefix. The port has
@@ -81,14 +90,18 @@ import '../editor_view/text_model_tokens.dart'
         kCheapTokenizationLengthLimit;
 import '../language/auto_closing.dart' as auto_closing;
 import '../language/language_configuration.dart';
+import '../language/tokenization/encoded_line_tokens.dart'
+    show EncodedLineTokens;
 import '../language/tokenization/line_limit.dart'
-    show tokenizeLineWithLineLimit;
+    show isTokenizationLineTooLong, tokenizeLineWithLineLimit;
 import '../language/tokenization/null_tokenize.dart'
-    show nullTokenize, nullTokenizeToken;
+    show nullTokenize, nullTokenizeEncoded, nullTokenizeToken;
 import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
+import '../textmate/encoded_token_attributes.dart'
+    show EncodedTokenAttributes, StandardTokenType;
 
 /// Upstream `STANDARD_TOKEN_TYPE_REGEXP` (`tokenization.ts:249`).
 final RegExp _standardTokenTypePattern = RegExp(
@@ -203,6 +216,10 @@ class AutoClosingTokenTypeGate {
       position,
       neutralCharacter,
       line.startState,
+      // The line came from the ENCODED store, so the model is encoded-only
+      // and the probe must re-tokenize through `tokenizeEncoded` exactly like
+      // upstream's `safeTokenize` (`textModelTokens.ts:426-443`).
+      encodedOnly: line.storeFolded,
     );
     return auto_closing.isAutoCloseAllowedInTokenType(pair, probeType);
   }
@@ -303,9 +320,18 @@ class AutoClosingTokenTypeGate {
       final ModelLineTokens lineTokens =
           fromEncoded ?? model.getLineTokensWithoutTokenizing(lineNumber);
       // `TokenizerWithStateStoreAndTextModel.getTokenTypeIfInsertingCharacter`
-      // reads `getStartState(position.lineNumber)`; line 1 starts from the
-      // support's initial state, later lines from the previous cached line.
-      final TokenizerState? startState = lineNumber == 1
+      // reads `getStartState(position.lineNumber)` from the STATE store
+      // (`textModelTokens.ts:35-37` -> `TrackingTokenizationStateStore.
+      // getStartState` `:271-274`). For an ENCODED-only provider that state
+      // lives in the encoded store (wave184: the typed store is never filled
+      // by `forceTokenization` and read back null beyond line 1), so the
+      // probe gets the encoded start state via
+      // `getStartStateFromEncodedStore`; a classic support keeps the typed
+      // store read (line 1 = the support's initial state, later lines the
+      // previous cached line's end state).
+      final TokenizerState? startState = fromEncoded != null
+          ? model.getStartStateFromEncodedStore(lineNumber)
+          : lineNumber == 1
           ? support.initialState
           : model.getLineTokensWithoutTokenizing(lineNumber - 1).endState;
       return _CaretLineTokenization(
@@ -368,8 +394,9 @@ class AutoClosingTokenTypeGate {
   String _tokenTypeIfInsertingCharacter(
     Position position,
     String character,
-    TokenizerState? startState,
-  ) {
+    TokenizerState? startState, {
+    required bool encodedOnly,
+  }) {
     if (startState == null) return 'other';
     final int lineNumber = position.lineNumber;
     final String lineContent = document.getLineContent(lineNumber);
@@ -380,7 +407,11 @@ class AutoClosingTokenTypeGate {
         lineContent.substring(0, offset) +
         character +
         lineContent.substring(offset);
-    final List<TokenizedToken> tokens = _tokenizeProbeLine(text, startState);
+    final List<TokenizedToken> tokens = _tokenizeProbeLine(
+      text,
+      startState,
+      encodedOnly: encodedOnly,
+    );
     if (tokens.isEmpty) return 'other';
     // Upstream `lineTokens.findTokenIndexAtOffset(position.column - 1)` — the
     // inserted neutral character's offset in the modified text.
@@ -389,13 +420,26 @@ class AutoClosingTokenTypeGate {
 
   /// Tokenizes the modified line from the cached line start state, applying
   /// the same line limit / safe fallback as the line's own tokenization.
+  ///
+  /// With [encodedOnly] (the caret line came from the ENCODED store, i.e. the
+  /// provider is encoded-only) the bound branch routes through upstream's
+  /// `safeTokenize` (`textModelTokens.ts:426-443`), which ALWAYS calls
+  /// `tokenizeEncoded`: the classic `support.tokenizeLine` of an encoded-only
+  /// provider throws `UnsupportedError` and the old `nullTokenize` fallback
+  /// answered whole-line `Other` where upstream answers the decoded encoded
+  /// token (wave184). The headless registry walk is unchanged (it has no
+  /// model store; recorded port fallback).
   List<TokenizedToken> _tokenizeProbeLine(
     String text,
-    TokenizerState startState,
-  ) {
+    TokenizerState startState, {
+    required bool encodedOnly,
+  }) {
     final TextModelTokenization? model = modelTokenization;
     final TokenizationSupport? support = model?.tokenizationSupport;
     if (model != null && support != null) {
+      if (encodedOnly && support is EncodedTokenizationSupport) {
+        return _tokenizeProbeLineEncoded(model, support, text, startState);
+      }
       final LanguageTokenizationRegistry? boundRegistry =
           model.tokenizationRegistry;
       final String modelLanguageId = model.model.languageId;
@@ -420,6 +464,109 @@ class AutoClosingTokenTypeGate {
     return registry
         .safeTokenizeLine(text, languageId: languageId, state: startState)
         .tokens;
+  }
+
+  /// The probe's `safeTokenize` (`textModelTokens.ts:426-443`) for an
+  /// ENCODED-only provider: `tokenizeEncoded` (never the classic
+  /// `tokenizeLine`), the registry seam's line limit / catch fallback when
+  /// the bound registry owns the support, `nullTokenizeEncoded` otherwise,
+  /// and `LineTokens.convertToEndOffset(tokens, text.length)` on the result
+  /// — exactly what upstream runs before `new LineTokens(r.tokens, ...)`
+  /// (`:94-96`).
+  List<TokenizedToken> _tokenizeProbeLineEncoded(
+    TextModelTokenization model,
+    EncodedTokenizationSupport support,
+    String text,
+    TokenizerState startState,
+  ) {
+    final String modelLanguageId = model.model.languageId;
+    final LanguageTokenizationRegistry? boundRegistry =
+        model.tokenizationRegistry;
+    final int encodedLanguageId =
+        model.encodedLanguageIdEncoder?.call(modelLanguageId) ?? 0;
+    final EncodedTokenizationResult result;
+    if (boundRegistry != null &&
+        identical(boundRegistry.encodedSupportFor(modelLanguageId), support)) {
+      // The registry seam is `safeTokenize` itself (line limit, state
+      // defaulting, catch fallback) and already returns end-offset pairs.
+      result = boundRegistry.safeTokenizeEncodedLine(
+        text,
+        languageId: modelLanguageId,
+        encodedLanguageId: encodedLanguageId,
+        state: startState,
+      );
+    } else {
+      EncodedTokenizationResult raw;
+      try {
+        if (boundRegistry != null &&
+            isTokenizationLineTooLong(
+              text,
+              boundRegistry.maxTokenizationLineLengthFor(modelLanguageId),
+            )) {
+          raw = nullTokenizeEncoded(encodedLanguageId, startState);
+        } else {
+          raw = support.tokenizeEncoded(text, startState);
+        }
+      } catch (_) {
+        // Upstream `safeTokenize`'s catch branch: `onUnexpectedError(e)` then
+        // `nullTokenizeEncoded(codec.encodeLanguageId(languageId), state)`.
+        raw = nullTokenizeEncoded(encodedLanguageId, startState);
+      }
+      // `LineTokens.convertToEndOffset(r.tokens, text.length)`.
+      raw = EncodedTokenizationResult(
+        tokens: EncodedLineTokens.endOffsetTokens(raw.tokens, text.length),
+        fontInfo: raw.fontInfo,
+        endState: raw.endState,
+      );
+      result = raw;
+    }
+    return _typedTokensForProbe(result.tokens);
+  }
+
+  /// Decodes the probe's end-offset pairs `[endOffset, metadata, ...]` into
+  /// the typed stream [standardTokenTypeAtOffset] reads — the same decode
+  /// `TextModelTokenization._typedTokensFromEncoded` performs for store
+  /// reads, WITHOUT the store folds: upstream feeds `r.tokens` straight into
+  /// `new LineTokens(...)` (`textModelTokens.ts:94-96`), and the modified
+  /// line is never empty. An empty stream is `[]`, which the caller reads as
+  /// `Other` (upstream `lineTokens.getCount() === 0`); a trailing half pair
+  /// is ignored like upstream's `length >>> 1` pair count.
+  List<TokenizedToken> _typedTokensForProbe(List<int> pairs) {
+    if (pairs.isEmpty) return const <TokenizedToken>[];
+    final List<TokenizedToken> result = <TokenizedToken>[];
+    int start = 0;
+    for (int i = 0; i + 1 < pairs.length; i += 2) {
+      final int end = pairs[i];
+      result.add(
+        TokenizedToken(
+          startIndex: start,
+          endIndex: end,
+          type: _standardTypeNameOfEncodedSlot(
+            EncodedTokenAttributes.getTokenType(pairs[i + 1]),
+          ),
+        ),
+      );
+      start = end;
+    }
+    return result;
+  }
+
+  /// The typed `type` for an encoded `StandardTokenType` slot — the same
+  /// mapping `TextModelTokenization._standardTokenTypeName` applies to store
+  /// reads: `comment` / `string` / `regex` match the gate's
+  /// `\b(comment|string|regex|regexp)\b` pattern, `Other` is the port's
+  /// canonical `text` (`text_model_tokens.dart:1134-1145`).
+  static String _standardTypeNameOfEncodedSlot(int standardTokenType) {
+    switch (standardTokenType) {
+      case StandardTokenType.comment:
+        return 'comment';
+      case StandardTokenType.string:
+        return 'string';
+      case StandardTokenType.regEx:
+        return 'regex';
+      default:
+        return 'text';
+    }
   }
 }
 
@@ -450,5 +597,11 @@ class _CaretLineTokenization {
   /// `_boundLineTokens` applies (`monaco_editor_controller.dart:14594-14605`,
   /// wave182). False for the typed store read (its fold is idempotent with
   /// the store since wave182) and for the headless walk (no store to fold).
+  ///
+  /// It also flags an ENCODED-only provider (the caret line's tokens came
+  /// from the encoded store, wave184): the neutral-character probe then
+  /// re-tokenizes through `tokenizeEncoded` (`safeTokenize`,
+  /// `textModelTokens.ts:426-443`) and reads its start state from the
+  /// encoded state store instead of the classic/typed path.
   final bool storeFolded;
 }

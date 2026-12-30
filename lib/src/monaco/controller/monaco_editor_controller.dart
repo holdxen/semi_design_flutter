@@ -1753,7 +1753,12 @@ abstract interface class MonacoEditorController {
   /// `null` keeps the heuristic and the trailing push exactly as they were, so
   /// every existing call site is byte-for-byte unchanged; a producer that
   /// wants upstream's `After: false` simply passes `closeUndoGroup: false`
-  /// alongside a result whose `shouldPushStackElementAfter` is false.
+  /// alongside a result whose `shouldPushStackElementAfter` is false. Both
+  /// flags are honoured even when the edit turns out to change no text
+  /// (`cursor.ts:361` runs before the command batch and `:389` sits outside
+  /// `if (result)`), which is how a caret-only composition commit carries
+  /// `AutoClosingOvertypeWithInterceptorsOperation`'s `Before: true`
+  /// (`cursorTypeOperations.ts:146-147`).
   bool applyTextInput(
     String newText, {
     required int selectionAnchorOffset,
@@ -4089,7 +4094,18 @@ class _MonacoEditorController implements MonacoEditorController {
           _selectionFromOffsets(selectionAnchorOffset, selectionExtentOffset),
         ]);
       }
-      if (closeUndoGroup) {
+      // `cursor.ts:361` pushes before the command batch and `cursor.ts:389`
+      // after it *independently of whether the commands produced an edit*, so
+      // a supplied result owns both pushes here too (the port's composition
+      // commit that only moved the caret — the skip-over interceptor
+      // `AutoClosingOvertypeWithInterceptorsOperation`,
+      // `cursorTypeOperations.ts:146-147` — is exactly this case).
+      if (editOperationResult?.shouldPushStackElementBefore ?? false) {
+        _document.pushStackElement();
+        _editGroupType = null;
+      }
+      if (closeUndoGroup ||
+          (editOperationResult?.shouldPushStackElementAfter ?? false)) {
         _document.pushStackElement();
         _editGroupType = null;
       }
@@ -4139,6 +4155,14 @@ class _MonacoEditorController implements MonacoEditorController {
       );
       final bool primaryWasCollapsed =
           primaryOffsets.start == primaryOffsets.end;
+      // The flags of the composition-end/typing interceptor this branch runs
+      // (`cursorTypeEditOperations.ts:176-177`, `:146-147`,
+      // `cursorTypeOperations.ts:147-148`): the plans below are built *by*
+      // the interceptor, so unlike the single-cursor path — where the bridge
+      // pre-adjusts the text and has to carry the flags itself — the result is
+      // known here and is handed to `_applyUserEditPlans` in place of the
+      // caller's (`null` keeps the caller's result / the heuristic).
+      EditOperationResult? interceptorPush;
       for (int i = 0; i < selectionsSnapshot.length; i++) {
         final Selection selection = selectionsSnapshot[i];
         final ({int start, int end}) offsets = _selectionOffsets(selection);
@@ -4177,6 +4201,7 @@ class _MonacoEditorController implements MonacoEditorController {
           int? autoCaret;
           int? autoOpenLength;
           bool handled = false;
+          EditOperationResult? planPush;
           if (start == end) {
             // Overtype/skip over an existing closing token. This happens
             // before auto-closing an opening token, like upstream
@@ -4185,6 +4210,16 @@ class _MonacoEditorController implements MonacoEditorController {
               autoText = '';
               autoCaret = end + ch.length;
               handled = true;
+              // Typing: `AutoClosingOvertypeOperation`
+              // (`cursorTypeEditOperations.ts:133-134`, conditional `Before`
+              // the heuristic already approximates) → no result; a commit:
+              // `AutoClosingOvertypeWithInterceptorsOperation`
+              // (`cursorTypeOperations.ts:146-147`, `true`/`false`).
+              if (isCompositionCommit) {
+                planPush = const EditOperationResult(
+                  shouldPushStackElementBefore: true,
+                );
+              }
             }
             if (!handled) {
               final CharacterPair? pair = _findAutoClosingPairOpen(
@@ -4193,6 +4228,14 @@ class _MonacoEditorController implements MonacoEditorController {
                 ch,
               );
               if (pair != null && canAutoClosePair(pair, end)) {
+                // `AutoClosingOpenCharTypeOperation`
+                // (`cursorTypeEditOperations.ts:176-177`): `true`/`false`,
+                // for typing (`chIsAlreadyTyped: false`) and for the commit
+                // (`chIsAlreadyTyped: true`,
+                // `cursorTypeOperations.ts:152-154`) alike.
+                planPush = const EditOperationResult(
+                  shouldPushStackElementBefore: true,
+                );
                 if (oldValue.startsWith(pair.close, end)) {
                   // The close token already follows the caret: only the typed
                   // character itself is inserted (for a multi-character open
@@ -4226,6 +4269,16 @@ class _MonacoEditorController implements MonacoEditorController {
               autoCaret = start + pair.open.length;
               autoCaretExtent = autoCaret + selected.length;
               handled = true;
+              // Typing: `SurroundSelectionOperation` (`:445-446`,
+              // `true`/`true`); a commit: the
+              // `CompositionSurroundSelectionCommand` producer
+              // (`cursorTypeOperations.ts:147-148`, `true`/`false`).
+              planPush = isCompositionCommit
+                  ? const EditOperationResult(shouldPushStackElementBefore: true)
+                  : const EditOperationResult(
+                      shouldPushStackElementBefore: true,
+                      shouldPushStackElementAfter: true,
+                    );
               break;
             }
           }
@@ -4237,6 +4290,7 @@ class _MonacoEditorController implements MonacoEditorController {
             if (autoOpenLength != null) {
               autoClosed.add((index: i, openLength: autoOpenLength));
             }
+            if (planPush != null) interceptorPush = planPush;
           }
         }
         // Overtype: replace text after the caret on this line when nothing was
@@ -4332,7 +4386,13 @@ class _MonacoEditorController implements MonacoEditorController {
       _applyUserEditPlans(
         plans,
         groupType: _activeCommandId ?? 'typing',
-        editOperationResult: editOperationResult,
+        // An interceptor this branch ran owns the pushes for the batch —
+        // upstream returns exactly one `EditOperationResult` per operation
+        // and the interceptor *is* the operation here. It wins over the
+        // caller's result, which is what the bridge passes when it already
+        // pre-adjusted the text (in that case this loop does not fire again
+        // for the same cursor, so the two never disagree in practice).
+        editOperationResult: interceptorPush ?? editOperationResult,
       );
       if (closeUndoGroup) {
         _document.pushStackElement();
@@ -4360,10 +4420,14 @@ class _MonacoEditorController implements MonacoEditorController {
     int editEnd = oldEndOffset;
     String editText = inserted;
     int selectionOffsetDelta = 0;
-    // The undo-stack pushes for this edit. A caller-supplied result already
-    // owns them; the electric interceptor below replaces it with its own
-    // result, exactly like upstream where `InterceptorElectricCharOperation`
-    // *is* the operation that produced the `EditOperationResult`.
+    // The undo-stack pushes for this edit. A caller-supplied result (the
+    // bridge's per-interceptor flags) already owns them; the auto-indent and
+    // electric interceptors below replace it with their own result where
+    // upstream would have produced that result instead — but only when no
+    // earlier interceptor did, because upstream `typeWithInterceptors` returns
+    // the first operation that matches
+    // (`cursorTypeOperations.ts:165-187`: Enter → AutoIndent → auto-closing →
+    // surround → electric).
     EditOperationResult? typingStackPush = editOperationResult;
     // Upstream `typeWithInterceptors(isDoingComposition, ...)` passes the
     // flag into `EnterOperation` (`cursorTypeOperations.ts:167`,
@@ -4397,7 +4461,7 @@ class _MonacoEditorController implements MonacoEditorController {
         typingStackPush = const EditOperationResult(
           shouldPushStackElementBefore: true,
         );
-      } else {
+      } else if (typingStackPush == null) {
         // Upstream `TypeOperations.typeWithInterceptors` chains
         // `InterceptorElectricCharOperation` after `AutoIndentOperation`
         // (and after the auto-closing/surround interceptors) and before
@@ -4406,7 +4470,9 @@ class _MonacoEditorController implements MonacoEditorController {
         // surround interceptors run earlier in the input bridge, so this
         // slot — after the auto-indent attempt, before the plain insert —
         // keeps the same relative order for the two interceptors that live
-        // here.
+        // here; the `typingStackPush == null` guard skips it when the bridge
+        // already returned an earlier interceptor's result (upstream would
+        // never reach `InterceptorElectricCharOperation` then).
         final ({int start, int end, String text, int caretDelta})?
         electricEdit = _typingElectricCharEdit(
           caretOffset: prefix,
@@ -8574,7 +8640,23 @@ class _MonacoEditorController implements MonacoEditorController {
         ),
       );
     }
-    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+    if (plans.isNotEmpty) {
+      _applyUserEditPlans(
+        plans,
+        // `EnterOperation.getEdits` returns
+        // `shouldPushStackElementBefore: true, shouldPushStackElementAfter:
+        // false` (`cursorTypeEditOperations.ts:582-583`): every Enter closes
+        // whatever element is open before it (`cursor.ts:361`) and leaves its
+        // own element open for the next edit (`cursor.ts:389`). The `After`
+        // half already matched the port's
+        // `_shouldPushUndoStopAfter('editor.action.insertNewline') == false`;
+        // the `Before` half replaces the conditional `_prepareEditGroup`, so
+        // consecutive Enters are separate undo steps like upstream.
+        editOperationResult: const EditOperationResult(
+          shouldPushStackElementBefore: true,
+        ),
+      );
+    }
   }
 
   @override

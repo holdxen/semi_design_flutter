@@ -295,4 +295,119 @@ void main() {
       });
     },
   );
+
+  group(
+    'shouldPushStackElementBefore — EnterOperation '
+    '(cursorTypeEditOperations.ts:582-583: Before true, After false)',
+    () {
+      test('consecutive Enter presses are separate undo steps', () {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'ab',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[caret(1, 3)]);
+
+        controller.executeCommand('editor.action.insertNewline');
+        expect(controller.value, 'ab\n');
+        controller.executeCommand('editor.action.insertNewline');
+        expect(controller.value, 'ab\n\n');
+
+        controller.undo();
+        expect(
+          controller.value,
+          'ab\n',
+          reason:
+              '`EnterOperation` returns `shouldPushStackElementBefore: true` '
+              '(`cursorTypeEditOperations.ts:582-583` → `cursor.ts:361`), so '
+              'the second Enter closes the element the first one opened',
+        );
+        controller.undo();
+        expect(controller.value, 'ab');
+      });
+
+      test(
+        'typing after an Enter merges with it (Enter is '
+        'EditOperationType.TypingOther, cursorTypeEditOperations.ts:579)',
+        () {
+          final MonacoEditorController controller = MonacoEditorController(
+            text: 'ab',
+          );
+          addTearDown(controller.dispose);
+          controller.setSelections(<Selection>[caret(1, 3)]);
+
+          controller.executeCommand('editor.action.insertNewline');
+          expect(controller.value, 'ab\n');
+
+          controller.applyTextInput(
+            'ab\nx',
+            selectionAnchorOffset: 4,
+            selectionExtentOffset: 4,
+          );
+          expect(controller.value, 'ab\nx');
+
+          controller.undo();
+          expect(
+            controller.value,
+            'ab',
+            reason:
+                'upstream leaves the Enter element open (`After: false`) and '
+                '`shouldPushStackElementBetween(TypingOther, TypingOther)` is '
+                'false for the keystroke that follows (`:1022-1034`), so both '
+                'undo together',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'multi-cursor auto-closing — AutoClosingOpenCharTypeOperation '
+    '(cursorTypeEditOperations.ts:176-177: Before true, After false)',
+    () {
+      test(
+        'typing an opening pair at several cursors opens its own undo element',
+        () {
+          final MonacoEditorController controller = MonacoEditorController(
+            text: 'ab\ncd',
+            languageId: 'dart',
+            options: MonacoEditorOptions(detectIndentation: false),
+          );
+          addTearDown(controller.dispose);
+          controller.setSelections(<Selection>[caret(1, 3), caret(2, 3)]);
+
+          // Ordinary typing at both cursors opens one undo element.
+          // The platform mirrors the *primary* cursor only, so its value
+          // carries the keystroke at the first caret and the controller
+          // distributes it to every cursor.
+          controller.applyTextInput(
+            'abX\ncd',
+            selectionAnchorOffset: 3,
+            selectionExtentOffset: 3,
+          );
+          expect(controller.value, 'abX\ncdX');
+
+          // `(` auto-closes at both cursors; unlike the single-cursor path the
+          // plans here are built *by* the interceptor inside `applyTextInput`,
+          // so the flags do not have to travel from the bridge.
+          controller.applyTextInput(
+            'abX(\ncdX',
+            selectionAnchorOffset: 4,
+            selectionExtentOffset: 4,
+          );
+          expect(controller.value, 'abX()\ncdX()');
+
+          controller.undo();
+          expect(
+            controller.value,
+            'abX\ncdX',
+            reason:
+                '`shouldPushStackElementBefore: true` (`cursor.ts:361`) must '
+                'close the typing element before the auto-closed pairs',
+          );
+          controller.undo();
+          expect(controller.value, 'ab\ncd');
+        },
+      );
+    },
+  );
 }

@@ -357,6 +357,17 @@ class MinimapLayoutInfo {
 ///
 /// The upstream `pixelRatio` is the port's logical `1`; [scrollBeyondLastLine]
 /// keeps its upstream default `true` (`editorOptions.ts:6810`).
+///
+/// Sampling (`minimapIsSampling`, and with it `samplingRatio` /
+/// `samplingLineCount`) is computed ONLY inside the `fill`/`fit` branch
+/// below, exactly like upstream: `editorOptions.ts:2903` initialises
+/// `minimapIsSampling = false`, `:2907` gates the branch on `minimapSize ===
+/// 'fill' || minimapSize === 'fit'`, and `:2915-2924` is its only write.
+/// `proportional` therefore never samples — `MinimapSamplingState.compute`
+/// (`minimap.ts:721-723`) returns `[null, []]` without `options.isSampling`
+/// (`minimap.ts:142`), and a proportional long document renders as a
+/// sliding window of consecutive view lines (`MinimapLayout.create`,
+/// `minimap.ts:449-495`), not through a sampled-lines list.
 MinimapLayoutInfo computeMinimapLayout({
   MinimapSize size = MinimapSize.proportional,
   MinimapSide side = MinimapSide.right,
@@ -839,8 +850,16 @@ class MinimapVerticalMapping {
   /// `baseCharHeight` (2 for text, 3 for blocks); [scrollBeyondLastLine] and
   /// [paddingTop]/[paddingBottom] feed the `fill`/`fit` line-count math.
   /// [outerHeight] is the minimap box height (`viewportHeight` when absent);
+  /// [verticalScrollbarSize] is `scrollbar.verticalScrollbarSize` (default
+  /// 14, `editorOptions.ts:4317`) for the internal [computeMinimapLayout]
+  /// fallback: upstream reads it as `verticalScrollbarWidth` (`:3042`) in
+  /// `minimapLeft = outerWidth - minimapWidth - verticalScrollbarWidth`
+  /// (`:2999`), so this standalone path must use the option rather than the
+  /// parameter's literal default;
   /// [layoutInfo] lets the caller reuse a layout it already resolved (the
-  /// widget does so to keep slider and painter geometry in lockstep).
+  /// widget does so to keep slider and painter geometry in lockstep; both
+  /// production callers pass it, so the fallback runs only for standalone
+  /// callers of [resolve]).
   factory MinimapVerticalMapping.resolve({
     required double lineHeight,
     required double scrollTop,
@@ -860,6 +879,7 @@ class MinimapVerticalMapping {
     MinimapSide side = MinimapSide.right,
     double minimapWidth = 0,
     double outerWidth = 0,
+    double verticalScrollbarSize = 14,
     MinimapLayoutInfo? layoutInfo,
   }) {
     final double resolvedFontScale = fontScale.clamp(1.0, 3.0).toDouble();
@@ -919,6 +939,7 @@ class MinimapVerticalMapping {
           scrollBeyondLastLine: scrollBeyondLastLine,
           paddingTop: paddingTop,
           paddingBottom: paddingBottom,
+          verticalScrollbarWidth: verticalScrollbarSize,
         );
     // `fill`/`fit` always draw the whole document statically (also when a
     // `fit` stays fit and `minimapHeightIsEditorHeight` is false); only
@@ -988,6 +1009,13 @@ class MinimapVerticalMapping {
   bool get isContained => layoutInfo.size != MinimapSize.proportional;
 
   /// Whether `fill`/`fit` samples view lines at 1px rows.
+  ///
+  /// Upstream gates this on `minimapIsSampling`, written only inside the
+  /// `fill`/`fit` branch of `_computeMinimapLayout`
+  /// (`editorOptions.ts:2903,2907,2915-2924`), so `proportional` is never
+  /// sampling: `MinimapSamplingState.compute` returns null without
+  /// `options.isSampling` (`minimap.ts:142,721-723`) and no sampled-lines
+  /// list exists for a proportional editor.
   bool get isSampling => layoutInfo.minimapIsSampling;
 
   /// Empty rows reserved above line 1 in contained modes
@@ -2176,6 +2204,10 @@ class _EditorMinimapState extends State<EditorMinimap> {
                       side: side,
                       minimapWidth: width,
                       outerWidth: editorOuterWidth,
+                      // Same option the `layoutInfo` above was computed
+                      // with (`editorOptions.ts:3042`), so the fallback
+                      // path can never disagree with it.
+                      verticalScrollbarSize: verticalScrollbarSize,
                       layoutInfo: layoutInfo,
                     );
                 final Size mapSize = Size(stripWidth, height);
@@ -2575,6 +2607,9 @@ class MinimapPainter extends CustomPainter {
       outerHeight: outerHeight > 0 ? outerHeight : size.height,
       side: side,
       minimapWidth: width,
+      // Same option `layoutInfoFor` computed `layoutInfo` with
+      // (`editorOptions.ts:3042`), so the fallback path agrees.
+      verticalScrollbarSize: verticalScrollbarSize,
       layoutInfo: layoutInfo,
     );
     final int lineCount = mapping.lineCount;

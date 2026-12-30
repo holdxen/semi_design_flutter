@@ -399,6 +399,227 @@ const LanguageConfiguration _encGateConfiguration = LanguageConfiguration(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// wave184: upstream's auto-closing tokenization fixture — an ENCODED-ONLY
+// provider for the neutral-character probe + line start state (wave183 §6
+// residual 1). Upstream
+// `TokenizerWithStateStoreAndTextModel.getTokenTypeIfInsertingCharacter`
+// (`textModelTokens.ts:77-103`) reads `getStartState(position.lineNumber)`
+// from the STATE store (`:35-37` -> `TrackingTokenizationStateStore.getStartState`
+// `:271-274`: line 1 -> the initial state, later lines -> the previous
+// line's stored end state) and re-tokenizes the modified line through
+// `safeTokenize` (`:426-443`), which ALWAYS calls `tokenizeEncoded`. The
+// port's bound probe read the start state from the TYPED store (null for an
+// encoded-only provider beyond line 1) and re-tokenized classically
+// (`support.tokenizeLine` -> `UnsupportedError` -> `nullTokenize` ->
+// whole-line `Other`), so the probe saw `Other` where upstream sees the
+// decoded encoded token — the RED-before divergence pinned below.
+// ---------------------------------------------------------------------------
+
+/// Upstream's state classes of `setupAutoClosingLanguageTokenization`
+/// (`cursor.test.ts:1272-1305`): `BaseState` / `StringState` /
+/// `BlockCommentState` — immutable (`clone() => this`), like upstream.
+sealed class _AcState extends TokenizerState {
+  const _AcState();
+}
+
+class _AcBaseState extends _AcState {
+  const _AcBaseState({this.parent});
+
+  final _AcState? parent;
+
+  @override
+  TokenizerState clone() => this;
+
+  @override
+  bool equals(TokenizerState other) {
+    if (other is! _AcBaseState) return false;
+    if (parent == null && other.parent == null) return true;
+    if (parent == null || other.parent == null) return false;
+    return parent!.equals(other.parent!);
+  }
+}
+
+class _AcStringState extends _AcState {
+  const _AcStringState({required this.char, required this.parentState});
+
+  final String char;
+  final _AcState parentState;
+
+  @override
+  TokenizerState clone() => this;
+
+  @override
+  bool equals(TokenizerState other) =>
+      other is _AcStringState &&
+      char == other.char &&
+      parentState.equals(other.parentState);
+}
+
+class _AcBlockCommentState extends _AcState {
+  const _AcBlockCommentState({required this.parentState});
+
+  final _AcState parentState;
+
+  @override
+  TokenizerState clone() => this;
+
+  // Upstream tests `other instanceof StringState` here — a typo in
+  // `cursor.test.ts:1303` — ported verbatim (the path never compares states).
+  @override
+  bool equals(TokenizerState other) =>
+      other is _AcStringState && parentState.equals(other.parentState);
+}
+
+final RegExp _acPlainRun = RegExp(r'''^[^'"`{}/]+''');
+final RegExp _acQuote = RegExp(r'''^['"`]''');
+final RegExp _acStringRun = RegExp(r'''^[^\\'"`$]+''');
+final RegExp _acBlockRun = RegExp(r'^[^*]+');
+
+/// 1:1: `setupAutoClosingLanguageTokenization`'s `tokenizeEncoded`
+/// (`cursor.test.ts:1308-1393`) — an ENCODED-ONLY provider: upstream
+/// registers `tokenize: undefined!`, so only the encoded projection exists
+/// (the port's `MonacoEncodedTokensProvider` base `tokenize` throws the same
+/// `UnsupportedError('Not supported!')`). `advance()` is ported
+/// branch-for-branch; tokens are emitted as start-offset pairs like the
+/// upstream `Uint32Array` build (`:1329-1341`).
+class _UpstreamAutoClosingProvider extends MonacoEncodedTokensProvider {
+  @override
+  TokenizerState getInitialState() => const _AcBaseState();
+
+  @override
+  MonacoEncodedLineTokens tokenizeEncoded(String line, TokenizerState state) {
+    if (state is! _AcState) {
+      // Upstream `advance()`'s `throw new Error('unknown state')`.
+      throw StateError('unknown state');
+    }
+    String rest = line;
+    _AcState current = state;
+    final List<({int length, int type})> tokens = <({int length, int type})>[];
+
+    void generateToken(int length, int type, [_AcState? newState]) {
+      if (tokens.isNotEmpty && tokens.last.type == type) {
+        // Upstream grows the last token when the type repeats
+        // (`cursor.test.ts:1315-1317`).
+        tokens[tokens.length - 1] = (
+          length: tokens.last.length + length,
+          type: type,
+        );
+      } else {
+        tokens.add((length: length, type: type));
+      }
+      rest = rest.substring(length);
+      if (newState != null) current = newState;
+    }
+
+    while (rest.isNotEmpty) {
+      final _AcState branch = current;
+      if (branch is _AcBaseState) {
+        final Match? m1 = _acPlainRun.firstMatch(rest);
+        if (m1 != null) {
+          generateToken(m1.group(0)!.length, StandardTokenType.other);
+          continue;
+        }
+        if (_acQuote.hasMatch(rest)) {
+          generateToken(
+            1,
+            StandardTokenType.string,
+            _AcStringState(char: rest.substring(0, 1), parentState: branch),
+          );
+          continue;
+        }
+        if (rest.startsWith('{')) {
+          generateToken(1, StandardTokenType.other, _AcBaseState(parent: branch));
+          continue;
+        }
+        if (rest.startsWith('}')) {
+          generateToken(
+            1,
+            StandardTokenType.other,
+            branch.parent ?? const _AcBaseState(),
+          );
+          continue;
+        }
+        if (rest.startsWith('//')) {
+          generateToken(rest.length, StandardTokenType.comment);
+          continue;
+        }
+        if (rest.startsWith('/*')) {
+          generateToken(
+            2,
+            StandardTokenType.comment,
+            _AcBlockCommentState(parentState: branch),
+          );
+          continue;
+        }
+        generateToken(1, StandardTokenType.other, branch);
+        continue;
+      }
+      if (branch is _AcStringState) {
+        final Match? m1 = _acStringRun.firstMatch(rest);
+        if (m1 != null) {
+          generateToken(m1.group(0)!.length, StandardTokenType.string);
+          continue;
+        }
+        if (rest.startsWith('\\')) {
+          generateToken(2, StandardTokenType.string);
+          continue;
+        }
+        if (rest.substring(0, 1) == branch.char) {
+          generateToken(1, StandardTokenType.string, branch.parentState);
+          continue;
+        }
+        if (rest.startsWith(r'${')) {
+          generateToken(
+            2,
+            StandardTokenType.other,
+            _AcBaseState(parent: branch),
+          );
+          continue;
+        }
+        generateToken(1, StandardTokenType.other, branch);
+        continue;
+      }
+      if (branch is _AcBlockCommentState) {
+        final Match? m1 = _acBlockRun.firstMatch(rest);
+        if (m1 != null) {
+          generateToken(m1.group(0)!.length, StandardTokenType.string);
+          continue;
+        }
+        if (rest.startsWith('*/')) {
+          generateToken(2, StandardTokenType.comment, branch.parentState);
+          continue;
+        }
+        generateToken(1, StandardTokenType.other, branch);
+        continue;
+      }
+      throw StateError('unknown state');
+    }
+
+    final List<int> pairs = <int>[];
+    int startIndex = 0;
+    for (final ({int length, int type}) token in tokens) {
+      pairs.add(startIndex);
+      // The controller tests install no language codec, so the store's own
+      // encoded language id is 0 (`LanguageId.Null`) — the token's language
+      // slot matches it (top-level language), like wave183's provider.
+      pairs.add(EncodedTokenAttributes.set(0, tokenType: token.type));
+      startIndex += token.length;
+    }
+    return MonacoEncodedLineTokens(tokens: pairs, endState: current);
+  }
+}
+
+/// Language configuration for the wave184 probe tests: upstream's #132912
+/// backtick (`notIn` string/comment) plus a comment-notIn paren for the
+/// start-state direction.
+const LanguageConfiguration _encProbeConfiguration = LanguageConfiguration(
+  autoClosingPairs: <CharacterPair>[
+    CharacterPair('`', '`', notIn: <String>['string', 'comment']),
+    CharacterPair('(', ')', notIn: <String>['comment']),
+  ],
+);
+
 void main() {
   group('standard token type mirrors upstream toStandardTokenType', () {
     TokenizedToken token(String type, {String scope = ''}) => TokenizedToken(
@@ -1267,9 +1488,9 @@ void main() {
         '(bound model path)', () {
       // The other direction: line 1 carries encoded `Other` metadata, the
       // decoded stream reads `Other` too, so the token gate passes and the
-      // neutral-character probe (`0`, re-tokenized through the throwing
-      // classic `tokenize` -> `nullTokenize`) is `Other` as well — the
-      // encoded read must not over-reject.
+      // neutral-character probe (`0`, re-tokenized through the encoded
+      // `tokenizeEncoded` since wave184) is `Other` as well — the encoded
+      // read must not over-reject.
       final MonacoEditorController c = encodedController();
       _attachBoundModel(c, encodedRegistry());
       expect(c.canAutoClosePair(_noCommentParen, _endOfLine(c, 1)), isTrue);
@@ -1292,6 +1513,92 @@ void main() {
       );
       c.tokenizationRegistry = encodedRegistry();
       expect(c.canAutoClosePair(_noCommentParen, _endOfLine(c, 3)), isTrue);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // wave184: the neutral-character probe + line START STATE of upstream
+  // `getTokenTypeIfInsertingCharacter` (`textModelTokens.ts:77-103`) for an
+  // ENCODED-ONLY provider (wave183 §6 residual 1). Upstream reads
+  // `getStartState` from the state store (`:35-37` -> `:271-274`) and always
+  // re-tokenizes through `safeTokenize` -> `tokenizeEncoded` (`:426-443`);
+  // the port's bound probe read the typed store's end state (null beyond
+  // line 1 for an encoded-only provider) and called the classic
+  // `tokenizeLine` (throws `UnsupportedError` -> `nullTokenize` ->
+  // whole-line `Other`), so it answered `Other` where upstream answers the
+  // decoded encoded token. The fixture below is upstream's own
+  // `setupAutoClosingLanguageTokenization` (`cursor.test.ts:1271-1393`).
+  // -------------------------------------------------------------------------
+  group('encoded-only neutral probe + start state (wave184)', () {
+    LanguageTokenizationRegistry probeRegistry() =>
+        LanguageTokenizationRegistry()
+          ..register(
+            'encProbe',
+            EncodedTokensProviderTokenizationSupport(
+              languageId: 'encProbe',
+              provider: _UpstreamAutoClosingProvider(),
+              tokenPostfix: 'ap',
+            ),
+          );
+
+    MonacoEditorController probeController(String text) {
+      final LanguageConfigurationRegistry configs =
+          LanguageConfigurationRegistry()
+            ..register('encProbe', _encProbeConfiguration);
+      final MonacoEditorController c = _controller(
+        text: text,
+        languageId: 'encProbe',
+        registry: configs,
+      );
+      _attachBoundModel(c, probeRegistry());
+      return c;
+    }
+
+    test('issue #132912: a backtick does not auto-close at the end of an '
+        'encoded template line (probe re-tokenizes encoded)', () {
+      // Upstream `cursor.test.ts:4360-4375`: typing `` ` `` at (1, 28) of
+      // `const t2 = \`something ${t1}` must NOT auto-close. The character
+      // before the caret reads `Other` (inside `${…}`), but the probe inserts
+      // the neutral `0` at the line end: re-tokenized from the line's start
+      // state the `}` pops back into the template string, so the token at the
+      // inserted character is `string` and `pair.isOK` rejects. The port's
+      // classic probe fell into `nullTokenize`'s whole-line `Other` and let
+      // the pair close — the RED-before divergence.
+      final MonacoEditorController c = probeController(
+        r'const t2 = `something ${t1}',
+      );
+      expect(c.canAutoClosePair(_backtick, _endOfLine(c, 1)), isFalse);
+    });
+
+    test('the probe tokenizes line 2 from the encoded STATE store (start '
+        'state = line 1 end state)', () {
+      // Line 1 ends inside the template string (`}` pops `${…}` back to
+      // `StringState`), so upstream `getStartState(2)`
+      // (`textModelTokens.ts:35-37` -> `:271-274`) hands the probe line 1's
+      // stored END state — the port read the typed store instead (null for an
+      // encoded-only provider: `forceTokenization` only fills the encoded
+      // store) and answered `Other` without tokenizing. On line 2 (`${a}`)
+      // the token at `column - 2` is `Other` (inside `${…}`), while the
+      // neutral `0` inserted after the `}` re-enters the string: upstream
+      // reads `string` and rejects the backtick; a null start state reads
+      // `Other` and lets it close.
+      final MonacoEditorController c = probeController(
+        r'const t2 = `x${y}' '\n' r'${a}',
+      );
+      expect(c.canAutoClosePair(_backtick, _endOfLine(c, 2)), isFalse);
+    });
+
+    test('the encoded probe must not over-reject: a plain line 2 still '
+        'auto-closes (control)', () {
+      // Same document shape, but line 2 is plain text: tokenized from line
+      // 1's `StringState` the whole line (and the probe's `0`) is `string`,
+      // which the comment-notIn paren ALLOWS — so the encoded probe and the
+      // old `Other` answer agree (green before AND after the fix). Pins that
+      // the fix changes WHERE the probe reads, not the gate's verdicts.
+      final MonacoEditorController c = probeController(
+        r'const t2 = `x${y}' '\n' 'abc',
+      );
+      expect(c.canAutoClosePair(_noCommentParen, _endOfLine(c, 2)), isTrue);
     });
   });
 }

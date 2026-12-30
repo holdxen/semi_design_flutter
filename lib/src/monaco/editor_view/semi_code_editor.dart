@@ -3571,8 +3571,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Upstream highlights only the sticky line content
   /// (`editorStickyScrollHover.background` on `.sticky-line-content:hover`);
   /// this view paints the line-content box (`_buildStickyLine`'s
-/// `monaco-sticky-line-bg-<line>` `Container` inside the row's `Expanded`),
-/// so the hit target and the highlight agree.
+  /// `monaco-sticky-line-bg-<line>` `Container` inside the row's `Expanded`),
+  /// so the highlight and the hover trigger (wave184, content-gated) agree.
   /// The index (not the model line) is what upstream's
   /// `StickyScrollController._showEndForLine` stores, so the Shift end-line
   /// preview keeps pointing at the same stack slot when the row it labels is
@@ -32669,12 +32669,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// Pointer entered or moved over sticky row [index].
   ///
-  /// The hover index drives the port's hover background and folding-icon
-  /// visibility. With Shift held it also starts/moves the end-line preview, as
-  /// in upstream `_onMouseMoveOrKeyDown` (called from the window `MOUSE_MOVE`
-  /// listener: `mouseEvent.shiftKey` plus `_mouseTarget` inside the sticky
-  /// widget). Re-entering a row after a scroll that cleared the preview arms
-  /// it again on the next pointer move.
+  /// The hover state drives the port's hover background. With Shift held it
+  /// also starts/moves the end-line preview, as in upstream
+  /// `_onMouseMoveOrKeyDown` (called from the window `MOUSE_MOVE` listener:
+  /// `mouseEvent.shiftKey` plus `_mouseTarget` inside the sticky widget).
+  /// Re-entering a row after a scroll that cleared the preview arms it again
+  /// on the next pointer move.
   ///
   /// [pointerMoved] keeps the two upstream states apart: a real pointer
   /// movement (`PointerHoverEvent` -> the window `MOUSE_MOVE` listener) also
@@ -32682,10 +32682,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// (`stickyScrollController.ts:326`), while a frame-driven enter — the
   /// widget appearing under a stationary pointer — only paints, because
   /// upstream installs no `mouseenter` listener and so never learns about it.
-  void _onStickyRowHover(int index, {required bool pointerMoved}) {
+  ///
+  /// [overContent] splits the paint from the retention (wave184): upstream's
+  /// paint is CSS `:hover`, which matches only `.sticky-line-content`
+  /// (`stickyScroll.css:70-73`), so [_stickyHoveredIndex] — the background —
+  /// is set only while the pointer x is at/after the content start
+  /// ([_stickyContentStart]); the retained [_stickyMouseTargetIndex] is
+  /// `_mouseTarget`, which upstream stores for *any* target inside the widget
+  /// root — the line-number strip included (`stickyScrollController.ts:323-328`
+  /// plus `STICKY_INDEX_ATTR` on both row spans, `stickyScrollWidget.ts:481,
+  /// 499`) — so [pointerMoved] still retains the row from the gutter and the
+  /// Shift preview ([_onHardwareKeyForStickyScroll]) resolves it from there.
+  void _onStickyRowHover(
+    int index, {
+    required bool pointerMoved,
+    required bool overContent,
+  }) {
     if (pointerMoved) {
+      // Widget-wide retention (see [_stickyMouseTargetIndex]): the line-number
+      // strip lives inside the widget root upstream, so a gutter target still
+      // resolves its row — only the paint below is content-gated.
       _stickyMouseTargetIndex = index;
     }
+    final int? hovered = overContent ? index : null;
     final bool preview = _isStickyShiftHeld && _options.stickyScroll;
     int? startLine;
     if (preview) {
@@ -32693,16 +32712,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       rows = _stickyLines();
       if (index < 0 || index >= rows.length) return;
       startLine = rows[index].line;
-      if (_stickyHoveredIndex == index &&
+      if (_stickyHoveredIndex == hovered &&
           _stickyShowEndForLine == index &&
           _stickyPreviewStartLine == startLine) {
         return;
       }
-    } else if (_stickyHoveredIndex == index) {
+    } else if (_stickyHoveredIndex == hovered) {
       return;
     }
     setState(() {
-      _stickyHoveredIndex = index;
+      _stickyHoveredIndex = hovered;
       if (preview) {
         _stickyShowEndForLine = index;
         _stickyPreviewStartLine = startLine;
@@ -33215,6 +33234,38 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
   }
 
+  /// Upstream `layoutInfo.contentLeft` (`editorOptions.ts:3066-3069`): the x
+  /// where the sticky line-content box starts — glyph margin + line numbers +
+  /// line decorations — and the width of the `.sticky-widget-line-numbers`
+  /// strip (`stickyScrollWidget.ts:503-504`, `_updateWidgetWidth` `:190-191`).
+  /// With `lineNumbers: 'off'` `_gutterWidth()` is already the
+  /// `lineDecorationsWidth` column (`editorOptions.ts:3035,3055-3059`), so
+  /// the fallback arm keeps the glyph margin + decoration column.
+  double _stickyContentStart({
+    required double glyphWidth,
+    required double gutterWidth,
+  }) =>
+      glyphWidth +
+      (_options.lineNumbersEnabled
+          ? gutterWidth
+          : _lineDecorationsWidth(_options));
+
+  /// Whether a pointer at row-local [x] sits over the line-content box.
+  ///
+  /// Upstream's hover paint (`.sticky-line-content:hover`,
+  /// `stickyScroll.css:70-73`) matches only while the pointer is inside the
+  /// content span, which starts at `layoutInfo.contentLeft` — the same
+  /// boundary [_stickyColumnAtLine] uses for the click column. Left of it the
+  /// pointer is on the `.sticky-line-number` strip
+  /// (`stickyScroll.css:16-19`), which carries no `:hover` rule.
+  bool _stickyPointerOverContent(
+    double x, {
+    required double glyphWidth,
+    required double gutterWidth,
+  }) =>
+      x >=
+      _stickyContentStart(glyphWidth: glyphWidth, gutterWidth: gutterWidth);
+
   Widget _buildStickyScroll({
     required double gutterWidth,
     required double glyphWidth,
@@ -33333,6 +33384,41 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 policy: OrderedTraversalPolicy(),
                 child: Stack(
                   children: <Widget>[
+                    // Upstream `.sticky-widget-line-numbers`
+                    // (`stickyScroll.css:16-19`): the line-number strip floats
+                    // left with its own `editorStickyScrollGutter-background`,
+                    // `layoutInfo.contentLeft` wide (`_updateWidgetWidth`,
+                    // `stickyScrollWidget.ts:190-191`) and the widget's full
+                    // height (`:275`); it is appended before the scrollable
+                    // lines node (`:92-93`), so it paints under the rows. The
+                    // built-in palettes resolve the key to the editor
+                    // background (registered default `editorBackground`,
+                    // `editorColors.ts:32-34`), which is why the strip was
+                    // invisible before wave184 — it separates from the widget
+                    // background only in themes that override the key.
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: _stickyContentStart(
+                        glyphWidth: glyphWidth,
+                        gutterWidth: gutterWidth,
+                      ),
+                      child: ColoredBox(
+                        key: const ValueKey<String>('monaco-sticky-gutter-bg'),
+                        color: _theme.color(
+                          'editorStickyScrollGutter.background',
+                          // The CSS `var()` carries no fallback
+                          // (`stickyScroll.css:18`), but the theme service
+                          // always defines registered colours through their
+                          // default (`editorBackground` here), so an absent
+                          // palette key resolves to the editor background —
+                          // the same fallback the widget root uses for
+                          // `editorStickyScroll.background`.
+                          fallback: _theme.colors.background,
+                        ),
+                      ),
+                    ),
                     for (int i = lines.length - 1; i >= 0; i--)
                       if (displayLines[i] >= 1 &&
                           displayLines[i] <= viewLineCount)
@@ -33520,14 +33606,31 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           onKeyEvent: (FocusNode node, KeyEvent event) =>
               _handleStickyRowKeyEvent(index, event),
           child: MouseRegion(
-            // `onEnter`/`onHover` paint (CSS `:hover`); only a hover — a real
-            // pointer movement — re-resolves the retained upstream
-            // `_mouseTarget` (`stickyScrollController.ts:326`) and starts the
+            // `onEnter`/`onHover` paint (CSS `:hover`) but only over the line
+            // content (`overContent`); a hover — a real pointer movement —
+            // always re-resolves the retained upstream `_mouseTarget`
+            // (`stickyScrollController.ts:326`, widget-wide) and starts the
             // Shift preview (`_onMouseMoveOrKeyDown`, `:426`).
-            onEnter: (_) => _onStickyRowHover(index, pointerMoved: false),
+            onEnter: (PointerEnterEvent event) => _onStickyRowHover(
+              index,
+              pointerMoved: false,
+              overContent: _stickyPointerOverContent(
+                event.localPosition.dx,
+                glyphWidth: glyphWidth,
+                gutterWidth: gutterWidth,
+              ),
+            ),
             onHover: (PointerHoverEvent event) {
               _stickyLastPointerMovePosition = event.position;
-              _onStickyRowHover(index, pointerMoved: true);
+              _onStickyRowHover(
+                index,
+                pointerMoved: true,
+                overContent: _stickyPointerOverContent(
+                  event.localPosition.dx,
+                  glyphWidth: glyphWidth,
+                  gutterWidth: gutterWidth,
+                ),
+              );
             },
             onExit: (PointerExitEvent event) => _onStickyRowExit(index, event),
             child: GestureDetector(
@@ -33640,37 +33743,52 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       // only, never the gutter; the focus also lands here
                       // because `focusLineWithIndex` focuses the line DOM node
                       // (`stickyScrollWidget.ts:349-352`).
-                      child: Container(
-                        key: ValueKey<String>(
-                          'monaco-sticky-line-bg-${entry.line}',
-                        ),
-                        height: layout.defaultLineHeight,
-                        color: (hovered || focused) ? hoverBackground : null,
-                        child: ClipRect(
-                          child: Transform.translate(
-                            key: ValueKey<String>(
-                              'monaco-sticky-line-text-${entry.line}',
-                            ),
-                            // `stickyScrollWidget.
-                            // _updateScrollLeftPosition`: the line text
-                            // follows the editor's horizontal scroll unless
-                            // `scrollWithEditor` is disabled; gutter stays
-                            // fixed.
-                            offset: Offset(
-                              _stickyScrollScrollWithEditor
-                                  ? -_scroll.scrollLeft
-                                  : 0,
-                              0,
-                            ),
-                            child: OverflowBox(
-                              alignment: Alignment.centerLeft,
-                              maxWidth: double.infinity,
-                              child: _stickyLineText(
-                                displayLine,
-                                content,
-                                doc,
-                                totalLines,
-                                foreground,
+                      child: MouseRegion(
+                        // Upstream `.sticky-line-content:hover { cursor:
+                        // pointer; }` (`stickyScroll.css:72`): the pointer
+                        // cursor belongs to the line-content box — this region
+                        // wraps exactly the paint box — while the
+                        // `.sticky-line-number` strip carries no cursor rule
+                        // (`stickyScroll.css:42-48`) and keeps the editor
+                        // cursor. The nested region does not disturb the row's
+                        // enter/hover/exit or retention: `MouseRegion.opaque`
+                        // only hides regions that are neither ancestors nor
+                        // descendants of this one.
+                        cursor: SystemMouseCursors.click,
+                        child: Container(
+                          key: ValueKey<String>(
+                            'monaco-sticky-line-bg-${entry.line}',
+                          ),
+                          height: layout.defaultLineHeight,
+                          color: (hovered || focused)
+                              ? hoverBackground
+                              : null,
+                          child: ClipRect(
+                            child: Transform.translate(
+                              key: ValueKey<String>(
+                                'monaco-sticky-line-text-${entry.line}',
+                              ),
+                              // `stickyScrollWidget.
+                              // _updateScrollLeftPosition`: the line text
+                              // follows the editor's horizontal scroll unless
+                              // `scrollWithEditor` is disabled; gutter stays
+                              // fixed.
+                              offset: Offset(
+                                _stickyScrollScrollWithEditor
+                                    ? -_scroll.scrollLeft
+                                    : 0,
+                                0,
+                              ),
+                              child: OverflowBox(
+                                alignment: Alignment.centerLeft,
+                                maxWidth: double.infinity,
+                                child: _stickyLineText(
+                                  displayLine,
+                                  content,
+                                  doc,
+                                  totalLines,
+                                  foreground,
+                                ),
                               ),
                             ),
                           ),
@@ -33864,11 +33982,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // (`_lineDecorationsWidth`); with `lineNumbers: 'off'` `_gutterWidth()`
     // itself equals `_lineDecorationsWidth`, so the text starts after it in
     // both modes (`textLeft` = `glyphWidth + lineDecorationsWidth` when off).
-    final double textLeft =
-        glyphWidth +
-        (_options.lineNumbersEnabled
-            ? gutterWidth
-            : _lineDecorationsWidth(_options));
+    final double textLeft = _stickyContentStart(
+      glyphWidth: glyphWidth,
+      gutterWidth: gutterWidth,
+    );
     if (localX <= textLeft) return 1;
     // The sticky text follows horizontal scroll unless `scrollWithEditor` is
     // off, so map the pointer back into line-content x before hit-testing.

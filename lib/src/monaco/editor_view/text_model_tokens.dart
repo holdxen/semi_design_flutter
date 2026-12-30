@@ -870,12 +870,16 @@ class TextModelTokenization extends ChangeNotifier {
   ///  * a stored stream without tokens became the default whole-line `Other`
   ///    token (`:69-74`), so the read never yields `[]` for a tokenized line.
   ///
-  /// The port stores the raw provider stream (no write-side massage), so the
-  /// fold happens here at the read seam. The cached end state — the next
-  /// line's start state, kept in upstream's separate state store — is always
+  /// The port stores provider streams raw at the tokenizer fills (they cover
+  /// the line end by construction — `toClassicTokens` /
+  /// `EncodedLineTokens.endOffsetTokens` force it like upstream's
+  /// `LineTokens.convertToEndOffset` inside `safeTokenize`), so the folds
+  /// happen here at the read seam. The cached end state — the next line's
+  /// start state, kept in upstream's separate state store — is always
   /// preserved. Lines with tokens and a length above 0 are returned
   /// unchanged; upstream's write-side "last token covers the line end"
-  /// clamping (`:76-77`) is not re-applied here (recorded deviation).
+  /// clamping (`:76-77`) runs at the `setTokens` / `setEncodedTokens` test
+  /// seams instead (wave184, `_clampedLastTokenEnd`), not here.
   ModelLineTokens _readStoredLine(int line, ModelLineTokens cached) {
     final List<TokenizedToken> tokens = cached.tokens;
     final int lineLength = _lineLength(line);
@@ -1038,6 +1042,45 @@ class TextModelTokenization extends ChangeNotifier {
     );
   }
 
+  /// 1:1: `TokenizerWithStateStore.getStartState(lineNumber)`
+  /// (`textModelTokens.ts:35-37`) over the ENCODED store — the state store
+  /// upstream's `safeTokenize` fills through `setEndState`
+  /// (`textModelTokens.ts:70-71`) and `getTokenTypeIfInsertingCharacter`
+  /// (`:80`) reads before re-tokenizing the probe line:
+  ///
+  /// ```ts
+  /// public getStartState(lineNumber: number): TState | null {
+  ///   if (lineNumber === 1) { return initialState; }
+  ///   return this.getEndState(lineNumber - 1);
+  /// }
+  /// ```
+  ///
+  /// (`TrackingTokenizationStateStore.getStartState`, `:271-274`.) Line 1
+  /// starts from the encoded support's initial state; every later line from
+  /// the PREVIOUS line's stored end state. Returns null when the state is
+  /// not in the store: no encoded store active, line 1's initial state threw
+  /// (upstream treats such a tokenizer as absent — `initializeTokenization`),
+  /// a line beyond the encoded valid prefix, or a slot whose end state was
+  /// never stored (the `setEncodedTokens` test seam without `endState`).
+  /// Pure state read: never tokenizes and never extends
+  /// `_encodedValidLineCount`.
+  TokenizerState? getStartStateFromEncodedStore(int lineNumber) {
+    final int line = _clampedLine(lineNumber);
+    if (!_usesEncodedStore) return null;
+    if (line == 1) {
+      if (_encodedInitialStateThrew) return null;
+      try {
+        return _resolveEncodedSupport()!.initialState;
+      } catch (_) {
+        // Upstream `initializeTokenization`: a throwing `getInitialState()`
+        // is treated as "no tokenizer" for the whole model.
+        return null;
+      }
+    }
+    if (line - 1 > _encodedValidLineCount) return null;
+    return _encodedLineCache[line - 2]?.endState;
+  }
+
   /// Decodes one line's stored end-offset pairs `[endOffset, metadata, ...]`
   /// into the typed stream the gates read, applying the same folds as
   /// [_readStoredLine] (upstream `_massageTokens` + `getTokens`).
@@ -1150,6 +1193,13 @@ class TextModelTokenization extends ChangeNotifier {
   /// `[endOffset, metadata, ...]` and end state for [lineNumber], makes the
   /// encoded prefix valid through it, and announces a change. The pairs are
   /// copied so later caller mutations do not change the store.
+  ///
+  /// Before storing, the stream goes through upstream's write-side line-end
+  /// clamp: `_massageTokens`'s "Ensure the last token covers the end of the
+  /// text" step (`contiguousTokensStore.ts:76-77`, run by `setTokens`
+  /// `:117-118`) assigns the last token's end offset to the line length —
+  /// the only `_massageTokens` branch the port replays on WRITE (the
+  /// zero-length / empty-stream folds happen at the read seam, wave182/183).
   void setEncodedTokens(
     int lineNumber,
     List<int> tokens, {
@@ -1159,7 +1209,7 @@ class TextModelTokenization extends ChangeNotifier {
     final int line = lineNumber.clamp(1, lineCount);
     _ensureEncodedCacheLength(line);
     _encodedLineCache[line - 1] = ModelLineEncodedTokens(
-      tokens: List<int>.unmodifiable(tokens),
+      tokens: List<int>.unmodifiable(_clampedLastEndOffset(tokens, line)),
       endState: endState,
     );
     _encodedValidLineCount = line;
@@ -1176,11 +1226,25 @@ class TextModelTokenization extends ChangeNotifier {
   ///
   /// Replaces the cached tokens for one line (and marks every line from it
   /// onwards invalid, like an upstream `setTokens` call that resets the store).
+  ///
+  /// Before storing, the stream goes through upstream's write-side line-end
+  /// clamp: `_massageTokens`'s "Ensure the last token covers the end of the
+  /// text" step (`contiguousTokensStore.ts:76-77`, run by `setTokens`
+  /// `:117-118`) — an UNCONDITIONAL assignment of the last token's end to the
+  /// line length (clamping an overshoot down, extending an undershoot). This
+  /// is the only `_massageTokens` branch the port replays on WRITE: the
+  /// zero-length line fold and the empty-stream default (`:57-74`) happen at
+  /// the read seam ([_readStoredLine], wave182/183). An ordinary stream whose
+  /// last token already ends at the line end is stored unchanged (the same
+  /// list object — the `identical()` expectations suites rely on).
   void setTokens(int lineNumber, List<TokenizedToken> tokens, {TokenizerState? endState}) {
     final int lineCount = _lineCount();
     final int line = lineNumber.clamp(1, lineCount);
     _ensureCacheLength(line);
-    _lineCache[line - 1] = ModelLineTokens(tokens: tokens, endState: endState);
+    _lineCache[line - 1] = ModelLineTokens(
+      tokens: _clampedLastTokenEnd(tokens, line),
+      endState: endState,
+    );
     _validLineCount = line;
     _notify(ModelTokensChangedEvent(
       ranges: <Range>[
@@ -1188,6 +1252,47 @@ class TextModelTokenization extends ChangeNotifier {
       ],
       versionId: _versionId(),
     ));
+  }
+
+  /// `_massageTokens`'s line-end clamp (`contiguousTokensStore.ts:76-77`:
+  /// `tokens[tokens.length - 2] = lineTextLength`) over the typed stream: the
+  /// last token's `endIndex` is rewritten to [line]'s length, nothing else
+  /// (tokens are not re-sorted, merged or re-based — upstream touches exactly
+  /// that one slot). An empty stream is stored as-is (upstream's
+  /// empty-stream default `:69-74` is the read-side fold), and a stream whose
+  /// last token already ends at the line length keeps the SAME list object.
+  List<TokenizedToken> _clampedLastTokenEnd(
+    List<TokenizedToken> tokens,
+    int line,
+  ) {
+    if (tokens.isEmpty) return tokens;
+    final int lineLength = _lineLength(line);
+    final TokenizedToken last = tokens.last;
+    if (last.endIndex == lineLength) return tokens;
+    final List<TokenizedToken> clamped = List<TokenizedToken>.of(tokens);
+    clamped[clamped.length - 1] = TokenizedToken(
+      startIndex: last.startIndex,
+      endIndex: lineLength,
+      type: last.type,
+      scope: last.scope,
+      language: last.language,
+    );
+    return clamped;
+  }
+
+  /// The encoded twin of [_clampedLastTokenEnd] for `tokens[length - 2] =`
+  /// (`contiguousTokensStore.ts:76-77`): the last end offset of the pair
+  /// stream is rewritten to [line]'s length. A stream without a complete pair
+  /// is stored as-is — upstream's typed-array write to `tokens[-2]` is an
+  /// out-of-bounds no-op (the empty-stream default `:69-74` is the read-side
+  /// fold), and an already-clamped stream keeps its values.
+  List<int> _clampedLastEndOffset(List<int> tokens, int line) {
+    if (tokens.length < 2) return tokens;
+    final int lineLength = _lineLength(line);
+    if (tokens[tokens.length - 2] == lineLength) return tokens;
+    final List<int> clamped = List<int>.of(tokens);
+    clamped[clamped.length - 2] = lineLength;
+    return clamped;
   }
 
   /// Called by the owning model after a content change: invalidates the line

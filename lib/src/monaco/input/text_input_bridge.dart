@@ -3,9 +3,17 @@
 // M2 step 1: connect on focus, mirror the controller's text/selection into the
 // platform, diff each incoming `TextEditingValue` into a minimal controller
 // edit, and report composition bounds so the widget can show a preedit marker.
-// The IME model is "apply the preedit text to the document immediately, close
-// the undo group when composition ends"; this keeps the model and platform in
-// sync while still producing one undo step for a completed composition.
+// The IME model is "apply the preedit text to the document immediately"; the
+// undo grouping of a completed composition follows upstream's push flags
+// instead of the platform's `closeUndoGroup` signal: every producer
+// `compositionEndWithInterceptors` / `compositionType` can return carries
+// `shouldPushStackElementAfter: false` (`cursorTypeEditOperations.ts:176-177,
+// 422-423, 809-810`, `cursorTypeOperations.ts:147-148`), and a commit that
+// matches no interceptor returns `null` (`cursorTypeOperations.ts:162` →
+// `cursor.ts:355-357`), which pushes nothing at all — so no commit closes the
+// group on its own any more, and each interceptor that does fire carries its
+// own `EditOperationResult` through `applyTextInput` (the same per-interceptor
+// pattern wave183 started for `CompositionEndOvertypeOperation`).
 // Composition edits also carry `isDoingComposition` into
 // `controller.applyTextInput`: upstream passes `!!this._compositionState`
 // into every `typeWithInterceptors` operation (`cursor.ts:578`,
@@ -226,7 +234,6 @@ class EditorInputBridge with TextInputClient {
         return;
       }
       if (wasComposing && !composingNow) {
-        final bool changedText = value.text != controller.value;
         // A finished composition must still run the auto-closing check when
         // the committed text inserted a single opening character
         // (upstream `compositionEndWithInterceptors`).
@@ -235,8 +242,17 @@ class EditorInputBridge with TextInputClient {
           TextSelection selection,
           int? autoClosedOpenStart,
           int? autoClosedCloseOffset,
+          EditOperationResult? stackPush,
         })?
-        adjusted = _autoClose(oldText: controller.value, value: value);
+        adjusted = _autoClose(
+          oldText: controller.value,
+          value: value,
+          // The commit runs the composition-end interceptors
+          // (`cursorTypeOperations.ts:75-163`), whose surround producer
+          // differs from the typing one (`cursorTypeOperations.ts:147-148`
+          // vs `cursorTypeEditOperations.ts:445-446`).
+          isCompositionCommit: true,
+        );
         // `compositionEndWithInterceptors` falls through to
         // `CompositionEndOvertypeOperation` when the auto-closing interceptors
         // produced nothing (`cursorTypeOperations.ts:91-93` for a
@@ -245,8 +261,7 @@ class EditorInputBridge with TextInputClient {
         // as the composition inserted. The non-overtype path returns null and
         // leaves the commit a plain insert.
         // Set when `CompositionEndOvertypeOperation` is what produced the
-        // adjusted text; only then does the edit carry upstream's own
-        // undo-stack push flags (see the `applyTextInput` call below).
+        // adjusted text; it selects that operation's own push flags below.
         bool compositionEndOvertype = false;
         if (adjusted == null) {
           final ({String text, TextSelection selection})? overtype =
@@ -261,9 +276,20 @@ class EditorInputBridge with TextInputClient {
               selection: overtype.selection,
               autoClosedOpenStart: null,
               autoClosedCloseOffset: null,
+              stackPush: null,
             );
           }
         }
+        // Upstream's commit producers all leave the element open
+        // (`shouldPushStackElementAfter: false`) and a commit that matched no
+        // interceptor is `_executeEditOperation(null)`, which pushes nothing
+        // (`cursor.ts:355-357`) — so the platform's `closeUndoGroup` signal is
+        // off for every commit and the flags below own both pushes
+        // (`cursor.ts:361`, `:389`).
+        final EditOperationResult commitPush = compositionEndOvertype
+            // `CompositionEndOvertypeOperation` (`:422-423`).
+            ? const EditOperationResult(shouldPushStackElementBefore: true)
+            : (adjusted?.stackPush ?? EditOperationResult.none);
         _applying = true;
         try {
           controller.applyTextInput(
@@ -272,15 +298,7 @@ class EditorInputBridge with TextInputClient {
                 adjusted?.selection.baseOffset ?? anchor,
             selectionExtentOffset:
                 adjusted?.selection.extentOffset ?? extent,
-            // `CompositionEndOvertypeOperation` returns
-            // `shouldPushStackElementBefore: true,
-            //  shouldPushStackElementAfter: false`
-            // (`cursorTypeEditOperations.ts:422-423`): the commit opens its
-            // own undo element (`cursor.ts:361`) and leaves it open for the
-            // next keystroke (`cursor.ts:389` pushes nothing), so the port's
-            // "a finished composition closes the group" signal must stay off
-            // for it. Every other commit keeps `changedText` unchanged.
-            closeUndoGroup: changedText && !compositionEndOvertype,
+            closeUndoGroup: false,
             // Upstream fires `_onWillType` only from the keyboard `_type`
             // (`codeEditorWidget.ts:1191-1197`); `_endComposition`
             // (`:1178-1186`) never fires it, so a commit must not snapshot or
@@ -297,9 +315,7 @@ class EditorInputBridge with TextInputClient {
             // auto-closing step upstream does run at composition end.
             isDoingComposition: true,
             isCompositionCommit: true,
-            editOperationResult: compositionEndOvertype
-                ? const EditOperationResult(shouldPushStackElementBefore: true)
-                : null,
+            editOperationResult: commitPush,
           );
           _composing = TextRange.empty;
           if (adjusted?.autoClosedOpenStart != null &&
@@ -331,6 +347,11 @@ class EditorInputBridge with TextInputClient {
     int? autoClosedOpenStart;
     int? autoClosedCloseOffset;
     final bool compositionCommit = wasComposing && !composingNow;
+    // The undo-stack push flags the edit carries, `null` when the port's
+    // group-type heuristic should keep deciding (`cursor.ts:361` / `:389`
+    // are then reached through `_prepareEditGroup` /
+    // `_shouldPushUndoStopAfter`, as before wave183's seam).
+    EditOperationResult? stackPush;
     if (compositionCommit) {
       // Multi-cursor commit: the preedit is already in the model, so the
       // platform value carries no delta of its own. Run the composition-end
@@ -349,6 +370,17 @@ class EditorInputBridge with TextInputClient {
         adjustedExtent = adjusted.selection.extentOffset;
         autoAdjusted = true;
       }
+      stackPush = autoAdjusted
+          // `_compositionEndAutoClose` is the composition-end
+          // `AutoClosingOpenCharTypeOperation`
+          // (`cursorTypeOperations.ts:152-154` → `:176-177`): unconditional
+          // `Before: true`, `After: false`.
+          ? const EditOperationResult(shouldPushStackElementBefore: true)
+          // A commit that matched no interceptor is upstream's
+          // `_executeEditOperation(null)` (`cursor.ts:355-357`) and pushes
+          // nothing; the controller-side interceptors below may still replace
+          // this with their own result.
+          : EditOperationResult.none;
     }
     if (!wasComposing && !composingNow) {
       // Upstream `typeWithInterceptors` order: auto-closing overtype /
@@ -359,6 +391,7 @@ class EditorInputBridge with TextInputClient {
         TextSelection selection,
         int? autoClosedOpenStart,
         int? autoClosedCloseOffset,
+        EditOperationResult? stackPush,
       })?
       adjusted = _autoClose(oldText: controller.value, value: value);
       if (adjusted == null) {
@@ -370,6 +403,7 @@ class EditorInputBridge with TextInputClient {
             selection: overtype.selection,
             autoClosedOpenStart: null,
             autoClosedCloseOffset: null,
+            stackPush: null,
           );
         }
       }
@@ -380,6 +414,11 @@ class EditorInputBridge with TextInputClient {
         autoAdjusted = true;
         autoClosedOpenStart = adjusted.autoClosedOpenStart;
         autoClosedCloseOffset = adjusted.autoClosedCloseOffset;
+        // The interceptor the bridge ran owns its push flags
+        // (`AutoClosingOpenCharTypeOperation` `:176-177` and
+        // `SurroundSelectionOperation` `:445-446` both return a result; the
+        // skip-over and overtype branches keep the heuristic, see `_autoClose`).
+        stackPush = adjusted.stackPush;
       }
     }
 
@@ -389,9 +428,12 @@ class EditorInputBridge with TextInputClient {
         adjustedText,
         selectionAnchorOffset: adjustedAnchor,
         selectionExtentOffset: adjustedExtent,
-        // A finished composition is one undo step; ordinary typing remains in
-        // the open group so consecutive keys undo together.
-        closeUndoGroup: wasComposing && !composingNow,
+        // No composition commit closes the group with the platform signal any
+        // more: upstream's commit producers all return
+        // `shouldPushStackElementAfter: false` and a commit without a matching
+        // interceptor is `_executeEditOperation(null)`, which pushes nothing
+        // (`cursor.ts:355-357, 389`).
+        closeUndoGroup: false,
         // Upstream fires `onWillType` only from the keyboard `_type`
         // (`codeEditorWidget.ts:1191-1197`): neither `_compositionType`
         // (`:1200-1206`) nor `_endComposition` (`:1178-1186`) feeds the
@@ -408,6 +450,7 @@ class EditorInputBridge with TextInputClient {
         // mode, `CompositionEndOvertypeOperation`); a preedit update stays a
         // plain `CompositionOperation` (`cursorTypeEditOperations.ts:804-827`).
         isCompositionCommit: compositionCommit,
+        editOperationResult: stackPush,
       );
       if (autoClosedOpenStart != null && autoClosedCloseOffset != null) {
         controller.noteAutoClosedPair(
@@ -439,6 +482,22 @@ class EditorInputBridge with TextInputClient {
   ///
   /// Returns an adjusted full text + selection, or null when the edit is left
   /// untouched. Platform selection offsets refer to [value.text].
+  ///
+  /// The record also carries the `shouldPushStackElementBefore` /
+  /// `shouldPushStackElementAfter` flags of the upstream operation the branch
+  /// ports, because the pre-adjusted text alone cannot tell `applyTextInput`
+  /// which interceptor ran (`null` = the port's group-type heuristic keeps
+  /// deciding, i.e. the upstream producer's flags are the conditional
+  /// `shouldPushStackElementBetween(prev, TypingOther)` the heuristic already
+  /// approximates):
+  ///   * auto-closing open char → `AutoClosingOpenCharTypeOperation`
+  ///     (`cursorTypeEditOperations.ts:176-177`, `true`/`false`);
+  ///   * surround → `SurroundSelectionOperation` (`:445-446`, `true`/`true`)
+  ///     for typing and the `CompositionSurroundSelectionCommand` producer
+  ///     (`cursorTypeOperations.ts:147-148`, `true`/`false`) on a commit;
+  ///   * skip-over → `AutoClosingOvertypeOperation` (`:133-134`, conditional)
+  ///     for typing, but `AutoClosingOvertypeWithInterceptorsOperation`
+  ///     (`:146-147`, `true`/`false`) on a commit.
   ({String text, TextSelection selection})? _adjustOvertype({
     required String oldText,
     required TextEditingValue value,
@@ -597,8 +656,13 @@ class EditorInputBridge with TextInputClient {
     TextSelection selection,
     int? autoClosedOpenStart,
     int? autoClosedCloseOffset,
+    EditOperationResult? stackPush,
   })?
-  _autoClose({required String oldText, required TextEditingValue value}) {
+  _autoClose({
+    required String oldText,
+    required TextEditingValue value,
+    bool isCompositionCommit = false,
+  }) {
     // Multi-cursor auto-closing is applied per cursor by the controller, since
     // the platform text only mirrors the primary cursor.
     if (controller.selections.length > 1) return null;
@@ -657,6 +721,17 @@ class EditorInputBridge with TextInputClient {
             ),
             autoClosedOpenStart: null,
             autoClosedCloseOffset: null,
+            // Typing: `SurroundSelectionOperation`
+            // (`cursorTypeEditOperations.ts:445-446`) pushes before *and*
+            // after; a composition commit runs the
+            // `CompositionSurroundSelectionCommand` producer instead
+            // (`cursorTypeOperations.ts:147-148`), which only pushes before.
+            stackPush: isCompositionCommit
+                ? const EditOperationResult(shouldPushStackElementBefore: true)
+                : const EditOperationResult(
+                    shouldPushStackElementBefore: true,
+                    shouldPushStackElementAfter: true,
+                  ),
           );
         }
         return null;
@@ -673,6 +748,17 @@ class EditorInputBridge with TextInputClient {
           selection: TextSelection.collapsed(offset: caret),
           autoClosedOpenStart: null,
           autoClosedCloseOffset: null,
+          // Typing this character over an auto-closed closing token is
+          // `AutoClosingOvertypeOperation`, whose `Before` is the conditional
+          // `shouldPushStackElementBetween(prev, TypingOther)`
+          // (`cursorTypeEditOperations.ts:133-134`) that the port's
+          // `_prepareEditGroup('typing')` already approximates → `null` keeps
+          // the heuristic. At a commit the same situation is
+          // `AutoClosingOvertypeWithInterceptorsOperation` with the
+          // unconditional `true`/`false` (`cursorTypeOperations.ts:146-147`).
+          stackPush: isCompositionCommit
+              ? const EditOperationResult(shouldPushStackElementBefore: true)
+              : null,
         );
       }
 
@@ -696,6 +782,9 @@ class EditorInputBridge with TextInputClient {
               selection: TextSelection.collapsed(offset: newCaret),
               autoClosedOpenStart: null,
               autoClosedCloseOffset: null,
+              stackPush: const EditOperationResult(
+                shouldPushStackElementBefore: true,
+              ),
             );
           }
           final String adjusted =
@@ -711,6 +800,14 @@ class EditorInputBridge with TextInputClient {
             selection: TextSelection.collapsed(offset: newCaret),
             autoClosedOpenStart: newCaret - pair.open.length,
             autoClosedCloseOffset: newCaret,
+            // `AutoClosingOpenCharTypeOperation._runAutoClosingOpenCharType`
+            // (`cursorTypeEditOperations.ts:176-177`): `true`/`false`, both
+            // for ordinary typing (`chIsAlreadyTyped: false`) and for the
+            // composition commit (`chIsAlreadyTyped: true`,
+            // `cursorTypeOperations.ts:152-154`).
+            stackPush: const EditOperationResult(
+              shouldPushStackElementBefore: true,
+            ),
           );
         }
       }
@@ -735,6 +832,12 @@ class EditorInputBridge with TextInputClient {
             selection: TextSelection.collapsed(offset: newCaret),
             autoClosedOpenStart: null,
             autoClosedCloseOffset: null,
+            // Pair deletion is upstream's `deleteLeft` /
+            // `isAutoClosingPairDelete` (`cursorDeleteOperations.ts:69-160`),
+            // whose `Before` is the conditional `prev !== DeletingLeft` the
+            // port's `_prepareEditGroup` already models — out of this wave's
+            // scope (rows 17/18 of the wave183 producer table).
+            stackPush: null,
           );
         }
       }

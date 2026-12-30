@@ -417,4 +417,137 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a pointer on the line-number strip paints nothing but still '
+      'retains the row as the `_mouseTarget`', (WidgetTester tester) async {
+    final _Harness harness = await _mount(tester);
+    await _scrollToCleanStack(tester, harness.scroll);
+    expect(_stickyRow(2), findsOneWidget);
+
+    final Rect row = tester.getRect(_stickyRow(2));
+    final Rect paint = tester.getRect(find.byKey(_stickyRowBackgroundKey(2)));
+
+    // Over the content box the hover background paints
+    // (`.sticky-line-content:hover`, `stickyScroll.css:70-73`).
+    final TestGesture mouse = await _hoverAt(
+      tester,
+      Offset(paint.left + 4, row.center.dy),
+    );
+    expect(
+      tester.widget<Container>(find.byKey(_stickyRowBackgroundKey(2))).color,
+      isNotNull,
+    );
+
+    // Left of `layoutInfo.contentLeft` the pointer is over the
+    // `.sticky-line-number` strip (`stickyScroll.css:16-19`), which carries no
+    // `:hover` rule upstream — nothing paints there, so nothing paints here.
+    await mouse.moveTo(Offset(paint.left - 4, row.center.dy));
+    await tester.pump();
+    expect(
+      tester.widget<Container>(find.byKey(_stickyRowBackgroundKey(2))).color,
+      isNull,
+      reason: 'the gutter strip has no hover background upstream',
+    );
+
+    // Retention is widget-wide, not content-only: upstream `_mouseTarget` stores
+    // any target inside the widget root (`stickyScrollController.ts:326`) and
+    // both row spans carry `STICKY_INDEX_ATTR` (`stickyScrollWidget.ts:481,499`),
+    // so a strip hover still resolves the row for the KEY_DOWN preview — with
+    // no pointer movement, exactly like a content hover.
+    await mouse.removePointer();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(_rowText(2, '8'), findsOneWidget);
+    expect(_rowText(2, '  end'), findsOneWidget);
+    expect(_rowText(2, '2'), findsNothing);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(_rowText(2, '2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with lineNumbers: off a pointer left of the decoration column '
+      'paints nothing', (WidgetTester tester) async {
+    final _Harness harness = await _mount(
+      tester,
+      options: MonacoEditorOptions(
+        stickyScroll: true,
+        lineNumbers: MonacoLineNumbers.off,
+      ),
+    );
+    await _scrollToCleanStack(tester, harness.scroll);
+    expect(_stickyRow(2), findsOneWidget);
+
+    final Rect row = tester.getRect(_stickyRow(2));
+    final Rect paint = tester.getRect(find.byKey(_stickyRowBackgroundKey(2)));
+    final Rect content = tester.getRect(find.byKey(_stickyRowTextKey(2)));
+    // The content box starts after the decoration column: with
+    // `lineNumbers: 'off'` `_gutterWidth()` is already `lineDecorationsWidth`
+    // (`editorOptions.ts:3035,3055-3059`), so `layoutInfo.contentLeft` is
+    // glyph margin + that column (`editorOptions.ts:3066-3069`).
+    expect(paint.left, closeTo(content.left, 0.01));
+    expect(paint.left, greaterThan(row.left));
+
+    final TestGesture mouse = await _hoverAt(
+      tester,
+      Offset(paint.left - 4, row.center.dy),
+    );
+    expect(
+      tester.widget<Container>(find.byKey(_stickyRowBackgroundKey(2))).color,
+      isNull,
+      reason: 'no `:hover` rule matches left of the content box',
+    );
+
+    await mouse.moveTo(Offset(paint.left + 4, row.center.dy));
+    await tester.pump();
+    expect(
+      tester.widget<Container>(find.byKey(_stickyRowBackgroundKey(2))).color,
+      isNotNull,
+    );
+
+    await mouse.moveTo(const Offset(900, 900));
+    await tester.pump();
+    expect(
+      tester.widget<Container>(find.byKey(_stickyRowBackgroundKey(2))).color,
+      isNull,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the pointer cursor follows `.sticky-line-content:hover`: click '
+      'over the content box, never over the line-number strip', (
+    WidgetTester tester,
+  ) async {
+    final _Harness harness = await _mount(tester);
+    await _scrollToCleanStack(tester, harness.scroll);
+    expect(_stickyRow(2), findsOneWidget);
+
+    final Rect row = tester.getRect(_stickyRow(2));
+    final Rect paint = tester.getRect(find.byKey(_stickyRowBackgroundKey(2)));
+
+    final TestGesture mouse = await _hoverAt(
+      tester,
+      Offset(paint.left + 4, row.center.dy),
+    );
+    // `stickyScroll.css:72`: `.sticky-line-content:hover { cursor: pointer; }`.
+    expect(
+      tester.binding.mouseTracker.debugDeviceActiveCursor(1),
+      SystemMouseCursors.click,
+      reason: 'hovering the line-content box shows the pointer cursor',
+    );
+
+    // No cursor rule exists for `.sticky-line-number` (`stickyScroll.css:42-48`
+    // sets only colour / white-space / position / background), so the strip
+    // keeps the editor cursor upstream.
+    await mouse.moveTo(Offset(2, row.center.dy));
+    await tester.pump();
+    expect(
+      tester.binding.mouseTracker.debugDeviceActiveCursor(1),
+      isNot(SystemMouseCursors.click),
+      reason: 'the gutter strip must not show the pointer cursor',
+    );
+    await mouse.removePointer();
+    expect(tester.takeException(), isNull);
+  });
 }
