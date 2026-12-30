@@ -77,6 +77,13 @@ Finder _rowText(int rowLine, String text) =>
 Finder _inSticky(Finder matching) =>
     find.descendant(of: find.byKey(_stickyScrollKey), matching: matching);
 
+/// The sticky row's hand-built `Semantics` node, keyed by the row's start
+/// line (`monaco-sticky-semantics-<line>` in `_buildStickyLine`).
+Semantics _rowSemantics(WidgetTester tester, int line) =>
+    tester.widget<Semantics>(
+      find.byKey(ValueKey<String>('monaco-sticky-semantics-$line')),
+    );
+
 /// 9 lines: root (1..7 indentation scope) > child (2..6).
 const String _nestedText =
     'root\n  child\n    a\n    b\n    c\n    d\n    e\n  end\nend';
@@ -544,6 +551,134 @@ void main() {
     expect(_rowText(1, '1'), findsNothing);
     expect(_rowText(2, '2'), findsNothing);
     expect(_inSticky(find.text('1')), findsNothing);
+  });
+
+  testWidgets(
+    'the sticky row semantics label carries the rendered absolute number',
+    (WidgetTester tester) async {
+      // `lineNumbers: 'on'` (the default): the rendered line-number text is
+      // the absolute number (`stickyScrollWidget.ts:506-507`), so the row's
+      // accessible name keeps `<line>: <content>`. This is the baseline the
+      // relative/interval tests below deviate from.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: _nestedText,
+        options: MonacoEditorOptions(stickyScroll: true),
+      );
+      final EditorScrollState scroll = EditorScrollState();
+      addTearDown(controller.dispose);
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        _host(SemiCodeEditor(controller: controller, scrollState: scroll)),
+      );
+      await tester.pump();
+      scroll.setScrollPosition(top: 100);
+      await tester.pump();
+
+      expect(_stickyRows(), findsNWidgets(2));
+      expect(_rowText(1, '1'), findsOneWidget);
+      expect(_rowText(2, '2'), findsOneWidget);
+      expect(_rowSemantics(tester, 1).properties.label, '1: root');
+      expect(_rowSemantics(tester, 2).properties.label, '2:   child');
+    },
+  );
+
+  testWidgets('the sticky row semantics label follows relative line numbers', (
+    WidgetTester tester,
+  ) async {
+    // Upstream has no aria-label on the rows (`grep aria-label` over
+    // `contrib/stickyScroll/browser/*` finds nothing): the accessible name
+    // comes from the DOM text, whose line-number span carries the *rendered*
+    // number — `stickyScrollWidget.ts:508-509` writes
+    // `Math.abs(lineNumber - editor.getPosition()!.lineNumber)` into
+    // `innerLineNumberHTML.innerText`. So in `relative` mode the row must
+    // announce the relative distance, not the absolute line.
+    final MonacoEditorController controller = MonacoEditorController(
+      text: _nestedText,
+      options: MonacoEditorOptions(
+        stickyScroll: true,
+        lineNumbers: MonacoLineNumbers.relative,
+      ),
+    );
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(controller.dispose);
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, scrollState: scroll)),
+    );
+    await tester.pump();
+    // Cursor on line 2, document scrolled past both scope heads.
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(2, 2)),
+    ]);
+    await tester.pump();
+    scroll.setScrollPosition(top: 100);
+    await tester.pump();
+
+    expect(_stickyRows(), findsNWidgets(2));
+    // The painted numbers are |1 - 2| = 1 and |2 - 2| = 0...
+    expect(_rowText(1, '1'), findsOneWidget);
+    expect(_rowText(2, '0'), findsOneWidget);
+    // ...and the accessible names announce exactly those.
+    expect(_rowSemantics(tester, 1).properties.label, '1: root');
+    expect(_rowSemantics(tester, 2).properties.label, '0:   child');
+
+    // The labels track the primary cursor like the rendered numbers do.
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(6, 1)),
+    ]);
+    await tester.pump();
+    expect(_rowText(1, '5'), findsOneWidget); // |1 - 6|
+    expect(_rowText(2, '4'), findsOneWidget); // |2 - 6|
+    expect(_rowSemantics(tester, 1).properties.label, '5: root');
+    expect(_rowSemantics(tester, 2).properties.label, '4:   child');
+  });
+
+  testWidgets('the sticky row semantics label follows interval line numbers', (
+    WidgetTester tester,
+  ) async {
+    // 25 single-letter lines so row content can never collide with a number.
+    final String text = List<String>.generate(
+      25,
+      (int i) => String.fromCharCode(0x61 + i),
+    ).join('\n');
+    final MonacoEditorController controller = MonacoEditorController(
+      text: text,
+      options: MonacoEditorOptions(
+        stickyScroll: true,
+        lineNumbers: MonacoLineNumbers.interval,
+      ),
+    );
+    final EditorScrollState scroll = EditorScrollState();
+    addTearDown(controller.dispose);
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          scrollState: scroll,
+          foldingRegions: const <FoldingRegion>[
+            FoldingRegion(startLine: 11, endLine: 24),
+            FoldingRegion(startLine: 20, endLine: 24),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    // Line 21 at the viewport top: both scopes are sticky.
+    scroll.setScrollPosition(top: 4 + 20 * 19.0 + 5);
+    await tester.pump();
+
+    expect(_stickyRow(11), findsOneWidget);
+    expect(_stickyRow(20), findsOneWidget);
+    // `stickyScrollWidget.ts:506-507`: the inner line-number text exists only
+    // on multiples of ten, so row 11 paints no number at all and its
+    // accessible name is the content alone; row 20 announces `20`.
+    expect(_rowText(11, '11'), findsNothing);
+    expect(_rowText(11, 'k'), findsOneWidget);
+    expect(_rowSemantics(tester, 11).properties.label, 'k');
+    expect(_rowText(20, '20'), findsOneWidget);
+    expect(_rowSemantics(tester, 20).properties.label, '20: t');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a scope ending on the last line previews the unclamped end + 1 '

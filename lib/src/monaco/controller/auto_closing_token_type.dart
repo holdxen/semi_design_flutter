@@ -74,6 +74,7 @@
 
 import '../editor_view/text_model_tokens.dart'
     show
+        languageIdOfTokenPostfix,
         ModelLineTokens,
         TextModelTokenization,
         findLineTokenIndexAtOffset,
@@ -82,7 +83,8 @@ import '../language/auto_closing.dart' as auto_closing;
 import '../language/language_configuration.dart';
 import '../language/tokenization/line_limit.dart'
     show tokenizeLineWithLineLimit;
-import '../language/tokenization/null_tokenize.dart' show nullTokenize;
+import '../language/tokenization/null_tokenize.dart'
+    show nullTokenize, nullTokenizeToken;
 import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
 import '../textbuffer/document.dart';
@@ -172,8 +174,12 @@ class AutoClosingTokenTypeGate {
   bool allows(CharacterPair pair, Position position) {
     final _CaretLineTokenization line = _caretLine(position.lineNumber);
     if (line.notCheap) return false;
-    final List<TokenizedToken>? tokens = line.tokens;
-    if (tokens == null) return true; // No tokenizer: Other everywhere.
+    final List<TokenizedToken>? rawTokens = line.tokens;
+    if (rawTokens == null) return true; // No tokenizer: Other everywhere.
+    final List<TokenizedToken> tokens = _emptyLineTokens(
+      position.lineNumber,
+      rawTokens,
+    );
 
     // `StandardAutoClosingPairConditional.shouldAutoClose` reads the token at
     // `column - 2` (the character before the caret; negative offsets resolve
@@ -194,6 +200,42 @@ class AutoClosingTokenTypeGate {
       line.startState,
     );
     return auto_closing.isAutoCloseAllowedInTokenType(pair, probeType);
+  }
+
+  /// Upstream's model token store read of a ZERO-LENGTH caret line
+  /// (`src/vs/editor/common/tokens/contiguousTokensStore.ts`): `_massageTokens`
+  /// (`:55-85`) collapses a line whose text length is 0 to `EMPTY_LINE_TOKENS`
+  /// unless its first token carries a *different* language id
+  /// (`hasDifferentLanguageId`, `:57-67` — the embedded-region escape), and
+  /// `getTokens` (`:39-56`) reads that marker back as ONE default `Other`
+  /// token (`:247-257`), so `shouldAutoClose`/`isOK` see `Other` there even
+  /// when the carried tokenizer state says the line sits inside a block
+  /// comment or string.
+  ///
+  /// The headless registry walk has no store to fold the stream, so this
+  /// normalizes the gate's own read to the same value — the exact mirror of
+  /// `_ElectricLineTokensReader._emptyLineTokens`
+  /// (`monaco_editor_controller.dart:14501-14544`, wave181), sharing
+  /// [languageIdOfTokenPostfix] for the `hasDifferentLanguageId` test. The
+  /// bound-model path already receives the store's folded read
+  /// (`getLineTokensWithoutTokenizing`), making this idempotent there.
+  ///
+  /// Non-empty lines are returned unchanged (upstream folds only zero-length
+  /// lines), `null` ("no tokenizer") never reaches this method, and the
+  /// neutral-character probe re-tokenizes the *modified* — therefore
+  /// non-empty — line, which upstream reads from the tokenizer without a
+  /// store fold (`textModelTokens.ts:77-103`).
+  List<TokenizedToken> _emptyLineTokens(
+    int lineNumber,
+    List<TokenizedToken> tokens,
+  ) {
+    if (document.getLineContent(lineNumber).isNotEmpty) return tokens;
+    if (tokens.isNotEmpty &&
+        languageIdOfTokenPostfix(tokens.first.language, languageId, registry) !=
+            languageId) {
+      return tokens;
+    }
+    return <TokenizedToken>[nullTokenizeToken(0)];
   }
 
   /// `model.tokenization.forceTokenization(lineNumber)` + `getLineTokens`, or

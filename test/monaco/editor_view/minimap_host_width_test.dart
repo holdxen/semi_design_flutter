@@ -43,7 +43,27 @@
 //   * `side` left/right, the find-bar inset and the text-view width consume
 //     the one strip width;
 //   * upstream has no 40px floor (`editorOptions.ts:2992`), so a narrow editor
-//     keeps the exact (sub-40) equation result.
+//     keeps the exact (sub-40) equation result;
+//   * `minimapLeft` (`editorOptions.ts:2999`) is reported in the **editor's**
+//     space on both sides — `0` on the left, `outerWidth - minimapWidth -
+//     verticalScrollbarWidth` on the right, over `env.outerWidth` (`:3017`) —
+//     not over the one-strip Row slot the widget is laid out in;
+//   * with the Find view zone reserved (`find.addExtraSpaceOnTop`, upstream
+//     default `true`) the layout still uses `layout.height` = the editor
+//     height (`minimap.ts:131`, `editorOptions.ts:3126`), so the host's
+//     strip allocation and the painter's `fill`/`fit` advance cannot flip
+//     against each other.
+//
+// Upstream reference for the Find band (`contrib/find/browser/findWidget.ts`
+// + `browser/viewParts/minimap/minimap.ts`): the band is a
+// `FindWidgetViewZone(0)` inside the scrollable lines content
+// (`findWidget.ts:219-227`, added to `_linesContent` at `view.ts:276`), while
+// the minimap DOM node is a sibling of the scrollable element in the overflow
+// guard (`view.ts:290`) and `_applyLayout` only ever sets its `left`, `width`
+// and `height` (`minimap.ts:1536-1539`) from `MinimapOptions`:
+// `minimapHeight = layoutInfo.height` (`minimap.ts:131`), i.e.
+// `env.outerHeight` (`editorOptions.ts:3126`). The band therefore never
+// changes the minimap's height.
 
 import 'dart:math' as math;
 
@@ -145,6 +165,7 @@ Future<MonacoEditorController> _pumpEditor(
   MonacoEditorOptions? options,
   double width = 500,
   double height = 240,
+  EditorScrollState? scrollState,
 }) async {
   final MonacoEditorController controller = MonacoEditorController(
     text: text ?? 'const x = 1;',
@@ -153,7 +174,7 @@ Future<MonacoEditorController> _pumpEditor(
   addTearDown(controller.dispose);
   await tester.pumpWidget(
     _host(
-      SemiCodeEditor(controller: controller),
+      SemiCodeEditor(controller: controller, scrollState: scrollState),
       width: width,
       height: height,
     ),
@@ -430,10 +451,17 @@ void main() {
               0.01,
             ),
           );
-          // `minimapLeft` mirrors upstream's placement (`:2999`) on the left;
-          // the right-hand value is the open `EditorMinimap.outerWidth`
-          // residual (the Row slot is one strip wide, so it reports -14 here).
-          if (side == 'left') expect(layout.minimapLeft, 0);
+          // `minimapLeft` mirrors upstream's placement (`:2999`) in the
+          // editor's space on **both** sides: `0` on the left,
+          // `outerWidth - minimapWidth - verticalScrollbarWidth` on the right
+          // (`outerWidth` = `env.outerWidth`, `:3017`).
+          expect(
+            layout.minimapLeft,
+            closeTo(
+              side == 'left' ? 0 : editorRect.width - minimapWidget.width - 14,
+              0.01,
+            ),
+          );
         });
       }
     }
@@ -531,5 +559,193 @@ void main() {
         greaterThan(0),
       );
     });
+  });
+
+  group('minimapLeft is editor space (editorOptions.ts:2999)', () {
+    for (final String side in <String>['right', 'left']) {
+      testWidgets('side=$side: minimapLeft uses the editor outer width', (
+        WidgetTester tester,
+      ) async {
+        await _pumpEditor(
+          tester,
+          text: _lines(100),
+          options: _minimapOptions(<String, Object?>{
+            'size': 'fill',
+            'scale': 3,
+            'side': side,
+          }),
+        );
+
+        final Rect editorRect = tester.getRect(find.byType(SemiCodeEditor));
+        final EditorMinimap minimapWidget = _minimap(tester);
+        final MinimapLayoutInfo layout = _painterLayout(tester);
+
+        // `editorOptions.ts:2999`:
+        // `minimapLeft = minimapSide === 'left' ? 0 : outerWidth -
+        // minimapWidth - verticalScrollbarWidth`, over the *editor's*
+        // `outerWidth` (`:3017` `const outerWidth = env.outerWidth | 0`).
+        // The widget is laid out in a one-strip-wide Row slot, so before this
+        // gap the right side evaluated `strip - strip - 14` and reported -14.
+        expect(
+          layout.minimapLeft,
+          closeTo(
+            side == 'left' ? 0 : editorRect.width - minimapWidget.width - 14,
+            0.01,
+          ),
+        );
+        // On the right the editor-space invariant any consumer of
+        // `minimapLeft` relies on holds: the strip's right edge is the
+        // vertical scrollbar's left edge (`minimapLeft + minimapWidth + 14 ==
+        // outerWidth`). On the left the strip starts at the editor's left
+        // edge, so `minimapLeft` is 0 instead.
+        if (side == 'right') {
+          expect(
+            layout.minimapLeft + layout.minimapWidth + 14,
+            closeTo(editorRect.width, 0.01),
+          );
+        } else {
+          expect(layout.minimapLeft, 0);
+        }
+        // The painter now carries the editor's outer width rather than the
+        // Row slot (`minimap.ts:131` reads `layoutInfo`, whose `minimapLeft`
+        // comes from `EditorLayoutInfo.minimap`).
+        expect(_painter(tester).outerWidth, editorRect.width);
+        // ... while the strip slot itself is untouched: still exactly one
+        // strip wide, at the editor's edge.
+        final Rect stripRect = tester.getRect(find.byKey(_minimapKey));
+        expect(stripRect.width, closeTo(minimapWidget.width, 0.01));
+        expect(
+          stripRect.left,
+          closeTo(
+            side == 'left'
+                ? editorRect.left
+                : editorRect.right - minimapWidget.width,
+            0.01,
+          ),
+        );
+      });
+    }
+
+    testWidgets(
+      'a strip press still scrolls: the pointer path is unaffected by the '
+      'editor-space outer size',
+      (WidgetTester tester) async {
+        // `_handlePointerDown` resolves the line under the press from the
+        // mapping the same `layoutInfo` feeds (`editor_minimap.dart:1963-
+        // 1971`), so plumbing the editor outer width/height into the layout
+        // must not move it.
+        final EditorScrollState scroll = EditorScrollState();
+        addTearDown(scroll.dispose);
+        await _pumpEditor(tester, text: _lines(200), scrollState: scroll);
+        final Rect stripRect = tester.getRect(find.byKey(_minimapKey));
+        expect(scroll.scrollTop, 0);
+        // Near the bottom of the strip, outside the slider thumb: the plain
+        // "centre the line under the pointer" path.
+        await tester.tapAt(Offset(stripRect.center.dx, stripRect.bottom - 20));
+        await tester.pump();
+        expect(scroll.scrollTop, greaterThan(0));
+      },
+    );
+  });
+
+  group('find band open: the layout keeps layout.height (minimap.ts:131)', () {
+    /// Opens the Find widget with upstream's default `find.addExtraSpaceOnTop`
+    /// (`findWidget.ts:284-286`), which reserves the band above the viewpart
+    /// (`findWidget.ts:217-227,649-653`).
+    Future<void> showFind(
+      WidgetTester tester,
+      MonacoEditorController controller,
+    ) async {
+      expect(
+        controller.executeCommand(
+          'editor.actions.findWithArgs',
+          <String, Object?>{'searchString': 'line'},
+        ),
+        isTrue,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-find-search')),
+        findsOneWidget,
+      );
+    }
+
+    testWidgets(
+      'the painter resolves the height the host allocated the strip with',
+      (WidgetTester tester) async {
+        // 45 lines, `fill` + `scale: 2` in the 500x240 harness: at the full
+        // editor height `floor(1 / desiredRatio) = 4` → `minimapScale = 2`
+        // → advance 2 (`editorOptions.ts:2950-2963`); at the band-shortened
+        // box (240 - 46) it is 3 → scale 1 → advance 1. The host allocates
+        // from the editor height, so the painter must resolve the same.
+        final MonacoEditorController controller = await _pumpEditor(
+          tester,
+          text: _lines(45),
+          options: _minimapOptions(<String, Object?>{
+            'size': 'fill',
+            'scale': 2,
+          }),
+        );
+        final Rect editorRect = tester.getRect(find.byType(SemiCodeEditor));
+        await showFind(tester, controller);
+
+        // The band really is reserved here, so the painter's box is shorter
+        // than `layout.height` — otherwise this case would be vacuous.
+        final Rect stripRect = tester.getRect(find.byKey(_minimapKey));
+        expect(stripRect.height, lessThan(editorRect.height));
+
+        final MinimapLayoutInfo layout = _painterLayout(tester);
+        // `minimap.ts:131` `this.minimapHeight = layoutInfo.height`, i.e.
+        // `env.outerHeight` (`editorOptions.ts:3126` `height: outerHeight`):
+        // the Find view zone lives inside the scrollable lines content
+        // (`findWidget.ts:219-227`, `view.ts:276`) while the minimap node is
+        // its sibling in the overflow guard (`view.ts:290`) and `_applyLayout`
+        // only sets its left/width/height (`minimap.ts:1536-1539`).
+        expect(layout.minimapHeight, closeTo(editorRect.height, 0.01));
+        expect(
+          layout.minimapCharWidth,
+          2,
+          reason: 'the advance the host allocated the strip with',
+        );
+        expect(
+          _minimap(tester).width,
+          _expectedWidth(tester, minimapCharWidth: layout.minimapCharWidth),
+        );
+      },
+    );
+
+    testWidgets(
+      'no line count in the fill scale-flip window disagrees with the host',
+      (WidgetTester tester) async {
+        // `floor(1 / desiredRatio)` — and with it `minimapScale`/
+        // `minimapCharWidth` (`editorOptions.ts:2950-2963`) — steps at
+        // different heights for `240` and for `240 - band`, so for some line
+        // counts the painter resolved advance 1 while the host allocated the
+        // strip with 2 (n = 42..48 in this harness). The wave181 host/painter
+        // `computeMinimapLayout` agreement must survive the band.
+        for (int n = 40; n <= 50; n++) {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+          final MonacoEditorController controller = await _pumpEditor(
+            tester,
+            text: _lines(n),
+            options: _minimapOptions(<String, Object?>{
+              'size': 'fill',
+              'scale': 2,
+              'side': n.isEven ? 'right' : 'left',
+            }),
+          );
+          await showFind(tester, controller);
+
+          final MinimapLayoutInfo layout = _painterLayout(tester);
+          expect(
+            _minimap(tester).width,
+            _expectedWidth(tester, minimapCharWidth: layout.minimapCharWidth),
+            reason: 'fill scale flip at $n lines with the find band open',
+          );
+        }
+      },
+    );
   });
 }

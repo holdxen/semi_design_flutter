@@ -110,6 +110,7 @@ import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/range.dart';
+import '../textmate/encoded_token_attributes.dart';
 import 'text_model.dart' show TextModel;
 
 /// 1:1: `IModelTokensChangedEvent`.
@@ -178,6 +179,47 @@ int findLineTokenIndexAtOffset(List<TokenizedToken> tokens, int offset) {
     }
   }
   return low;
+}
+
+/// Maps a token's language postfix back to a language id — the port's
+/// `languageIdOfToken`, the counterpart of upstream's
+/// `TokenMetadata.getLanguageId(metadata)` (which decodes the 8-bit language
+/// slot of the token metadata; the port records postfixes instead).
+///
+/// Rules — mirrored from `MonacoEditorController._languageIdForTokenPostfix`
+/// (`controller/monaco_editor_controller.dart:2570`), so the store read, the
+/// auto-closing gate and the electric reader all classify a token's language
+/// the same way:
+///
+///  * an empty postfix, a missing registry, a missing support for
+///    [topLevelLanguageId] and the top-level language's own postfix all mean
+///    the top-level language (an unscoped token carries no language);
+///  * otherwise an exact registered language-id match wins (`js` registered
+///    as a language id keeps its own id), then the registered language whose
+///    support owns the postfix (this is how HTML's embedded `js` tokens map
+///    to `javascript`);
+///  * when nothing matches, the token is treated as the top-level language.
+///
+/// [topLevelLanguageId] is the model/editor language id; [registry] is the
+/// bound `LanguageTokenizationRegistry`, or null when none is bound.
+String languageIdOfTokenPostfix(
+  String postfix,
+  String topLevelLanguageId,
+  LanguageTokenizationRegistry? registry,
+) {
+  if (postfix.isEmpty) return topLevelLanguageId;
+  if (registry == null) return topLevelLanguageId;
+  final TokenizationSupport? own = registry.supportFor(topLevelLanguageId);
+  if (own == null || postfix == own.tokenPostfix) return topLevelLanguageId;
+  if (registry.isRegistered(postfix) &&
+      registry.supportFor(postfix)?.tokenPostfix == postfix) {
+    return postfix;
+  }
+  for (final String id in registry.registeredLanguageIds) {
+    if (id == topLevelLanguageId) continue;
+    if (registry.supportFor(id)?.tokenPostfix == postfix) return id;
+  }
+  return topLevelLanguageId;
 }
 
 /// One line's encoded token stream in the model token store: the end-offset
@@ -784,6 +826,13 @@ class TextModelTokenization extends ChangeNotifier {
   /// `nullTokenizeEncoded` fallback; the language without a tokenizer has no
   /// real tokens).
   ///
+  /// A *stored* line is read the way upstream reads it after `_massageTokens`
+  /// normalized it on write (`contiguousTokensStore.ts:55-85`): an empty line
+  /// becomes one default `Other` token unless its first token carries a
+  /// different language id (an embedded region), and a stored stream without
+  /// tokens becomes the default whole-line `Other` token — the store never
+  /// reports `[]` for a tokenized line (see [_readStoredLine]).
+  ///
   /// Unlike [getLineTokens] this never calls the tokenizer and never extends
   /// `_validLineCount`; out-of-range numbers are clamped.
   ModelLineTokens getLineTokensWithoutTokenizing(int lineNumber) {
@@ -797,7 +846,7 @@ class TextModelTokenization extends ChangeNotifier {
     }
     if (line <= _validLineCount) {
       final ModelLineTokens? cached = _lineCache[line - 1];
-      if (cached != null) return cached;
+      if (cached != null) return _readStoredLine(line, cached);
     }
     // Upstream `ContiguousTokensStore.getTokens` for a line that is not in the
     // token store yet: one token with default metadata (Other) spanning the
@@ -806,6 +855,52 @@ class TextModelTokenization extends ChangeNotifier {
       tokens: <TokenizedToken>[nullTokenizeToken(_lineLength(line))],
       endState: null,
     );
+  }
+
+  /// The stored-entry read upstream's `ContiguousTokensStore.getTokens`
+  /// (`src/vs/editor/common/tokens/contiguousTokensStore.ts:39-56`) performs
+  /// once `_massageTokens` (`:55-85`, run by `setTokens` `:117-118`) has
+  /// normalized the entry on write:
+  ///
+  ///  * a ZERO-LENGTH line was folded to `EMPTY_LINE_TOKENS` unless its first
+  ///    token carries a *different* language id (`hasDifferentLanguageId`,
+  ///    `:57-67` — the embedded-region escape); `getTokens` reads that
+  ///    marker back as ONE default `Other` token
+  ///    `[0, getDefaultMetadata(topLevelLanguageId)]` (`:247-257`);
+  ///  * a stored stream without tokens became the default whole-line `Other`
+  ///    token (`:69-74`), so the read never yields `[]` for a tokenized line.
+  ///
+  /// The port stores the raw provider stream (no write-side massage), so the
+  /// fold happens here at the read seam. The cached end state — the next
+  /// line's start state, kept in upstream's separate state store — is always
+  /// preserved. Lines with tokens and a length above 0 are returned
+  /// unchanged; upstream's write-side "last token covers the line end"
+  /// clamping (`:76-77`) is not re-applied here (recorded deviation).
+  ModelLineTokens _readStoredLine(int line, ModelLineTokens cached) {
+    final List<TokenizedToken> tokens = cached.tokens;
+    final int lineLength = _lineLength(line);
+    if (lineLength == 0) {
+      final bool keepEmbedded =
+          tokens.isNotEmpty &&
+          languageIdOfTokenPostfix(
+                tokens.first.language,
+                model.languageId,
+                _registry,
+              ) !=
+              model.languageId;
+      if (keepEmbedded) return cached;
+      return ModelLineTokens(
+        tokens: <TokenizedToken>[nullTokenizeToken(0)],
+        endState: cached.endState,
+      );
+    }
+    if (tokens.isEmpty) {
+      return ModelLineTokens(
+        tokens: <TokenizedToken>[nullTokenizeToken(lineLength)],
+        endState: cached.endState,
+      );
+    }
+    return cached;
   }
 
   /// 1:1: `getLineTokens(lineNumber)` (`ITextModel.getLineTokens`).
@@ -873,6 +968,141 @@ class TextModelTokenization extends ChangeNotifier {
       ],
       endState: null,
     );
+  }
+
+  /// The typed read of the ENCODED store for consumers upstream serves from
+  /// its single (encoded) token store — above all the electric-character
+  /// gate (`cursorTypeEditOperations.ts:513-517` -> `model.tokenization.
+  /// getLineTokens` -> `TokenizerSyntaxTokenBackend.getLineTokens` ->
+  /// `ContiguousTokensStore.getTokens`).
+  ///
+  /// Upstream's model token store IS encoded (`safeTokenize` ->
+  /// `tokenizeEncoded` -> `ContiguousTokensStore`), so that read always
+  /// decodes the provider's tokens. The port keeps a parallel typed store
+  /// for the renderer, but an ENCODED-ONLY provider (an
+  /// [EncodedTokenizationSupport] that is not the registry's classic
+  /// wrapper) fills only the encoded store ([forceTokenization] ->
+  /// `_ensureEncodedValidThrough`): a typed read there reports the default
+  /// whole-line `Other` stream and a `notIn` gate would never reject a
+  /// comment/string line where upstream rejects it.
+  ///
+  /// Returns [lineNumber]'s stored encoded pairs decoded to typed
+  /// [TokenizedToken]s — standard token type from the metadata slot
+  /// (`comment`/`string`/`regex`, else `text` = `Other`), language postfix
+  /// from the 8-bit language slot (the model's own slot decodes to the
+  /// empty/top-level postfix) — with the folds upstream's `_massageTokens`
+  /// applies (`contiguousTokensStore.ts:55-85`: a zero-length line becomes
+  /// one default `Other` token unless its first token carries a different
+  /// language id; a stream without tokens becomes the default whole-line
+  /// `Other` token), and the line's end state.
+  ///
+  /// Returns null — "the caller keeps the typed read" — when the typed store
+  /// is the one holding the tokens (a classic support with the registry's
+  /// theme wrapper fills both stores from the same provider call), when the
+  /// model has no encoded store, or when [lineNumber] is beyond the encoded
+  /// valid prefix (upstream's default read is what the caller falls back to
+  /// anyway). Pure store read: never tokenizes and never extends
+  /// `_encodedValidLineCount`.
+  ModelLineTokens? getLineTokensFromEncodedStoreWithoutTokenizing(
+    int lineNumber,
+  ) {
+    final int line = _clampedLine(lineNumber);
+    if (!_usesEncodedStore) return null;
+    // Classic dual projection: the typed cache came from the same
+    // `tokenizeLine` call and carries the richer scopes.
+    if (_classicEncodedWrapper() != null) return null;
+    if (line > _encodedValidLineCount) return null;
+    final ModelLineEncodedTokens? stored = _encodedLineCache[line - 1];
+    if (stored == null) return null;
+    return ModelLineTokens(
+      tokens: _typedTokensFromEncoded(line, stored.tokens),
+      endState: stored.endState,
+    );
+  }
+
+  /// Decodes one line's stored end-offset pairs `[endOffset, metadata, ...]`
+  /// into the typed stream the gates read, applying the same folds as
+  /// [_readStoredLine] (upstream `_massageTokens` + `getTokens`).
+  List<TokenizedToken> _typedTokensFromEncoded(int line, List<int> pairs) {
+    final int lineLength = _lineLength(line);
+    if (lineLength == 0) {
+      // `_massageTokens` (`contiguousTokensStore.ts:57-67`): the empty line
+      // collapses unless the FIRST token's language id differs from the
+      // model's — `TokenMetadata.getLanguageId(pairs[1])`, compared directly
+      // against the encoded id (no codec needed for the comparison).
+      final bool hasDifferentLanguageId =
+          pairs.length > 1 &&
+          EncodedTokenAttributes.getLanguageId(pairs[1]) !=
+              _encodedLanguageId();
+      if (!hasDifferentLanguageId) {
+        return <TokenizedToken>[nullTokenizeToken(0)];
+      }
+    }
+    if (pairs.isEmpty) {
+      // `_massageTokens` (`:69-74`): a stored stream without tokens becomes
+      // the default whole-line `Other` token.
+      return <TokenizedToken>[nullTokenizeToken(lineLength)];
+    }
+    final List<TokenizedToken> result = <TokenizedToken>[];
+    int start = 0;
+    for (int i = 0; i + 1 < pairs.length; i += 2) {
+      final int end = pairs[i];
+      final int metadata = pairs[i + 1];
+      result.add(
+        TokenizedToken(
+          startIndex: start,
+          endIndex: end,
+          type: _standardTokenTypeName(
+            EncodedTokenAttributes.getTokenType(metadata),
+          ),
+          language: _postfixForEncodedLanguageId(
+            EncodedTokenAttributes.getLanguageId(metadata),
+          ),
+        ),
+      );
+      start = end;
+    }
+    return result;
+  }
+
+  /// The typed `type` for an encoded `StandardTokenType` slot: `comment`,
+  /// `string`, `regex` — the labels the port's `\b(comment|string|regex|
+  /// regexp)\b` scope matches (`tokenization.ts:242-260`) consume — and
+  /// `text` for `Other` (the port's canonical spelling of upstream's empty
+  /// token type, see `null_tokenize.dart`).
+  static String _standardTokenTypeName(int standardTokenType) {
+    switch (standardTokenType) {
+      case StandardTokenType.comment:
+        return 'comment';
+      case StandardTokenType.string:
+        return 'string';
+      case StandardTokenType.regEx:
+        return 'regex';
+      default:
+        return 'text';
+    }
+  }
+
+  /// The token language postfix for an encoded 8-bit language slot: the
+  /// model's own slot decodes to the top-level language (empty postfix,
+  /// which [languageIdOfTokenPostfix] maps back), and another slot resolves
+  /// through the bound registry's encoder to the language whose support owns
+  /// that postfix. Without a codec (or an unregistered language) the port
+  /// cannot name the language, so the token is treated as top-level — the
+  /// same convention `_languageIdForTokenPostfix` applies to an unknown
+  /// postfix.
+  String _postfixForEncodedLanguageId(int encodedLanguageId) {
+    if (encodedLanguageId == _encodedLanguageId()) return '';
+    final LanguageTokenizationRegistry? registry = _registry;
+    final int Function(String languageId)? encode = encodedLanguageIdEncoder;
+    if (registry == null || encode == null) return '';
+    for (final String id in registry.registeredLanguageIds) {
+      if (id == model.languageId) continue;
+      if (encode(id) == encodedLanguageId) {
+        return registry.supportFor(id)?.tokenPostfix ?? '';
+      }
+    }
+    return '';
   }
 
   /// 1:1 (contained): `getLineTokens(lineNumber)` for an encoded model — the

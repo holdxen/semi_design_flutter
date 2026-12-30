@@ -27,7 +27,15 @@
 //     `computeContainedMinimapLineCount` and `_computeMinimapLayout`: the
 //     `fill`/`fit` height/line-height/scale math, `minimapHeightIsEditorHeight`
 //     / `minimapIsSampling`, and `minimapLeft` (`0` on the left,
-//     `outerWidth - minimapWidth - verticalScrollbarWidth` on the right);
+//     `outerWidth - minimapWidth - verticalScrollbarWidth` on the right) —
+//     over the **editor's** `outerWidth`/`outerHeight` (`:3017-3018`), never
+//     the strip's own Row slot;
+//   * `browser/viewParts/minimap/minimap.ts:131,1536-1539` and
+//     `view.ts:276,290` — the minimap node keeps `layoutInfo.height`
+//     (`env.outerHeight`) and its `left`/`width`/`height` are the only
+//     geometry `_applyLayout` writes: the Find widget's band is a view zone
+//     inside the scrollable lines content, a *sibling* of the node in the
+//     overflow guard, so it never shortens the minimap;
 //   * `browser/viewParts/minimap/minimap.ts:358-497` — `MinimapLayout.create`:
 //     the slider geometry (`sliderHeight`, `sliderTop`, `sliderNeeded`,
 //     `computedSliderRatio`) and the `fill`/`fit` (editor-height) branch;
@@ -218,7 +226,15 @@ MinimapAutohide minimapAutohideFromOption(Object? value) => switch (value) {
 /// and passes it as [minimapWidth]; the height/scale/sampling math here is
 /// upstream's. [minimapLeft] mirrors upstream's placement: `0` when the
 /// minimap is on the left, `outerWidth - minimapWidth - verticalScrollbarWidth`
-/// when it is on the right.
+/// when it is on the right — in both cases over the **editor's** `outerWidth`
+/// (`editorOptions.ts:2999` with `:3017`), which the host supplies through
+/// `EditorMinimap.editorOuterSize`. The widget's own box is only the Row's
+/// one-strip slot, so without that it would evaluate `strip - strip - 14`.
+///
+/// The same applies to [minimapHeight]: upstream's node keeps
+/// `layoutInfo.height` (`minimap.ts:131`) whatever view zones are reserved,
+/// so the height fed in here is the editor height even while the Find band
+/// shortens the widget's box.
 class MinimapLayoutInfo {
   const MinimapLayoutInfo({
     required this.size,
@@ -1314,6 +1330,7 @@ class EditorMinimap extends StatefulWidget {
     required this.scroll,
     required this.colors,
     this.width = 84,
+    this.editorOuterSize,
     this.lineHeight = 20,
     this.metrics,
     this.lineHeights,
@@ -1344,6 +1361,22 @@ class EditorMinimap extends StatefulWidget {
   final EditorScrollState scroll;
   final EditorLayerColors colors;
   final double width;
+
+  /// The editor's outer size — `EditorLayoutInfoComputerEnv.outerWidth` /
+  /// `outerHeight` (`editorOptions.ts:3017-3018`), the same numbers
+  /// `getLayoutInfo()` reports as `width` / `height`.
+  ///
+  /// The widget's own box is **not** that size: in the host it is the Row's
+  /// one-strip slot (incoming width is unbounded, so the widget sizes itself
+  /// from [width]) and it is `band` shorter than the viewpart while the Find
+  /// view zone is reserved (`find.addExtraSpaceOnTop`). Upstream computes the
+  /// layout over the editor's outer size and its minimap node keeps
+  /// `layoutInfo.height` (`minimap.ts:131`) with only `left`/`width`/`height`
+  /// written by `_applyLayout` (`minimap.ts:1536-1539`), so this — not the
+  /// box — owns `minimapLeft` (`editorOptions.ts:2999`) and `minimapHeight`.
+  ///
+  /// `null` (a standalone mount) falls back to the widget's own box.
+  final Size? editorOuterSize;
 
   /// Height of one model line in the editor, used to map minimap positions
   /// back to scroll offsets.
@@ -1490,13 +1523,14 @@ class EditorMinimap extends StatefulWidget {
   ///
   /// Upstream places the minimap node at `minimapLeft = side == 'left' ? 0 :
   /// outerWidth - minimapWidth - verticalScrollbarWidth`
-  /// (`editorOptions.ts:2999`). The port widget does not own the editor's
-  /// outer layout, so [side] aligns the minimap strip inside the box the
-  /// parent gives it: leading edge for [MinimapSide.left], trailing edge for
-  /// [MinimapSide.right]. When the box is exactly one minimap wide (the
-  /// editor's Row slot) this is a no-op; the host's wiring must place the
-  /// slot itself (left → before the gutter) and
-  /// `MinimapLayoutInfo.minimapLeft` carries upstream's offset for that.
+  /// (`editorOptions.ts:2999`) in the **editor's** space. The port widget
+  /// does not own the editor's outer layout, so [side] aligns the minimap
+  /// strip inside the box the parent gives it: leading edge for
+  /// [MinimapSide.left], trailing edge for [MinimapSide.right]. When the box
+  /// is exactly one minimap wide (the editor's Row slot) this is a no-op; the
+  /// host's wiring must place the slot itself (left → before the gutter) and
+  /// `MinimapLayoutInfo.minimapLeft` carries upstream's editor-space offset —
+  /// computed from [editorOuterSize] when the host supplies it.
   final MinimapSide side;
 
   /// `editor.minimap.showSlider` (default `mouseover`, `editorOptions.ts:3585`):
@@ -2053,6 +2087,19 @@ class _EditorMinimapState extends State<EditorMinimap> {
         final double outerWidth = constraints.hasBoundedWidth
             ? constraints.maxWidth
             : width;
+        // Upstream computes `_computeMinimapLayout` over the *editor's*
+        // outer size (`editorOptions.ts:3017-3018`) and the node keeps
+        // `layoutInfo.height` (`minimap.ts:131`), so those two fields come
+        // from the host when it supplied them; a standalone mount falls back
+        // to this widget's own box. The box itself (strip width/height,
+        // painting, hit testing) is unchanged.
+        final Size hostOuterSize = widget.editorOuterSize ?? Size.zero;
+        final double editorOuterWidth = hostOuterSize.width > 0
+            ? hostOuterSize.width
+            : outerWidth;
+        final double editorOuterHeight = hostOuterSize.height > 0
+            ? hostOuterSize.height
+            : height;
         final Widget strip = SizedBox(
           width: stripWidth,
           height: height.isFinite ? height : null,
@@ -2078,8 +2125,8 @@ class _EditorMinimapState extends State<EditorMinimap> {
                 final MinimapLayoutInfo layoutInfo = computeMinimapLayout(
                   size: size,
                   side: side,
-                  outerWidth: outerWidth,
-                  outerHeight: height,
+                  outerWidth: editorOuterWidth,
+                  outerHeight: editorOuterHeight,
                   lineHeight: metrics?.lineHeight ?? lineHeight,
                   viewLineCount:
                       viewModel?.viewLineCount ?? document.getLineCount(),
@@ -2106,10 +2153,10 @@ class _EditorMinimapState extends State<EditorMinimap> {
                       scrollBeyondLastLine: scrollBeyondLastLine,
                       paddingTop: metrics?.paddingTop ?? 0,
                       paddingBottom: metrics?.paddingBottom ?? 0,
-                      outerHeight: height,
+                      outerHeight: editorOuterHeight,
                       side: side,
                       minimapWidth: width,
-                      outerWidth: outerWidth,
+                      outerWidth: editorOuterWidth,
                       layoutInfo: layoutInfo,
                     );
                 final Size mapSize = Size(stripWidth, height);
@@ -2180,7 +2227,8 @@ class _EditorMinimapState extends State<EditorMinimap> {
                       sliderActive: _sliderActive,
                       sliderScrolling: _sliderScrolling,
                       autohideScrollActive: _autohideScrollActive,
-                      outerWidth: outerWidth,
+                      outerWidth: editorOuterWidth,
+                      outerHeight: editorOuterHeight,
                     ),
                   ),
                 );
@@ -2287,11 +2335,13 @@ class MinimapPainter extends CustomPainter {
     this.sliderScrolling = false,
     this.autohideScrollActive = false,
     double? outerWidth,
+    double? outerHeight,
   }) : tokenTheme = tokenTheme ?? MonacoThemes.currentTheme.tokenTheme,
        maxColumn = maxColumn.clamp(1, 10000),
        scale = scale.clamp(1, 3),
        tabSize = tabSize < 1 ? 1 : tabSize,
        outerWidth = outerWidth ?? width,
+       outerHeight = outerHeight ?? 0,
        themeColors =
            themeColors ?? MonacoThemes.currentTheme.semiTheme.themeColors,
        foregroundAlpha = minimapForegroundAlphaFromThemeColors(
@@ -2408,10 +2458,21 @@ class MinimapPainter extends CustomPainter {
   /// the pointer is not keeping it open).
   final bool autohideScrollActive;
 
-  /// Editor outer width, used only to mirror upstream's `minimapLeft`
-  /// (`outerWidth - minimapWidth - verticalScrollbarWidth`) in
-  /// [layoutInfoFor]. Defaults to [width] for standalone painters.
+  /// The editor's outer width (`EditorLayoutInfoComputerEnv.outerWidth`,
+  /// `editorOptions.ts:3017`), used only to mirror upstream's `minimapLeft`
+  /// (`outerWidth - minimapWidth - verticalScrollbarWidth`, `:2999`) in
+  /// [layoutInfoFor]. The host passes it; a standalone painter defaults to
+  /// [width] (its own box).
   final double outerWidth;
+
+  /// The editor's outer height (`layoutInfo.height`, `minimap.ts:131` =
+  /// `env.outerHeight`, `editorOptions.ts:3126`), used only for the
+  /// height-dependent fields of [layoutInfoFor] (`minimapHeight`, the
+  /// `fill`/`fit` line-height/scale/advance math). The host passes it so the
+  /// Find view-zone band — which shortens the widget's own box — cannot make
+  /// the painter's advance flip against the width the host allocated;
+  /// `0` (a standalone painter) falls back to the box height.
+  final double outerHeight;
 
   /// Whether the minimap is painted for the current autohide state: upstream
   /// applies `opacity: 0` to the whole minimap node for
@@ -2435,17 +2496,20 @@ class MinimapPainter extends CustomPainter {
           sliderActive ||
           sliderScrolling);
 
-  /// Resolves upstream's minimap layout for a minimap box of [size].
+  /// Resolves upstream's layout for a minimap box of [boxSize].
   ///
-  /// The painter does not know the editor's outer width, so
-  /// [MinimapLayoutInfo.minimapLeft] is computed against [width]; the
-  /// height/scale/sampling math only depends on [size]'s height and the
-  /// editor's line metrics.
+  /// [boxSize] is the box the widget actually got (the strip slot, `band`
+  /// shorter while the Find view zone is reserved); the *editor's* outer size
+  /// owns the upstream geometry fields: [outerWidth] →
+  /// [MinimapLayoutInfo.minimapLeft] (`editorOptions.ts:2999`), [outerHeight]
+  /// → [MinimapLayoutInfo.minimapHeight] and the `fill`/`fit` scale math
+  /// (`minimap.ts:131` keeps the node at `layout.height` whatever view zones
+  /// are reserved). Standalone painters fall back to [width] / [boxSize].
   MinimapLayoutInfo layoutInfoFor(Size boxSize) => computeMinimapLayout(
     size: size,
     side: side,
     outerWidth: outerWidth,
-    outerHeight: boxSize.height,
+    outerHeight: outerHeight > 0 ? outerHeight : boxSize.height,
     lineHeight: metrics?.lineHeight ?? lineHeight,
     viewLineCount: viewModel?.viewLineCount ?? document.getLineCount(),
     minimapWidth: width,
@@ -2475,7 +2539,7 @@ class MinimapPainter extends CustomPainter {
       scrollBeyondLastLine: scrollBeyondLastLine,
       paddingTop: metrics?.paddingTop ?? 0,
       paddingBottom: metrics?.paddingBottom ?? 0,
-      outerHeight: size.height,
+      outerHeight: outerHeight > 0 ? outerHeight : size.height,
       side: side,
       minimapWidth: width,
       layoutInfo: layoutInfo,
@@ -3236,5 +3300,6 @@ class MinimapPainter extends CustomPainter {
       oldDelegate.sliderActive != sliderActive ||
       oldDelegate.sliderScrolling != sliderScrolling ||
       oldDelegate.autohideScrollActive != autohideScrollActive ||
-      oldDelegate.outerWidth != outerWidth;
+      oldDelegate.outerWidth != outerWidth ||
+      oldDelegate.outerHeight != outerHeight;
 }

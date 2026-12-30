@@ -14,6 +14,18 @@
 //     `SimpleCharacterTypeOperation` picks `ReplaceOvertypeCommand` from
 //     `config.inputMode === 'overtype' && !isDoingComposition`, so a
 //     composition inserts instead of overtyping.
+//   * `src/vs/editor/common/cursor/cursorTypeEditOperations.ts:413-426` —
+//     `CompositionEndOvertypeOperation` is the composition *commit's* overtype
+//     step: it runs only for `config.inputMode === 'overtype'` and builds one
+//     `ReplaceOvertypeCommandOnCompositionEnd(composition.insertedTextRange)`
+//     per `CompositionOutcome` (`replaceCommand.ts:138-163` deletes
+//     `text.length` characters after the committed range), reached from
+//     `compositionEndWithInterceptors` (`cursorTypeOperations.ts:91-93` for a
+//     non-single-character outcome, `:159-162` as the final fallback).
+//   * `src/vs/editor/common/cursor/cursorTypeEditOperations.ts:804-827` —
+//     `CompositionOperation` (a preedit update) is a plain replace: no
+//     auto-closing, surround or skip-over interceptor, which is the gate the
+//     `isCompositionCommit` flag now implements.
 //   * `src/vs/editor/test/browser/controller/upstream_input_parity_test`'s
 //     upstream source: `src/vs/editor/test/common/cursor/cursor.test.ts`
 //     overtype cases; the flag=false expectation here is the port's existing
@@ -86,6 +98,58 @@ void main() {
       // while composing, so `SimpleCharacterTypeOperation` builds a plain
       // `ReplaceCommand` for every selection: the `b` and the `d` survive.
       expect(controller.value, 'aXb\ncXd');
+      expect(controller.selections, <Selection>[caret(1, 3), caret(2, 3)]);
+    });
+
+    test('a composition commit overtypes at every cursor instead '
+        '(CompositionEndOvertypeOperation, :413-426)', () {
+      final MonacoEditorController controller = _overtypeController();
+      controller.applyTextInput(
+        'aXb\ncd',
+        selectionAnchorOffset: 2,
+        selectionExtentOffset: 2,
+        isDoingComposition: true,
+        isCompositionCommit: true,
+      );
+      // The commit is `compositionEndWithInterceptors`, which falls through to
+      // `CompositionEndOvertypeOperation` in overtype mode: every cursor
+      // replaces the character that followed the committed one (`b` and `d`).
+      expect(controller.value, 'aX\ncX');
+      expect(controller.selections, <Selection>[caret(1, 3), caret(2, 3)]);
+    });
+  });
+
+  group('composition-end auto-closing gate (cursorTypeOperations.ts:152-154)', () {
+    test('a preedit update never auto-closes, the commit does', () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'a\nb',
+        languageId: 'dart',
+        options: MonacoEditorOptions(detectIndentation: false),
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[caret(1, 2), caret(2, 2)]);
+
+      // Preedit: `CompositionOperation` (`cursorTypeEditOperations.ts:804-827`)
+      // replaces plainly at both cursors.
+      controller.applyTextInput(
+        'a(\nb',
+        selectionAnchorOffset: 2,
+        selectionExtentOffset: 2,
+        isDoingComposition: true,
+      );
+      expect(controller.value, 'a(\nb(');
+
+      // Commit: `compositionEndWithInterceptors` runs the auto-closing step
+      // with `chIsAlreadyTyped: true`, so the close token follows at both
+      // cursors.
+      controller.applyTextInput(
+        'a()\nb(',
+        selectionAnchorOffset: 3,
+        selectionExtentOffset: 3,
+        isDoingComposition: true,
+        isCompositionCommit: true,
+      );
+      expect(controller.value, 'a()\nb()');
       expect(controller.selections, <Selection>[caret(1, 3), caret(2, 3)]);
     });
   });

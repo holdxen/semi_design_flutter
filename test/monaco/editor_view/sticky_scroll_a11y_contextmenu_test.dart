@@ -19,8 +19,9 @@
 //     on the sticky widget root and shows `MenuId.StickyScrollContext` at the
 //     pointer with `renderShortTitle: true`. The only editor-contribution item
 //     is `ToggleStickyScroll` (`stickyScrollActions.ts:35-40`), rendered as its
-//     checked toggled title ("Sticky Scroll"; localized as `粘性滚动`) with a
-//     check mark. `ContextMenuController._onContextMenu` ignores
+//     checked toggled title "Sticky Scroll" (`stickyScrollActions.ts:33`,
+//     upstream's default English) with a check mark.
+//     `ContextMenuController._onContextMenu` ignores
 //     `OVERLAY_WIDGET` targets, so the editor's `EditorContext` menu does not
 //     open on a sticky row and `editor.contextmenu: false` does not gate the
 //     sticky menu.
@@ -661,8 +662,10 @@ void main() {
         // targets, so the editor menu must not open for the sticky overlay.
         expect(find.byKey(_editorMenuKey), findsNothing);
         // `renderShortTitle: true` + toggled title: the checked "Sticky Scroll"
-        // item (`粘性滚动`), and only that editor-contribution item.
-        expect(find.text('粘性滚动'), findsOneWidget);
+        // item (`stickyScrollActions.ts:33`, upstream default English), and
+        // only that editor-contribution item.
+        expect(find.text('Sticky Scroll'), findsOneWidget);
+        expect(find.text('粘性滚动'), findsNothing);
         expect(find.byKey(_stickyCheckKey), findsOneWidget);
         expect(
           find.descendant(
@@ -695,7 +698,7 @@ void main() {
       await rightClickAt(tester, pointer);
       expect(find.byKey(_stickyMenuKey), findsOneWidget);
 
-      await tester.tap(find.text('粘性滚动'));
+      await tester.tap(find.text('Sticky Scroll'));
       await tester.pump();
       expect(h.controller.options.stickyScroll, isFalse);
       expect(find.byKey(_stickyScrollKey), findsNothing);
@@ -714,7 +717,7 @@ void main() {
         // Line-number strip of row 2 (left of the text).
         await rightClickAt(tester, Offset(row2.left + 10, row2.center.dy));
         expect(find.byKey(_stickyMenuKey), findsOneWidget);
-        expect(find.text('粘性滚动'), findsOneWidget);
+        expect(find.text('Sticky Scroll'), findsOneWidget);
         // Escape closes it without running the toggle.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pump();
@@ -747,7 +750,7 @@ void main() {
         // through `ContextMenuController` (which is what reads the option).
         expect(find.byKey(_stickyMenuKey), findsOneWidget);
         expect(find.byKey(_editorMenuKey), findsNothing);
-        expect(find.text('粘性滚动'), findsOneWidget);
+        expect(find.text('Sticky Scroll'), findsOneWidget);
         expect(
           h.controller.primarySelection,
           Selection.collapsed(const Position(1, 1)),

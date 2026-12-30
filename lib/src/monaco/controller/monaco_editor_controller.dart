@@ -1700,9 +1700,13 @@ abstract interface class MonacoEditorController {
   /// [captureOvertyping], default true, feeds the selections the edit replaces
   /// to `SnippetOvertypingCapturer.onWillType` (upstream
   /// `editor.onWillType` fires for keyboard `_type` input only,
-  /// `suggestOvertypingCapturer.ts:20-53`). Programmatic snippet insertion
-  /// (`SnippetSession.start`) passes false so it neither snapshots nor clears
-  /// an overtyped snapshot, like upstream `snippetController.insert`.
+  /// `codeEditorWidget.ts:1187-1198`, `suggestOvertypingCapturer.ts:20-53`).
+  /// Programmatic snippet insertion (`SnippetSession.start`) passes false so
+  /// it neither snapshots nor clears an overtyped snapshot, like upstream
+  /// `snippetController.insert`; the input bridge passes false for every
+  /// composition edit as well, because `_compositionType`
+  /// (`codeEditorWidget.ts:1200-1206`) and `_endComposition` (`:1178-1186`)
+  /// never fire `_onWillType`.
   ///
   /// [isDoingComposition], default false, marks the platform edit as an IME
   /// composition edit (a preedit update or a composition commit) instead of
@@ -1720,11 +1724,24 @@ abstract interface class MonacoEditorController {
   /// and the electric-character interceptor for single-cursor edits, the
   /// simple-character overtype for the multi-cursor plan loop — so a
   /// committed composition character is inserted plainly. Auto-closing and
-  /// surround stay enabled for composition edits because upstream runs them
-  /// at composition end (`chIsAlreadyTyped`, `cursorTypeOperations.ts:152-154`
-  /// and the surround check at `:110-148`); the bridge performs that step for
-  /// the single-cursor commit before calling this. Passing false (the
-  /// default) keeps ordinary typing byte-for-byte unchanged.
+  /// surround run only for a composition *commit*, exactly like upstream: a
+  /// preedit update is a `CompositionOperation`
+  /// (`cursorTypeEditOperations.ts:804-827`) — a plain replace with no
+  /// interceptor — while `compositionEndWithInterceptors`
+  /// (`cursorTypeOperations.ts:75-163`) runs the auto-closing step
+  /// (`chIsAlreadyTyped`, `cursorTypeOperations.ts:152-154`) and the surround
+  /// check (`:110-148`); the bridge performs that step for the single-cursor
+  /// commit before calling this. Passing false (the default) keeps ordinary
+  /// typing byte-for-byte unchanged.
+  ///
+  /// [isCompositionCommit], default false, narrows [isDoingComposition] to
+  /// the commit transition of a composition (the bridge passes true only for
+  /// `wasComposing && !composingNow`). A preedit update keeps it false, which
+  /// is what stops the multi-cursor plan loop from auto-closing/surrounding
+  /// where upstream's `CompositionOperation` (`:804-827`) would insert
+  /// plainly, and lets `CompositionEndOvertypeOperation`
+  /// (`cursorTypeEditOperations.ts:413-426`) overtype on the commit only.
+  /// Ordinary typing keeps both flags false, byte-for-byte unchanged.
   bool applyTextInput(
     String newText, {
     required int selectionAnchorOffset,
@@ -1732,6 +1749,7 @@ abstract interface class MonacoEditorController {
     bool closeUndoGroup = false,
     bool captureOvertyping = true,
     bool isDoingComposition = false,
+    bool isCompositionCommit = false,
   });
 
   /// `editor.edit(textEdit)` for inline suggestion acceptance
@@ -4018,6 +4036,7 @@ class _MonacoEditorController implements MonacoEditorController {
     bool closeUndoGroup = false,
     bool captureOvertyping = true,
     bool isDoingComposition = false,
+    bool isCompositionCommit = false,
   }) {
     _checkNotDisposed();
     final String oldValue = _document.getValue();
@@ -4127,7 +4146,18 @@ class _MonacoEditorController implements MonacoEditorController {
             caretBase = editStart + inserted.length;
           }
         }
-        if (inserted.length == 1 && pairs.isNotEmpty) {
+        // A preedit update is upstream's `CompositionOperation`
+        // (`cursorTypeEditOperations.ts:804-827`): a plain replace with no
+        // auto-closing, surround or skip-over interceptor. Only the commit
+        // (`compositionEndWithInterceptors`, `cursorTypeOperations.ts:75-163`)
+        // runs them (`chIsAlreadyTyped: true, isDoingComposition: false`,
+        // `:152-154`), so the gate opens for ordinary typing and for
+        // `isCompositionCommit`, and stays shut for a preedit update.
+        final bool compositionEndInterceptors =
+            !isDoingComposition || isCompositionCommit;
+        if (inserted.length == 1 &&
+            pairs.isNotEmpty &&
+            compositionEndInterceptors) {
           final String ch = inserted;
           String? autoText;
           int? autoCaret;
@@ -4195,21 +4225,26 @@ class _MonacoEditorController implements MonacoEditorController {
             }
           }
         }
-        // Simple character overtype: replace the next grapheme on this line
-        // when nothing was auto-closed/skipped and no selection is present.
-        // `SimpleCharacterTypeOperation` picks `ReplaceOvertypeCommand` from
+        // Overtype: replace text after the caret on this line when nothing was
+        // auto-closed/skipped and no selection is present. Ordinary typing
+        // replaces the next grapheme — `SimpleCharacterTypeOperation` picks
+        // `ReplaceOvertypeCommand` from
         // `config.inputMode === 'overtype' && !isDoingComposition`
-        // (`cursorTypeEditOperations.ts:561`); the cached snapshot's
-        // `inputMode` is refreshed by `editor.action.toggleOvertypeInsertMode`
-        // and the composition flag reaches this seam for IME edits, so a
-        // composition takes the `ReplaceCommand` branch exactly like upstream
-        // (`isDoingComposition` comes from `cursor.ts:578`).
+        // (`cursorTypeEditOperations.ts:561`), with `inputMode` refreshed by
+        // `editor.action.toggleOvertypeInsertMode`. A composition commit
+        // instead runs `CompositionEndOvertypeOperation` (`:413-426`), which
+        // deletes `insertedText.length` characters after the committed range
+        // (`ReplaceOvertypeCommandOnCompositionEnd`, `replaceCommand.ts:
+        // 138-163` + `addPositiveOffsetToModelPosition` `:191-215` clamped to
+        // the line). A preedit update does neither: it is a plain
+        // `CompositionOperation` (`:804-827`).
         final bool alreadyAdjusted =
             text != inserted ||
             editStart != offsets.start ||
             editEnd != offsets.end;
+        final bool overtypeAllowed = !isDoingComposition || isCompositionCommit;
         if (!alreadyAdjusted &&
-            !isDoingComposition &&
+            overtypeAllowed &&
             cursorConfiguration.inputMode == 'overtype' &&
             offsets.start == offsets.end &&
             inserted.isNotEmpty &&
@@ -4220,10 +4255,54 @@ class _MonacoEditorController implements MonacoEditorController {
             caret.lineNumber,
             _document.getLineMaxColumn(caret.lineNumber),
           );
-          final int charLength = nextCharLength(oldValue, end);
-          if (charLength > 0 && end + charLength <= lineEnd) {
-            editEnd = end + charLength;
+          final int deleteCount = isDoingComposition
+              ? inserted.length
+              : nextCharLength(oldValue, end);
+          // Both upstream commands clamp to the line: `ReplaceOvertypeCommand`
+          // replaces the next grapheme only when it is on this line, and
+          // `addPositiveOffsetToModelPosition` (`replaceCommand.ts:191-215`)
+          // followed by the `endPosition.lineNumber > initialEndLineNumber`
+          // clamp (`:151-153`) stops at `getLineMaxColumn`.
+          final int deleteEnd = end + deleteCount < lineEnd
+              ? end + deleteCount
+              : lineEnd;
+          if (deleteCount > 0 && deleteEnd > end) {
+            editEnd = deleteEnd;
             caretBase = start + inserted.length;
+          }
+        }
+        // A composition commit's delta is the composition-end interceptor's
+        // own edit — the closing token the bridge inserted *after* the
+        // committed character (`compositionEndWithInterceptors`,
+        // `cursorTypeOperations.ts:152-154`). It lands before the caret, so
+        // the caret stays where the committed text ended instead of advancing
+        // past the inserted token (`TypeWithAutoClosingCommand`'s
+        // `columnDeltaOffset = -closeCharacter.length`,
+        // `cursorTypeEditOperations.ts:964-976`). The check is deliberately
+        // narrow: only an untouched pure insertion at a collapsed cursor whose
+        // delta is exactly the closing token for the character already before
+        // the caret moves the caret; every other plan keeps
+        // `start + inserted.length`.
+        if (isCompositionCommit &&
+            text == inserted &&
+            editStart == start &&
+            editEnd == end &&
+            start == end &&
+            oldChanged.isEmpty &&
+            inserted.isNotEmpty &&
+            end > 0) {
+          final CharacterPair? committedPair = _findAutoClosingPairOpen(
+            pairs,
+            end,
+            oldValue.substring(end - 1, end),
+          );
+          if (committedPair != null &&
+              committedPair.close == inserted &&
+              canAutoClosePair(committedPair, end)) {
+            caretBase = start;
+            autoClosed.add(
+              (index: i, openLength: committedPair.open.length),
+            );
           }
         }
         plans.add(
@@ -14428,9 +14507,9 @@ class _ElectricLineTokensReader {
           return (notCheap: true, tokens: null);
         }
         model.forceTokenization(lineNumber);
-        final List<TokenizedToken> tokens = _emptyLineTokens(
+        final List<TokenizedToken> tokens = _boundLineTokens(
+          model,
           lineNumber,
-          model.getLineTokensWithoutTokenizing(lineNumber).tokens,
         );
         _cache[lineNumber] = tokens;
         return (notCheap: false, tokens: tokens);
@@ -14459,9 +14538,9 @@ class _ElectricLineTokensReader {
     if (model != null && model.tokenizationSupport != null) {
       try {
         model.forceTokenization(lineNumber);
-        final List<TokenizedToken> tokens = _emptyLineTokens(
+        final List<TokenizedToken> tokens = _boundLineTokens(
+          model,
           lineNumber,
-          model.getLineTokensWithoutTokenizing(lineNumber).tokens,
         );
         _cache[lineNumber] = tokens;
         return tokens;
@@ -14496,6 +14575,33 @@ class _ElectricLineTokensReader {
       return null;
     }
     return _cache[lineNumber];
+  }
+
+  /// The bound-model read of [lineNumber] (`model.tokenization.getLineTokens`
+  /// upstream, `cursorTypeEditOperations.ts:513-517`):
+  ///
+  ///  * when the model's ENCODED store holds the tokens — an encoded-only
+  ///    provider fills only that store (`forceTokenization` ->
+  ///    `_ensureEncodedValidThrough`), while upstream's single store IS the
+  ///    encoded one — the read comes from its decoded stream
+  ///    (`getLineTokensFromEncodedStoreWithoutTokenizing`, wave182); that
+  ///    decode already applies upstream's `_massageTokens` empty-line /
+  ///    empty-stream folds with the exact 8-bit language-slot comparison, so
+  ///    [_emptyLineTokens] must not run over it again;
+  ///  * otherwise the typed store read, normalized for an empty line by
+  ///    [_emptyLineTokens] (wave181; idempotent with the store's own fold
+  ///    since wave182).
+  List<TokenizedToken> _boundLineTokens(
+    TextModelTokenization model,
+    int lineNumber,
+  ) {
+    final ModelLineTokens? fromEncoded = model
+        .getLineTokensFromEncodedStoreWithoutTokenizing(lineNumber);
+    if (fromEncoded != null) return fromEncoded.tokens;
+    return _emptyLineTokens(
+      lineNumber,
+      model.getLineTokensWithoutTokenizing(lineNumber).tokens,
+    );
   }
 
   /// Upstream `ContiguousTokensStore`'s read of a ZERO-LENGTH line

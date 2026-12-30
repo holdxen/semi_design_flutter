@@ -262,9 +262,12 @@ void main() {
         expect(painter.showSlider, MinimapShowSlider.mouseover);
         expect(painter.autohide, MinimapAutohide.none);
         expect(painter.scrollBeyondLastLine, isTrue);
-        // The Row slot is exactly the minimap width; the painter mirrors the
-        // box the widget got.
-        expect(painter.outerWidth, minimap.width);
+        // The painter carries the editor's outer width (`editorOptions.ts:
+        // 3017`), not the one-strip Row slot it is laid out in.
+        expect(
+          painter.outerWidth,
+          tester.getSize(find.byType(SemiCodeEditor)).width,
+        );
         expect(
           painter.layoutInfoFor(Size(minimap.width, 240)).size,
           MinimapSize.proportional,
@@ -576,7 +579,7 @@ void main() {
         expect(minimapRect.left, closeTo(editorRect.left, 0.01));
         expect(minimapRect.width, closeTo(minimap.width, 0.01));
         expect(minimapRect.height, closeTo(editorRect.height, 0.01));
-        expect(_painter(tester).outerWidth, minimap.width);
+        expect(_painter(tester).outerWidth, editorRect.width);
         expect(
           _painter(tester)
               .layoutInfoFor(Size(minimap.width, editorRect.height))

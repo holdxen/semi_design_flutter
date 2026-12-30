@@ -278,6 +278,62 @@ void main() {
   );
 
   testWidgets(
+    'MenuId.StickyScrollContext defaults to the upstream English title',
+    (WidgetTester tester) async {
+      final EditorScrollState scroll = EditorScrollState();
+      addTearDown(scroll.dispose);
+      await _pump(tester, text: _nestedText, scroll: scroll);
+      scroll.setScrollPosition(top: 100);
+      await tester.pump();
+      await _openStickyMenu(tester);
+
+      expect(find.byKey(_stickyMenuKey), findsOneWidget);
+      // `stickyScrollActions.ts:33`: the toggled short title is
+      // `localize('stickyScroll', "Sticky Scroll")`. With no localization
+      // bundle installed upstream renders that default English string, so the
+      // port's default must be `Sticky Scroll`, not a zh translation.
+      expect(find.text('Sticky Scroll'), findsOneWidget);
+      expect(find.text('粘性滚动'), findsNothing);
+      // The checked row keeps its check mark (`renderShortTitle: true`).
+      expect(find.byKey(_stickyCheckKey), findsOneWidget);
+      // Only the one editor-contribution item renders.
+      expect(
+        find.descendant(
+          of: find.byKey(_stickyMenuKey),
+          matching: find.byType(InkWell),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'the upstreamEnglish host map keeps the sticky title byte-identical',
+    (WidgetTester tester) async {
+      final EditorScrollState scroll = EditorScrollState();
+      addTearDown(scroll.dispose);
+      await _pump(
+        tester,
+        text: _nestedText,
+        scroll: scroll,
+        contextMenuLabels: Map<String, String>.of(
+          MonacoContextMenuLabels.upstreamEnglish,
+        ),
+      );
+      scroll.setScrollPosition(top: 100);
+      await tester.pump();
+      await _openStickyMenu(tester);
+
+      expect(find.byKey(_stickyMenuKey), findsOneWidget);
+      // `upstreamEnglish[stickyScroll]` == `Sticky Scroll`, so applying the
+      // whole map must render exactly what the default now renders.
+      expect(find.text('Sticky Scroll'), findsOneWidget);
+      expect(find.text('粘性滚动'), findsNothing);
+      expect(find.byKey(_stickyCheckKey), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'the workbench scrollbar menu and its enum submenu honour overrides',
     (WidgetTester tester) async {
       final EditorScrollState scroll = EditorScrollState();

@@ -349,7 +349,7 @@ void main() {
         expect(find.byKey(_stickyMenuKey), findsOneWidget);
         expect(h.editorFocus.hasFocus, isFalse);
 
-        await tester.tap(find.text('粘性滚动'));
+        await tester.tap(find.text('Sticky Scroll'));
         await tester.pump();
 
         expect(find.byKey(_stickyMenuKey), findsNothing);

@@ -12158,7 +12158,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// is rendered with `renderShortTitle: true`, so while the sticky widget is
   /// shown upstream renders the checked, toggled title "Sticky Scroll"
   /// (`MenuItemAction`: `if (this.checked && toggled.title) this.label = ...`)
-  /// with a check mark. The port's localized toggled title is `粘性滚动`.
+  /// with a check mark. The port renders that upstream default English title
+  /// (`localize('stickyScroll', "Sticky Scroll")`, `stickyScrollActions.ts:33`)
+  /// and resolves it through [MonacoContextMenuLabels.stickyScroll] first, so a
+  /// host's [SemiCodeEditor.contextMenuLabels] map can still override it. The
+  /// upstream mnemonic title `"&&Sticky Scroll"` (`stickyScrollActions.ts:34`)
+  /// has no port equivalent: the port's menus render no mnemonics.
   ///
   /// The other registrations on this menu id belong to workbench services the
   /// standalone port does not have: `breadcrumbs.toggle` (workbench breadcrumbs
@@ -12170,7 +12175,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         (
           label: _menuLabel(
             MonacoContextMenuLabels.stickyScroll,
-            '粘性滚动',
+            'Sticky Scroll',
           ),
           enabled: true,
           checked: _options.stickyScroll,
@@ -33373,6 +33378,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final FoldingRegion? fold = previewing
         ? _stickyFoldRegionAt(displayLine)
         : entry.fold;
+    // The exact line-number text this row paints (upstream
+    // `RenderedStickyLine`'s `innerLineNumberHTML.innerText`,
+    // `stickyScrollWidget.ts:505-511`): absolute/interval/relative per
+    // `editor.lineNumbers`, empty for `'off'`, `'custom'` and interval rows
+    // that are not multiples of ten.
+    final String renderedLineNumber = _stickyLineNumberLabel(displayLine);
     // Upstream `.sticky-line-content:hover` uses
     // `editorStickyScrollHover.background`.
     final Color hoverBackground = _theme.color(
@@ -33384,12 +33395,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // 0`). The port hand builds every row, so the row wraps its painted
     // content in one semantics node; activation mirrors a plain click.
     //
-    // Upstream does not add a button role/aria-label: the span's accessible
-    // name is its text and the role is `listitem`. The port keeps that role
-    // and the `'$displayLine: $content'` name, and adds the Flutter activation
-    // state the DOM element gets for free: focusable (tabbable), button
-    // activation (onTap/onFocus actions, Enter/Space in the row Focus) and
-    // `focused` while the row owns sticky focus.
+    // Upstream adds no aria-label (none exists anywhere in
+    // `contrib/stickyScroll/browser/*`): the accessible name comes from the
+    // DOM text — `lineHTMLNode` (`stickyScrollWidget.ts:487-495`,
+    // `role=listitem`, `innerHTML` = the rendered line) and the row's
+    // line-number span (`:497-515`), whose inner text is the *rendered*
+    // number (`:506-510`: absolute on `'on'`, absolute only on multiples of
+    // ten for `'interval'`, `|line - cursor|` for `'relative'`, no text for
+    // `'off'`). The port therefore prefixes the same number the row paints —
+    // never the absolute line in a mode that renders something else — and
+    // falls back to the content alone when no number renders (an empty
+    // `innerText` contributes no accessible text). The port keeps the
+    // `list`/`listitem` role and adds the Flutter activation state the DOM
+    // element gets for free: focusable (tabbable), button activation
+    // (onTap/onFocus actions, Enter/Space in the row Focus) and `focused`
+    // while the row owns sticky focus.
     return Semantics(
       key: ValueKey<String>('monaco-sticky-semantics-${entry.line}'),
       container: true,
@@ -33397,7 +33417,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       button: true,
       focusable: true,
       focused: focused,
-      label: '$displayLine: $content',
+      label: renderedLineNumber.isEmpty
+          ? content
+          : '$renderedLineNumber: $content',
       // The Stack paints/hit-tests the rows in reverse (upstream z-index: 1 for
       // the earlier rows, 0 for the last); the sort key keeps the accessible
       // reading order outermost -> innermost like upstream's DOM order.
@@ -33448,10 +33470,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                         width: gutterWidth - _lineDecorationsWidth(_options),
                         child: Align(
                           alignment: Alignment.centerRight,
-                          child: _stickyLineNumberLabel(displayLine).isEmpty
+                          child: renderedLineNumber.isEmpty
                               ? null
                               : Text(
-                                  _stickyLineNumberLabel(displayLine),
+                                  renderedLineNumber,
                                   maxLines: 1,
                                   style: _textStyle.copyWith(
                                     color: lineNumberColor,
@@ -34128,8 +34150,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// uses and takes its `minimapCharWidth`: the Row slot the host reserves
   /// and the glyph advance `MinimapPainter` draws with cannot disagree.
   /// [outerHeight] is the viewpart height the port reports as `layout.height`
-  /// (`getLayoutInfo().height`), which is also the minimap box height while
-  /// the find view zone is not reserved.
+  /// (`getLayoutInfo().height`), which is also what `EditorMinimap` is given
+  /// as `editorOuterSize.height`: upstream's `fill`/`fit` scale is computed
+  /// from `env.outerHeight` (`editorOptions.ts:3017-3018`) and the minimap
+  /// node keeps `layout.height` (`minimap.ts:131`) even while the Find view
+  /// zone shortens the widget's box.
   ///
   /// Upstream has no lower floor (`editorOptions.ts:2992`), and neither does
   /// the port's own `EditorLayoutInfoComputer` (`editor_layout_info.dart:727-
@@ -34147,8 +34172,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     const double verticalScrollbarWidth = 14;
     // Same layout the widget/painter resolves for its own box
     // (`editor_minimap.dart`): only `minimapCharWidth` is read from it —
-    // `minimapLeft` (the only field of `MinimapLayoutInfo` that sees
-    // `minimapWidth`) is computed by the widget from its real box instead.
+    // `minimapLeft`/`minimapHeight` are the *editor*-space fields
+    // (`editorOptions.ts:2999`, `minimap.ts:131`), which the widget computes
+    // from the `editorOuterSize` this host passes it, not from the Row slot.
     final MinimapLayoutInfo layout = computeMinimapLayout(
       size: _minimapSize,
       side: _minimapSide,
@@ -35091,6 +35117,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 scroll: _scroll,
                 colors: _theme.colors,
                 width: minimapWidth,
+                // The editor's outer size (`editorOptions.ts:3017-3018`, the
+                // same numbers `getLayoutInfo()` reports): the Row gives the
+                // widget a one-strip-wide slot (and `_findBandHost` a box
+                // `band` shorter while the Find view zone is reserved), so the
+                // upstream geometry — `minimapLeft` (`:2999`) and the
+                // `layout.height` the `fill`/`fit` scale is computed from
+                // (`minimap.ts:131`) — has to come from here.
+                editorOuterSize: Size(_lastEditorWidth, _lastEditorHeight),
                 lineHeight: _metrics.lineHeight,
                 metrics: _metrics,
                 lineHeights: _lineHeights,

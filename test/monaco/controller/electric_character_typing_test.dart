@@ -31,6 +31,7 @@ import 'package:semi_design_flutter/src/monaco/language/language_configuration.d
 import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
+import 'package:semi_design_flutter/src/monaco/textmate/encoded_token_attributes.dart';
 
 Selection caret(int line, int column) =>
     Selection.collapsed(Position(line, column));
@@ -303,6 +304,46 @@ class _EncodedOnlyProvider extends MonacoEncodedTokensProvider {
     return MonacoEncodedLineTokens(
       tokens: <int>[0, nullTokenizeEncodedMetadata(0)],
       endState: state,
+    );
+  }
+}
+
+/// An encoded-only provider whose block-comment lines carry a `comment`
+/// metadata token — the stream upstream's single (encoded) token store
+/// holds for an `EncodedTokensProvider`. The bound model's TYPED store
+/// never sees these tokens (only `nullTokenize` fallbacks), so a typed-store
+/// read classifies the comment line as `Other` and the electric gate never
+/// rejects; upstream reads the encoded store and rejects
+/// (`cursorTypeEditOperations.ts:513-517` -> `getLineTokens`).
+class _EncodedCommentProvider extends MonacoEncodedTokensProvider {
+  _EncodedCommentProvider();
+
+  @override
+  TokenizerState getInitialState() => const _ProviderCommentState();
+
+  @override
+  MonacoEncodedLineTokens tokenizeEncoded(String line, TokenizerState state) {
+    final bool inComment = state is _ProviderCommentState && state.inComment;
+    final bool opens = line.contains('/*');
+    final bool closes = line.contains('*/');
+    final bool comment = inComment || opens;
+    final int metadata = EncodedTokenAttributes.set(
+      0,
+      // The standalone facade's codec is not installed in these controller
+      // tests, so the store's own encoded language id is 0 (`LanguageId.Null`)
+      // — the token's language slot matches it (top-level language).
+      languageId: 0,
+      tokenType: comment
+          ? OptionalStandardTokenType.comment
+          : OptionalStandardTokenType.other,
+      fontStyle: FontStyle.none,
+      foreground: 1,
+      background: 2,
+    );
+    final bool nextInComment = opens ? true : (closes ? false : inComment);
+    return MonacoEncodedLineTokens(
+      tokens: <int>[0, metadata],
+      endState: _ProviderCommentState(inComment: nextInComment),
     );
   }
 }
@@ -864,6 +905,87 @@ void main() {
         '}',
         '   }',
       );
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // wave182: an encoded-only provider fills only the model's ENCODED token
+  // store (`forceTokenization` -> `_ensureEncodedValidThrough`), while the
+  // gate's bound-model read went through the typed store and saw the default
+  // whole-line `Other` stream — so the gate never rejected a comment/string
+  // line where upstream reads the encoded store and rejects
+  // (`cursorTypeEditOperations.ts:513-517` -> `getLineTokens` ->
+  // `contiguousTokensStore.ts:39-56`). The headless path is unchanged
+  // (wave181 test above): `safeTokenizeLine` -> `UnsupportedError` ->
+  // `nullTokenize`.
+  // -------------------------------------------------------------------------
+  group('encoded-only token store (wave182)', () {
+    test('an encoded-only provider gates a non-empty comment line '
+        '(bound model path)', () {
+      // Line 3 is a whitespace-only line INSIDE the block comment: upstream
+      // reads its encoded `comment` token, `ignoreBracketsInToken` rejects
+      // and the `}` is inserted plainly (`'   }'`). Reading the typed store
+      // instead yields `Other`, the action fires and re-indents to the `{`
+      // on line 1 (`'  }'`) — the RED-before divergence.
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry()
+            ..register(
+              'electricComment',
+              EncodedTokensProviderTokenizationSupport(
+                languageId: 'electricComment',
+                provider: _EncodedCommentProvider(),
+                tokenPostfix: 'ec',
+              ),
+            );
+      final MonacoEditorController controller = _controller(
+        text: '  {\n/*\n   \n*/',
+        languageId: 'electricComment',
+        configuration: const LanguageConfiguration(
+          brackets: <CharacterPair>[
+            CharacterPair('{', '}'),
+            CharacterPair('[', ']'),
+            CharacterPair('(', ')'),
+          ],
+        ),
+      );
+      _attachBoundModel(controller, registry);
+      controller.setSelections(<Selection>[caret(3, 4)]);
+      _type(controller, '}');
+      expect(controller.model.getLineContent(3), '   }');
+    });
+
+    test('an encoded-only provider keeps non-comment lines electric '
+        '(bound model path)', () {
+      // The other direction: line 1 carries encoded `Other` metadata, the
+      // decoded stream reads `Other` too, so the gate still passes; the `{`
+      // on the caret line is not matched by the upward search (it sits at
+      // the caret), so the plain insert happens either way — the decoded
+      // stream must not over-reject.
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry()
+            ..register(
+              'electricComment',
+              EncodedTokensProviderTokenizationSupport(
+                languageId: 'electricComment',
+                provider: _EncodedCommentProvider(),
+                tokenPostfix: 'ec',
+              ),
+            );
+      final MonacoEditorController controller = _controller(
+        text: '  {\n/*\n   \n*/',
+        languageId: 'electricComment',
+        configuration: const LanguageConfiguration(
+          brackets: <CharacterPair>[
+            CharacterPair('{', '}'),
+            CharacterPair('[', ']'),
+            CharacterPair('(', ')'),
+          ],
+        ),
+      );
+      _attachBoundModel(controller, registry);
+      controller.setSelections(<Selection>[caret(1, 4)]);
+      _type(controller, '}');
+      expect(controller.model.getLineContent(1), '  {}');
     });
   });
 }

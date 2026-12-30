@@ -12,7 +12,18 @@
 // `cursorTypeOperations.ts:165-197`) and `compositionEndWithInterceptors`
 // (`cursorTypeOperations.ts:75-163`) runs no auto-indent/electric step, so a
 // committed IME character must not re-indent the line the way ordinary
-// typing of the same character does.
+// typing of the same character does. Two more composition-only distinctions
+// live here, both keyed off the preedit/commit transition:
+//   * composition edits never feed the overtyping capturer, because upstream
+//     fires `onWillType` only from the keyboard `_type`
+//     (`codeEditorWidget.ts:1187-1198`; `_compositionType` `:1200-1206` and
+//     `_endComposition` `:1178-1186` never fire it);
+//   * `isCompositionCommit` is true only for `wasComposing && !composingNow`
+//     so a preedit update stays a plain `CompositionOperation`
+//     (`cursorTypeEditOperations.ts:804-827`) while the commit runs the
+//     composition-end interceptors: auto-closing
+//     (`cursorTypeOperations.ts:152-154`) and, in overtype mode,
+//     `CompositionEndOvertypeOperation` (`cursorTypeEditOperations.ts:413-426`).
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show FocusNode;
 
@@ -44,6 +55,16 @@ class EditorInputBridge with TextInputClient {
   bool _deferredComposition = false;
   String _preeditText = '';
   int _preeditStartOffset = 0;
+  /// Model text captured when a composition starts, so the primary cursor's
+  /// committed text can be deduced later (`CompositionState.deduceOutcome`,
+  /// `cursor.ts:1082-1130` diffs the line state captured at
+  /// `startComposition` against the state at `endComposition`).
+  String _compositionBaseText = '';
+
+  /// The primary cursor's text inserted by the running composition, deduced
+  /// against [_compositionBaseText] on every preedit update and consumed by
+  /// the commit.
+  String _compositionInsertedText = '';
 
   bool get isAttached => _connection != null;
   TextRange get composingRange => _composing;
@@ -160,6 +181,23 @@ class EditorInputBridge with TextInputClient {
     final bool wasComposing = _composing.isValid && !_composing.isCollapsed;
     final bool composingNow =
         value.composing.isValid && !value.composing.isCollapsed;
+    if (!wasComposing && !composingNow) {
+      // Ordinary typing: no composition is running, drop the bookkeeping.
+      _compositionBaseText = '';
+      _compositionInsertedText = '';
+    } else if (composingNow && !wasComposing) {
+      // Composition start: the model still holds the pre-composition text,
+      // exactly like `new CompositionState(model, selections)`
+      // (`cursor.ts:546-548`).
+      _compositionBaseText = controller.value;
+      _compositionInsertedText = '';
+    }
+    if (composingNow) {
+      _compositionInsertedText = _insertedBetween(
+        _compositionBaseText,
+        value.text,
+      ).text;
+    }
 
     // Single-cursor composition is staged in the input layer and only committed
     // to the model when the platform ends the composition. Multi-cursor
@@ -191,13 +229,35 @@ class EditorInputBridge with TextInputClient {
         // A finished composition must still run the auto-closing check when
         // the committed text inserted a single opening character
         // (upstream `compositionEndWithInterceptors`).
-        final ({
+        ({
           String text,
           TextSelection selection,
           int? autoClosedOpenStart,
           int? autoClosedCloseOffset,
         })?
         adjusted = _autoClose(oldText: controller.value, value: value);
+        // `compositionEndWithInterceptors` falls through to
+        // `CompositionEndOvertypeOperation` when the auto-closing interceptors
+        // produced nothing (`cursorTypeOperations.ts:91-93` for a
+        // multi-character outcome, `:159-162` as the final fallback), which in
+        // overtype mode deletes as many characters after the committed range
+        // as the composition inserted. The non-overtype path returns null and
+        // leaves the commit a plain insert.
+        if (adjusted == null) {
+          final ({String text, TextSelection selection})? overtype =
+              _adjustCompositionOvertype(
+            oldText: controller.value,
+            value: value,
+          );
+          if (overtype != null) {
+            adjusted = (
+              text: overtype.text,
+              selection: overtype.selection,
+              autoClosedOpenStart: null,
+              autoClosedCloseOffset: null,
+            );
+          }
+        }
         _applying = true;
         try {
           controller.applyTextInput(
@@ -207,6 +267,11 @@ class EditorInputBridge with TextInputClient {
             selectionExtentOffset:
                 adjusted?.selection.extentOffset ?? extent,
             closeUndoGroup: changedText,
+            // Upstream fires `_onWillType` only from the keyboard `_type`
+            // (`codeEditorWidget.ts:1191-1197`); `_endComposition`
+            // (`:1178-1186`) never fires it, so a commit must not snapshot or
+            // clear the overtyping capturer.
+            captureOvertyping: false,
             // A composition commit: upstream runs
             // `compositionEndWithInterceptors`, which never reaches
             // `EnterOperation`/`AutoIndentOperation`/
@@ -217,6 +282,7 @@ class EditorInputBridge with TextInputClient {
             // 157, 431, 492, 576`). `_autoClose` above already performed the
             // auto-closing step upstream does run at composition end.
             isDoingComposition: true,
+            isCompositionCommit: true,
           );
           _composing = TextRange.empty;
           if (adjusted?.autoClosedOpenStart != null &&
@@ -229,6 +295,8 @@ class EditorInputBridge with TextInputClient {
         } finally {
           _applying = false;
         }
+        _compositionBaseText = '';
+        _compositionInsertedText = '';
         _deferredComposition = false;
         _preeditText = '';
         onCompositionChanged?.call();
@@ -245,6 +313,26 @@ class EditorInputBridge with TextInputClient {
     bool autoAdjusted = false;
     int? autoClosedOpenStart;
     int? autoClosedCloseOffset;
+    final bool compositionCommit = wasComposing && !composingNow;
+    if (compositionCommit) {
+      // Multi-cursor commit: the preedit is already in the model, so the
+      // platform value carries no delta of its own. Run the composition-end
+      // auto-closing step here — the single-cursor path runs it above — using
+      // the primary cursor's committed text deduced during the preedit.
+      // Upstream does the same from `compositionEndWithInterceptors`
+      // (`cursorTypeOperations.ts:152-154`, `chIsAlreadyTyped: true`).
+      final ({String text, TextSelection selection})? adjusted =
+          _compositionEndAutoClose(
+        modelText: controller.value,
+        inserted: _compositionInsertedText,
+      );
+      if (adjusted != null) {
+        adjustedText = adjusted.text;
+        adjustedAnchor = adjusted.selection.baseOffset;
+        adjustedExtent = adjusted.selection.extentOffset;
+        autoAdjusted = true;
+      }
+    }
     if (!wasComposing && !composingNow) {
       // Upstream `typeWithInterceptors` order: auto-closing overtype /
       // skip-over, then auto-closing open chars, then surround, and only then
@@ -287,11 +375,22 @@ class EditorInputBridge with TextInputClient {
         // A finished composition is one undo step; ordinary typing remains in
         // the open group so consecutive keys undo together.
         closeUndoGroup: wasComposing && !composingNow,
+        // Upstream fires `onWillType` only from the keyboard `_type`
+        // (`codeEditorWidget.ts:1191-1197`): neither `_compositionType`
+        // (`:1200-1206`) nor `_endComposition` (`:1178-1186`) feeds the
+        // overtyping capturer, so composition edits never snapshot or clear
+        // it. Ordinary typing keeps the default `true`.
+        captureOvertyping: !wasComposing && !composingNow,
         // True while the platform edit belongs to an IME composition: a
         // preedit update (`composingNow`) or the commit of a multi-cursor
         // composition (`wasComposing && !composingNow`). Ordinary typing keeps
         // `false`, which leaves this call byte-for-byte as before.
         isDoingComposition: wasComposing || composingNow,
+        // Narrower phase flag: only the commit transition runs the
+        // composition-end interceptors (auto-closing/surround and, in overtype
+        // mode, `CompositionEndOvertypeOperation`); a preedit update stays a
+        // plain `CompositionOperation` (`cursorTypeEditOperations.ts:804-827`).
+        isCompositionCommit: compositionCommit,
       );
       if (autoClosedOpenStart != null && autoClosedCloseOffset != null) {
         controller.noteAutoClosedPair(
@@ -302,6 +401,10 @@ class EditorInputBridge with TextInputClient {
       _composing = value.composing;
     } finally {
       _applying = false;
+    }
+    if (compositionCommit) {
+      _compositionBaseText = '';
+      _compositionInsertedText = '';
     }
     if (wasComposing != composingNow) onCompositionChanged?.call();
     if (autoAdjusted || controller.value != adjustedText) {
@@ -360,6 +463,115 @@ class EditorInputBridge with TextInputClient {
     return (
       text: adjusted,
       selection: TextSelection.collapsed(offset: oldStart + inserted.length),
+    );
+  }
+
+  /// The text [newText] inserts relative to [oldText]: the common prefix is
+  /// skipped and the common suffix dropped, mirroring
+  /// `CompositionState._deduceOutcome` (`cursor.ts:1100-1130`). `start`/`end`
+  /// bound the inserted run inside [newText] and `oldEnd` the run it replaces
+  /// inside [oldText] (both half-open).
+  ({String text, int start, int end, int oldEnd}) _insertedBetween(
+    String oldText,
+    String newText,
+  ) {
+    int prefix = 0;
+    final int minLength =
+        oldText.length < newText.length ? oldText.length : newText.length;
+    while (prefix < minLength &&
+        oldText.codeUnitAt(prefix) == newText.codeUnitAt(prefix)) {
+      prefix++;
+    }
+    int suffix = 0;
+    while (suffix < oldText.length - prefix &&
+        suffix < newText.length - prefix &&
+        oldText.codeUnitAt(oldText.length - 1 - suffix) ==
+            newText.codeUnitAt(newText.length - 1 - suffix)) {
+      suffix++;
+    }
+    return (
+      text: newText.substring(prefix, newText.length - suffix),
+      start: prefix,
+      end: newText.length - suffix,
+      oldEnd: oldText.length - suffix,
+    );
+  }
+
+  /// Port of `CompositionEndOvertypeOperation`
+  /// (`cursorTypeEditOperations.ts:413-426`) for a single-cursor commit:
+  /// deletes `insertedText.length` characters after the committed range,
+  /// clamped to that line exactly like `ReplaceOvertypeCommandOnCompositionEnd`
+  /// (`replaceCommand.ts:138-163` + the `addPositiveOffsetToModelPosition`
+  /// walk `:191-215` and the line clamp `:151-153`).
+  ///
+  /// Returns null — the operation returns null — when `inputMode` is not
+  /// `'overtype'`, when the platform selection is not collapsed, when nothing
+  /// was inserted, or when a single-character outcome replaced existing text:
+  /// upstream's `hasDeletion` branch (`cursorTypeOperations.ts:97-148`) only
+  /// ever builds a surround command there, which [_autoClose] already
+  /// attempted. Multi-character outcomes reach the operation directly
+  /// (`:91-93`), deletion or not.
+  ({String text, TextSelection selection})? _adjustCompositionOvertype({
+    required String oldText,
+    required TextEditingValue value,
+  }) {
+    if (controller.cursorConfiguration.inputMode != 'overtype') return null;
+    final TextSelection selection = value.selection;
+    if (!selection.isValid || !selection.isCollapsed) return null;
+    final String newText = value.text;
+    final ({String text, int start, int end, int oldEnd}) inserted =
+        _insertedBetween(oldText, newText);
+    if (inserted.text.isEmpty) return null;
+    if (inserted.text.length == 1 && inserted.start != inserted.oldEnd) {
+      return null;
+    }
+    final int insertedEnd = inserted.end;
+    int lineEnd = newText.indexOf('\n', insertedEnd);
+    if (lineEnd == -1) lineEnd = newText.length;
+    final int deleteEnd =
+        insertedEnd + inserted.text.length < lineEnd
+            ? insertedEnd + inserted.text.length
+            : lineEnd;
+    if (deleteEnd <= insertedEnd) return null;
+    return (
+      text: newText.substring(0, insertedEnd) + newText.substring(deleteEnd),
+      selection: TextSelection.collapsed(offset: insertedEnd),
+    );
+  }
+
+  /// Port of the auto-closing step of `compositionEndWithInterceptors`
+  /// (`cursorTypeOperations.ts:152-154`, `chIsAlreadyTyped: true`) for the
+  /// multi-cursor commit: the committed text is already in the model, so only
+  /// the closing token after the primary cursor's committed character is
+  /// added here; the controller distributes that delta to every cursor like
+  /// any other typing delta. Returns null for every outcome upstream does not
+  /// auto-close: a non-single-character insertion (`:91-93`), no matching
+  /// opening token, or a closing token that already follows the caret.
+  ({String text, TextSelection selection})? _compositionEndAutoClose({
+    required String modelText,
+    required String inserted,
+  }) {
+    if (inserted.length != 1) return null;
+    final Selection primary = controller.primarySelection;
+    final int caret = controller.model.getOffsetAt(
+      primary.positionLineNumber,
+      primary.positionColumn,
+    );
+    final CharacterPair? pair = controller.findAutoClosingPairOpen(
+      caret,
+      inserted,
+    );
+    if (pair == null || !controller.canAutoClosePair(pair, caret)) return null;
+    if (modelText.startsWith(pair.close, caret)) return null;
+    // The caret stays between the committed character and the closing token,
+    // like `TypeWithAutoClosingCommand`'s
+    // `columnDeltaOffset = -closeCharacter.length`
+    // (`cursorTypeEditOperations.ts:964-976`).
+    return (
+      text: modelText.substring(0, caret) +
+          pair.close +
+          modelText.substring(caret),
+      selection: TextSelection.collapsed(offset: caret),
     );
   }
 

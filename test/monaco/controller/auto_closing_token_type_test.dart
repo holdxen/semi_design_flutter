@@ -268,6 +268,68 @@ MonacoEditorController _countingController(
   return controller;
 }
 
+class _EmptyLineCommentState extends TokenizerState {
+  const _EmptyLineCommentState({this.inComment = false});
+
+  final bool inComment;
+
+  @override
+  TokenizerState clone() => this;
+
+  @override
+  bool equals(TokenizerState other) =>
+      other is _EmptyLineCommentState && other.inComment == inComment;
+}
+
+/// A TextMate-shaped tokenizer: the EMPTY line inside the carried block
+/// comment still carries a `comment` token (a grammar tokenizes `''` from
+/// the stack), while non-empty lines are plain `text` — so the gate's
+/// neutral-character probe (`'0'`) stays `Other` and the test isolates the
+/// empty-line read itself. `/*` / `*/` toggle the carried state.
+class _EmptyLineCommentTokenizer
+    extends StatefulTokenizationSupport<_EmptyLineCommentState> {
+  const _EmptyLineCommentTokenizer();
+
+  @override
+  String get languageId => 'emptyComment';
+
+  @override
+  String get tokenPostfix => 'ec';
+
+  @override
+  _EmptyLineCommentState get initialState => const _EmptyLineCommentState();
+
+  @override
+  TokenizationLineResult tokenizeLineWithState(
+    String line,
+    _EmptyLineCommentState state,
+  ) {
+    bool inComment = state.inComment;
+    if (line.isEmpty) {
+      return TokenizationLineResult(
+        tokens: <TokenizedToken>[
+          TokenizedToken(
+            startIndex: 0,
+            endIndex: 0,
+            type: 'comment',
+            scope: 'comment.ec',
+            language: 'ec',
+          ),
+        ],
+        endState: _EmptyLineCommentState(inComment: inComment),
+      );
+    }
+    if (line.contains('/*')) inComment = true;
+    if (line.contains('*/')) inComment = false;
+    return TokenizationLineResult(
+      tokens: <TokenizedToken>[
+        TokenizedToken(startIndex: 0, endIndex: line.length, type: 'text'),
+      ],
+      endState: _EmptyLineCommentState(inComment: inComment),
+    );
+  }
+}
+
 void main() {
   group('standard token type mirrors upstream toStandardTokenType', () {
     TokenizedToken token(String type, {String scope = ''}) => TokenizedToken(
@@ -998,5 +1060,70 @@ void main() {
         expect(tokenizer.calls, 0);
       },
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // wave182: the auto-closing gate's read of an EMPTY caret line mirrors
+  // upstream's model token store (`contiguousTokensStore.ts:39-56` +
+  // `:55-85`): the store folds a zero-length line to `EMPTY_LINE_TOKENS`
+  // (unless its first token carries a different language id) and reads it
+  // back as one default `Other` token, so `shouldAutoClose` sees `Other`
+  // and the pair closes even when the carried tokenizer state says the line
+  // sits inside a block comment. A provider that emits a token for `''`
+  // (TextMate shape) must therefore be folded away by the gate's read.
+  // -------------------------------------------------------------------------
+  group('empty caret line inside comment tokens (wave182)', () {
+    test('a provider that tokenizes the empty line still auto-closes '
+        '(headless registry path)', () {
+      // Line 3 is the EMPTY caret line inside the block comment. The
+      // registry walk (no model store) returns the provider's `comment`
+      // token for `''`; upstream's store fold makes the gate read `Other`,
+      // `isOK(Other)` holds and the pair closes.
+      final LanguageConfigurationRegistry configs =
+          LanguageConfigurationRegistry()
+            ..register('emptyComment', _countingConfiguration);
+      final MonacoEditorController c = _controller(
+        text: '  {\n/*\n\n*/',
+        languageId: 'emptyComment',
+        registry: configs,
+      );
+      c.tokenizationRegistry = LanguageTokenizationRegistry()
+        ..register('emptyComment', const _EmptyLineCommentTokenizer());
+      expect(c.canAutoClosePair(_noCommentParen, _endOfLine(c, 3)), isTrue);
+    });
+
+    test('a provider that tokenizes the empty line still auto-closes '
+        '(bound model path)', () {
+      // Same document through the bound `ITextModel.tokenization`: the
+      // store read folds the empty line to the default `Other` token
+      // (`getLineTokensWithoutTokenizing`), so the gate allows.
+      final LanguageTokenizationRegistry tokenRegistry =
+          LanguageTokenizationRegistry()
+            ..register('emptyComment', const _EmptyLineCommentTokenizer());
+      final LanguageConfigurationRegistry configs =
+          LanguageConfigurationRegistry()
+            ..register('emptyComment', _countingConfiguration);
+      final MonacoEditorController c = _controller(
+        text: '  {\n/*\n\n*/',
+        languageId: 'emptyComment',
+        registry: configs,
+      );
+      _attachBoundModel(c, tokenRegistry);
+      expect(c.canAutoClosePair(_noCommentParen, _endOfLine(c, 3)), isTrue);
+    });
+
+    test('a tokenizer with no token for the empty line still auto-closes '
+        '(bound model path)', () {
+      // `_CountingTokenizer` returns `[]` for `''`
+      // (`TokenLineBuilder.build()`), which `standardTokenTypeAtOffset`
+      // already reads as `Other` — the same value upstream's
+      // `EMPTY_LINE_TOKENS` read produces, so the behaviour is unchanged by
+      // the wave182 fold (both directions pinned).
+      final MonacoEditorController c = _countingController(
+        'alpha\n\n',
+        _CountingTokenizer(),
+      );
+      expect(c.canAutoClosePair(_noCommentParen, _endOfLine(c, 2)), isTrue);
+    });
   });
 }

@@ -27,9 +27,12 @@
 //    own title key `toggleEditorStickyScroll` (`stickyScrollActions.ts:24`) is
 //    *not* the row label and is deliberately not exposed.
 //
-// The port renders the same three menus with zh defaults
-// (`SemiCodeEditor._contextMenuItems` / `_stickyContextMenuItems` /
-// `_scrollbarContextMenuItems`). [MonacoContextMenuLabels.upstreamEnglish]
+// The port renders `MenuId.EditorContext` (`_contextMenuItems`) and the
+// workbench scrollbar/minimap menu (`_scrollbarContextMenuItems`) with zh
+// defaults; the sticky menu (`_stickyContextMenuItems`) defaults to upstream's
+// built-in English `Sticky Scroll` (wave182), because that is exactly what
+// `localize('stickyScroll', "Sticky Scroll")` renders without an installed
+// bundle. [MonacoContextMenuLabels.upstreamEnglish]
 // documents the built-in English upstream renders for every key the port
 // reads, so a host can reproduce upstream-identical English:
 //
@@ -43,7 +46,8 @@
 // ```
 //
 // Keys absent from a host's map keep the port's current label, so supplying
-// no map (the default) leaves every menu byte-identical.
+// no map (the default) renders exactly the port's current defaults (zh for
+// the two menus above, upstream English for the sticky title).
 abstract final class MonacoContextMenuLabels {
   // --- MenuId.EditorContext rows ------------------------------------------
 
@@ -116,7 +120,11 @@ abstract final class MonacoContextMenuLabels {
   // --- MenuId.StickyScrollContext -----------------------------------------
 
   /// `stickyScroll` — "Sticky Scroll" (`stickyScrollActions.ts:33`, the
-  /// toggled short title the checked row renders).
+  /// toggled short title the checked row renders). Also the port's *default*
+  /// label since wave182: `_stickyContextMenuItems` falls back to the upstream
+  /// default English string, not a zh translation (the mnemonic title
+  /// `"&&Sticky Scroll"`, `stickyScrollActions.ts:34`, is not rendered — the
+  /// port's menus carry no mnemonics).
   static const String stickyScroll = 'stickyScroll';
 
   // --- workbench scrollbar / minimap menu (contextmenu.ts) -----------------

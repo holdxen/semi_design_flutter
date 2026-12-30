@@ -317,4 +317,209 @@ void main() {
       },
     );
   });
+
+  group('composition never feeds OvertypingCapturer '
+      '(codeEditorWidget.ts:1187-1198)', () {
+    testWidgets(
+      'a composition commit replacing a selection leaves the capturer empty '
+      '(`_type` fires `_onWillType` for `source === "keyboard"` only)',
+      (WidgetTester tester) async {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'foo bar',
+          options: MonacoEditorOptions(detectIndentation: false),
+        );
+        final FocusNode focus = FocusNode();
+        addTearDown(controller.dispose);
+        addTearDown(focus.dispose);
+        controller.setSelections(<Selection>[Selection(1, 1, 1, 4)]);
+        await _pumpEditor(tester, controller, focus);
+
+        // Preedit: staged in the input layer, model untouched.
+        _input(
+          tester,
+          'X bar',
+          caret: 1,
+          composing: const TextRange(start: 0, end: 1),
+        );
+        await tester.pump();
+        expect(controller.value, 'foo bar');
+
+        // Commit: the same replacement delivered by keyboard `_type` would
+        // snapshot `foo` (`suggestOvertypingCapturer.ts:20-53`), but
+        // `_endComposition` (`codeEditorWidget.ts:1178-1186`) never fires
+        // `_onWillType`, so the bridge passes `captureOvertyping: false`.
+        _input(tester, 'X bar', caret: 1);
+        await tester.pump();
+
+        expect(controller.value, 'X bar');
+        expect(
+          controller.snippetOvertypingCapturer.getLastOvertypedInfo(0),
+          isNull,
+        );
+        expect(controller.snippetOvertypingCapturer.hasCapturedInfo, isFalse);
+      },
+    );
+
+    testWidgets(
+      'a composition commit does not clear the snapshot a keyboard type took '
+      '(`_compositionType` `:1200-1206` never fires `onWillType`)',
+      (WidgetTester tester) async {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'foo bar',
+          options: MonacoEditorOptions(detectIndentation: false),
+        );
+        final FocusNode focus = FocusNode();
+        addTearDown(controller.dispose);
+        addTearDown(focus.dispose);
+        await _pumpEditor(tester, controller, focus);
+
+        // Keyboard baseline: replacing `foo` snapshots it.
+        controller.setSelections(<Selection>[Selection(1, 1, 1, 4)]);
+        expect(
+          controller.applyTextInput(
+            'X bar',
+            selectionAnchorOffset: 1,
+            selectionExtentOffset: 1,
+          ),
+          isTrue,
+        );
+        expect(
+          controller.snippetOvertypingCapturer.getLastOvertypedInfo(0)?.value,
+          'foo',
+        );
+
+        // A composition with a collapsed caret must leave that snapshot alone:
+        // upstream only clears it from a keyboard `onWillType` whose
+        // selections are all empty (`:36-41`).
+        _input(
+          tester,
+          'Xy bar',
+          caret: 2,
+          composing: const TextRange(start: 1, end: 2),
+        );
+        await tester.pump();
+        _input(tester, 'Xy bar', caret: 2);
+        await tester.pump();
+
+        expect(controller.value, 'Xy bar');
+        expect(
+          controller.snippetOvertypingCapturer.getLastOvertypedInfo(0)?.value,
+          'foo',
+        );
+      },
+    );
+  });
+
+  group('CompositionEndOvertypeOperation '
+      '(cursorTypeEditOperations.ts:413-426)', () {
+    testWidgets(
+      'a composition commit in overtype mode deletes the following characters '
+      '(`ReplaceOvertypeCommandOnCompositionEnd`, replaceCommand.ts:138-163)',
+      (WidgetTester tester) async {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'abcdef',
+          options: MonacoEditorOptions(detectIndentation: false, overtype: true),
+        );
+        final FocusNode focus = FocusNode();
+        addTearDown(controller.dispose);
+        addTearDown(focus.dispose);
+        controller.setSelections(<Selection>[caret(1, 4)]);
+        await _pumpEditor(tester, controller, focus);
+
+        // Preedit: staged, model untouched.
+        _input(
+          tester,
+          'abcxdef',
+          caret: 4,
+          composing: const TextRange(start: 3, end: 4),
+        );
+        await tester.pump();
+        expect(controller.value, 'abcdef');
+
+        // Commit: the `x` is already in the platform text, and upstream then
+        // removes the one character that followed the committed range
+        // (`insertedTextRange` end col 5 → `addPositiveOffsetToModelPosition`
+        // +1 → delete `d`), so the composition *overtypes* `d` exactly like
+        // typing `x` in overtype mode would.
+        _input(tester, 'abcxdef', caret: 4);
+        await tester.pump();
+
+        expect(controller.value, 'abcxef');
+        expect(controller.primarySelection, caret(1, 5));
+      },
+    );
+
+    testWidgets(
+      'the same commit without overtype mode inserts plainly '
+      '(the operation returns null)',
+      (WidgetTester tester) async {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'abcdef',
+          options: MonacoEditorOptions(detectIndentation: false),
+        );
+        final FocusNode focus = FocusNode();
+        addTearDown(controller.dispose);
+        addTearDown(focus.dispose);
+        controller.setSelections(<Selection>[caret(1, 4)]);
+        await _pumpEditor(tester, controller, focus);
+
+        _input(
+          tester,
+          'abcxdef',
+          caret: 4,
+          composing: const TextRange(start: 3, end: 4),
+        );
+        await tester.pump();
+        _input(tester, 'abcxdef', caret: 4);
+        await tester.pump();
+
+        expect(controller.value, 'abcxdef');
+        expect(controller.primarySelection, caret(1, 5));
+      },
+    );
+  });
+
+  group('multi-cursor preedit is a plain CompositionOperation '
+      '(cursorTypeEditOperations.ts:804-827)', () {
+    testWidgets(
+      'the preedit inserts without auto-closing, the commit auto-closes '
+      '(compositionEndWithInterceptors, cursorTypeOperations.ts:152-154)',
+      (WidgetTester tester) async {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'a\nb',
+          languageId: 'dart',
+          options: MonacoEditorOptions(detectIndentation: false),
+        );
+        final FocusNode focus = FocusNode();
+        addTearDown(controller.dispose);
+        addTearDown(focus.dispose);
+        controller.setSelections(<Selection>[caret(1, 2), caret(2, 2)]);
+        await _pumpEditor(tester, controller, focus);
+
+        // Preedit `(` in front of both cursors. Upstream routes preedit
+        // updates through `CompositionOperation`, a plain replace with no
+        // auto-closing/surround/skip-over interceptor, so the model keeps
+        // `a(\nb(` until the composition ends.
+        _input(
+          tester,
+          'a(\nb',
+          caret: 2,
+          composing: const TextRange(start: 1, end: 2),
+        );
+        await tester.pump();
+        expect(controller.value, 'a(\nb(');
+        expect(controller.selections, <Selection>[caret(1, 3), caret(2, 3)]);
+
+        // Commit: the platform adopted the editing state pushed after the
+        // preedit, so its value carries no delta of its own; the bridge runs
+        // the composition-end auto-closing step for the primary cursor and
+        // the controller distributes it to every cursor.
+        _input(tester, 'a(\nb(', caret: 2);
+        await tester.pump();
+
+        expect(controller.value, 'a()\nb()');
+        expect(controller.selections, <Selection>[caret(1, 3), caret(2, 3)]);
+      },
+    );
+  });
 }
