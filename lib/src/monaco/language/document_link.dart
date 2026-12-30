@@ -43,8 +43,13 @@ class DocumentLinkService {
     // Upstream `getLinks`: ask all providers in parallel (`ordered(model)`
     // reversed, so higher-priority providers are merged last and win
     // overlaps), then combine their link lists with `LinksList._union`.
+    // `providers.ordered(model)` (`getLinks.ts:147`) is candidate-scored
+    // (`languageFeatureRegistry.ts:134-136` → `:171-203`) and returned in
+    // `_compareByScoreAndTime` order (`:210-232`); the language-id-only
+    // `providersFor` kept scheme/glob/unsynchronized registrations the
+    // ordered list dropped, and reversed a different set.
     final List<DocumentLinkProvider> providers = registry
-        .providersFor(controller.languageId)
+        .providersForCandidate(controller.languageFeatureCandidate)
         .reversed
         .toList();
     if (providers.isEmpty || effectiveToken.isCancelled) {
@@ -78,17 +83,31 @@ class DocumentLinkService {
   /// Resolves a target-less [link] through the first provider that implements
   /// [DocumentLinkResolver]. Mirrors `Link.resolve`: the provider receives the
   /// link it produced and the result must carry a target.
+  ///
+  /// Documented approximation: upstream never re-queries the registry here —
+  /// `Link` captures the provider that produced it in `getLinks` and
+  /// `Link.resolve` calls `this._provider.resolveLink(...)` directly
+  /// (`getLinks.ts:50-67`). The port's [MonacoDocumentLink] carries no
+  /// provider reference, so it falls back to asking the registry; when the
+  /// caller passes [controller] that registry walk is scoped to the same
+  /// candidate set `provideLinks` used (upstream `registry.all(model)`,
+  /// `languageFeatureRegistry.ts:104-120`), so a resolver that could not have
+  /// produced the link cannot answer it either. [languageId] alone keeps the
+  /// legacy language-id-only walk for callers without a controller.
   Future<MonacoDocumentLink?> resolveLink({
     required MonacoDocumentLink link,
     required String languageId,
+    MonacoEditorController? controller,
     CancellationToken? token,
   }) async {
     if (link.target != null) return link;
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    for (final DocumentLinkProvider provider in registry.providersFor(
-      languageId,
-    )) {
+    final Iterable<DocumentLinkProvider> candidates =
+        controller == null
+            ? registry.providersFor(languageId)
+            : registry.providersForCandidate(controller.languageFeatureCandidate);
+    for (final DocumentLinkProvider provider in candidates) {
       if (effectiveToken.isCancelled) return null;
       if (provider is! DocumentLinkResolver) continue;
       try {

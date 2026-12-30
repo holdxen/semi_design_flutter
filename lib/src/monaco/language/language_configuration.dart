@@ -269,6 +269,7 @@ class LanguageConfiguration {
   const LanguageConfiguration({
     this.comments,
     List<CharacterPair>? brackets,
+    List<CharacterPair>? colorizedBracketPairs,
     List<CharacterPair>? autoClosingPairs,
     this.surroundingPairs,
     this.indentationRules,
@@ -278,6 +279,7 @@ class LanguageConfiguration {
     this.foldingRules,
     this.autoCloseBefore,
   })  : _configuredBrackets = brackets,
+        _configuredColorizedBracketPairs = colorizedBracketPairs,
         _configuredAutoClosingPairs = autoClosingPairs,
         _configuredOnEnterRules = onEnterRules;
 
@@ -302,6 +304,78 @@ class LanguageConfiguration {
   /// fallback: `null` when the key was not declared (upstream `undefined`),
   /// and an empty list when `brackets: []` was explicitly declared.
   List<CharacterPair>? get declaredBrackets => _configuredBrackets;
+
+  /// The explicitly configured `colorizedBracketPairs`, or `null` when the
+  /// configuration did not declare the field (upstream
+  /// `LanguageConfiguration.colorizedBracketPairs?: CharacterPair[]`,
+  /// `languageConfiguration.ts:85`). Keeping the raw value distinguishes
+  /// "not declared" from an explicit `[]`, which upstream treats as
+  /// configured (`[]` is truthy in TypeScript) so [effectiveColorizedBracketPairs]
+  /// stays empty instead of falling back to [brackets].
+  final List<CharacterPair>? _configuredColorizedBracketPairs;
+
+  /// Upstream `LanguageConfiguration.colorizedBracketPairs`: the declared
+  /// subset, or `[]` when the configuration did not declare the field.
+  List<CharacterPair> get colorizedBracketPairs =>
+      _configuredColorizedBracketPairs ?? const <CharacterPair>[];
+
+  /// The raw `LanguageConfiguration.colorizedBracketPairs` value without the
+  /// `[]` fallback: `null` when the key was not declared (upstream
+  /// `undefined`), and an empty list when `colorizedBracketPairs: []` was
+  /// explicitly declared.
+  List<CharacterPair>? get declaredColorizedBracketPairs =>
+      _configuredColorizedBracketPairs;
+
+  /// The subset of [brackets] (plus explicitly declared extra pairs) that is
+  /// colorized by nesting level — 1:1 of upstream
+  /// `LanguageBracketsConfiguration`'s colorized-pair resolution
+  /// (`languageBracketsConfiguration.ts:51-57`):
+  ///
+  ///  * declared → `filterValidBrackets(config.colorizedBracketPairs)` (`:52`,
+  ///    empty open/close dropped per `:103-105`), used verbatim — pairs that
+  ///    are not part of `brackets` are still recognized (`:62-64` treats
+  ///    colorized pairs as brackets);
+  ///  * absent → `bracketPairs` (the filtered `brackets`) minus `<`...`>`
+  ///    (`:53-57`): many languages list `<`/`>` as a bracket pair while also
+  ///    using it as a comparison operator, so it is only colorized when
+  ///    explicitly configured (microsoft/vscode#132476).
+  List<CharacterPair> get effectiveColorizedBracketPairs {
+    final List<CharacterPair>? declared = _configuredColorizedBracketPairs;
+    if (declared != null) {
+      return _filterValidBracketPairs(declared);
+    }
+    return <CharacterPair>[
+      for (final CharacterPair pair in _filterValidBracketPairs(brackets))
+        if (!(pair.open == '<' && pair.close == '>')) pair,
+    ];
+  }
+
+  /// Every pair the bracket-pair structure recognizes for this configuration:
+  /// the filtered [brackets] plus, when `colorizedBracketPairs` is declared,
+  /// the declared subset appended in declaration order (deduplicated).
+  ///
+  /// Upstream builds one `LanguageBracketsConfiguration` where colorized
+  /// pairs are inserted into the same opening/closing maps as `brackets`
+  /// ("Treat colorized brackets as brackets", `languageBracketsConfiguration.ts:50,58-65`),
+  /// so the bracket regexp — and with it the bracket-pair tree that feeds
+  /// `getBracketPairsInRange` (guides), `getBracketsInRange` (colorizer
+  /// decorations) and `matchBracket` — sees both sets. With the field absent
+  /// the colorized fallback is a subset of `brackets`, so the union is just
+  /// `brackets` (parity with today's port).
+  List<CharacterPair> get recognizedBracketPairs {
+    final List<CharacterPair> result =
+        List<CharacterPair>.of(_filterValidBracketPairs(brackets));
+    final List<CharacterPair>? declared = _configuredColorizedBracketPairs;
+    if (declared == null) return result;
+    for (final CharacterPair pair in _filterValidBracketPairs(declared)) {
+      final bool present = result.any(
+        (CharacterPair known) =>
+            known.open == pair.open && known.close == pair.close,
+      );
+      if (!present) result.add(pair);
+    }
+    return result;
+  }
 
   /// Upstream truthiness of
   /// `underlyingConfig.brackets || underlyingConfig.indentationRules ||
@@ -611,8 +685,8 @@ class LanguageConfigurationRegistry {
 /// 1:1: `combineLanguageConfigurations`
 /// (`languageConfigurationRegistry.ts:242-273`), restricted to the fields the
 /// port's [LanguageConfiguration] models (`comments`, `brackets`,
-/// `wordPattern`, `indentationRules`, `onEnterRules`, `autoClosingPairs`,
-/// `surroundingPairs`, `foldingRules`, `autoCloseBefore`).
+/// `colorizedBracketPairs`, `wordPattern`, `indentationRules`, `onEnterRules`,
+/// `autoClosingPairs`, `surroundingPairs`, `foldingRules`, `autoCloseBefore`).
 ///
 /// [configurations] are passed in ascending priority/registration order, so
 /// each later defined field replaces the earlier one; `null` means "not
@@ -626,6 +700,7 @@ LanguageConfiguration _combineLanguageConfigurations(
     List<LanguageConfiguration> configurations) {
   CommentRule? comments;
   List<CharacterPair>? brackets;
+  List<CharacterPair>? colorizedBracketPairs;
   String? wordPattern;
   String wordPatternFlags = '';
   IndentationRules? indentationRules;
@@ -637,6 +712,12 @@ LanguageConfiguration _combineLanguageConfigurations(
   for (final LanguageConfiguration configuration in configurations) {
     comments = configuration.comments ?? comments;
     brackets = configuration._configuredBrackets ?? brackets;
+    // Upstream `entry.colorizedBracketPairs || result.colorizedBracketPairs`
+    // (`languageConfigurationRegistry.ts:267`): a later defined field
+    // replaces the earlier one as a whole, and an explicit `[]` (truthy)
+    // overrides a lower registration.
+    colorizedBracketPairs =
+        configuration._configuredColorizedBracketPairs ?? colorizedBracketPairs;
     // Upstream replaces the whole `wordPattern` regex (`entry.wordPattern ||
     // result.wordPattern`), so the flags travel with the winning source; a
     // higher entry declaring a flag-less pattern must not inherit lower flags.
@@ -655,6 +736,7 @@ LanguageConfiguration _combineLanguageConfigurations(
   return LanguageConfiguration(
     comments: comments,
     brackets: brackets,
+    colorizedBracketPairs: colorizedBracketPairs,
     autoClosingPairs: autoClosingPairs,
     surroundingPairs: surroundingPairs,
     indentationRules: indentationRules,
@@ -678,6 +760,10 @@ bool _shadowsLowerRegistrations(
     if (configuration.comments != null && winner.comments == null) return false;
     if (configuration._configuredBrackets != null &&
         winner._configuredBrackets == null) {
+      return false;
+    }
+    if (configuration._configuredColorizedBracketPairs != null &&
+        winner._configuredColorizedBracketPairs == null) {
       return false;
     }
     if (configuration.wordPattern != null && winner.wordPattern == null) {
@@ -757,7 +843,8 @@ class ResolvedLanguageConfiguration {
   final String languageId;
 
   /// The composed configuration: registry registrations merged by priority
-  /// (`:129-142`) plus customized `editor.language.brackets` overrides
+  /// (`:129-142`) plus customized `editor.language.brackets` /
+  /// `editor.language.colorizedBracketPairs` overrides
   /// (`:140-141,151-164`).
   final LanguageConfiguration underlyingConfig;
 
@@ -795,9 +882,12 @@ class ResolvedLanguageConfiguration {
 ///    considered registered (`:94-99`). The predicate defaults to
 ///    [LanguageConfigurationRegistry.languageIds] and can be supplied with
 ///    [isRegisteredLanguageId].
-///  * `editor.language.colorizedBracketPairs` (`:148,156-158`) is not modeled
-///    because the port's [LanguageConfiguration] has no
-///    `colorizedBracketPairs` field.
+  ///  * [setGlobalColorizedBracketPairsOverride] /
+  ///    [setColorizedBracketPairsOverride] replace the effective value of
+  ///    upstream `editor.language.colorizedBracketPairs` (`:148,156-162`:
+  ///    `customizedLanguageConfigKeys` → `getCustomizedLanguageConfig` →
+  ///    `validateBracketPairs`), and the merged value feeds the same resolved
+  ///    configuration the brackets configuration reads (`:140-142`).
 ///
 /// Note: the editor controller still subscribes to the raw registry; wiring it
 /// to this service (and turning global events into `affects(languageId)`
@@ -868,8 +958,9 @@ class LanguageConfigurationService {
   ///
   /// Returns the cached [ResolvedLanguageConfiguration] when present; on a
   /// cache miss computes it from the registry's composed configuration plus
-  /// the `editor.language.brackets` override (`computeConfig`, `:123-144`) and
-  /// caches it. The same instance is returned — without consulting the
+  /// the `editor.language.brackets` / `editor.language.colorizedBracketPairs`
+  /// overrides (`computeConfig`, `:123-144`) and caches it. The same
+  /// instance is returned — without consulting the
   /// registry again — until a change invalidates the cache: a registry change
   /// drops only that language's entry (`:103-106`), a language-scoped brackets
   /// override drops only that language's entry when it is registered
@@ -881,7 +972,8 @@ class LanguageConfigurationService {
   /// before applying customized settings), so global/per-language bracket
   /// overrides do not reach it. A language registered without a configuration
   /// (only possible via a supplied [isRegisteredLanguageId] predicate) gets an
-  /// empty base configuration plus customized `brackets` (`:137-143`). The
+  /// empty base configuration plus customized `brackets` /
+  /// `colorizedBracketPairs` (`:137-143`). The
   /// port has no `ILanguageService`; by default "registered" means the
   /// wrapped registry has an entry for the id.
   ResolvedLanguageConfiguration getLanguageConfiguration(String languageId) {
@@ -893,22 +985,31 @@ class LanguageConfigurationService {
         registryConfig != null || _isRegistered(languageId);
     final List<CharacterPair>? bracketsOverride =
         bracketsOverrideFor(languageId);
+    final List<CharacterPair>? colorizedOverride =
+        colorizedBracketPairsOverrideFor(languageId);
     final LanguageConfiguration underlying;
     if (!registered) {
       // Upstream `:131-136`: early return with no customized settings.
       underlying = const LanguageConfiguration();
     } else if (registryConfig == null) {
       // Upstream `:137-143`: registered language without a configuration.
-      underlying = LanguageConfiguration(brackets: bracketsOverride);
-    } else if (bracketsOverride == null) {
+      underlying = LanguageConfiguration(
+        brackets: bracketsOverride,
+        colorizedBracketPairs: colorizedOverride,
+      );
+    } else if (bracketsOverride == null && colorizedOverride == null) {
       underlying = registryConfig;
     } else {
       // Upstream `:140-142`: `combineLanguageConfigurations([registryConfig,
-      // customizedConfig])`; the customized `brackets` replaces the
-      // registered list while every other field comes from the registry.
+      // customizedConfig])`; the customized `brackets` /
+      // `colorizedBracketPairs` values replace the registered lists while
+      // every other field comes from the registry.
       underlying = _combineLanguageConfigurations(<LanguageConfiguration>[
         registryConfig,
-        LanguageConfiguration(brackets: bracketsOverride),
+        LanguageConfiguration(
+          brackets: bracketsOverride,
+          colorizedBracketPairs: colorizedOverride,
+        ),
       ]);
     }
     final ResolvedLanguageConfiguration resolved =
@@ -933,6 +1034,76 @@ class LanguageConfigurationService {
   /// `null` (unset).
   List<CharacterPair>? bracketsOverrideFor(String languageId) =>
       _bracketsOverrides[languageId] ?? _globalBracketsOverride;
+
+  List<CharacterPair>? _globalColorizedBracketPairsOverride;
+
+  final Map<String, List<CharacterPair>> _colorizedBracketPairsOverrides =
+      <String, List<CharacterPair>>{};
+
+  /// The global `editor.language.colorizedBracketPairs` override currently in
+  /// effect, or `null` when the setting is unset.
+  List<CharacterPair>? get globalColorizedBracketPairsOverride =>
+      _globalColorizedBracketPairsOverride;
+
+  /// The `editor.language.colorizedBracketPairs` value resolved for
+  /// [languageId]: upstream `getValue('editor.language.colorizedBracketPairs',
+  /// {overrideIdentifier: languageId})` (`languageConfigurationRegistry.ts:156-160`,
+  /// key from `customizedLanguageConfigKeys` `:148`) — the language-scoped
+  /// override when set, otherwise the global value, otherwise `null` (unset).
+  /// The merged value feeds the same resolved configuration the brackets
+  /// configuration reads (`getCustomizedLanguageConfig` → `combineLanguageConfigurations`,
+  /// `:140-142,162`).
+  List<CharacterPair>? colorizedBracketPairsOverrideFor(String languageId) =>
+      _colorizedBracketPairsOverrides[languageId] ??
+      _globalColorizedBracketPairsOverride;
+
+  /// Sets the global `editor.language.colorizedBracketPairs` override,
+  /// mirroring upstream's `configurationService.onDidChangeConfiguration`
+  /// global branch (`languageConfigurationRegistry.ts:80-92`): a change to
+  /// either customized key clears every cached resolved configuration and
+  /// fires one [LanguageConfigurationServiceChangeEvent] with a null language
+  /// id. [pairs] is the already typed replacement list (the port's boundary
+  /// for upstream's `validateBracketPairs`, `:166-176`, which drops malformed
+  /// entries); `null` means the setting is unset. Same-value writes are
+  /// no-ops.
+  void setGlobalColorizedBracketPairsOverride(List<CharacterPair>? pairs) {
+    if (_disposed) return;
+    final List<CharacterPair>? normalized = _normalizePairs(pairs);
+    if (_pairsEqual(_globalColorizedBracketPairsOverride, normalized)) return;
+    _globalColorizedBracketPairsOverride = normalized;
+    _configurations.clear();
+    _fire(LanguageConfigurationServiceChangeEvent(null));
+  }
+
+  /// Sets the `"[languageId]"`-scoped `editor.language.colorizedBracketPairs`
+  /// override (`languageConfigurationRegistry.ts:156-160` with
+  /// `overrideIdentifier`), mirroring the local branch of the
+  /// configuration-change handler (`:94-99`). `null` removes the local
+  /// override so the language falls back to
+  /// [globalColorizedBracketPairsOverride] or its registered value. A real
+  /// change invalidates only this language's cached configuration and fires
+  /// one event naming [languageId] — but only when [isRegisteredLanguageId]
+  /// holds. Throws [ArgumentError] for an empty language id.
+  void setColorizedBracketPairsOverride(
+      String languageId, List<CharacterPair>? pairs) {
+    if (_disposed) return;
+    if (languageId.isEmpty) {
+      throw ArgumentError.value(languageId, 'languageId', 'must not be empty');
+    }
+    final List<CharacterPair>? normalized = _normalizePairs(pairs);
+    final List<CharacterPair>? previous =
+        _colorizedBracketPairsOverrides[languageId];
+    if (_pairsEqual(previous, normalized)) return;
+    if (normalized == null) {
+      _colorizedBracketPairsOverrides.remove(languageId);
+    } else {
+      _colorizedBracketPairsOverrides[languageId] = normalized;
+    }
+    if (_isRegistered(languageId)) {
+      _configurations.remove(languageId);
+      _fire(LanguageConfigurationServiceChangeEvent(languageId));
+    }
+  }
 
   /// Sets the global `editor.language.brackets` override, mirroring upstream's
   /// `configurationService.onDidChangeConfiguration` global branch
@@ -1036,6 +1207,15 @@ class LanguageConfigurationService {
 
 List<CharacterPair>? _normalizePairs(List<CharacterPair>? pairs) =>
     pairs == null ? null : List<CharacterPair>.unmodifiable(pairs);
+
+/// 1:1: `filterValidBrackets` (`languageBracketsConfiguration.ts:103-105`):
+/// drops pairs whose open or close text is the empty string, which the
+/// bracket maps/regexp could never match meaningfully.
+List<CharacterPair> _filterValidBracketPairs(Iterable<CharacterPair> pairs) =>
+    <CharacterPair>[
+      for (final CharacterPair pair in pairs)
+        if (pair.open.isNotEmpty && pair.close.isNotEmpty) pair,
+    ];
 
 bool _pairsEqual(List<CharacterPair>? a, List<CharacterPair>? b) {
   if (identical(a, b)) return true;

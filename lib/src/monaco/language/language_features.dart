@@ -409,7 +409,10 @@ class LanguageSelector {
 
   /// Whether this selector applies to [id] (the legacy boolean API).
   ///
-  /// A single filter with a `languageId` matches by exact language id; a
+  /// A single filter with a `languageId` matches by exact language id, except
+  /// that the wildcard `'*'` applies to every id (upstream `languageSelector
+  /// .ts:45-60` scores `language: '*'` 5 for any candidate language, so the
+  /// boolean counterpart must not restrict it to the literal id `'*'`); a
   /// legacy `RegExp` pattern filter matches its regex against the id; an array
   /// selector matches when any element matches. A [globPattern] without a
   /// `languageId` is a file-path constraint (upstream `pattern` matches
@@ -423,7 +426,7 @@ class LanguageSelector {
     if (selectors != null) {
       return selectors.any((LanguageSelector selector) => selector.matches(id));
     }
-    if (languageId != null) return languageId == id;
+    if (languageId != null) return languageId == '*' || languageId == id;
     return pattern?.hasMatch(id) ?? false;
   }
 

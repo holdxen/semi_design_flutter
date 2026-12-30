@@ -189,12 +189,17 @@ void main() {
 
       final DocumentHighlightService service = DocumentHighlightService();
       service.multiDocumentRegistry.register(
-        selector: LanguageSelector.pattern(RegExp('.*')),
+        // Upstream registers the textual multi-document provider with the
+        // wildcard selector `'*'` (`textualHighlightProvider.ts:86-87`). A
+        // `pattern` filter scores against the candidate's *path*, so with no
+        // `documentUri` on this controller it scores 0 and the registration
+        // would be dropped from the candidate-ordered list.
+        selector: const LanguageSelector.language('*'),
         provider: higher,
         priority: 20,
       );
       service.multiDocumentRegistry.register(
-        selector: LanguageSelector.pattern(RegExp('.*')),
+        selector: const LanguageSelector.language('*'),
         provider: lower,
         priority: 10,
       );

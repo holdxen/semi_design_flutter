@@ -205,9 +205,18 @@ class CodeActionService {
         token ?? (CancellationTokenSource()..token).token;
     // Upstream `getCodeActions` queries all matching providers in parallel and
     // preserves provider order in the merged result (`allActions` is then
-    // sorted by `ManagedCodeActionSet`).
+    // sorted by `ManagedCodeActionSet`). The provider set comes from
+    // `getCodeActionProviders`, which walks `registry.all(model)` and then
+    // drops providers whose `providedCodeActionKinds` cannot contribute
+    // (`codeAction.ts:181-191`); `all(model)` is candidate-scored and sorted
+    // by `_compareByScoreAndTime` (`languageFeatureRegistry.ts:104-120,
+    // 171-203, 210-232`). The port's `.where` below is the same
+    // `providedCodeActionKinds` pre-filter, so only the selection itself moves
+    // from the language-id-only `providersFor` to the candidate path — a
+    // language-id-only walk would keep scheme/glob/unsynchronized
+    // registrations the ordered list dropped.
     final List<CodeActionProvider> providers = registry
-        .providersFor(controller.languageId)
+        .providersForCandidate(controller.languageFeatureCandidate)
         .where((CodeActionProvider provider) {
           if (provider is! CodeActionKindProvider) return true;
           return _providerMayMatch(

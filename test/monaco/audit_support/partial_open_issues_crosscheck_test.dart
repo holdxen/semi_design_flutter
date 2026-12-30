@@ -111,8 +111,25 @@ void main() {
   });
 
   // -------------------------------------------------------------------------
-  // MON-F-09 — `defaultColorDecorators` is a typed option; the remaining part
-  // of the open issue is `provideColorPresentations` / `flushColor`.
+  // MON-F-09 — `defaultColorDecorators` is a typed option. wave178 verified the
+  // rest of the old `open_issues[0]` ("接入 provideColorPresentations/
+  // defaultColorDecorators/flushColor 与内联 codicon 后再提升") is already
+  // wired, so nothing of it is asserted as still open here:
+  //   * `provideColorPresentations` — `color_picker_session.dart:260-278`
+  //     (`DefaultDocumentColorProvider` fallback at :270) — pinned by
+  //     `color_picker_presentations_wiring_test.dart` /
+  //     `color_picker_session_test.dart`;
+  //   * `flushColor` — `color_picker.dart:237` +
+  //     `semi_code_editor.dart:21880` `onColorFlushed` — pinned by
+  //     `color_picker_wiring_test.dart` ("a live flush writes the document");
+  //   * the inline `codicon-color-mode` — `color_picker.dart:528-537` — pinned
+  //     by `color_picker_presentations_wiring_test.dart`
+  //     ('picked-color codicon').
+  // The `colorDetector.ts:73-83` config-change half this group does not drive
+  // lives in `color_picker_detector_config_test.dart`. The only upstream
+  // colour-picker piece still absent is `colorPickerParts/
+  // colorPickerCloseButton.ts:32` (`Codicon.close`), recorded as a
+  // `differences` deviation, not a gate.
   // -------------------------------------------------------------------------
   group('MON-F-09 color option surface', () {
     test('editor.defaultColorDecorators is a typed option', () {

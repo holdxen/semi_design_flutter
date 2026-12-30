@@ -298,8 +298,19 @@ class DocumentHighlightService {
            multiDocumentRegistry ??
            LanguageFeatureRegistry<MultiDocumentHighlightProvider>() {
     if (includeTextualProvider) {
+      // Upstream registers the textual provider with the wildcard selector
+      // `'*'` (`textualHighlightProvider.ts:86-87` for both
+      // `documentHighlightProvider` and `multiDocumentHighlightProvider`),
+      // which scores 5 for *every* candidate language
+      // (`languageSelector.ts:45-60`) and therefore never depends on the
+      // model's URI. The port previously registered
+      // `LanguageSelector.pattern(RegExp('.*'))`, which matched only by
+      // accident on the legacy language-id path (`matches` ran the regex over
+      // the language id) and scores 0 on the candidate path whenever the host
+      // supplied no `documentUri` — dropping the fallback that is supposed to
+      // answer when no language provider does.
       this.registry.register(
-        selector: LanguageSelector.pattern(RegExp('.*')),
+        selector: const LanguageSelector.language('*'),
         provider: const DefaultTextualDocumentHighlightProvider(),
         // Below every user provider: only consulted when lighter providers have
         // no answer (default mode) or when no other provider exists (merge).
@@ -308,7 +319,7 @@ class DocumentHighlightService {
       // Upstream `TextualMultiDocumentHighlightFeature` also registers the
       // textual provider for `multiDocumentHighlightProvider`.
       this.multiDocumentRegistry.register(
-        selector: LanguageSelector.pattern(RegExp('.*')),
+        selector: const LanguageSelector.language('*'),
         provider: const DefaultTextualDocumentHighlightProvider(),
         priority: -1000,
       );
@@ -361,9 +372,17 @@ class DocumentHighlightService {
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    final List<DocumentHighlightProvider> ordered = registry.providersFor(
-      controller.languageId,
-    );
+    // `getOccurrencesAtPosition` walks `registry.ordered(model)`
+    // (`wordHighlighter.ts:47`), which is candidate-scored
+    // (`languageFeatureRegistry.ts:171-203`) and returned in
+    // `_compareByScoreAndTime` order (`:210-232`); the language-id-only
+    // `providersFor` keeps registrations the ordered list dropped (scheme/glob
+    // or unsynchronized) and ranks the rest by registration priority instead
+    // of the selector score. Both the `first(...)` single-provider walk
+    // (`:59-69`) and the `mergeProviders` parallel walk (`:50-57`) consume
+    // that same ordered list, as does the port below.
+    final List<DocumentHighlightProvider> ordered = registry
+        .providersForCandidate(controller.languageFeatureCandidate);
     if (!mergeProviders) {
       for (final DocumentHighlightProvider provider in ordered) {
         if (effectiveToken.isCancelled) break;
@@ -443,14 +462,21 @@ class DocumentHighlightService {
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
+    // `getOccurrencesAcrossMultipleModels` walks `registry.ordered(model)` for
+    // the primary model (`wordHighlighter.ts:92`) and, per provider, filters
+    // the other models with `shouldSynchronizeModel(otherModel)` followed by
+    // `score(provider.selector, otherModel.uri, otherModel.getLanguageId(),
+    // true, undefined, undefined) > 0` (`:97-103`). Both legs are
+    // candidate-scored, so both the provider list and the membership test move
+    // off the language-id-only `providersFor`.
     final List<MultiDocumentHighlightProvider> ordered = multiDocumentRegistry
-        .providersFor(controller.languageId);
+        .providersForCandidate(controller.languageFeatureCandidate);
     for (final MultiDocumentHighlightProvider provider in ordered) {
       if (effectiveToken.isCancelled) break;
       final List<Document> otherModels = <Document>[
         for (final MonacoEditorController other in otherControllers)
           if (multiDocumentRegistry
-              .providersFor(other.languageId)
+              .providersForCandidate(other.languageFeatureCandidate)
               .contains(provider))
             other.model,
       ];

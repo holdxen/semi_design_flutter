@@ -532,6 +532,7 @@ class MonacoLanguageConfiguration {
   const MonacoLanguageConfiguration({
     this.comments,
     this.brackets,
+    this.colorizedBracketPairs,
     this.autoClosingPairs,
     this.surroundingPairs,
     this.wordPattern,
@@ -544,9 +545,10 @@ class MonacoLanguageConfiguration {
 
   /// Parses the JSON-like `language-configuration.json` shape.
   ///
-  /// Unknown keys are ignored (a real config carries e.g.
-  /// `colorizedBracketPairs` and `__electricCharacterSupport`, which the port
-  /// does not model). Malformed values throw [FormatException] naming the
+  /// Unknown keys are ignored (a real config still carries
+  /// `__electricCharacterSupport`, which the port does not model;
+  /// `colorizedBracketPairs` is parsed). Malformed values throw
+  /// [FormatException] naming the
   /// path (`brackets[0]`, `onEnterRules[1].action.indent`, ...); the caller
   /// can then decide to fall back. Regex sources are *not* compiled or
   /// validated here: upstream's `setLanguageConfiguration` takes already
@@ -624,6 +626,19 @@ class MonacoLanguageConfiguration {
       brackets = <CharacterPair>[
         for (int i = 0; i < list.length; i++)
           _configCharacterPair(list[i], 'brackets[$i]'),
+      ];
+    }
+
+    List<CharacterPair>? colorizedBracketPairs;
+    final Object? rawColorizedBracketPairs = json['colorizedBracketPairs'];
+    if (rawColorizedBracketPairs != null) {
+      final List<Object?> list = _configList(
+        rawColorizedBracketPairs,
+        'colorizedBracketPairs',
+      );
+      colorizedBracketPairs = <CharacterPair>[
+        for (int i = 0; i < list.length; i++)
+          _configCharacterPair(list[i], 'colorizedBracketPairs[$i]'),
       ];
     }
 
@@ -764,6 +779,7 @@ class MonacoLanguageConfiguration {
     return MonacoLanguageConfiguration(
       comments: comments,
       brackets: brackets,
+      colorizedBracketPairs: colorizedBracketPairs,
       autoClosingPairs: autoClosingPairs,
       surroundingPairs: surroundingPairs,
       wordPattern: wordPattern,
@@ -781,6 +797,13 @@ class MonacoLanguageConfiguration {
   /// Upstream `LanguageConfiguration.brackets`: bracket pairs that bracket
   /// matching, indentation and smart select use.
   final List<CharacterPair>? brackets;
+
+  /// Upstream `LanguageConfiguration.colorizedBracketPairs`
+  /// (`languageConfiguration.ts:85`): the bracket pairs colorized by nesting
+  /// level when bracket pair colorization is enabled; `null` means not
+  /// declared, so the registered configuration falls back to `brackets`
+  /// minus `<`...`>` (`languageBracketsConfiguration.ts:51-57`).
+  final List<CharacterPair>? colorizedBracketPairs;
 
   /// Upstream `LanguageConfiguration.autoClosingPairs`:
   /// `IAutoClosingPairConditional[]`. A `notIn` list and `beforeText` regex
@@ -830,6 +853,7 @@ class MonacoLanguageConfiguration {
   LanguageConfiguration toLanguageConfiguration() => LanguageConfiguration(
     comments: comments,
     brackets: brackets,
+    colorizedBracketPairs: colorizedBracketPairs,
     autoClosingPairs: autoClosingPairs,
     surroundingPairs: surroundingPairs,
     wordPattern: wordPattern,

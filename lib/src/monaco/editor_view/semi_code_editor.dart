@@ -1871,6 +1871,14 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// visible).
   Map<String, Object?> quickAccessContextKeysForTest();
 
+  /// The completion-provider presence context keys, for tests: the values
+  /// `_buildKeyContext` applies for `EditorContextKeys
+  /// .hasCompletionItemProvider` (`codeEditorWidget.ts:2407`), read back from
+  /// the same `ContextKeyService` the keybinding resolver evaluates
+  /// (`_keyContext`). The applied value is otherwise unobservable from a
+  /// widget test: `_buildKeyContext` is private and rebuilt per evaluation.
+  Map<String, Object?> completionProviderContextKeysForTest();
+
   /// The inline suggestion hints toolbar model
   /// (`InlineCompletionsHintsModel`, upstream `InlineCompletionsHintsWidget`
   /// + `InlineSuggestionHintsContentWidget`), for tests that observe the
@@ -8107,6 +8115,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _bracketColorizer ??= BracketColorizer();
       _bracketColorizer!.independentColorPoolPerBracketType =
           _options.independentColorPoolPerBracketType;
+      // wave178: 上游 `LanguageBracketsConfiguration` 解析出的 colorized
+      // 子集（`languageBracketsConfiguration.ts:51-57`：声明即用、未声明
+      // 回退 brackets 去掉 `<`...`>`）；有语言配置时按子集着色，无语言
+      // 配置保持语言无关默认。
+      _bracketColorizer!.bracketPairs =
+          _controller.languageConfiguration?.effectiveColorizedBracketPairs ??
+              BracketColorizer.defaultBracketPairs;
     } else {
       _bracketColorizer = null;
     }
@@ -8165,6 +8180,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // until that run applies (upstream only resets decorations through the
     // scheduled `findSectionHeaders`).
     _scheduleMinimapSectionHeaderDetection(Duration.zero);
+    // wave178: 语言配置的 brackets/colorizedBracketPairs 可能变了 → 重新
+    // 解析着色子集（setter 同值 no-op，真变化才失效缓存）。
+    _syncBracketColorizer();
     setState(() {});
   }
 
@@ -8247,12 +8265,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           )
         : const <IndentGuideRow>[];
     if (!bracketPairsEnabled) return indentRows;
-    // Upstream `getLinesBracketGuides` reads the language configuration's
-    // `brackets` (`bracketPairsImpl.ts:160`); an unregistered language has no
+    // Upstream `getLinesBracketGuides` reads the resolved bracket table of
+    // `languageConfigurationService.getLanguageConfiguration(languageId)`
+    // (`bracketPairsImpl.ts:160`), which `LanguageBracketsConfiguration`
+    // builds from `brackets` **plus** the `colorizedBracketPairs` subset
+    // ("Treat colorized brackets as brackets",
+    // `languageBracketsConfiguration.ts:50-65`) — the port's
+    // `recognizedBracketPairs` union. An unregistered language has no
     // bracket tokens (the port's default registry does not register
     // `plaintext`, a tracked pre-existing gap).
     final List<CharacterPair> brackets =
-        _controller.languageConfiguration?.brackets ?? const <CharacterPair>[];
+        _controller.languageConfiguration?.recognizedBracketPairs ??
+            const <CharacterPair>[];
     if (brackets.isEmpty) return indentRows;
     final LanguageTokenizationRegistry tokenizers = _monaco.tokenizers;
     final String languageId = _controller.languageId;
@@ -12798,8 +12822,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         widget.referenceService?.registry.hasProvidersFor(languageId) ?? false;
     final bool hasRenameProvider =
         widget.renameService != null && _controller.hasRenameProvider;
+    // Upstream binds this from `codeActionProvider.has(model)`
+    // (`codeEditorWidget.ts:2408`), and `has(model)` is candidate-scored
+    // (`languageFeatureRegistry.ts:92-94` → `_updateScores`, `:171-203`), so
+    // the gate must not be the language-id-only `hasProvidersFor`.
     final bool hasCodeActionProvider =
-        widget.codeActionService?.registry.hasProvidersFor(languageId) ?? false;
+        widget.codeActionService?.registry
+            .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
+        false;
     final bool hasFormatting =
         _controller.isCommandRegistered('editor.action.formatDocument') &&
         _controller.hasDocumentFormattingProvider;
@@ -13748,8 +13778,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final bool hasSignatureHelpProvider =
         widget.signatureHelpService?.registry.hasProvidersFor(languageId) ??
         false;
+    // `codeEditorWidget.ts:2408`: `codeActionProvider.has(model)` —
+    // candidate-scored, so a scheme/glob registration the language-id-only
+    // `hasProvidersFor` cannot see must still enable the key.
     final bool hasCodeActionsProvider =
-        widget.codeActionService?.registry.hasProvidersFor(languageId) ?? false;
+        widget.codeActionService?.registry
+            .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
+        false;
     final bool hasDocumentSymbolProvider =
         widget.documentSymbolService?.registry.hasProvidersFor(languageId) ??
         false;
@@ -13765,10 +13800,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         hasDefinitionProvider;
     final bool hasReferenceProvider =
         widget.referenceService?.registry.hasProvidersFor(languageId) ?? false;
+    // `codeEditorWidget.ts:2414`: `hoverProvider.has(model)` —
+    // candidate-scored (`languageFeatureRegistry.ts:92-94`), unlike the
+    // language-id-only `hasProvidersFor`. `hasCompletionItemProvider` below
+    // follows the same candidate path (`codeEditorWidget.ts:2407`); the
+    // remaining `has*Provider` keys still use the legacy walk.
     final bool hasHoverProvider =
-        widget.hoverService?.registry.hasProvidersFor(languageId) ?? false;
+        widget.hoverService?.registry
+            .hasProvidersForCandidate(_controller.languageFeatureCandidate) ??
+        false;
+    // `EditorContextKeys.hasCompletionItemProvider` is refreshed from
+    // `languageFeaturesService.completionProvider.has(model)`
+    // (`codeEditorWidget.ts:2407` inside `_update`, `:2399-2415`): the
+    // candidate-scored lookup (`languageFeatureRegistry.ts:92-94` ->
+    // `_updateScores`, `:171-189`), never a language-id-only query. A
+    // registration whose `pattern` / `globPattern` / `scheme` constraint does
+    // not match this document scores 0 and must not open the key even when
+    // its language id matches — the legacy `hasProvidersFor(languageId)`
+    // ignores that constraint and answers `true` here.
     final bool hasCompletionItemProvider =
-        widget.completionService?.registry.hasProvidersFor(languageId) ?? false;
+        widget.completionService?.registry.hasProvidersForCandidate(
+          _controller.languageFeatureCandidate,
+        ) ??
+        false;
     // `hasWorkspaceSymbolProvider` (port key, see `quick_access.dart`
     // `symbolsQuickAccessProvider`): the `#` quick access provider needs a
     // mounted `WorkspaceSymbolService` with at least one provider — any
@@ -20889,6 +20943,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         final MonacoDocumentLink? resolved = await service.resolveLink(
           link: link,
           languageId: languageId,
+          controller: _controller,
         );
         target = resolved?.target;
       }
@@ -28169,6 +28224,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         hasWorkspaceSymbolProviderKey,
         symbolsQuickAccessContextKey,
         'editorHasDocumentSymbolProvider',
+      ])
+        key: context.get(key),
+    };
+  }
+
+  @override
+  Map<String, Object?> completionProviderContextKeysForTest() {
+    final ContextKeyService context = _keyContext();
+    return <String, Object?>{
+      for (final String key in <String>[
+        'editorHasCompletionItemProvider',
+        'hasCompletionItemProvider',
       ])
         key: context.get(key),
     };

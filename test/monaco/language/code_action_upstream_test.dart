@@ -121,7 +121,13 @@ void main() {
       ]);
       service.registry.register(
         selector: const LanguageSelector.language('plain'),
-        priority: 10,
+        // Candidate-path scale: an explicit priority is compared against the
+        // upstream selector score (10 for an exact `language`), so `priority:
+        // 10` ties with the default registrations and loses to their later
+        // registration time (`_compareByScoreAndTime`). Exceeding the selector
+        // score keeps `first` unambiguously first so the merged order this
+        // test checks stays meaningful.
+        priority: 99,
         provider: first,
       );
       service.registry.register(

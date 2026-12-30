@@ -51,11 +51,17 @@ void main() {
           selector: const LanguageSelector.language('dart'),
           provider: low,
         );
-        service.registry.register(
-          selector: const LanguageSelector.language('dart'),
-          provider: high,
-          priority: 5,
-        );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: high,
+        // Candidate-path scale: `_effectiveScore` compares an explicit
+        // priority against the upstream selector score (10 for an exact
+        // `language`), so a "higher priority" registration must exceed 10 —
+        // `priority: 5` now ranks *after* a default registration (the
+        // semantics waves176/177 blessed in
+        // `completion_candidate_selector_test.dart`).
+        priority: 99,
+      );
         final MonacoEditorController controller = _controller();
         final List<DocumentHighlight> highlights = await service
             .provideHighlights(
@@ -84,7 +90,9 @@ void main() {
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
         provider: _HighlightProvider(const <DocumentHighlight>[]),
-        priority: 5,
+        // Must exceed the selector score (10) to stay the higher-priority
+        // provider on the candidate path; see the note above.
+        priority: 99,
       );
       final MonacoEditorController controller = _controller();
       expect(
@@ -264,7 +272,10 @@ void main() {
             provider: _HighlightProvider(<DocumentHighlight>[
               DocumentHighlight(range: Range(1, 1, 1, 4)),
             ], onCall: (CancellationToken token) => source.cancel()),
-            priority: 2,
+            // Must exceed the selector score (10) so this provider is the
+            // one that runs first and cancels the token; `priority: 2` ranks
+            // after the default registration on the candidate path.
+            priority: 99,
           );
           cancelling.registry.register(
             selector: const LanguageSelector.language('dart'),

@@ -440,9 +440,22 @@ class HoverService {
         );
       }
     }
-    for (final HoverProvider provider in registry.providersFor(
-      controller.languageId,
-    )) {
+    // Candidate-scoring selection: upstream's
+    // `getHoverProviderResultsAsAsyncIterable` feeds this loop from
+    // `registry.ordered(model, recursive)` (`getHover.ts:37-39`), which scores
+    // every registration against the model's URI/language/synchronicity
+    // (`languageFeatureRegistry.ts:171-203`) and returns them in
+    // `_compareByScoreAndTime` order (`:210-232`). The default `recursive` is
+    // `false` for the production `_executeHoverProvider` command
+    // (`getHover.ts:51-54`); `recursive = true` only suppresses the exclusive
+    // selector takeover (`:191-203`), which the candidate path already models.
+    // The loop keeps upstream's ordinal = index within that ordered list
+    // (`providers.map((provider, index) => executeProvider(provider, index,
+    // …))`, `getHover.ts:40`), so a language-id-only `providersFor` would both
+    // mis-score scheme/glob selectors and hand out ordinals for providers the
+    // ordered list excluded.
+    for (final HoverProvider provider in registry
+        .providersForCandidate(controller.languageFeatureCandidate)) {
       if (effectiveToken.isCancelled) break;
       final int providerOrdinal = ordinal++;
       try {
