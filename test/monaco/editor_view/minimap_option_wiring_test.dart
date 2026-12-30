@@ -82,7 +82,9 @@ List<({Rect rect, Paint paint})> _topGlyphPixels(MinimapPainter painter) {
 
 /// `MinimapPainter`'s width computation restated from upstream
 /// (`editorOptions.ts:2991-2992`) using the widget's actual gutter/char
-/// metrics. `glyphMargin` is off in these tests.
+/// metrics. `glyphMargin` is off in these tests. Upstream has no lower floor
+/// (`editorOptions.ts:2992`), so the equation result is returned as-is — the
+/// port's former 40px floor was removed in wave181.
 double _expectedMinimapWidth(
   WidgetTester tester, {
   int maxColumn = kMinimapMaxColumn,
@@ -98,7 +100,7 @@ double _expectedMinimapWidth(
       totalWidth - gutterWidth - verticalScrollbarWidth - 2;
   final double minimapCharWidth = scale.toDouble();
   final double maxWidth = maxColumn * minimapCharWidth;
-  final double width = math.min(
+  return math.min(
     maxWidth,
     math.max(
           0,
@@ -107,7 +109,6 @@ double _expectedMinimapWidth(
         ) +
         8,
   );
-  return width.clamp(math.min(40, maxWidth), maxWidth).toDouble();
 }
 
 Future<MonacoEditorController> _pumpEditor(
@@ -242,10 +243,12 @@ void main() {
     expect(painter.tabSize, kMinimapDefaultTabSize);
     expect(painter.foregroundAlpha, kMinimapForegroundOpacityDefault);
 
-    // The default width is the pre-wave formula: 1px/column, maxColumn 120,
-    // scaled by the actual gutter/char metrics and clamped to 40..120.
+    // The default width is upstream's equation: 1px/column (the configured
+    // `scale`), maxColumn 120, over the actual gutter/char metrics — with no
+    // 40px floor (`editorOptions.ts:2992`; the port's floor was removed in
+    // wave181), so the equation result itself is the width: 33 here.
     expect(minimap.width, closeTo(_expectedMinimapWidth(tester), 1e-9));
-    expect(minimap.width, greaterThanOrEqualTo(40));
+    expect(minimap.width, 33);
     expect(minimap.width, lessThanOrEqualTo(120));
     expect(painter.width, minimap.width);
 

@@ -210,7 +210,9 @@ void main() {
     // highlighter installed the row is one `Text` span (upstream: one token
     // span), so a click two characters into `root` still lands on column 1.
     // The token-span mapping (and the `charWidth` hit-test under it) is covered
-    // by `sticky_scroll_a11y_contextmenu_test.dart`.
+    // by `sticky_scroll_a11y_contextmenu_test.dart`; the shaped (tab /
+    // grapheme / emoji) mapping is covered by
+    // `sticky_scroll_shaped_column_test.dart`.
     final double charWidth = tester
         .getSize(
           find.descendant(

@@ -158,6 +158,7 @@ import '../language/unicode_highlighter_commands.dart';
 import '../standalone/monaco.dart' show Monaco;
 import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
+import '../support/delayer.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/folding_model.dart'
     show
@@ -1806,8 +1807,10 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// rest of the port's minimap math); `glyphMarginDecorationLaneCount`
   /// is always the upstream default `1` (the port's glyph margin has no lane
   /// model); the minimap strip width comes from `SemiCodeEditor._minimapWidth`
-  /// (the width the Row actually reserves, with its 40px floor) rather than
-  /// the upstream width formula alone; `wordWrapOverride1/2` and
+  /// (the width the Row actually reserves — upstream's equation over the same
+  /// `minimapCharWidth` the painter draws with, `editorOptions.ts:2991-2992`,
+  /// no port floor) rather than a second evaluation here; `wordWrapOverride1/2`
+  /// and
   /// `wordWrapIndicator` come from `MonacoEditorOptions.optionValue` (the
   /// explicit-exception defaults `'inherit'` / `false` unless injected through
   /// `extraOptions`); the upstream fit/fill `ComputeOptionsMemory` loop is not
@@ -3652,7 +3655,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _stickyModelResolved = false;
   int _stickyModelGeneration = 0;
   CancellationTokenSource? _stickyModelToken;
-  Timer? _stickyModelTimer;
+
+  /// Upstream `StickyModelProvider._updateScheduler`
+  /// (`stickyScrollModelProvider.ts:49`):
+  ///
+  /// ```ts
+  /// private _updateScheduler: Delayer<StickyModel | null> =
+  ///     this._register(new Delayer<StickyModel | null>(300));
+  /// ```
+  ///
+  /// — the 300 ms trailing debounce in front of the candidate-provider chain.
+  /// Wave36 approximated it with a raw `Timer(300)`; it is now the real
+  /// `Delayer`, so trigger/cancel/dispose behave like upstream's
+  /// (`async.ts:422-492`).
+  final Delayer<void> _stickyUpdateScheduler = Delayer<void>(300);
   final List<MonacoDisposable> _stickySymbolRegistrySubscriptions =
       <MonacoDisposable>[];
 
@@ -7625,8 +7641,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyForLinkHover);
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyForStickyScroll);
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyForInlayHints);
-    _stickyModelTimer?.cancel();
-    _stickyModelTimer = null;
+    // Upstream `StickyModelProvider.dispose` (`stickyScrollModelProvider.ts:
+    // 73-78`) clears `_updateOperation` — cancelling the in-flight model
+    // promise and the pending `Delayer` delay — and `super.dispose()` then
+    // disposes the registered `_updateScheduler` (`Delayer.dispose()` =
+    // `cancel()`, `async.ts:489-491`): a pending 300 ms refresh is dropped,
+    // never flushed.
+    _stickyUpdateScheduler.dispose();
     _stickyModelToken?.cancel();
     _stickyModelToken = null;
     _stickyModelProvider?.dispose();
@@ -11589,13 +11610,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (!fromMinimap) return contentPosition;
     final double glyphWidth = _options.glyphMargin ? _metrics.lineHeight : 0;
     final double gutterWidth = _gutterWidth();
-    final double minimapWidth = _options.minimap
-        ? _minimapWidth(
-            _scroll.viewportWidth + gutterWidth,
-            gutterWidth,
-            glyphWidth,
-          )
-        : 0;
+    // The strip width `build` reserved for the Row, recorded in
+    // `_lastMinimapWidth`: the same number the Row slot, the find-bar inset
+    // and `getLayoutInfo` use. Re-deriving it here from the content viewport
+    // disagreed with the Row (`_scroll.viewportWidth` already excludes the
+    // strip), and with `fill`/`fit` the derivation would also need the editor
+    // height, which the host only has during layout.
+    final double minimapWidth = _options.minimap ? _lastMinimapWidth : 0;
     // The strip precedes the glyph margin + gutter + content on the left and
     // follows the content viewport on the right.
     final bool minimapOnLeft =
@@ -32228,14 +32249,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// Schedules `StickyModelProvider.update()`.
   ///
-  /// Upstream runs the provider chain behind a `Delayer(300)`; the same delay
-  /// keeps a content edit from re-querying the symbol providers per keystroke
-  /// (the chain also cancels the previous request, mirroring
-  /// `_cancelModelPromise`).
+  /// Upstream every path into the provider chain ends in
+  /// `return await this._updateScheduler.trigger(async () => {...})`
+  /// (`stickyScrollModelProvider.ts:98`): a `Delayer(300)` so the chain is
+  /// re-queried 300 ms after the *last* request instead of once per keystroke.
+  /// The same call first clears `_updateOperation`, whose dispose hook runs
+  /// `_cancelModelPromise()` **and** `_updateScheduler.cancel()`
+  /// (`stickyScrollModelProvider.ts:89-96`), so an in-flight provider query is
+  /// cancelled immediately — not when the delay elapses — and the pending
+  /// delay is re-armed by the new `trigger`.
+  ///
+  /// The port's `immediate: true` fast paths (widget init, hidden areas,
+  /// model/language switch, `defaultModel` change) have no upstream
+  /// counterpart — upstream's `StickyLineCandidateProvider.update()` is always
+  /// delayed — they keep starting the chain now, but drop a pending delay
+  /// through the very same `Delayer.cancel()` point.
   void _scheduleStickyModelRefresh({bool immediate = false}) {
     if (!mounted) return;
-    _stickyModelTimer?.cancel();
-    _stickyModelTimer = null;
+    // `update()` -> `_updateOperation.clear()` -> dispose hook
+    // (`stickyScrollModelProvider.ts:90-95`): cancel the in-flight model
+    // promise (`_cancelModelPromise`) and the pending delayer delay.
+    _stickyModelToken?.cancel();
+    _stickyUpdateScheduler.cancel();
     if (!_options.stickyScroll) {
       // `StickyLineCandidateProvider.readConfiguration` returns before wiring
       // its listeners while the option is off, so no model is computed.
@@ -32246,10 +32281,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     if (!_syncStickyModelProvider()) return;
-    _stickyModelTimer = Timer(const Duration(milliseconds: 300), () {
-      _stickyModelTimer = null;
-      _startStickyModelRefresh();
-    });
+    unawaited(
+      _stickyUpdateScheduler
+          .trigger(_startStickyModelRefresh)
+          // Upstream `.catch((error) => { onUnexpectedError(error); return
+          // null; })` (`stickyScrollModelProvider.ts:116-119`) absorbs the
+          // delayer's `CancellationError` (this update was superseded) as well
+          // as any task failure, so the caller never sees it.
+          .catchError((Object _) {}),
+    );
   }
 
   void _startStickyModelRefresh() {
@@ -33651,21 +33691,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// the controller falls back to column 1 of the row's line
   /// (`stickyScrollController.ts:312-319`).
   ///
-  /// The port has no DOM spans to hit-test. A rendered row is one `Text.rich`
-  /// whose children are the highlighter's `SyntaxSpan`s (or one plain `Text`
-  /// when the host installed no highlighter, i.e. a single span). Char width
-  /// (`_metrics.charWidth`, the monospace advance the row text is laid out
-  /// with) turns the pointer x into a character offset, and the offset selects
-  /// the token span under the pointer; the returned column is that span's start
-  /// column, exactly what upstream's `getColumnOfNodeOffset(..., 0)` yields.
-  /// A click outside the text (gutter, glyph margin, the row's empty tail)
-  /// falls back to column 1.
+  /// The port has no DOM spans to hit-test, so it rebuilds the line's
+  /// character mapping the way `RenderedStickyLine` gets one: upstream renders
+  /// the row through `renderViewLine` (`stickyScrollWidget.ts:466-478`, the
+  /// `renderWhitespace: 'none'` argument at `:471`) from the **tab-expanded**
+  /// line and
+  /// `getColumnOfNodeOffset` then asks that mapping which character cell the
+  /// pointer is in. Here [_stickyDisplayOffset] shapes the very paragraph
+  /// [_stickyLineText] paints — tabs expanded to tab stops, per-glyph
+  /// advances from the real font, so full-width CJK and emoji take their true
+  /// cell counts — and floors the pointer into the cell under it.
+  /// [rawIndexForVisualColumn] collapses that tab-expanded offset back onto
+  /// the model line, and the `SyntaxSpan` covering it supplies the column:
+  /// the span's *first* column, exactly what upstream's
+  /// `getColumnOfNodeOffset(..., 0)` yields. A click outside the text (gutter,
+  /// glyph margin, the row's empty tail) falls back to column 1.
   ///
-  /// Approximation left: tabs and full-width characters are counted as one
-  /// `charWidth` cell in both directions (the port's sticky text is not
-  /// tab-expanded), whereas upstream's `CharacterMapping` knows their rendered
-  /// width. This is the same charWidth approximation the editor content
-  /// hit-test uses.
+  /// Floor (which cell) rather than nearest caret: upstream hit-tests the DOM
+  /// node under the point, so a pointer 1.9 cells into the line is inside the
+  /// second character cell and resolves through *that* cell's span, never the
+  /// caret to its right. `RenderEditorLine.columnAtLocalOffset` returns the
+  /// nearest caret instead, which is what caret placement needs — the two
+  /// answer different questions on purpose.
   int _stickyColumnAtLine(
     int line,
     double localX, {
@@ -33691,24 +33738,41 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         localX -
         textLeft +
         (_stickyScrollScrollWithEditor ? _scroll.scrollLeft : 0);
+    // Unmeasured metrics mean the row has not been laid out yet, so there is
+    // no geometry to hit-test (same guard the charWidth mapping used).
     if (contentX < 0 || _metrics.charWidth <= 0) return 1;
-    final int offset = (contentX / _metrics.charWidth).floor();
+    final String displayText = buildDisplayText(content, _controller.tabSize);
+    final List<SyntaxSpan> rawSpans = _stickySyntaxSpans(
+      line,
+      doc,
+      doc.getLineCount(),
+    );
+    // The row paints the tab-shifted spans, so the mapping shapes the same
+    // paragraph (no tabs: `shiftSpansForTabs` returns the list unchanged).
+    final List<SyntaxSpan> displaySpans = shiftSpansForTabs(
+      rawSpans,
+      content,
+      _controller.tabSize,
+    );
+    final int displayOffset = _stickyDisplayOffset(
+      displayText,
+      displaySpans,
+      contentX,
+    );
     // Upstream: not inside the line's text -> non-leaf target -> column 1.
-    if (offset >= content.length) return 1;
-    final List<SyntaxSpan> spans =
-        widget.highlighter?.spansFor(
-          line,
-          (int l) => doc.getLineContent(l),
-          totalLines: doc.getLineCount(),
-        ) ??
-        const <SyntaxSpan>[];
+    if (displayOffset >= displayText.length) return 1;
+    final int offset = rawIndexForVisualColumn(
+      content,
+      displayOffset,
+      _controller.tabSize,
+    );
     int column = 1;
-    if (spans.isNotEmpty) {
+    if (rawSpans.isNotEmpty) {
       // The clicked leaf span starts at its first offset; `CharacterMapping`
       // columns are 1-based. Spans cover the line without gaps; should a
       // highlighter return a partial list, clicks in the gap keep the
       // column-1 fallback.
-      for (final SyntaxSpan span in spans) {
+      for (final SyntaxSpan span in rawSpans) {
         if (offset >= span.start && offset < span.end) {
           column = span.start + 1;
           break;
@@ -33718,6 +33782,114 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return column.clamp(1, maxColumn);
   }
 
+  /// The syntax spans of a sticky row's line, in **model-line** offsets.
+  ///
+  /// Shared by the row's paint ([_stickyLineText] shifts them onto the
+  /// tab-expanded text) and the hit-test (which maps the pointer back onto
+  /// the model line first), so both always read the same highlighter output.
+  List<SyntaxSpan> _stickySyntaxSpans(
+    int lineNumber,
+    Document doc,
+    int totalLines,
+  ) => widget.highlighter?.spansFor(
+        lineNumber,
+        (int line) => doc.getLineContent(line),
+        totalLines: totalLines,
+      ) ??
+      const <SyntaxSpan>[];
+
+  /// The base style a sticky row paints its text with.
+  TextStyle _stickyRowStyle(Color fallback) =>
+      _textStyle.copyWith(color: fallback.withValues(alpha: 0.88));
+
+  /// The `TextSpan` tree a sticky row paints — and [_stickyColumnAtLine]
+  /// shapes for its hit-test.
+  ///
+  /// One run in the row's base style when the host installed no highlighter
+  /// (upstream: a single token span), otherwise one child per syntax run with
+  /// the run's colour / weight / decoration, exactly as `_stickyLineText`
+  /// renders it. Sharing the tree is what keeps the painted geometry and the
+  /// character mapping in step.
+  TextSpan _stickySpanTree(
+    String displayText,
+    List<SyntaxSpan> spans,
+    Color fallback,
+  ) {
+    final TextStyle base = _stickyRowStyle(fallback);
+    if (spans.isEmpty) return TextSpan(text: displayText, style: base);
+    return TextSpan(
+      style: base,
+      children: <InlineSpan>[
+        for (final SyntaxSpan span in spans)
+          TextSpan(
+            text: displayText.substring(
+              span.start.clamp(0, displayText.length),
+              span.end.clamp(0, displayText.length),
+            ),
+            style: TextStyle(
+              color: Color(span.foreground),
+              fontStyle: span.isItalic ? FontStyle.italic : FontStyle.normal,
+              fontWeight: span.isBold ? FontWeight.w700 : FontWeight.w400,
+              decoration: span.isUnderline
+                  ? TextDecoration.underline
+                  : span.isStrikethrough
+                  ? TextDecoration.lineThrough
+                  : TextDecoration.none,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The tab-expanded display offset whose **shaped cell** contains [x] —
+  /// the port's `CharacterMapping` for one sticky line.
+  ///
+  /// Shapes [_stickySpanTree] (the paragraph the row paints, so tabs,
+  /// full-width glyphs and emoji are measured by the same layout the eye
+  /// sees) and returns the last offset whose leading edge is still at or
+  /// left of [x]: `getOffsetForCaret` yields the leading edge of the grapheme
+  /// cluster at each offset, which is non-decreasing, so a binary search finds
+  /// the cell under the pointer. The returned offset is a grapheme boundary
+  /// unless it falls inside a surrogate pair, which is still a valid model
+  /// offset for the span lookup.
+  ///
+  /// Returns `displayText.length` when the pointer is past the last glyph —
+  /// upstream's "not a leaf node" case, which the caller turns into column 1.
+  int _stickyDisplayOffset(String displayText, List<SyntaxSpan> spans, double x) {
+    if (displayText.isEmpty) return 0;
+    final TextPainter painter = TextPainter(
+      text: _stickySpanTree(displayText, spans, _theme.colors.foreground),
+      textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
+      textAlign: TextAlign.start,
+      maxLines: 1,
+      // `Text` resolves its scaler from `MediaQuery` when the host passes
+      // none, so the mapping has to scale with it or paint and hit-test would
+      // disagree under an accessibility text size.
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    try {
+      // Sub-pixel slack: caret x comes out of float32 shaping, so a pointer at
+      // exactly `n * cellWidth` can measure a hair left of caret `n`.
+      const double epsilon = 0.01;
+      double caret(int index) => painter
+          .getOffsetForCaret(TextPosition(offset: index), Rect.zero)
+          .dx;
+      int low = 0;
+      int high = displayText.length;
+      while (low < high) {
+        final int mid = (low + high + 1) >> 1;
+        if (caret(mid) <= x + epsilon) {
+          low = mid;
+        } else {
+          high = mid - 1;
+        }
+      }
+      return low;
+    } finally {
+      painter.dispose();
+    }
+  }
+
   Widget _stickyLineText(
     int lineNumber,
     String content,
@@ -33725,44 +33897,26 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     int totalLines,
     Color fallback,
   ) {
-    final List<SyntaxSpan> spans =
-        widget.highlighter?.spansFor(
-          lineNumber,
-          (int line) => doc.getLineContent(line),
-          totalLines: totalLines,
-        ) ??
-        const <SyntaxSpan>[];
+    // `RenderedStickyLine` renders the tab-expanded line through
+    // `renderViewLine` (`stickyScrollWidget.ts:466-478`, with
+    // `renderWhitespace: 'none'` at `:471`): tabs become tab stops and no
+    // whitespace glyph is drawn. The row and its hit-test share this text.
+    final String displayText = buildDisplayText(content, _controller.tabSize);
+    final List<SyntaxSpan> spans = shiftSpansForTabs(
+      _stickySyntaxSpans(lineNumber, doc, totalLines),
+      content,
+      _controller.tabSize,
+    );
     if (spans.isEmpty) {
       return Text(
-        content,
+        displayText,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: _textStyle.copyWith(color: fallback.withValues(alpha: 0.88)),
+        style: _stickyRowStyle(fallback),
       );
     }
     return Text.rich(
-      TextSpan(
-        style: _textStyle.copyWith(color: fallback.withValues(alpha: 0.88)),
-        children: <InlineSpan>[
-          for (final SyntaxSpan span in spans)
-            TextSpan(
-              text: content.substring(
-                span.start.clamp(0, content.length),
-                span.end.clamp(0, content.length),
-              ),
-              style: TextStyle(
-                color: Color(span.foreground),
-                fontStyle: span.isItalic ? FontStyle.italic : FontStyle.normal,
-                fontWeight: span.isBold ? FontWeight.w700 : FontWeight.w400,
-                decoration: span.isUnderline
-                    ? TextDecoration.underline
-                    : span.isStrikethrough
-                    ? TextDecoration.lineThrough
-                    : TextDecoration.none,
-              ),
-            ),
-        ],
-      ),
+      _stickySpanTree(displayText, spans, fallback),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
@@ -33950,32 +34104,70 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   /// 1:1: `EditorLayoutInfoComputer._computeMinimapLayout`'s width formula
-  /// (`editorOptions.ts:2890,2991-2992`):
+  /// (`editorOptions.ts:2991-2992`):
   /// `min(floor(maxColumn * minimapCharWidth), max(0, floor(((remainingWidth -
   /// verticalScrollbarWidth - 2) * minimapCharWidth) /
   /// (typicalHalfwidthCharacterWidth + minimapCharWidth))) +
-  /// MINIMAP_GUTTER_WIDTH)`.
+  /// MINIMAP_GUTTER_WIDTH)`, over
+  /// `remainingWidth = outerWidth - glyphMarginWidth - lineNumbersWidth -
+  /// lineDecorationsWidth` (`editorOptions.ts:3071`) — here `totalWidth -
+  /// glyphWidth - gutterWidth`.
   ///
-  /// `minimapCharWidth` is `minimapScale / pixelRatio` upstream, where
-  /// `_computeMinimapScale` doubles the configured scale on hi-DPI screens:
-  /// in logical pixels the configured `editor.minimap.scale` (1..3) is the
-  /// glyph advance the painter draws (`kMinimapBaseCharWidth * scale`), so the
-  /// width scales with [editor.minimap.scale]. `maxColumn` (default 120,
-  /// clamped to 1..10000 like upstream's validator) caps the width at
-  /// `maxColumn * minimapCharWidth`. The port keeps its 40px minimum, bounded
-  /// by the computed maximum so a small `maxColumn` still fits its own cap.
+  /// `minimapCharWidth` is mode-dependent (`editorOptions.ts:2905,2927,2963`):
+  /// `proportional` advances `minimapScale / pixelRatio`, i.e. the configured
+  /// `editor.minimap.scale` in the port's logical `pixelRatio == 1`; `fill`
+  /// and `fit` recompute it in `_computeMinimapLayout` — the scale drops (or
+  /// sampling forces it to 1) with the editor height and the view line count,
+  /// and is divided by `minimapWidthMultiplier = min(2, minimapScale /
+  /// configuredMinimapScale)` (`editorOptions.ts:2959-2963`). `maxColumn`
+  /// (default 120, clamped to 1..10000 like upstream's validator) caps the
+  /// width at `floor(maxColumn * minimapCharWidth)`.
+  ///
+  /// Those fill/fit inputs (editor height, view line count) exist only at
+  /// layout time, so this runs the same [computeMinimapLayout] the painter
+  /// uses and takes its `minimapCharWidth`: the Row slot the host reserves
+  /// and the glyph advance `MinimapPainter` draws with cannot disagree.
+  /// [outerHeight] is the viewpart height the port reports as `layout.height`
+  /// (`getLayoutInfo().height`), which is also the minimap box height while
+  /// the find view zone is not reserved.
+  ///
+  /// Upstream has no lower floor (`editorOptions.ts:2992`), and neither does
+  /// the port's own `EditorLayoutInfoComputer` (`editor_layout_info.dart:727-
+  /// 738`): the equation result is the width, bounded above by
+  /// `minimapMaxWidth`. The port's former `clamp(min(40, maxWidth), maxWidth)`
+  /// floor is removed — with it the host disagreed with `getLayoutInfo()`'s
+  /// own upstream computation, which `minimapWidthOverride` merely hid.
   double _minimapWidth(
     double totalWidth,
     double gutterWidth,
-    double glyphWidth,
-  ) {
+    double glyphWidth, {
+    required double outerHeight,
+  }) {
     const double minimapGutterWidth = 8;
     const double verticalScrollbarWidth = 14;
-    final double minimapCharWidth = _minimapScale.toDouble();
+    // Same layout the widget/painter resolves for its own box
+    // (`editor_minimap.dart`): only `minimapCharWidth` is read from it —
+    // `minimapLeft` (the only field of `MinimapLayoutInfo` that sees
+    // `minimapWidth`) is computed by the widget from its real box instead.
+    final MinimapLayoutInfo layout = computeMinimapLayout(
+      size: _minimapSize,
+      side: _minimapSide,
+      outerWidth: totalWidth,
+      outerHeight: outerHeight,
+      lineHeight: _metrics.lineHeight,
+      viewLineCount: _viewModel.viewLineCount,
+      minimapWidth: 0,
+      scale: _minimapScale,
+      renderCharacters: _minimapRenderCharacters,
+      scrollBeyondLastLine: _options.scrollBeyondLastLine,
+      paddingTop: _options.paddingTop,
+      paddingBottom: _options.paddingBottom,
+    );
+    final double minimapCharWidth = layout.minimapCharWidth;
     final double remaining =
         totalWidth - gutterWidth - glyphWidth - verticalScrollbarWidth - 2;
     final double maxWidth = _minimapMaxColumn * minimapCharWidth;
-    final double width = math.min(
+    return math.min(
       maxWidth,
       math.max(
             0,
@@ -33985,7 +34177,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           ) +
           minimapGutterWidth,
     );
-    return width.clamp(math.min(40, maxWidth), maxWidth);
   }
 
   /// The parsed token theme the caller-owned highlighter's grammar resolves
@@ -34734,22 +34925,34 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           final double glyphWidth = options.glyphMargin
               ? _metrics.lineHeight
               : 0;
-          final double minimapWidth = options.minimap
-              ? _minimapWidth(constraints.maxWidth, gutterWidth, glyphWidth)
-              : 0;
           // Record the geometry `getLayoutInfo` reports. Upstream's
           // `outerHeight` is the container height minus the banner's reserved
           // height (`editorConfiguration.ts:123`, `setBanner` at
           // `codeEditorWidget.ts:1737-1749`); the port's banner is the 26px
-          // `SizedBox` in this Column.
+          // `SizedBox` in this Column. That viewpart height is also the
+          // `outerHeight` the minimap layout needs for the `fill`/`fit`
+          // `minimapCharWidth`, so it is resolved before the width allocation
+          // below (upstream computes the layout after the viewport height is
+          // known, `editorOptions.ts:2908-2963`).
+          final double outerHeight = constraints.maxHeight.isFinite
+              ? math.max(
+                  0,
+                  constraints.maxHeight - (_unicodeBanner != null ? 26 : 0),
+                )
+              : _lastEditorHeight;
+          final double minimapWidth = options.minimap
+              ? _minimapWidth(
+                  constraints.maxWidth,
+                  gutterWidth,
+                  glyphWidth,
+                  outerHeight: outerHeight,
+                )
+              : 0;
           if (constraints.maxWidth.isFinite) {
             _lastEditorWidth = math.max(0, constraints.maxWidth);
           }
           if (constraints.maxHeight.isFinite) {
-            _lastEditorHeight = math.max(
-              0,
-              constraints.maxHeight - (_unicodeBanner != null ? 26 : 0),
-            );
+            _lastEditorHeight = outerHeight;
           }
           _lastMinimapWidth = minimapWidth;
           return Semantics(

@@ -31,8 +31,11 @@
 //     (`viewLine.ts:746-756`); non-leaf targets (the line container, the empty
 //     row tail, the line-number strip) yield no position and the controller
 //     falls back to column 1 (`stickyScrollController.ts:312-319`). The port
-//     has no DOM span targets: char width locates the character offset under
-//     the pointer and the syntax span covering it supplies the start column.
+//     has no DOM span targets: it shapes the paragraph the row paints and
+//     floors the pointer into the character cell under it, and the syntax span
+//     covering that offset supplies the start column (wave181; the former
+//     `charWidth` cell grid lives on in
+//     `sticky_scroll_shaped_column_test.dart`'s tab/grapheme/emoji cases).
 import 'dart:ui' show SemanticsRole, Tristate;
 
 import 'package:flutter/semantics.dart';
@@ -928,7 +931,7 @@ void main() {
 
     testWidgets(
       "a click inside a syntax token span maps to that span's first column "
-      '(charWidth locates the span; boundaries included)',
+      '(shaped cells locate the span; boundaries included)',
       (WidgetTester tester) async {
         final _Harness h = await _pump(
           tester,

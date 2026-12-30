@@ -6,6 +6,13 @@
 // The IME model is "apply the preedit text to the document immediately, close
 // the undo group when composition ends"; this keeps the model and platform in
 // sync while still producing one undo step for a completed composition.
+// Composition edits also carry `isDoingComposition` into
+// `controller.applyTextInput`: upstream passes `!!this._compositionState`
+// into every `typeWithInterceptors` operation (`cursor.ts:578`,
+// `cursorTypeOperations.ts:165-197`) and `compositionEndWithInterceptors`
+// (`cursorTypeOperations.ts:75-163`) runs no auto-indent/electric step, so a
+// committed IME character must not re-indent the line the way ordinary
+// typing of the same character does.
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show FocusNode;
 
@@ -200,6 +207,16 @@ class EditorInputBridge with TextInputClient {
             selectionExtentOffset:
                 adjusted?.selection.extentOffset ?? extent,
             closeUndoGroup: changedText,
+            // A composition commit: upstream runs
+            // `compositionEndWithInterceptors`, which never reaches
+            // `EnterOperation`/`AutoIndentOperation`/
+            // `InterceptorElectricCharOperation`, and typing *during* a
+            // composition passes `!!this._compositionState` (`cursor.ts:578`)
+            // into `typeWithInterceptors`, where every one of those
+            // operations early-returns (`cursorTypeEditOperations.ts:32,
+            // 157, 431, 492, 576`). `_autoClose` above already performed the
+            // auto-closing step upstream does run at composition end.
+            isDoingComposition: true,
           );
           _composing = TextRange.empty;
           if (adjusted?.autoClosedOpenStart != null &&
@@ -270,6 +287,11 @@ class EditorInputBridge with TextInputClient {
         // A finished composition is one undo step; ordinary typing remains in
         // the open group so consecutive keys undo together.
         closeUndoGroup: wasComposing && !composingNow,
+        // True while the platform edit belongs to an IME composition: a
+        // preedit update (`composingNow`) or the commit of a multi-cursor
+        // composition (`wasComposing && !composingNow`). Ordinary typing keeps
+        // `false`, which leaves this call byte-for-byte as before.
+        isDoingComposition: wasComposing || composingNow,
       );
       if (autoClosedOpenStart != null && autoClosedCloseOffset != null) {
         controller.noteAutoClosedPair(

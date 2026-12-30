@@ -14,8 +14,9 @@
 //  * `pixelRatio` is a parameter (upstream device pixel ratio); the editable
 //    widget passes `1` (logical pixels) like the rest of the port.
 //  * `minimapWidthOverride` lets the host supply the strip width it actually
-//    reserved (the port's `SemiCodeEditor._minimapWidth` keeps a 40px floor);
-//    when null the upstream width formula is used verbatim.
+//    reserved (the port's `SemiCodeEditor._minimapWidth` applies the upstream
+//    `editorOptions.ts:2991-2992` equation verbatim since wave181 — the old
+//    40px floor is gone); when null the upstream width formula is used verbatim.
 //  * upstream's `ComputeOptionsMemory` fit/fill feedback loop is not modelled:
 //    every call is a fresh computation (`memory: null` in `computeLayout`),
 //    which is the same result for a first evaluation. The live port minimap

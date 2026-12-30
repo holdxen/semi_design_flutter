@@ -25,10 +25,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/text_model.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/view_model.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_configuration.dart';
-import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_registry.dart';
-import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_types.dart';
-import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
+import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
@@ -178,6 +178,131 @@ class _BlockCommentTokenizer
     return TokenizationLineResult(
       tokens: builder.build(),
       endState: _BlockCommentState(inComment: inComment),
+    );
+  }
+}
+
+/// Binds [tokenRegistry] to the attached `TextModel.tokenization` the way
+/// `SemiCodeEditor._rebuildViewModel` does, so the interceptor takes the
+/// bound-model path (`_viewModel.model.tokenization` instead of the headless
+/// `LanguageTokenizationRegistry` walk).
+void _attachBoundModel(
+  MonacoEditorController controller,
+  LanguageTokenizationRegistry tokenRegistry,
+) {
+  controller.tokenizationRegistry = tokenRegistry;
+  final TextModel model = TextModel.wrap(controller.model);
+  final ViewModel viewModel = ViewModel(model);
+  addTearDown(viewModel.dispose);
+  model.tokenization.bindTokenizationRegistry(tokenRegistry);
+  controller.attachViewModel(viewModel);
+}
+
+/// State of [_EmptyLineCommentProvider]: the block comment opened on an
+/// earlier line is still open.
+class _ProviderCommentState extends TokenizerState {
+  const _ProviderCommentState({this.inComment = false});
+
+  final bool inComment;
+
+  @override
+  TokenizerState clone() => this;
+
+  @override
+  bool equals(TokenizerState other) =>
+      other is _ProviderCommentState && other.inComment == inComment;
+}
+
+/// A manual classic provider (`monaco.languages.setTokensProvider`) in the
+/// TextMate shape: every line inside the block comment — **including the
+/// empty one** — still carries a `comment` token (a grammar tokenizes `''`
+/// from the carried stack), while lines outside carry plain `text` tokens so
+/// the bracket search can see the `{` above the comment.
+///
+/// This is the tokenizer shape upstream's model store normalizes away: the
+/// stream of a zero-length line collapses to `EMPTY_LINE_TOKENS` and is read
+/// back as one default `Other` token
+/// (`contiguousTokensStore.ts:57-84` + `:39-56` + `:247-257`), so the
+/// electric gate still sees `Other` and the re-indent fires.
+class _EmptyLineCommentProvider extends MonacoTokensProvider {
+  _EmptyLineCommentProvider();
+
+  @override
+  TokenizerState getInitialState() => const _ProviderCommentState();
+
+  @override
+  MonacoLineTokens tokenize(String line, TokenizerState state) {
+    bool inComment = state is _ProviderCommentState && state.inComment;
+    final List<MonacoProviderToken> tokens = <MonacoProviderToken>[];
+    if (line.isEmpty) {
+      tokens.add(
+        MonacoProviderToken(
+          startIndex: 0,
+          scopes: inComment ? 'comment.block' : 'text',
+        ),
+      );
+      return MonacoLineTokens(
+        tokens: tokens,
+        endState: _ProviderCommentState(inComment: inComment),
+      );
+    }
+    int offset = 0;
+    while (offset < line.length) {
+      if (inComment) {
+        final int end = line.indexOf('*/', offset);
+        if (end < 0) {
+          tokens.add(
+            MonacoProviderToken(startIndex: offset, scopes: 'comment.block'),
+          );
+          offset = line.length;
+          break;
+        }
+        tokens.add(
+          MonacoProviderToken(startIndex: offset, scopes: 'comment.block'),
+        );
+        offset = end + 2;
+        inComment = false;
+        continue;
+      }
+      final int start = line.indexOf('/*', offset);
+      if (start < 0) break;
+      if (start > offset) {
+        tokens.add(MonacoProviderToken(startIndex: offset, scopes: 'text'));
+      }
+      tokens.add(
+        MonacoProviderToken(startIndex: start, scopes: 'comment.block'),
+      );
+      offset = start + 2;
+      inComment = true;
+    }
+    if (offset < line.length) {
+      tokens.add(MonacoProviderToken(startIndex: offset, scopes: 'text'));
+    }
+    return MonacoLineTokens(
+      tokens: tokens,
+      endState: _ProviderCommentState(inComment: inComment),
+    );
+  }
+}
+
+/// An encoded-only provider: `tokenize` is absent, exactly like upstream's
+/// `EncodedTokensProvider` without the optional `tokenize?`
+/// (`standaloneLanguages.ts:343-356`), whose classic path throws
+/// `'Not supported!'`.
+class _EncodedOnlyProvider extends MonacoEncodedTokensProvider {
+  _EncodedOnlyProvider();
+
+  @override
+  TokenizerState getInitialState() => const _ProviderCommentState();
+
+  @override
+  MonacoEncodedLineTokens tokenizeEncoded(String line, TokenizerState state) {
+    // One `Other` token at offset 0 for every line; the model store's
+    // empty-line collapse (`contiguousTokensStore.ts:57-84`) is what the
+    // electric gate reads on an empty line.
+    return MonacoEncodedLineTokens(
+      tokens: <int>[0, nullTokenizeEncodedMetadata(0)],
+      endState: state,
     );
   }
 }
@@ -445,6 +570,299 @@ void main() {
         5,
         '*',
         '  /**',
+      );
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Wave181 — empty lines inside comment/string tokens (wave180 residual (6)).
+  //
+  // Upstream evidence (VS Code `bfbf12b35b9`):
+  //   * `src/vs/editor/common/model/tokens/contiguousTokensStore.ts:57-84`
+  //     (`_massageTokens`): a line whose text length is 0 collapses to
+  //     `EMPTY_LINE_TOKENS` unless its first token carries a *different*
+  //     language id (an embedded region);
+  //   * `:39-56` (`getTokens`) and `:247-257` (`getDefaultMetadata`): that
+  //     marker — and any line not in the store — reads back as ONE token
+  //     `[lineLength, defaultMetadata]` whose standard token type is
+  //     `Other`, carrying the "If there is no grammar, we just take a guess
+  //     and try to match brackets" bit;
+  //   * `src/vs/editor/standalone/common/monarch/monarchLexer.ts:863-866`
+  //     only emits when `pos0 < lineWithoutLFLength`, so a Monarch tokenizer
+  //     produces ZERO tokens for `''` in the first place;
+  //   * `src/vs/editor/common/cursor/cursorTypeEditOperations.ts:513-517` ->
+  //     `src/vs/editor/common/cursor/cursorCommon.ts:190-196` ->
+  //     `src/vs/editor/common/languages/supports.ts:10-33,85-87,98-100` read
+  //     that `Other` token: `ignoreBracketsInToken(Other)` is false, so the
+  //     re-indent FIRES on an empty line even inside a block comment/string.
+  //
+  // Consequences pinned here (both tokenizer shapes of the port):
+  //   * a tokenizer that emits nothing for `''`
+  //     (`tokenization_types.dart:361-362`, `TokenLineBuilder.build()`)
+  //     already reaches `standardTokenTypeAtOffset` as `Other` → fires;
+  //   * a provider that DOES emit a token for `''` (TextMate-shaped) is
+  //     normalized by `_ElectricLineTokensReader` to the same default `Other`
+  //     token upstream's store reports → fires too;
+  //   * the non-empty comment/string line keeps gating (wave180).
+  // -------------------------------------------------------------------------
+  group('empty lines inside comment tokens (wave181)', () {
+    test('a provider that tokenizes the empty line still re-indents '
+        '(headless registry path)', () {
+      // Document: line 1 holds the `{`, line 2 opens the block comment,
+      // line 3 is the EMPTY caret line inside it, line 4 closes it.
+      // Upstream reads the empty line as one default `Other` token
+      // (`contiguousTokensStore.ts:39-56`), passes the gate and re-indents
+      // to the `{` on line 1 — the upward search skips line 2's comment
+      // token and still finds it.
+      final MonacoEditorController controller = _controller(
+        text: '',
+        languageId: 'electricComment',
+        configuration: const LanguageConfiguration(
+          brackets: <CharacterPair>[
+            CharacterPair('{', '}'),
+            CharacterPair('[', ']'),
+            CharacterPair('(', ')'),
+          ],
+        ),
+        tokenizationRegistry: LanguageTokenizationRegistry()
+          ..register(
+            'electricComment',
+            TokensProviderTokenizationSupport(
+              languageId: 'electricComment',
+              provider: _EmptyLineCommentProvider(),
+              tokenPostfix: 'ec',
+            ),
+          ),
+      );
+      _typeAt(
+        controller,
+        const <String>['  {', '/*', '', '*/'],
+        3,
+        1,
+        '}',
+        '  }',
+      );
+    });
+
+    test('a provider that tokenizes the empty line still re-indents '
+        '(bound model path)', () {
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry()
+            ..register(
+              'electricComment',
+              TokensProviderTokenizationSupport(
+                languageId: 'electricComment',
+                provider: _EmptyLineCommentProvider(),
+                tokenPostfix: 'ec',
+              ),
+            );
+      final MonacoEditorController controller = _controller(
+        text: '  { /*\n\n*/',
+        languageId: 'electricComment',
+        configuration: const LanguageConfiguration(
+          brackets: <CharacterPair>[
+            CharacterPair('{', '}'),
+            CharacterPair('[', ']'),
+            CharacterPair('(', ')'),
+          ],
+        ),
+      );
+      _attachBoundModel(controller, registry);
+      controller.setSelections(<Selection>[caret(2, 1)]);
+      _type(controller, '}');
+      expect(controller.model.getLineContent(2), '  }');
+    });
+
+    test('a tokenizer with no token for the empty line re-indents '
+        '(wave180 residual (6), headless)', () {
+      // `_BlockCommentTokenizer` returns `[]` for `''`
+      // (`TokenLineBuilder.build()`), which `standardTokenTypeAtOffset`
+      // reads as `Other` — the same read upstream's `EMPTY_LINE_TOKENS`
+      // collapse produces, so the action fires.
+      final MonacoEditorController controller = _controller(
+        text: '',
+        languageId: 'electricComment',
+        configuration: const LanguageConfiguration(
+          brackets: <CharacterPair>[
+            CharacterPair('{', '}'),
+            CharacterPair('[', ']'),
+            CharacterPair('(', ')'),
+          ],
+        ),
+        tokenizationRegistry: LanguageTokenizationRegistry()
+          ..register('electricComment', const _BlockCommentTokenizer()),
+      );
+      _typeAt(
+        controller,
+        const <String>['  { /*', '', '*/'],
+        2,
+        1,
+        '}',
+        '  }',
+      );
+    });
+
+    test('a tokenizer with no token for the empty line re-indents '
+        '(bound model path)', () {
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry()
+            ..register('electricComment', const _BlockCommentTokenizer());
+      final MonacoEditorController controller = _controller(
+        text: '  { /*\n\n*/',
+        languageId: 'electricComment',
+        configuration: const LanguageConfiguration(
+          brackets: <CharacterPair>[
+            CharacterPair('{', '}'),
+            CharacterPair('[', ']'),
+            CharacterPair('(', ')'),
+          ],
+        ),
+      );
+      _attachBoundModel(controller, registry);
+      controller.setSelections(<Selection>[caret(2, 1)]);
+      _type(controller, '}');
+      expect(controller.model.getLineContent(2), '  }');
+    });
+
+    test('both directions in one comment: the whitespace-only line is gated, '
+        'the empty line re-indents', () {
+      // Line 2 is `   ` (a comment token line → `ignoreBracketsInToken`
+      // rejects, wave180), line 3 is EMPTY inside the same comment (upstream
+      // reads `Other` → the action fires).
+      final MonacoEditorController controller = _controller(
+        text: '',
+        languageId: 'electricComment',
+        configuration: const LanguageConfiguration(
+          brackets: <CharacterPair>[
+            CharacterPair('{', '}'),
+            CharacterPair('[', ']'),
+            CharacterPair('(', ')'),
+          ],
+        ),
+        tokenizationRegistry: LanguageTokenizationRegistry()
+          ..register('electricComment', const _BlockCommentTokenizer()),
+      );
+      final List<String> text = <String>['  { /*', '   ', '', '*/'];
+
+      _typeAt(controller, text, 2, 4, '}', '   }');
+      // `_typeAt` rewrites the document, so the second typing starts from
+      // the original text again.
+      _typeAt(controller, text, 3, 1, '}', '  }');
+    });
+
+    test('state carry: the empty line before the closing */ re-indents, the '
+        'empty line after it re-indents too', () {
+      // The comment opens on line 1, line 3 is EMPTY while it is open and
+      // line 5 is EMPTY after `*/` closed it; both must re-indent (upstream
+      // reads `Other` on both), which also proves the carried state does not
+      // leak into the gate.
+      final MonacoEditorController controller = _controller(
+        text: '',
+        languageId: 'electricComment',
+        configuration: const LanguageConfiguration(
+          brackets: <CharacterPair>[
+            CharacterPair('{', '}'),
+            CharacterPair('[', ']'),
+            CharacterPair('(', ')'),
+          ],
+        ),
+        tokenizationRegistry: LanguageTokenizationRegistry()
+          ..register('electricComment', const _BlockCommentTokenizer()),
+      );
+      final List<String> text = <String>['  { /*', '/*', '', '*/', ''];
+
+      _typeAt(controller, text, 3, 1, '}', '  }');
+      _typeAt(controller, text, 5, 1, '}', '  }');
+    });
+
+    test('a language without a tokenizer keeps the empty-line Other behavior',
+        () {
+      // No tokenizer at all: `lineTokens` is null, the gate sees `Other`
+      // and the bracket search treats every line as searchable — upstream's
+      // `nullTokenize` read (`nullTokenize.ts:18-19`).
+      final MonacoEditorController controller = _controller(
+        text: '',
+        languageId: 'electricCharLanguage',
+      );
+      _typeAt(
+        controller,
+        const <String>['  { /*', '', '*/'],
+        2,
+        1,
+        '}',
+        '  }',
+      );
+    });
+
+    test('an encoded-only provider keeps the empty-line Other behavior', () {
+      // The encoded variant: the headless reader can only run the classic
+      // `tokenizeLine`, which an encoded-only provider does not implement
+      // (`UnsupportedError('Not supported!')`), so `safeTokenizeLine` falls
+      // back to `nullTokenize` — one `Other` token — exactly like upstream's
+      // `safeTokenize` catch (`textModelTokens.ts:426-443`) on an empty
+      // line, which the store collapses to `EMPTY_LINE_TOKENS` anyway.
+      final MonacoEditorController controller = _controller(
+        text: '',
+        languageId: 'electricComment',
+        configuration: const LanguageConfiguration(
+          brackets: <CharacterPair>[
+            CharacterPair('{', '}'),
+            CharacterPair('[', ']'),
+            CharacterPair('(', ')'),
+          ],
+        ),
+        tokenizationRegistry: LanguageTokenizationRegistry()
+          ..register(
+            'electricComment',
+            EncodedTokensProviderTokenizationSupport(
+              languageId: 'electricComment',
+              provider: _EncodedOnlyProvider(),
+              tokenPostfix: 'ec',
+            ),
+          ),
+      );
+      _typeAt(
+        controller,
+        const <String>['  { /*', '', '*/'],
+        2,
+        1,
+        '}',
+        '  }',
+      );
+    });
+
+    test('a non-empty comment line is still gated after the change', () {
+      // Regression anchor for wave180's gate test: a whitespace-only line
+      // inside the comment keeps its `comment` token (it is not a
+      // zero-length line, so upstream's collapse does not apply) and the
+      // action stays rejected.
+      final MonacoEditorController controller = _controller(
+        text: '',
+        languageId: 'electricComment',
+        configuration: const LanguageConfiguration(
+          brackets: <CharacterPair>[
+            CharacterPair('{', '}'),
+            CharacterPair('[', ']'),
+            CharacterPair('(', ')'),
+          ],
+        ),
+        tokenizationRegistry: LanguageTokenizationRegistry()
+          ..register(
+            'electricComment',
+            TokensProviderTokenizationSupport(
+              languageId: 'electricComment',
+              provider: _EmptyLineCommentProvider(),
+              tokenPostfix: 'ec',
+            ),
+          ),
+      );
+      _typeAt(
+        controller,
+        const <String>['  {', '/*', '   ', '*/'],
+        3,
+        4,
+        '}',
+        '   }',
       );
     });
   });

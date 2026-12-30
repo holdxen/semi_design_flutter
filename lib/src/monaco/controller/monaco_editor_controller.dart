@@ -44,7 +44,7 @@ import '../find/find_controller.dart';
 import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
 import '../language/tokenization/null_tokenize.dart'
-    show NullTokenizeState, nullTokenize;
+    show NullTokenizeState, nullTokenize, nullTokenizeToken;
 import '../editor_view/bracket_matcher.dart';
 import '../editor_view/monaco_builtin_themes.dart' show MonacoThemes;
 import '../editor_view/text_model_tokens.dart'
@@ -1703,12 +1703,35 @@ abstract interface class MonacoEditorController {
   /// `suggestOvertypingCapturer.ts:20-53`). Programmatic snippet insertion
   /// (`SnippetSession.start`) passes false so it neither snapshots nor clears
   /// an overtyped snapshot, like upstream `snippetController.insert`.
+  ///
+  /// [isDoingComposition], default false, marks the platform edit as an IME
+  /// composition edit (a preedit update or a composition commit) instead of
+  /// ordinary keyboard typing. Upstream threads the flag through every
+  /// operation of `TypeOperations.typeWithInterceptors`
+  /// (`cursorTypeOperations.ts:165-197`), fed by `cursor.ts:578`
+  /// (`!!this._compositionState`), and `AutoIndentOperation`
+  /// (`cursorTypeEditOperations.ts:32`), `AutoClosingOpenCharTypeOperation`
+  /// (`:157`), `SurroundSelectionOperation` (`:431`),
+  /// `InterceptorElectricCharOperation` (`:492`) and `SimpleCharacterTypeOperation`
+  /// (`:561`) all early-return or pick the non-overtype command while it is
+  /// set; `compositionEndWithInterceptors` (`cursorTypeOperations.ts:75-163`)
+  /// runs none of the auto-indent/electric/Enter steps either. The port maps
+  /// that onto the typing interceptors that live in this seam — auto-indent
+  /// and the electric-character interceptor for single-cursor edits, the
+  /// simple-character overtype for the multi-cursor plan loop — so a
+  /// committed composition character is inserted plainly. Auto-closing and
+  /// surround stay enabled for composition edits because upstream runs them
+  /// at composition end (`chIsAlreadyTyped`, `cursorTypeOperations.ts:152-154`
+  /// and the surround check at `:110-148`); the bridge performs that step for
+  /// the single-cursor commit before calling this. Passing false (the
+  /// default) keeps ordinary typing byte-for-byte unchanged.
   bool applyTextInput(
     String newText, {
     required int selectionAnchorOffset,
     required int selectionExtentOffset,
     bool closeUndoGroup = false,
     bool captureOvertyping = true,
+    bool isDoingComposition = false,
   });
 
   /// `editor.edit(textEdit)` for inline suggestion acceptance
@@ -3994,6 +4017,7 @@ class _MonacoEditorController implements MonacoEditorController {
     required int selectionExtentOffset,
     bool closeUndoGroup = false,
     bool captureOvertyping = true,
+    bool isDoingComposition = false,
   }) {
     _checkNotDisposed();
     final String oldValue = _document.getValue();
@@ -4176,12 +4200,16 @@ class _MonacoEditorController implements MonacoEditorController {
         // `SimpleCharacterTypeOperation` picks `ReplaceOvertypeCommand` from
         // `config.inputMode === 'overtype' && !isDoingComposition`
         // (`cursorTypeEditOperations.ts:561`); the cached snapshot's
-        // `inputMode` is refreshed by `editor.action.toggleOvertypeInsertMode`.
+        // `inputMode` is refreshed by `editor.action.toggleOvertypeInsertMode`
+        // and the composition flag reaches this seam for IME edits, so a
+        // composition takes the `ReplaceCommand` branch exactly like upstream
+        // (`isDoingComposition` comes from `cursor.ts:578`).
         final bool alreadyAdjusted =
             text != inserted ||
             editStart != offsets.start ||
             editEnd != offsets.end;
         if (!alreadyAdjusted &&
+            !isDoingComposition &&
             cursorConfiguration.inputMode == 'overtype' &&
             offsets.start == offsets.end &&
             inserted.isNotEmpty &&
@@ -4235,7 +4263,18 @@ class _MonacoEditorController implements MonacoEditorController {
     int editEnd = oldEndOffset;
     String editText = inserted;
     int selectionOffsetDelta = 0;
-    if (oldChanged.isEmpty && inserted.length == 1) {
+    // Upstream `typeWithInterceptors(isDoingComposition, ...)` passes the
+    // flag into `EnterOperation` (`cursorTypeOperations.ts:167`,
+    // `cursorTypeEditOperations.ts:576`), `AutoIndentOperation` (`:172`,
+    // `:32`) and `InterceptorElectricCharOperation` (`:192`, `:492`); each
+    // early-returns while an IME composition is active, and
+    // `compositionEndWithInterceptors` (`cursorTypeOperations.ts:75-163`) runs
+    // no auto-indent or electric step either. A composition edit therefore
+    // falls through both attempts to the plain insert that
+    // `SimpleCharacterTypeOperation` would produce. The bridge passes the
+    // flag for IME commits (`text_input_bridge.dart`), ordinary typing keeps
+    // the default `false` and this branch byte-for-byte.
+    if (oldChanged.isEmpty && inserted.length == 1 && !isDoingComposition) {
       final ({int start, int end, String text, int caretDelta})?
       autoIndentEdit = _typingAutoIndentEdit(
         oldValue: oldValue,
@@ -7686,12 +7725,15 @@ class _MonacoEditorController implements MonacoEditorController {
   /// branch above runs first, mirroring the `selections.length === 1` guard.
   ///
   /// Port notes: the upstream interceptor also skips IME composition
-  /// (`isDoingComposition`, `:492`); the port's composition commit arrives
-  /// through this same seam without a flag, so a committed single electric
-  /// character is re-indented where upstream would not (tracked deviation,
-  /// reported in the wave report). The edit uses the port's typing undo
-  /// group (`_prepareEditGroup('typing')`) instead of upstream's
-  /// `shouldPushStackElementBefore: false` / `After: true` pair.
+  /// (`isDoingComposition`, `:492`) and `compositionEndWithInterceptors`
+  /// (`cursorTypeOperations.ts:75-163`) runs no electric step either; since
+  /// wave181 the platform seam carries that flag (`applyTextInput`'s
+  /// `isDoingComposition`, fed by the input bridge's composition paths), so
+  /// the caller above skips this method for composition edits instead of
+  /// re-indenting a committed electric character (the wave180 residual). The
+  /// edit uses the port's typing undo group (`_prepareEditGroup('typing')`)
+  /// instead of upstream's `shouldPushStackElementBefore: false` /
+  /// `After: true` pair.
   ({int start, int end, String text, int caretDelta})?
   _typingElectricCharEdit({
     required int caretOffset,
@@ -7811,6 +7853,8 @@ class _MonacoEditorController implements MonacoEditorController {
         languageId: _languageId,
         modelTokenization: _viewModel?.model.tokenization,
         registry: _tokenizationRegistry,
+        languageIdOfToken: (TokenizedToken token) =>
+            _languageIdForTokenPostfix(token.language),
       );
 
   /// 1:1-ish `model.bracketPairs.findMatchingBracketUp(bracket, position,
@@ -14351,12 +14395,19 @@ class _ElectricLineTokensReader {
     required this.languageId,
     required this.modelTokenization,
     required this.registry,
+    required this.languageIdOfToken,
   });
 
   final Document document;
   final String languageId;
   final TextModelTokenization? modelTokenization;
   final LanguageTokenizationRegistry? registry;
+
+  /// Maps a token's language postfix back to its language id — the same
+  /// mapping `_findMatchingBracketUp` uses — so the empty-line rule below
+  /// can tell a top-level token from an embedded one
+  /// (`ContiguousTokensStore._massageTokens`' `hasDifferentLanguageId`).
+  final String Function(TokenizedToken token) languageIdOfToken;
 
   final Map<int, List<TokenizedToken>?> _cache = <int, List<TokenizedToken>?>{};
   int _walkedTo = 0;
@@ -14377,9 +14428,10 @@ class _ElectricLineTokensReader {
           return (notCheap: true, tokens: null);
         }
         model.forceTokenization(lineNumber);
-        final List<TokenizedToken> tokens = model
-            .getLineTokensWithoutTokenizing(lineNumber)
-            .tokens;
+        final List<TokenizedToken> tokens = _emptyLineTokens(
+          lineNumber,
+          model.getLineTokensWithoutTokenizing(lineNumber).tokens,
+        );
         _cache[lineNumber] = tokens;
         return (notCheap: false, tokens: tokens);
       } catch (_) {
@@ -14407,9 +14459,10 @@ class _ElectricLineTokensReader {
     if (model != null && model.tokenizationSupport != null) {
       try {
         model.forceTokenization(lineNumber);
-        final List<TokenizedToken> tokens = model
-            .getLineTokensWithoutTokenizing(lineNumber)
-            .tokens;
+        final List<TokenizedToken> tokens = _emptyLineTokens(
+          lineNumber,
+          model.getLineTokensWithoutTokenizing(lineNumber).tokens,
+        );
         _cache[lineNumber] = tokens;
         return tokens;
       } catch (_) {
@@ -14435,7 +14488,7 @@ class _ElectricLineTokensReader {
           state: state,
         );
         _state = result.endState;
-        _cache[_walkedTo] = result.tokens;
+        _cache[_walkedTo] = _emptyLineTokens(_walkedTo, result.tokens);
       }
     } catch (_) {
       // Upstream `safeTokenize`'s failure path yields the null tokenization.
@@ -14443,6 +14496,51 @@ class _ElectricLineTokensReader {
       return null;
     }
     return _cache[lineNumber];
+  }
+
+  /// Upstream `ContiguousTokensStore`'s read of a ZERO-LENGTH line
+  /// (`contiguousTokensStore.ts`):
+  ///
+  ///  * `_massageTokens` (`:57-84`) collapses a line whose text length is 0
+  ///    to `EMPTY_LINE_TOKENS` unless its first token carries a *different*
+  ///    language id (an embedded region) — `hasDifferentLanguageId`;
+  ///  * `getTokens` (`:39-56`) reads that marker (and any line missing from
+  ///    the store) back as ONE token
+  ///    `[lineLength, getDefaultMetadata(topLevelLanguageId)]`, whose
+  ///    standard token type is `StandardTokenType.Other`
+  ///    (`:247-257`, "If there is no grammar, we just take a guess and try
+  ///    to match brackets").
+  ///
+  /// So upstream's `ignoreBracketsInToken` gate (`supports.ts:98-100`) sees
+  /// `Other` on an empty line *even when the carried tokenizer state says
+  /// the line sits inside a block comment/string*: a Monarch tokenizer emits
+  /// no token for `''` at all (`monarchLexer.ts:863-866`, `pos0 <
+  /// lineWithoutLFLength`), and a grammar that does emit one is collapsed
+  /// away by the store. The electric re-indent therefore fires there — the
+  /// wave180 residual's "upstream rejects it" reading was inverted.
+  ///
+  /// This normalizes the reader's own stream to that same read:
+  ///   * a tokenizer that emitted nothing for the empty line (the port's
+  ///     `TokenLineBuilder.build()` guard, `tokenization_types.dart:361-362`)
+  ///     becomes the one default `Other` token instead of `[]` — the same
+  ///     value `standardTokenTypeAtOffset` already derived from `[]`, so the
+  ///     gate and the upward bracket search are unchanged;
+  ///   * a provider that DID emit a token for `''` (TextMate-shaped) is
+  ///     collapsed unless its language differs from the model's, exactly
+  ///     like `hasDifferentLanguageId`.
+  ///
+  /// `null` ("no tokenizer") is left untouched: that is the port's
+  /// documented convention for upstream's `nullTokenize`, whose single
+  /// `Other` token every consumer here already treats as `Other`.
+  List<TokenizedToken> _emptyLineTokens(
+    int lineNumber,
+    List<TokenizedToken> tokens,
+  ) {
+    if (document.getLineContent(lineNumber).isNotEmpty) return tokens;
+    if (tokens.isNotEmpty && languageIdOfToken(tokens.first) != languageId) {
+      return tokens;
+    }
+    return <TokenizedToken>[nullTokenizeToken(0)];
   }
 }
 

@@ -1380,7 +1380,10 @@ void main() {
     final EditorMinimap minimap = tester.widget<EditorMinimap>(
       find.byType(EditorMinimap),
     );
-    expect(minimap.width, greaterThanOrEqualTo(40));
+    // Upstream has no 40px floor (`editorOptions.ts:2992`): the strip is the
+    // equation result — `floor((500 - 96 - 14 - 2) / (14 + 1)) + 8 = 33` in
+    // this harness (wave181 removed the port's floor; it was 40 before).
+    expect(minimap.width, 33);
     expect(minimap.width, lessThanOrEqualTo(120));
 
     controller.options = controller.options.copyWith(minimap: false);
