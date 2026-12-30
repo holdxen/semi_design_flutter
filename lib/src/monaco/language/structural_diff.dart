@@ -9,7 +9,9 @@
 // Ported behaviour:
 //
 //   * `StructuralDiffs.compute` (`structuralDiff.ts:49-128`): provider selection
-//     uses the *modified* model; a text diff limited by the
+//     is `registry.ordered(modifiedModel)` (`:62`), i.e. scored against the
+//     *modified* model's URI, language id and synchronization state; a text
+//     diff limited by the
 //     `diffEditor.maxComputationTime` setting is computed first; a timed-out or
 //     unavailable text diff rejects without asking providers; a provider that
 //     throws, returns a result violating the provider API, or returns `null`
@@ -329,6 +331,15 @@ class StructuralDiffModel implements DiffTextModel {
   );
 
   /// `ITextModel.uri.toString()` / `DiffTextModel.id`.
+  ///
+  /// This is the port's `model.uri` for provider selection:
+  /// [StructuralDiffs.compute] passes it as the candidate's `documentUri`,
+  /// exactly what
+  /// upstream `registry.ordered(modifiedModel)` scores (`structuralDiff.ts:62`,
+  /// `languageFeatureRegistry.ts:171-189`). Both production call sites
+  /// (`MonacoEditorController._resolveOwnStructuralDiffModel`,
+  /// `MonacoLanguageRuntime._resolveStructuralDiffReference`) build it from a
+  /// real URI string, so no separate `uri` field is needed.
   @override
   final String id;
 
@@ -336,8 +347,9 @@ class StructuralDiffModel implements DiffTextModel {
   @override
   final Document document;
 
-  /// `ITextModel.getLanguageId()`. Providers are selected with the *modified*
-  /// model's language (`structuralDiff.ts:62`, `registry.ordered(modifiedModel)`).
+  /// `ITextModel.getLanguageId()`. Providers are selected against the *modified*
+  /// model (`structuralDiff.ts:62`, `registry.ordered(modifiedModel)`), whose
+  /// language id, URI ([id]) and buffer length form the scoring candidate.
   final String languageId;
 
   final bool Function()? _isDisposed;
@@ -443,7 +455,15 @@ abstract final class StructuralDiffs {
   ///   by [clampedStructuralDiffMaxComputationTime].
   /// * [registry] is the `LanguageFeatureRegistry<StructuralDiffProvider>`
   ///   (`ILanguageFeaturesService.structuralDiffProvider`); providers are
-  ///   selected by the *modified* model's language, highest priority first.
+  ///   selected against the *modified* model with upstream's
+  ///   `registry.ordered(modifiedModel)` walk (`structuralDiff.ts:62`): a
+  ///   [LanguageFeatureCandidate] built from the modified model's language id,
+  ///   its URI ([StructuralDiffModel.id], the port's stand-in for
+  ///   `ITextModel.uri.toString()`) and its buffer length
+  ///   (`shouldSynchronizeModel`, the 50 MB sync gate) scores every
+  ///   registration (`languageFeatureRegistry.ts:171-189`), and only
+  ///   `_score > 0` providers are walked, highest selector score first
+  ///   (`_compareByScoreAndTime`, `:210-232`).
   /// * [token] is the caller's token; a child source is cancelled by the token,
   ///   by a content/language change or disposal of either model, and cancels
   ///   the token passed to the text diff and the providers.
@@ -465,9 +485,16 @@ abstract final class StructuralDiffs {
       throw const CancellationError();
     }
 
-    final List<StructuralDiffProvider> providers = registry.providersFor(
-      modifiedModel.languageId,
-    );
+    final List<StructuralDiffProvider> providers = registry
+        .providersForCandidate(
+          LanguageFeatureCandidate.forDocument(
+            languageId: modifiedModel.languageId,
+            documentUri: modifiedModel.id,
+            modelValueLength: modifiedModel.document.getValueLengthInRange(
+              modifiedModel.document.getFullModelRange(),
+            ),
+          ),
+        );
     if (providers.isEmpty) {
       return null;
     }
@@ -618,7 +645,8 @@ class StructuralDiffService {
   /// non-builtin-before-builtin, then later-registration-first by
   /// [LanguageFeatureRegistry.providersFor] (`_compareByScoreAndTime`,
   /// `languageFeatureRegistry.ts:210-232`; [StructuralDiffs.compute] walks
-  /// that order). [isBuiltin] is OR'ed with [LanguageSelector.isBuiltin]
+  /// the candidate-aware order, [LanguageFeatureRegistry.providersForCandidate],
+  /// which applies that same comparator to the modified model's score). [isBuiltin] is OR'ed with [LanguageSelector.isBuiltin]
   /// (for an array, the `some` over its filters).
   MonacoDisposable registerProvider({
     required LanguageSelector selector,

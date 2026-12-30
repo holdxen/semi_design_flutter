@@ -55,7 +55,13 @@ void main() {
       service.registry.register(
         selector: const LanguageSelector.language('html'),
         provider: high,
-        priority: 5,
+        // Candidate-path scale: `_effectiveScore` compares an explicit
+        // priority against the upstream selector score (10 for an exact
+        // `language`), so a "higher priority" registration must exceed 10 —
+        // `priority: 5` now ranks *after* a default registration (the
+        // semantics waves176/177 blessed in
+        // `completion_candidate_selector_test.dart`).
+        priority: 99,
       );
       final MonacoEditorController controller = _controller(languageId: 'html');
       final LinkedEditingRanges? result = await service.provideRanges(
@@ -172,7 +178,13 @@ void main() {
             _htmlRanges,
             onCall: (CancellationToken token) => source.cancel(),
           ),
-          priority: 5,
+          // Candidate-path scale: `_effectiveScore` compares an explicit
+          // priority against the upstream selector score (10 for an exact
+          // `language`), so a "higher priority" registration must exceed 10 —
+          // `priority: 5` now ranks *after* a default registration (the
+          // semantics waves176/177 blessed in
+          // `completion_candidate_selector_test.dart`).
+          priority: 99,
         );
         cancelling.registry.register(
           selector: const LanguageSelector.language('dart'),

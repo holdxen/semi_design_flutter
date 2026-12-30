@@ -513,9 +513,10 @@ class MonacoOnEnterRule {
 /// strings or `{pattern, flags}` objects. Passing such a map directly to
 /// `Monaco.languages.setLanguageConfiguration` runs the same parser.
 ///
-/// Port limitations (documented on the fields below): `colorizedBracketPairs`
-/// and the deprecated `__electricCharacterSupport` have no port model and are
-/// ignored. `comments.lineComment` accepts both the string and the object
+/// Field coverage (documented on the fields below): `colorizedBracketPairs`
+/// and the deprecated `__electricCharacterSupport` (`docComment` included)
+/// are parsed and mapped to the port model; unknown keys are ignored.
+/// `comments.lineComment` accepts both the string and the object
 /// form; the object form's `noIndent` maps to
 /// [CommentRule.lineCommentNoIndent] (`languageConfiguration.ts:14-40`,
 /// `languageConfigurationRegistry.ts:459-468`) and is consumed by the line
@@ -541,13 +542,14 @@ class MonacoLanguageConfiguration {
     this.onEnterRules,
     this.folding,
     this.autoCloseBefore,
+    this.electricCharacterSupport,
   });
 
   /// Parses the JSON-like `language-configuration.json` shape.
   ///
-  /// Unknown keys are ignored (a real config still carries
-  /// `__electricCharacterSupport`, which the port does not model;
-  /// `colorizedBracketPairs` is parsed). Malformed values throw
+  /// Unknown keys are ignored; `colorizedBracketPairs` and the deprecated
+  /// `__electricCharacterSupport` (with its nested `docComment`) are
+  /// parsed. Malformed values throw
   /// [FormatException] naming the
   /// path (`brackets[0]`, `onEnterRules[1].action.indent`, ...); the caller
   /// can then decide to fall back. Regex sources are *not* compiled or
@@ -776,6 +778,45 @@ class MonacoLanguageConfiguration {
       );
     }
 
+    // Upstream `LanguageConfiguration.__electricCharacterSupport`
+    // (`languageConfiguration.ts:101-107`, deprecated): the port models the
+    // only member, `docComment` (`IDocComment.open` required,
+    // `IDocComment.close` optional, `languageConfiguration.ts:194-203`).
+    // `CharacterPairSupport` turns it into the legacy doc-comment
+    // auto-closing pair (`characterPair.ts:27-31`).
+    ElectricCharacterSupport? electricCharacterSupport;
+    final Object? rawElectricCharacterSupport =
+        json['__electricCharacterSupport'];
+    if (rawElectricCharacterSupport != null) {
+      final Map<Object?, Object?> electricMap = _configMap(
+        rawElectricCharacterSupport,
+        '__electricCharacterSupport',
+      );
+      DocComment? docComment;
+      final Object? rawDocComment = electricMap['docComment'];
+      if (rawDocComment != null) {
+        final Map<Object?, Object?> docCommentMap = _configMap(
+          rawDocComment,
+          '__electricCharacterSupport.docComment',
+        );
+        docComment = DocComment(
+          open: _configString(
+            docCommentMap['open'],
+            '__electricCharacterSupport.docComment.open',
+          ),
+          close: docCommentMap['close'] == null
+              ? null
+              : _configString(
+                  docCommentMap['close'],
+                  '__electricCharacterSupport.docComment.close',
+                ),
+        );
+      }
+      electricCharacterSupport = ElectricCharacterSupport(
+        docComment: docComment,
+      );
+    }
+
     return MonacoLanguageConfiguration(
       comments: comments,
       brackets: brackets,
@@ -788,6 +829,7 @@ class MonacoLanguageConfiguration {
       onEnterRules: onEnterRules,
       folding: folding,
       autoCloseBefore: autoCloseBefore,
+      electricCharacterSupport: electricCharacterSupport,
     );
   }
 
@@ -842,6 +884,19 @@ class MonacoLanguageConfiguration {
   /// yet (tracked gap).
   final String? autoCloseBefore;
 
+  /// Upstream `LanguageConfiguration.__electricCharacterSupport`
+  /// (`languageConfiguration.ts:101-107`): the deprecated
+  /// `{ docComment?: { open, close } }` object; `null` means not declared.
+  ///
+  /// Upstream's *JSON file* handler drops the key outright
+  /// (`languageConfigurationExtensionPoint.ts:445` sets it to `undefined`),
+  /// while `monaco.languages.setLanguageConfiguration` registers the typed
+  /// configuration as-is (`standaloneLanguages.ts:103-110`, priority 100).
+  /// The port's Map parsing is the adaptation of that typed path, so a host
+  /// supplying the key through `setLanguageConfiguration` gets the upstream
+  /// behavior (the doc-comment pair lands in `autoClosingPairs`).
+  final ElectricCharacterSupport? electricCharacterSupport;
+
   /// Maps this standalone value to the port-internal [LanguageConfiguration]
   /// consumed by [LanguageConfigurationRegistry] and the editing commands.
   ///
@@ -877,6 +932,7 @@ class MonacoLanguageConfiguration {
           ],
     foldingRules: folding,
     autoCloseBefore: autoCloseBefore,
+    electricCharacterSupport: electricCharacterSupport,
   );
 }
 
@@ -1894,8 +1950,14 @@ class MonacoLanguageRegistry {
   /// singleton; the port keeps that effective global default while accepting
   /// an explicit registry through the constructor for isolated tests/hosts.
   ///
-  /// Port limitations (tracked gaps): `colorizedBracketPairs` and
-  /// `__electricCharacterSupport` are not modeled. The `comments.lineComment`
+  /// Field coverage: `colorizedBracketPairs` and the deprecated
+  /// `__electricCharacterSupport` are parsed and registered like the typed
+  /// configuration upstream registers here
+  /// (`standaloneLanguages.ts:103-110`); `__electricCharacterSupport.
+  /// docComment` becomes the legacy doc-comment auto-closing pair
+  /// (`characterPair.ts:27-31`). Note that upstream's JSON *file* handler
+  /// drops the key (`languageConfigurationExtensionPoint.ts:445`) — only
+  /// this typed-registration path carries it. The `comments.lineComment`
   /// object form `{comment, noIndent}` is parsed and `noIndent` is carried as
   /// [CommentRule.lineCommentNoIndent] (`languageConfiguration.ts:14-40`);
   /// the line comment command (`lineCommentCommand.ts:119-151`) places the

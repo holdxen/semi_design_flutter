@@ -118,8 +118,15 @@ StickyFoldingSource stickyFoldingSourceFromExplicitRanges({
 /// candidate's validity semantics (upstream `collectSyntaxRanges` with no
 /// indentation fallback).
 ///
-///  * no provider matches [languageId] -> [StickyFoldingSource.absent]
-///    (upstream `_updateProvider` never installs a `SyntaxRangeProvider`);
+///  * no provider scores above 0 for the controller's candidate
+///    ([MonacoEditorController.languageFeatureCandidate]: the model's
+///    language id, `documentUri` and buffer length) ->
+///    [StickyFoldingSource.absent] (upstream `_updateProvider` never
+///    installs a `SyntaxRangeProvider` because `FoldingController
+///    .getFoldingRangeProviders` is `foldingRangeProvider.ordered(model)`,
+///    `folding.ts:78-81`, and an empty list is `has(model)` ==
+///    `all(model).length > 0`, `languageFeatureRegistry.ts:92-94` with the
+///    score at `:171-189`);
 ///  * every matching provider returned `null` (or failed / was skipped by
 ///    cancellation) -> [StickyFoldingSource.absent] (`compute` returns null);
 ///  * at least one provider returned an array -> a present source, even when
@@ -129,7 +136,9 @@ Future<StickyFoldingSource> computeStickyFoldingProviderSource({
   required MonacoEditorController controller,
   CancellationToken? token,
 }) async {
-  if (!service.registry.hasProvidersFor(controller.languageId)) {
+  if (!service.registry.hasProvidersForCandidate(
+    controller.languageFeatureCandidate,
+  )) {
     return const StickyFoldingSource.absent();
   }
   final List<MonacoFoldingRange>? ranges = await service
@@ -158,24 +167,40 @@ Future<StickyFoldingSource> computeStickyFoldingProviderSource({
 ///    `null`, so the source is INVALID;
 ///  * no explicit model and no matching provider -> absent (INVALID).
 ///
-/// [providerSource] is ignored when no provider matches [languageId]: a stale
-/// result from a previous language or provider registration must not keep the
-/// folding candidate valid.
+/// [providerSource] is ignored when no provider is selected for the model:
+/// upstream `FoldingController.getFoldingRangeProviders` is
+/// `foldingRangeProvider.ordered(model)` (`folding.ts:78-81`) and
+/// `_updateProvider` installs nothing for an empty list
+/// (`stickyScrollModelProvider.ts:402-408`), so a stale result from a
+/// previous language or provider registration must not keep the folding
+/// candidate valid.
+///
+/// [candidate] carries that model (language id, `documentUri`, buffer
+/// length); when it is non-null the gate is
+/// `LanguageFeatureRegistry.hasProvidersForCandidate` (`has(model)` =
+/// `all(model).length > 0`, `languageFeatureRegistry.ts:92-94`, scored at
+/// `:171-189`). A `null` [candidate] keeps the legacy language-id walk
+/// ([LanguageFeatureRegistry.hasProvidersFor]) for callers that have no
+/// model to score.
 StickyFoldingSource resolveStickyFoldingSource({
   required String languageId,
   List<FoldingRegion>? foldingRegions,
   List<FoldingRegion>? collapsedRegions,
   FoldingRangeService? foldingRangeService,
   StickyFoldingSource? providerSource,
+  LanguageFeatureCandidate? candidate,
 }) {
   final StickyFoldingSource explicit = stickyFoldingSourceFromExplicitRanges(
     foldingRegions: foldingRegions,
     collapsedRegions: collapsedRegions,
   );
   if (explicit.isPresent) return explicit;
+  final FoldingRangeService? service = foldingRangeService;
   final bool hasMatchingProvider =
-      foldingRangeService != null &&
-      foldingRangeService.registry.hasProvidersFor(languageId);
+      service != null &&
+      (candidate == null
+          ? service.registry.hasProvidersFor(languageId)
+          : service.registry.hasProvidersForCandidate(candidate));
   if (!hasMatchingProvider) return const StickyFoldingSource.absent();
   return providerSource ?? const StickyFoldingSource.absent();
 }

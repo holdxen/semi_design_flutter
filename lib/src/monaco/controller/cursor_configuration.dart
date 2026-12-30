@@ -25,11 +25,17 @@
 //     sets used by the `languageDefined` strategies.
 //
 // Port differences:
-//   * The port has no `IEditorConfiguration` layout/font metrics and no
-//     electric-character support in `LanguageConfiguration`, so the
+//   * The port has no `IEditorConfiguration` layout/font metrics, so the
 //     layout-derived fields (`pageSize`, `lineHeight`,
-//     `typicalHalfwidthCharacterWidth`), `electricChars`, `inputMode` and
-//     `onElectricCharacter` are not modeled here.
+//     `typicalHalfwidthCharacterWidth`) are not modeled here; `inputMode`
+//     is modeled as the port's `overtype` option (see the getter).
+//     `electricChars` and `onElectricCharacter`
+//     (`cursorCommon.ts:171-181,190-196`) are modeled: the snapshot builds
+//     `RichEditBrackets` / `BracketElectricCharacterSupport` from the
+//     resolved `brackets` — the port's home for upstream
+//     `ResolvedLanguageConfiguration.brackets` / `.electricCharacter`
+//     (`languageConfigurationRegistry.ts:405-419`) — and caches the
+//     distinct electric characters with it.
 //   * Upstream's `CursorConfiguration` is immutable and the view model
 //     recreates it. This class wraps the same immutable snapshot in an
 //     updatable object: `update()` replaces the effective language / model /
@@ -49,8 +55,14 @@ import '../language/auto_closing.dart'
     show
         kAutoCloseBeforeLanguageDefinedBrackets,
         kAutoCloseBeforeLanguageDefinedQuotes;
+import '../language/electric_character.dart'
+    show
+        BracketElectricCharacterSupport,
+        ElectricCharacterAction,
+        RichEditBrackets;
 import '../language/language_configuration.dart';
 import '../language/language_features.dart' show MonacoDisposable;
+import '../language/tokenization/tokenization_types.dart' show TokenizedToken;
 import '../textbuffer/indentation.dart' as indentation;
 import 'editor_options.dart';
 
@@ -309,6 +321,9 @@ class _CursorSnapshot {
     required this.foldingRules,
     required this.autoCloseBefore,
     required this.shouldAutoCloseBefore,
+    required this.richEditBrackets,
+    required this.electricSupport,
+    required this.electricChars,
   });
 
   factory _CursorSnapshot.from({
@@ -316,6 +331,7 @@ class _CursorSnapshot {
     required int tabSize,
     required int indentSize,
     required bool insertSpaces,
+    required String languageId,
     required LanguageConfiguration languageConfiguration,
   }) {
     // `CharacterPairSupport`: `config.autoCloseBefore` when it is a string,
@@ -334,6 +350,20 @@ class _CursorSnapshot {
       for (final CharacterPair pair in effectiveSurroundingPairs)
         pair.open: pair.close,
     };
+    // Upstream builds these lazily on the resolved configuration
+    // (`ResolvedLanguageConfiguration.brackets` / `.electricCharacter`,
+    // `languageConfigurationRegistry.ts:405-419`) and `CursorConfiguration`
+    // reads them through the service (`cursorCommon.ts:171-181`); the port's
+    // snapshot owns the instances so repeated reads never rebuild the
+    // bracket regexes. An undeclared `brackets` becomes an empty group
+    // list, which upstream expresses as `null` — every method of the
+    // support is a no-op either way.
+    final RichEditBrackets richEditBrackets = RichEditBrackets(
+      languageId,
+      languageConfiguration.brackets,
+    );
+    final BracketElectricCharacterSupport electricSupport =
+        BracketElectricCharacterSupport(richEditBrackets);
     return _CursorSnapshot._(
       optionValues: optionValues,
       tabSize: tabSize,
@@ -358,6 +388,11 @@ class _CursorSnapshot {
       wordPatternFlags: languageConfiguration.wordPatternFlags,
       foldingRules: languageConfiguration.foldingRules,
       autoCloseBefore: languageConfiguration.autoCloseBefore,
+      richEditBrackets: richEditBrackets,
+      electricSupport: electricSupport,
+      electricChars: Set<String>.unmodifiable(
+        electricSupport.getElectricCharacters(),
+      ),
       shouldAutoCloseBefore: CursorShouldAutoCloseBefore(
         quote: _shouldAutoClose(
           optionValues.autoClosingQuotes,
@@ -392,6 +427,22 @@ class _CursorSnapshot {
   final FoldingRules? foldingRules;
   final String? autoCloseBefore;
   final CursorShouldAutoCloseBefore shouldAutoCloseBefore;
+
+  /// The resolved configuration's bracket groups with their reversed regexes
+  /// (upstream `ResolvedLanguageConfiguration.brackets`,
+  /// `languageConfigurationRegistry.ts:405-412`), used by the upward
+  /// bracket search of the electric-character typing interceptor.
+  final RichEditBrackets richEditBrackets;
+
+  /// The electric-character support built from [richEditBrackets]
+  /// (upstream `ResolvedLanguageConfiguration.electricCharacter`,
+  /// `languageConfigurationRegistry.ts:414-419`).
+  final BracketElectricCharacterSupport electricSupport;
+
+  /// Upstream `CursorConfiguration.electricChars` (`cursorCommon.ts:
+  /// 171-181`): `electricSupport.getElectricCharacters()` — the distinct
+  /// last characters of the language's closing brackets.
+  final Set<String> electricChars;
 }
 
 /// Port of `CursorConfiguration` (`editor/common/cursorCommon.ts:51-248`): a
@@ -596,6 +647,42 @@ class CursorConfiguration {
   /// (`comments?.blockCommentStartToken ?? null`).
   String? get blockCommentStartToken => _snapshot.blockCommentStartToken;
 
+  /// Upstream `CursorConfiguration.electricChars` (`cursorCommon.ts:
+  /// 171-181`): the lazy `char -> true` map of
+  /// `electricCharacter.getElectricCharacters()`, as a set (the port only
+  /// needs the `hasOwnProperty(ch)` membership test of
+  /// `cursorTypeEditOperations.ts:509`). Recomputed with the snapshot when
+  /// the language or the bracket configuration changes; upstream lazily
+  /// recomputes when the `CursorConfiguration` is recreated.
+  Set<String> get electricChars => _snapshot.electricChars;
+
+  /// Upstream `CursorConfiguration.onElectricCharacter(character, context,
+  /// column)` (`cursorCommon.ts:190-196`): runs the language's
+  /// `BracketElectricCharacterSupport` over the caret line's tokens.
+  ///
+  /// The port's line tokens are passed directly instead of upstream's
+  /// `LineTokens` + `createScopedLineTokens` pair, and — unlike upstream,
+  /// which re-resolves the language of the scoped token run for embedded
+  /// regions — the support is the model language's (the port's cursor
+  /// configuration is a single-language snapshot; a tracked deviation).
+  ElectricCharacterAction? onElectricCharacter({
+    required String character,
+    required String lineContent,
+    required List<TokenizedToken> tokens,
+    required int column,
+  }) => _snapshot.electricSupport.onElectricCharacter(
+        character: character,
+        lineContent: lineContent,
+        tokens: tokens,
+        column: column,
+      );
+
+  /// The resolved configuration's `RichEditBrackets` (upstream
+  /// `ResolvedLanguageConfiguration.brackets`, reached upstream through
+  /// `model.bracketPairs.findMatchingBracketUp`,
+  /// `bracketPairsImpl.ts:135-175`).
+  RichEditBrackets get richEditBrackets => _snapshot.richEditBrackets;
+
   /// Upstream `CursorConfiguration.shouldAutoCloseBefore`: the quote /
   /// bracket / comment predicates built from the option strategies and the
   /// language configuration's `autoCloseBefore` set.
@@ -667,6 +754,7 @@ class CursorConfiguration {
         tabSize: _tabSize,
         indentSize: _indentSize,
         insertSpaces: _insertSpaces,
+        languageId: _languageId,
         languageConfiguration: _resolvedLanguageConfiguration,
       );
 

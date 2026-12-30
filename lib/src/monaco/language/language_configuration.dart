@@ -12,6 +12,8 @@
 // config can be declared const and compiled lazily by the consumer with the
 // shared [compileLanguageRegex] / [languageRegexHasMatch] helpers.
 
+import 'electric_character.dart'
+    show BracketElectricCharacterSupport, RichEditBrackets;
 import 'language_features.dart' show MonacoDisposable;
 
 class BlockCommentConfig {
@@ -102,6 +104,47 @@ class CharacterPair {
   /// `v`; sticky `y` requires the match at index 0; `g`/`d` have no effect on
   /// a single test).
   final String beforeTextFlags;
+}
+
+/// Upstream `IDocComment` (`languageConfiguration.ts:194-203`): the legacy
+/// doc-comment pair carried by `__electricCharacterSupport.docComment`
+/// (e.g. `open: '/**'`, `close: ' * /'`).
+class DocComment {
+  const DocComment({required this.open, this.close});
+
+  /// The string that starts a doc comment (e.g. `/**`).
+  final String open;
+
+  /// The string that appears on the last line and closes the doc comment
+  /// (e.g. ` * /`); `null` when the configuration omitted it. Upstream
+  /// pushes the auto-closing pair with `close || ''`
+  /// (`characterPair.ts:30`), so an omitted close becomes the empty string
+  /// there (see [LanguageConfiguration.effectiveAutoClosingPairs]).
+  final String? close;
+}
+
+/// Upstream `LanguageConfiguration.__electricCharacterSupport`
+/// (`languageConfiguration.ts:101-107`): the **deprecated** field whose
+/// only member is [docComment].
+///
+/// Upstream composes the whole object per language registration
+/// (`entry.__electricCharacterSupport || result.__electricCharacterSupport`,
+/// `languageConfigurationRegistry.ts:268`), so a higher-priority
+/// registration that omits the field keeps the lower one's object and one
+/// that declares it replaces it wholesale. It is consumed by
+/// [LanguageConfiguration.effectiveAutoClosingPairs], which mirrors
+/// `CharacterPairSupport` pushing the doc-comment pair
+/// (`characterPair.ts:27-31`), and by the electric-character typing
+/// interceptor through the `brackets` it is registered alongside
+/// (`electric_character.dart`).
+class ElectricCharacterSupport {
+  const ElectricCharacterSupport({this.docComment});
+
+  /// Upstream `__electricCharacterSupport.docComment`; null means the
+  /// configuration declared the object without a doc comment, which
+  /// upstream treats the same as absent for auto-closing (the pair is only
+  /// pushed when `docComment` is truthy, `characterPair.ts:27`).
+  final DocComment? docComment;
 }
 
 class IndentationRules {
@@ -278,6 +321,7 @@ class LanguageConfiguration {
     this.wordPatternFlags = '',
     this.foldingRules,
     this.autoCloseBefore,
+    this.electricCharacterSupport,
   })  : _configuredBrackets = brackets,
         _configuredColorizedBracketPairs = colorizedBracketPairs,
         _configuredAutoClosingPairs = autoClosingPairs,
@@ -424,14 +468,34 @@ class LanguageConfiguration {
   List<OnEnterRule> get onEnterRules =>
       _configuredOnEnterRules ?? const <OnEnterRule>[];
 
-  /// Upstream `CharacterPairSupport.getAutoClosingPairs()`: the explicitly
-  /// configured list, else pairs derived from [brackets] (the
-  /// `else if (config.brackets)` branch), else empty.
+  /// Upstream `CharacterPairSupport.getAutoClosingPairs()`
+  /// (`characterPair.ts:14-32`): the explicitly configured list, else pairs
+  /// derived from [brackets] (the `else if (config.brackets)` branch), else
+  /// empty — then, when `__electricCharacterSupport.docComment` is
+  /// declared, the legacy doc-comment pair is pushed at the end with
+  /// `close: docComment.close || ''` (`characterPair.ts:27-31`).
+  ///
+  /// Without a `docComment` this returns the same list object as before the
+  /// field was modeled, so an absent `__electricCharacterSupport` is a
+  /// no-op for every consumer (auto-closing, surround, the input bridge).
   List<CharacterPair> get effectiveAutoClosingPairs {
     final List<CharacterPair>? configured = _configuredAutoClosingPairs;
-    if (configured != null) return configured;
-    if (brackets.isNotEmpty) return brackets;
-    return const <CharacterPair>[];
+    final List<CharacterPair> base;
+    if (configured != null) {
+      base = configured;
+    } else if (brackets.isNotEmpty) {
+      base = brackets;
+    } else {
+      base = const <CharacterPair>[];
+    }
+    final DocComment? docComment = electricCharacterSupport?.docComment;
+    if (docComment == null) return base;
+    // `IDocComment` is legacy, only partially supported: `close` may be
+    // missing and becomes '' (`characterPair.ts:28-30`).
+    return <CharacterPair>[
+      ...base,
+      CharacterPair(docComment.open, docComment.close ?? ''),
+    ];
   }
 
   /// Upstream `CharacterPairSupport.getSurroundingPairs()`:
@@ -463,6 +527,19 @@ class LanguageConfiguration {
   /// (`language/auto_closing.dart`) still uses the built-in default sets and
   /// does not read this value yet; that consumer wiring is a tracked gap.
   final String? autoCloseBefore;
+
+  /// Upstream `LanguageConfiguration.__electricCharacterSupport`
+  /// (`languageConfiguration.ts:101-107`): the deprecated field, `null`
+  /// when the configuration did not declare it (upstream `undefined`).
+  ///
+  /// Composition replaces it as a whole
+  /// (`languageConfigurationRegistry.ts:268`); [effectiveAutoClosingPairs]
+  /// consumes `docComment`, and `electric_character.dart` consumes the
+  /// `brackets` a language registers alongside it to build
+  /// `BracketElectricCharacterSupport` (upstream
+  /// `ResolvedLanguageConfiguration.electricCharacter`,
+  /// `languageConfigurationRegistry.ts:414-419`).
+  final ElectricCharacterSupport? electricCharacterSupport;
 }
 
 /// 1:1: `LanguageConfigurationChangeEvent`
@@ -709,6 +786,7 @@ LanguageConfiguration _combineLanguageConfigurations(
   List<CharacterPair>? surroundingPairs;
   FoldingRules? foldingRules;
   String? autoCloseBefore;
+  ElectricCharacterSupport? electricCharacterSupport;
   for (final LanguageConfiguration configuration in configurations) {
     comments = configuration.comments ?? comments;
     brackets = configuration._configuredBrackets ?? brackets;
@@ -732,6 +810,12 @@ LanguageConfiguration _combineLanguageConfigurations(
     surroundingPairs = configuration.surroundingPairs ?? surroundingPairs;
     foldingRules = configuration.foldingRules ?? foldingRules;
     autoCloseBefore = configuration.autoCloseBefore ?? autoCloseBefore;
+    // Upstream `entry.__electricCharacterSupport ||
+    // result.__electricCharacterSupport` (`languageConfigurationRegistry.ts:
+    // 268`): a later defined field replaces the whole object (there is no
+    // per-member merge of `docComment`).
+    electricCharacterSupport =
+        configuration.electricCharacterSupport ?? electricCharacterSupport;
   }
   return LanguageConfiguration(
     comments: comments,
@@ -745,6 +829,7 @@ LanguageConfiguration _combineLanguageConfigurations(
     wordPatternFlags: wordPatternFlags,
     foldingRules: foldingRules,
     autoCloseBefore: autoCloseBefore,
+    electricCharacterSupport: electricCharacterSupport,
   );
 }
 
@@ -792,6 +877,10 @@ bool _shadowsLowerRegistrations(
         winner.autoCloseBefore == null) {
       return false;
     }
+    if (configuration.electricCharacterSupport != null &&
+        winner.electricCharacterSupport == null) {
+      return false;
+    }
   }
   return true;
 }
@@ -829,12 +918,14 @@ class LanguageConfigurationServiceChangeEvent {
 ///
 /// Contained subset of upstream `ResolvedLanguageConfiguration`
 /// (`languageConfigurationRegistry.ts:351-478`): this layer exposes the
-/// language id and the composed [underlyingConfig]. The derived support
-/// objects upstream builds (`comments` tokens, `characterPair`,
-/// `wordDefinition`, `indentRulesSupport`, `foldingRules`, `bracketsNew`,
-/// `_brackets`, `_electricCharacter`) are not re-wrapped here; the port's
-/// existing [LanguageConfiguration] getters and editing consumers already
-/// operate on the raw fields.
+/// language id and the composed [underlyingConfig], plus the two bracket
+/// supports the electric-character typing interceptor reads ([brackets] and
+/// [electricCharacter], upstream `_brackets` / `_electricCharacter` at
+/// `:405-419`). The other derived support objects upstream builds
+/// (`comments` tokens, `characterPair`, `wordDefinition`,
+/// `indentRulesSupport`, `foldingRules`, `bracketsNew`) are not re-wrapped
+/// here; the port's existing [LanguageConfiguration] getters and editing
+/// consumers already operate on the raw fields.
 class ResolvedLanguageConfiguration {
   const ResolvedLanguageConfiguration(this.languageId, this.underlyingConfig);
 
@@ -854,6 +945,32 @@ class ResolvedLanguageConfiguration {
   /// so `[]` counts as declared). When false, upstream
   /// `ResolvedLanguageConfiguration.onEnter` returns `null` (`:425-434`).
   bool get hasOnEnterSupport => underlyingConfig.hasOnEnterSupportSource;
+
+  /// 1:1: `ResolvedLanguageConfiguration.brackets`
+  /// (`languageConfigurationRegistry.ts:405-412`): `new RichEditBrackets(
+  /// languageId, underlyingConfig.brackets)` when the configuration
+  /// declares `brackets` (JS truthiness, so an explicit `[]` counts and
+  /// builds an empty group list), else null.
+  ///
+  /// The port builds the value on demand instead of caching it in a
+  /// `_brackets` field: this class has a `const` constructor, and the
+  /// caching consumer upstream effectively has — one cursor configuration
+  /// snapshot per editor — keeps its own instance in
+  /// `controller/cursor_configuration.dart`.
+  RichEditBrackets? get brackets =>
+      underlyingConfig.declaredBrackets == null
+          ? null
+          : RichEditBrackets(languageId, underlyingConfig.brackets);
+
+  /// 1:1: `ResolvedLanguageConfiguration.electricCharacter`
+  /// (`languageConfigurationRegistry.ts:414-419`): `new
+  /// BracketElectricCharacterSupport(this.brackets)`; `getElectricCharacters`
+  /// and `onElectricCharacter` live in `electric_character.dart`.
+  ///
+  /// Built on demand like [brackets] (upstream caches it in
+  /// `_electricCharacter`).
+  BracketElectricCharacterSupport get electricCharacter =>
+      BracketElectricCharacterSupport(brackets);
 }
 
 /// Service-wide language-configuration layer mirroring

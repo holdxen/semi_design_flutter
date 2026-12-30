@@ -255,8 +255,14 @@ void main() {
         selectionAnchorOffset: newText.length,
         selectionExtentOffset: newText.length,
       );
-      // No outdent: the typed `}` stays at column 9.
-      expect(inverse.value, 'if (x) {\n        }');
+      // No auto-indent (the snapshot says `advanced`), but the
+      // electric-character interceptor still runs
+      // (`cursorTypeEditOperations.ts:487-545`, chained after
+      // `AutoIndentOperation` in `cursorTypeOperations.ts:165-187`): the
+      // typed `}` re-indents to the matching `{` line, which has no leading
+      // whitespace, so the 8-space prefix is replaced by `}`. Before wave180
+      // the interceptor was unmodeled and the plain insert kept the spaces.
+      expect(inverse.value, 'if (x) {\n}');
     });
 
     test('AutoIndentOnPaste', () async {

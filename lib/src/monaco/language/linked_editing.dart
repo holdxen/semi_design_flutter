@@ -177,9 +177,17 @@ class LinkedEditingRangeService {
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    for (final LinkedEditingRangeProvider provider in registry.providersFor(
-      controller.languageId,
-    )) {
+    // Upstream `providers.ordered(model)` (`linkedEditing.ts:457`) inside
+    // `getLinkedEditingRanges` (`:456-470`): the candidate-scored walk that
+    // `first(...)` (`:462-468`) asks in `_compareByScoreAndTime` order
+    // (`languageFeatureRegistry.ts:210-232`) until a provider answers with a
+    // non-null result carrying a non-empty `ranges`. Scoring the candidate
+    // (`_updateScores`, `:171-207`) applies the scheme/pattern/glob/notebook
+    // selectors and the 50 MB synchronization gate
+    // (`languageSelector.ts:66-68,78-126`), none of which the language-id-only
+    // `providersFor` arm can see.
+    for (final LinkedEditingRangeProvider provider in registry
+        .providersForCandidate(controller.languageFeatureCandidate)) {
       if (effectiveToken.isCancelled) return null;
       try {
         final LinkedEditingRanges? ranges = await provider

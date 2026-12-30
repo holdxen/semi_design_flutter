@@ -30,7 +30,9 @@
 //     the JSON (`language-configuration.json`) shape: legacy `[open, close]`
 //     pairs, `{open, close}` conditional pairs, `action.indent` strings,
 //     `{pattern, flags}` regex objects, `folding.markers`, `autoCloseBefore`,
-//     and ignored `colorizedBracketPairs` / `__electricCharacterSupport` keys.
+//     `colorizedBracketPairs`, and `__electricCharacterSupport` (which the
+//     JSON *file* handler drops, `languageConfigurationExtensionPoint.ts:
+//     445`, while the typed `setLanguageConfiguration` keeps it).
 //
 // Upstream `setLanguageConfiguration` receives a typed `LanguageConfiguration`
 // (regexes are `RegExp`, action is `EnterAction`). The port's regexes are
@@ -43,8 +45,9 @@
 // by default), at upstream's fixed priority 100, so a live controller,
 // linked editing and smart select observe it through their normal paths.
 //
-// Port limitations pinned below (documented on the adapter): `lineComment.noIndent`
-// and `colorizedBracketPairs` / `__electricCharacterSupport` are not modelled.
+// Port coverage pinned below (documented on the adapter): `lineComment.noIndent`,
+// `colorizedBracketPairs` (wave178) and `__electricCharacterSupport` (wave180)
+// are parsed and modelled.
 // Regex `{pattern, flags}` objects are preserved for every regex field (wave158;
 // see `language_configuration_regex_flags_test.dart`), and the auto-closing
 // helpers consume `autoCloseBefore` / `autoClosingPairs[].notIn`/`beforeText`.
@@ -67,8 +70,8 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 /// A JSON `language-configuration.json` shape close to VS Code's bundled
 /// `extensions/dart/language-configuration.json` plus the fields that config
 /// does not carry (indentation rules, onEnterRules, folding, wordPattern,
-/// regex objects, an ignored `colorizedBracketPairs` and
-/// `__electricCharacterSupport`).
+/// regex objects, plus `colorizedBracketPairs` and the deprecated
+/// `__electricCharacterSupport` (both parsed).
 const String _dartLikeJson = r'''
 {
   "comments": {
@@ -793,13 +796,23 @@ void main() {
       expect(parsed.folding!.markers!.endFlags, '');
       expect(parsed.autoCloseBefore, r';:.,=}])> ');
 
-      // Unknown/unsupported keys (`colorizedBracketPairs`,
-      // `__electricCharacterSupport`) do not fail parsing.
+      // `colorizedBracketPairs` and the deprecated
+      // `__electricCharacterSupport` are parsed too and do not fail
+      // parsing; the docComment pair lands in the effective auto-closing
+      // pairs (`characterPair.ts:27-31`).
       final LanguageConfiguration port = parsed.toLanguageConfiguration();
       expect(port.comments!.lineComment, '//');
       expect(port.onEnterRules[0].afterPattern, r'^\s*/\*\*$');
       expect(port.onEnterRules[0].beforePattern, r'^(?!\s*$)');
       expect(port.autoCloseBefore, r';:.,=}])> ');
+      expect(port.colorizedBracketPairs, isNotEmpty);
+      expect(port.electricCharacterSupport?.docComment?.open, '/**');
+      expect(port.electricCharacterSupport?.docComment?.close, isNull);
+      expect(
+        port.effectiveAutoClosingPairs.last.open,
+        '/**',
+      );
+      expect(port.effectiveAutoClosingPairs.last.close, '');
     });
 
     test('fromJson preserves folding marker regex flags for the scanner', () {

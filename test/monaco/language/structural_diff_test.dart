@@ -488,7 +488,13 @@ void main() {
             return decline();
           },
           selector: const LanguageSelector.language('modified-language'),
-          priority: 2,
+          // Candidate-path scale: `_effectiveScore` compares an explicit
+          // priority against the upstream selector score (10 for an exact
+          // `language`), so a "tried first" registration must exceed 10 —
+          // `priority: 2` would now rank after the default wildcard
+          // registration (the semantics waves176/177 blessed in
+          // `completion_candidate_selector_test.dart`).
+          priority: 99,
         );
 
         final StructuralDiffResult? result = await compute();
@@ -509,7 +515,9 @@ void main() {
         register(
           (o, m, context, _) => throw failure,
           selector: const LanguageSelector.language('modified-language'),
-          priority: 2,
+          // See above: an explicit priority must exceed the selector score
+          // (10) to be tried before the default registration.
+          priority: 99,
         );
         final StructuralDiffResult? result = await compute(
           onProviderError: providerErrors.add,
@@ -542,7 +550,9 @@ void main() {
             );
           },
           selector: const LanguageSelector.language('modified-language'),
-          priority: 2,
+          // See above: an explicit priority must exceed the selector score
+          // (10) to be tried before the default registration.
+          priority: 99,
         );
         final StructuralDiffResult? result = await compute();
         expect(errors, <String>[
@@ -1433,7 +1443,9 @@ void main() {
       register(
         (o, m, context, _) => throw const CancellationError(),
         selector: const LanguageSelector.language('modified-language'),
-        priority: 2,
+        // See above: an explicit priority must exceed the selector score
+        // (10) so the cancelling provider is the one asked first.
+        priority: 99,
       );
       await expectLater(
         compute(onProviderError: providerErrors.add),

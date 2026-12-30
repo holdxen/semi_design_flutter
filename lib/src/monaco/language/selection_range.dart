@@ -127,8 +127,21 @@ class SelectionRangeService {
     }
 
     final Document model = controller.model;
+    // Upstream `registry.all(model)` (`smartSelect.ts:212`) — NOT the
+    // language-id-only arm. `all(model)` runs `_updateScores(model, false)`
+    // (`languageFeatureRegistry.ts:109`) and returns the `_score > 0` entries
+    // (`:104-120`), so a registration whose `scheme` / `pattern` /
+    // `globPattern` / notebook / synchronization constraint scores 0 for this
+    // model is dropped (and one the language id cannot see scores > 0 and is
+    // reached), exactly like the candidate walk below. `_updateScores` sorts
+    // `_entries` with `_compareByScoreAndTime` in place (`:206-207`), and
+    // `all` hardcodes `recursive = false` (`:109`) just like `ordered`'s
+    // default (`:134`), so on this path `all(model)` and `ordered(model)`
+    // agree; the port mirrors both with `providersForCandidate`
+    // (`language_features.dart:1120-1141`), which scores the candidate and
+    // sorts with the `_compareByScoreAndTime` counterpart (`:210-232`).
     final List<SelectionRangeProvider> providers = <SelectionRangeProvider>[
-      ...registry.providersFor(controller.languageId),
+      ...registry.providersForCandidate(controller.languageFeatureCandidate),
       WordSelectionRangeProvider(
         selectSubwords: options.selectSubwords,
         wordPattern: controller.languageConfiguration?.wordPattern,

@@ -1838,6 +1838,14 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// rendered.
   MarkerHoverStatusBarModel? get hoverMarkerStatusBarForTest;
 
+  /// The legend the document-wide semantic-token driver was built with, for
+  /// tests: the result `_semanticLegendFor(service)` handed to
+  /// `SemanticTokenStyling(legend: …)` (`getSemanticTokens.ts:40-43` takes
+  /// `orderedGroups(model)[0]`, i.e. the providers sharing the highest
+  /// candidate score). Null while no driver exists, i.e. while no
+  /// registration scores for the current document.
+  SemanticTokensLegend? get semanticRenderingLegendForTest;
+
   /// The find contribution's context keys, for tests: the values
   /// `_buildKeyContext` publishes (`contrib/find/browser/findModel.ts`
   /// `CONTEXT_FIND_WIDGET_VISIBLE` / `CONTEXT_FIND_INPUT_FOCUSED` /
@@ -18135,12 +18143,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// declaration found it shows
   /// "No declaration found for '{0}'" / "No declaration found".
   ///
-  /// The port asks the injected [SemiCodeEditor.declarationService] when it has
-  /// providers for the current language and otherwise falls back to the
+  /// The port asks the injected [SemiCodeEditor.declarationService] when a
+  /// registration scores > 0 for this document and otherwise falls back to the
   /// definition provider — a documented deviation, because the port's hosts
   /// usually register only a definition provider (upstream's precondition
   /// `hasDeclarationProvider` is published as `editorHasDeclarationProvider`
-  /// and mirrors that service).
+  /// and mirrors that service). The action-time pre-check scores the whole
+  /// candidate like upstream's binding `codeEditorWidget.ts:2411`
+  /// (`declarationProvider.has(model)`, which is `all(model).length > 0`
+  /// per `languageFeatureRegistry.ts:92-94`) instead of comparing the
+  /// language id alone.
   /// `editor.action.revealDeclaration` (`goToCommands.ts:403`).
   ///
   /// `DeclarationAction` + `SymbolNavigationAction._onResult`
@@ -18159,7 +18171,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final DefinitionService? definitionService = widget.definitionService;
     final bool useDeclarations =
         declarationService != null &&
-        declarationService.registry.hasProvidersFor(_controller.languageId);
+        declarationService.registry.hasProvidersForCandidate(
+          _controller.languageFeatureCandidate,
+        );
     if (!useDeclarations && definitionService == null) return;
     _suggestRequest++;
     _hideSuggest();
@@ -18252,7 +18266,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final DefinitionService? definitionService = widget.definitionService;
     final bool useDeclarations =
         declarationService != null &&
-        declarationService.registry.hasProvidersFor(_controller.languageId);
+        declarationService.registry.hasProvidersForCandidate(
+          _controller.languageFeatureCandidate,
+        );
     if (!useDeclarations && definitionService == null) return;
     _suggestRequest++;
     _hideSuggest();
@@ -21253,10 +21269,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           SemanticTokenStyleRule.fromColorEntry(entry.key, entry.value),
       ];
 
-  /// The legend of the provider that will answer (`getLegend()` upstream).
+  /// The legend of the provider that will answer (`getLegend()` upstream):
+  /// the top score group of `getDocumentSemanticTokensProviders`
+  /// (`getSemanticTokens.ts:40-43`, `orderedGroups(model)[0]`), so a
+  /// registration whose glob / scheme does not match this document cannot
+  /// contribute a legend.
   SemanticTokensLegend _semanticLegendFor(SemanticTokensService service) {
     final List<SemanticTokensProvider> providers = service.registry
-        .highestPriorityGroupFor(_controller.languageId);
+        .highestPriorityGroupForCandidate(_controller.languageFeatureCandidate);
     return providers.isEmpty
         ? const SemanticTokensLegend()
         : providers.first.legend;
@@ -28293,6 +28313,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _buildMarkerStatusBarModel(_hoverFirstMarkerPart);
 
   @override
+  SemanticTokensLegend? get semanticRenderingLegendForTest =>
+      _semanticRendering?.styling.legend;
+
+  @override
   Map<String, bool> findContextKeysForTest() => _findContextKeys();
 
   @override
@@ -30096,6 +30120,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// markerCodeActionTrigger, Progress.None, token)` with
   /// `filter: { include: CodeActionKind.QuickFix }`).
   ///
+  /// The action-time pre-check scores the whole candidate, matching the walk
+  /// upstream performs there: upstream has no language-id gate at all in
+  /// `markerHoverParticipant.ts:340-349`, and the providers come from
+  /// `codeAction.ts`'s `registry.all(model)` — candidate-scored in the port
+  /// (`code_action.dart`), so a registration whose glob / scheme excludes
+  /// this document would be dropped one line later anyway.
+  ///
   /// The result is cached by the marker key
   /// (`recentMarkerCodeActionsInfo`, `:68`) and only stored when the hover is
   /// still on the same marker; `onContentsChanged` becomes the `setState` that
@@ -30113,7 +30144,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (_controller.readOnly) return;
     final CodeActionService? service = widget.codeActionService;
     if (service == null ||
-        !service.registry.hasProvidersFor(_controller.languageId)) {
+        !service.registry.hasProvidersForCandidate(
+          _controller.languageFeatureCandidate,
+        )) {
       return;
     }
     final CancellationTokenSource tokenSource = CancellationTokenSource();
@@ -32353,6 +32386,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     collapsedRegions: _stickyLimitedCollapsedRegions,
     foldingRangeService: widget.foldingRangeService,
     providerSource: _stickyFoldingProviderSource,
+    candidate: _controller.languageFeatureCandidate,
   );
 
   /// The explicit host `foldingRegions` after `editor.foldingMaximumRegions`

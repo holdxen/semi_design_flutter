@@ -23,6 +23,8 @@ import '../language/auto_closing.dart' as auto_closing;
 import '../language/collation.dart';
 import '../language/completion.dart' show CompletionProvider, CompletionService;
 import '../language/document_highlight.dart';
+import '../language/electric_character.dart'
+    show ElectricCharacterAction, findMatchingBracketUp;
 import '../language/formatting.dart';
 import '../language/language_features.dart';
 import '../language/language_configuration.dart';
@@ -46,7 +48,7 @@ import '../language/tokenization/null_tokenize.dart'
 import '../editor_view/bracket_matcher.dart';
 import '../editor_view/monaco_builtin_themes.dart' show MonacoThemes;
 import '../editor_view/text_model_tokens.dart'
-    show ModelLineTokens, TextModelTokenization;
+    show ModelLineTokens, TextModelTokenization, kCheapTokenizationLengthLimit;
 import '../editor_view/view_model.dart';
 import '../textbuffer/decorations.dart' show DecorationSpec;
 import '../textbuffer/document.dart';
@@ -4246,6 +4248,28 @@ class _MonacoEditorController implements MonacoEditorController {
         editEnd = autoIndentEdit.end;
         editText = autoIndentEdit.text;
         selectionOffsetDelta = autoIndentEdit.caretDelta;
+      } else {
+        // Upstream `TypeOperations.typeWithInterceptors` chains
+        // `InterceptorElectricCharOperation` after `AutoIndentOperation`
+        // (and after the auto-closing/surround interceptors) and before
+        // `SimpleCharacterTypeOperation`
+        // (`cursorTypeOperations.ts:165-187`). The port's auto-closing and
+        // surround interceptors run earlier in the input bridge, so this
+        // slot — after the auto-indent attempt, before the plain insert —
+        // keeps the same relative order for the two interceptors that live
+        // here.
+        final ({int start, int end, String text, int caretDelta})?
+        electricEdit = _typingElectricCharEdit(
+          caretOffset: prefix,
+          ch: inserted,
+          selections: before,
+        );
+        if (electricEdit != null) {
+          editStart = electricEdit.start;
+          editEnd = electricEdit.end;
+          editText = electricEdit.text;
+          selectionOffsetDelta = electricEdit.caretDelta;
+        }
       }
     }
     final Position editStartPosition = _document.getPositionAt(editStart);
@@ -7625,6 +7649,196 @@ class _MonacoEditorController implements MonacoEditorController {
       end: prefix,
       text: newText,
       caretDelta: indentation.length - currentIndent.length,
+    );
+  }
+
+  /// 1:1-ish `InterceptorElectricCharOperation.getEdits` /
+  /// `_isTypeInterceptorElectricChar` / `_typeInterceptorElectricChar`
+  /// (`cursorTypeEditOperations.ts:487-545`): typing the last character of
+  /// a closing bracket on a line whose text before the caret is only
+  /// whitespace re-indents that line to the level of the line holding the
+  /// matching open bracket (`electricCharacter.ts` +
+  /// `model.bracketPairs.findMatchingBracketUp`).
+  ///
+  /// Upstream guards, in order:
+  ///  * exactly one selection and the caret line is cheap to tokenize
+  ///    (`_isTypeInterceptorElectricChar`, `:501-506`; the port applies the
+  ///    same short-line catch-up as `AutoClosingTokenTypeGate` because it
+  ///    has no background tokenizer — see `auto_closing_token_type.dart`);
+  ///  * the typed character is one of `config.electricChars` and the
+  ///    selection is empty (`:509`);
+  ///  * `forceTokenization` + `getLineTokens` + `config.onElectricCharacter`
+  ///    with exceptions swallowed (`onUnexpectedError` → null, `:515-521`);
+  ///  * `findMatchingBracketUp` from `(line, (lineText + ch).lastIndexOf(
+  ///    matchOpenBracket) + 1)` (`:525-531`); no match, or a match on the
+  ///    same line, means no change (`:532-536`);
+  ///  * otherwise replace `(line, 1) .. (line, position.column)` with
+  ///    `normalizeIndentation(matchLineIndentation) + prefix + ch`
+  ///    (`:537-544`), where `prefix` runs from the line's first non-blank
+  ///    column to the caret (`getLineFirstNonWhitespaceColumn(...) ||
+  ///    position.column` — 0 is falsy, so an all-whitespace line uses the
+  ///    caret column).
+  ///
+  /// Returns null when the interceptor does not apply, so the caller falls
+  /// through to the plain insert exactly like upstream's
+  /// `SimpleCharacterTypeOperation` (`cursorTypeOperations.ts:186`).
+  /// Multi-cursor typing never reaches this method: the `_cursors.length > 1`
+  /// branch above runs first, mirroring the `selections.length === 1` guard.
+  ///
+  /// Port notes: the upstream interceptor also skips IME composition
+  /// (`isDoingComposition`, `:492`); the port's composition commit arrives
+  /// through this same seam without a flag, so a committed single electric
+  /// character is re-indented where upstream would not (tracked deviation,
+  /// reported in the wave report). The edit uses the port's typing undo
+  /// group (`_prepareEditGroup('typing')`) instead of upstream's
+  /// `shouldPushStackElementBefore: false` / `After: true` pair.
+  ({int start, int end, String text, int caretDelta})?
+  _typingElectricCharEdit({
+    required int caretOffset,
+    required String ch,
+    required List<Selection> selections,
+  }) {
+    // `_isTypeInterceptorElectricChar` (`:501-506`): one selection only —
+    // multiple cursors typing brackets would interfere with bracket matching.
+    if (selections.length != 1) return null;
+    final CursorConfiguration config = cursorConfiguration;
+    if (!config.electricChars.contains(ch)) return null;
+    // `_typeInterceptorElectricChar` (`:509`): the selection must be empty.
+    final ({int start, int end}) selection = _selectionOffsets(
+      selections.single,
+    );
+    if (selection.start != selection.end) return null;
+    // Port plumbing: upstream types at `selection.getPosition()`, so the
+    // platform edit must be the insertion of `ch` at that collapsed caret —
+    // otherwise the common prefix used as the edit position is not where
+    // upstream would run the interceptor.
+    if (selection.start != caretOffset) return null;
+
+    final Position position = _document.getPositionAt(caretOffset);
+    final int lineNumber = position.lineNumber;
+    final _ElectricLineTokensReader reader = _electricLineTokensReader();
+    final ({bool notCheap, List<TokenizedToken>? tokens}) line = reader
+        .caretLineTokens(lineNumber);
+    // Upstream's `isCheapToTokenize` refusal: without a background
+    // tokenizer the port only refuses a line at/above the cheap limit.
+    if (line.notCheap) return null;
+
+    final String lineText = _document.getLineContent(lineNumber);
+    final ElectricCharacterAction? action;
+    try {
+      action = config.onElectricCharacter(
+        character: ch,
+        lineContent: lineText,
+        tokens: line.tokens ?? const <TokenizedToken>[],
+        column: position.column,
+      );
+    } catch (_) {
+      // Upstream `catch (e) { onUnexpectedError(e); return null; }` (`:518-521`).
+      return null;
+    }
+    if (action == null) return null;
+
+    // `endColumn = (lineTokens.getLineContent() + ch).lastIndexOf(
+    // matchOpenBracket) + 1` (`:526`), then validated like
+    // `textModel.validatePosition` (`bracketPairsImpl.ts:136`) — JS
+    // `lastIndexOf` is case-sensitive against the lower-cased bracket text,
+    // so a letter-case mismatch lands on column 1 exactly as upstream's
+    // clamped position does.
+    final int lastIndex = (lineText + ch).lastIndexOf(
+      action.matchOpenBracket,
+    );
+    final int endColumn = (lastIndex + 1).clamp(
+      1,
+      _document.getLineMaxColumn(lineNumber),
+    );
+
+    final Range? match = _findMatchingBracketUp(
+      reader,
+      action.matchOpenBracket,
+      Position(lineNumber, endColumn),
+    );
+    if (match == null) return null;
+    if (match.startLineNumber == lineNumber) {
+      // Matched something on the same line => no change in indentation
+      // (`:533-535`).
+      return null;
+    }
+
+    final String matchLine = _document.getLineContent(match.startLineNumber);
+    final String newIndentation = config.normalizeIndentation(
+      _leadingWhitespace(matchLine),
+    );
+    // `model.getLineFirstNonWhitespaceColumn(lineNumber) || position.column`
+    // (`:538`): 0 (an all-whitespace line) is falsy upstream, so the caret
+    // column wins.
+    final int firstNonBlank = _document.getLineFirstNonWhitespaceColumn(
+      lineNumber,
+    );
+    final int firstNonBlankColumn = firstNonBlank == 0
+        ? position.column
+        : firstNonBlank;
+    final int from = firstNonBlankColumn - 1;
+    final int to = position.column - 1;
+    // JS `String.substring` swaps a start after the end; the port mirrors
+    // the swap instead of throwing (reachable when the caret sits inside
+    // the leading whitespace and the line's first non-blank column is
+    // further right).
+    final int prefixStart = from <= to ? from : to;
+    final int prefixEnd = from <= to ? to : from;
+    final String prefixText = lineText.substring(
+      prefixStart.clamp(0, lineText.length),
+      prefixEnd.clamp(0, lineText.length),
+    );
+    final String typeText = newIndentation + prefixText + ch;
+    final int lineStart = _document.getOffsetAt(lineNumber, 1);
+    // Replace `(line, 1) .. (line, position.column)` (upstream
+    // `ReplaceCommand`, `:541-543`); `caretDelta` moves the platform's
+    // post-insert caret to the end of the replacement text.
+    return (
+      start: lineStart,
+      end: caretOffset,
+      text: typeText,
+      caretDelta: lineStart + typeText.length - (caretOffset + 1),
+    );
+  }
+
+  /// One reader per interceptor run so the bound-model store reads (or the
+  /// headless registry walk) are shared between the caret-line gate and the
+  /// upward bracket search.
+  _ElectricLineTokensReader _electricLineTokensReader() =>
+      _ElectricLineTokensReader(
+        document: _document,
+        languageId: _languageId,
+        modelTokenization: _viewModel?.model.tokenization,
+        registry: _tokenizationRegistry,
+      );
+
+  /// 1:1-ish `model.bracketPairs.findMatchingBracketUp(bracket, position,
+  /// 500)` (`cursorTypeEditOperations.ts:527-531`) over the port's document
+  /// (`electric_character.dart` carries the AST/budget deviations).
+  ///
+  /// The bracket groups come from the cursor configuration's
+  /// `RichEditBrackets`; upstream resolves them through the *position*
+  /// language's configuration (`bracketPairsImpl.ts:138-152`), which for the
+  /// port's single-language cursor snapshot is the model language.
+  Range? _findMatchingBracketUp(
+    _ElectricLineTokensReader reader,
+    String bracket,
+    Position position,
+  ) {
+    final CursorConfiguration config = cursorConfiguration;
+    return findMatchingBracketUp(
+      document: _document,
+      richEditBrackets: config.richEditBrackets,
+      bracket: bracket,
+      position: position,
+      languageId: getLanguageIdAtPosition(
+        position.lineNumber,
+        position.column,
+      ),
+      lineTokens: reader.lineTokens,
+      languageIdOfToken: (TokenizedToken token) =>
+          _languageIdForTokenPostfix(token.language),
     );
   }
 
@@ -14115,6 +14329,121 @@ class _PasteIndentContext {
     indentSize: tabSize,
     insertSpaces: insertSpaces,
   );
+}
+
+/// `ITextModel.tokenization` reads for the electric-character interceptor:
+/// `isCheapToTokenize` / `forceTokenization` / `getLineTokens`
+/// (`cursorTypeEditOperations.ts:501-517`, `cursorCommon.ts:190-196`), with
+/// the port's per-search line cache.
+///
+/// Bound-model path: the store read after forcing the requested line — the
+/// port has no background tokenizer, so a short line that is not cheap only
+/// because its invalid prefix was not computed yet is caught up through the
+/// requested line (the same deviation `AutoClosingTokenTypeGate` records in
+/// `auto_closing_token_type.dart`); a line at/above
+/// `CHEAP_TOKENIZATION_LENGTH_LIMIT` is refused without forcing. Headless
+/// path: the controller's `LanguageTokenizationRegistry` walk through the
+/// requested line carrying tokenizer state — the upward search requests
+/// lines from the caret line down to line 1, so a single walk covers it.
+class _ElectricLineTokensReader {
+  _ElectricLineTokensReader({
+    required this.document,
+    required this.languageId,
+    required this.modelTokenization,
+    required this.registry,
+  });
+
+  final Document document;
+  final String languageId;
+  final TextModelTokenization? modelTokenization;
+  final LanguageTokenizationRegistry? registry;
+
+  final Map<int, List<TokenizedToken>?> _cache = <int, List<TokenizedToken>?>{};
+  int _walkedTo = 0;
+  TokenizerState? _state;
+
+  /// `isCheapToTokenize` + `forceTokenization` + `getLineTokens` for the
+  /// caret line. `notCheap` is upstream's "Do not force tokenization"
+  /// refusal, which the interceptor turns into "no electric action".
+  ({bool notCheap, List<TokenizedToken>? tokens}) caretLineTokens(
+    int lineNumber,
+  ) {
+    final TextModelTokenization? model = modelTokenization;
+    if (model != null && model.tokenizationSupport != null) {
+      try {
+        if (!model.isCheapToTokenize(lineNumber) &&
+            document.getLineContent(lineNumber).length >=
+                kCheapTokenizationLengthLimit) {
+          return (notCheap: true, tokens: null);
+        }
+        model.forceTokenization(lineNumber);
+        final List<TokenizedToken> tokens = model
+            .getLineTokensWithoutTokenizing(lineNumber)
+            .tokens;
+        _cache[lineNumber] = tokens;
+        return (notCheap: false, tokens: tokens);
+      } catch (_) {
+        // A tokenizer whose `getInitialState()` throws is treated as no
+        // tokenizer upstream (`initializeTokenization`): `Other` everywhere.
+        return (notCheap: false, tokens: null);
+      }
+    }
+    // Headless: the registry has no store to ask, so the cheap test is the
+    // same length limit applied to the requested line (see the class doc).
+    if (document.getLineContent(lineNumber).length >=
+        kCheapTokenizationLengthLimit) {
+      return (notCheap: true, tokens: null);
+    }
+    return (notCheap: false, tokens: lineTokens(lineNumber));
+  }
+
+  /// `model.tokenization.getLineTokens(lineNumber)` for the upward search
+  /// (no cheap gate — upstream reads every line the scan visits). Null means
+  /// "no tokenizer": the search then treats the whole line as searchable,
+  /// matching upstream's `nullTokenize` `Other` token.
+  List<TokenizedToken>? lineTokens(int lineNumber) {
+    if (_cache.containsKey(lineNumber)) return _cache[lineNumber];
+    final TextModelTokenization? model = modelTokenization;
+    if (model != null && model.tokenizationSupport != null) {
+      try {
+        model.forceTokenization(lineNumber);
+        final List<TokenizedToken> tokens = model
+            .getLineTokensWithoutTokenizing(lineNumber)
+            .tokens;
+        _cache[lineNumber] = tokens;
+        return tokens;
+      } catch (_) {
+        _cache[lineNumber] = null;
+        return null;
+      }
+    }
+    final LanguageTokenizationRegistry? registry = this.registry;
+    final TokenizationSupport? support = registry?.supportFor(languageId);
+    if (registry == null || support == null) {
+      _cache[lineNumber] = null;
+      return null;
+    }
+    try {
+      while (_walkedTo < lineNumber) {
+        _walkedTo++;
+        final TokenizerState state = _walkedTo == 1
+            ? support.initialState
+            : _state!;
+        final TokenizationLineResult result = registry.safeTokenizeLine(
+          document.getLineContent(_walkedTo),
+          languageId: languageId,
+          state: state,
+        );
+        _state = result.endState;
+        _cache[_walkedTo] = result.tokens;
+      }
+    } catch (_) {
+      // Upstream `safeTokenize`'s failure path yields the null tokenization.
+      _cache[lineNumber] = null;
+      return null;
+    }
+    return _cache[lineNumber];
+  }
 }
 
 class _EditPlan {
