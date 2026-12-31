@@ -608,10 +608,17 @@ void main() {
     final Rect menu = tester.getRect(find.byKey(_menuKey));
     final Rect view = tester.getRect(find.byType(MonacoEditorView));
     final Rect editor = tester.getRect(find.byType(SemiCodeEditor));
-    // Bottom-right corner of the editor content (inside the line-number
-    // gutter), 8px inset, like upstream's BOTTOM_RIGHT_CORNER overlay.
-    expect(menu.right, closeTo(view.right - 8, 0.5));
+    final Rect strip = tester.getRect(
+      find.byKey(const ValueKey<String>('monaco-minimap')),
+    );
+    // Bottom-right corner of the editor content: upstream's
+    // BOTTOM_RIGHT_CORNER overlay is anchored with
+    // `maxRight = 2 * verticalScrollbarWidth + minimapWidth`
+    // (`overlayWidgets.ts:183`) from the editor's right edge — one
+    // scrollbar width clear of the strip (`minimapLeft`,
+    // `editorOptions.ts:2999`).
+    expect(menu.right, closeTo(editor.right - 2 * 14 - strip.width, 0.5));
     expect(menu.bottom, closeTo(view.bottom - 8, 0.5));
-    expect(menu.right, lessThan(editor.right));
+    expect(menu.right, lessThan(strip.left));
   });
 }

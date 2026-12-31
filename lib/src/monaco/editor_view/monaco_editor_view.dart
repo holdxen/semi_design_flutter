@@ -192,6 +192,7 @@ class MonacoEditorView extends StatefulWidget {
     this.tabSize = 4,
     this.scrollbarHoverListenable,
     this.showScrollbars = true,
+    this.minimapRightInset = 0,
     this.verticalScrollbarVisibility = ScrollbarVisibility.auto,
     this.horizontalScrollbarVisibility = ScrollbarVisibility.auto,
     this.verticalScrollbarSize = _verticalScrollbarThickness,
@@ -339,6 +340,30 @@ class MonacoEditorView extends StatefulWidget {
   /// (`editorOptions.ts:3042`) — so the diff panes' inner views keep the
   /// upstream inner editors' reservation.
   final bool showScrollbars;
+
+  /// How much of this view's box on the right belongs to the minimap strip's
+  /// slot instead of to `layoutInfo.contentWidth`.
+  ///
+  /// Upstream's scrollable element — the node this view stands in for — is
+  /// laid out at `layoutInfo.contentLeft` with
+  /// `width = contentWidth + minimapWidth` when `minimap.side` is `right`,
+  /// and with `width = contentWidth` when it is `left`
+  /// (`EditorScrollbar._setLayout`, `editorScrollbar.ts:104-117`), so its
+  /// right edge is always the **editor's** right edge while
+  /// `contentWidth = remainingWidth - minimapWidth` (`editorOptions.ts:3071`)
+  /// stops `minimapWidth` short of it. The host lays this view's box out the
+  /// same way (the box ends at the editor edge), so every *logical* width —
+  /// the scroll viewport, the content widgets' clamp and max width — has to
+  /// subtract the slot again to stay on `layoutInfo.contentWidth`.
+  ///
+  /// The value is the strip's width with `side: right`, `0` with
+  /// `side: left` (that slot sits in front of the gutter, outside this box)
+  /// and `0` with the minimap off. The strip itself is the host's absolute
+  /// sibling and paints over the slot, exactly like upstream's node
+  /// (`minimap.ts:1537-1539`); the vertical bar keeps the last
+  /// `verticalScrollbarSize` px of the box (`verticalScrollbar.ts:76-81`),
+  /// i.e. outside both the text viewport and the strip.
+  final double minimapRightInset;
 
   /// Whether the pointer is inside the *whole* editor, when that is larger
   /// than this view's box.
@@ -4032,6 +4057,12 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
       builder: (BuildContext context, BoxConstraints c) {
         final double width = c.maxWidth.isFinite ? c.maxWidth : 0;
         final double height = c.maxHeight.isFinite ? c.maxHeight : 0;
+        // Upstream's scrollable element reaches the editor's right edge
+        // (`editorScrollbar.ts:104-117`) while `layoutInfo.contentWidth`
+        // (`editorOptions.ts:3071`) stops at the strip's left edge; the box
+        // the host gives this view is the former, so the logical widths the
+        // scroll math and the content widgets consume are the latter.
+        final double layoutContentWidth = width - widget.minimapRightInset;
         // 1:1: `ViewLines.onConfigurationChanged` (`viewLines.ts:217-219`)
         // clears `_maxLineWidth` when `layoutInfo` changed. The port's
         // layout-affecting props are compared in `didUpdateWidget`; the
@@ -4177,7 +4208,7 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
             _scroll.applyMetrics(
               contentWidth: contentWidth,
               contentHeight: scrollHeight,
-              viewportWidth: width,
+              viewportWidth: layoutContentWidth,
               viewportHeight: height,
             );
         // Dimensions changing without an offset change does not notify
@@ -4287,7 +4318,7 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
               document: widget.document,
               viewModel: widget.viewModel,
               scrollLeft: _scroll.scrollLeft,
-              viewportWidth: width,
+              viewportWidth: layoutContentWidth,
               viewportHeight: height,
               columnOffset: _columnOffsetFor,
               // `FontInfo.typicalFullwidthCharacterWidth`: the port's metrics
@@ -4313,7 +4344,7 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
               position: data.position,
               geometry: contentGeometry,
               allowEditorOverflow: overflowing,
-              maxWidth: overflowing ? double.infinity : width,
+              maxWidth: overflowing ? double.infinity : layoutContentWidth,
               onLayoutRect: (Rect? rect) {
                 if (rect == null) {
                   _contentWidgetHitRegions.remove(contentWidget.id);
@@ -4977,7 +5008,7 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
         // Scrollbars sit above the text surface but outside its gesture detector, so a
         // drag on a thumb moves the viewport rather than starting a text selection.
         final Widget withScrollbars = widget.showScrollbars
-            ? _wrapWithScrollbars(withDropTarget)
+            ? _wrapWithScrollbars(withDropTarget, boxWidth: width)
             : withDropTarget;
 
         // A Focus node is attached whenever the widget can take focus, which includes a
@@ -5016,7 +5047,12 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
   /// A bar is only added on an axis whose content actually overflows. Each bar drives the
   /// shared [EditorScrollState] directly, so it stays in sync with the wheel, the keyboard
   /// and programmatic scrolling.
-  Widget _wrapWithScrollbars(Widget child) {
+  ///
+  /// [boxWidth] is this view's box width — the scrollable element's width
+  /// (`editorScrollbar.ts:104-117`), which is `contentWidth + minimapWidth`
+  /// with the strip on the right — and is what the vertical bar's
+  /// context-menu press reports its x in.
+  Widget _wrapWithScrollbars(Widget child, {required double boxWidth}) {
     final double verticalThickness = widget.verticalScrollbarSize;
     final double horizontalThickness = widget.horizontalScrollbarSize;
     final bool needsVertical = _scroll.canScrollVertically;
@@ -5099,7 +5135,7 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
                       ? null
                       : (Offset local) => onScrollbarContextMenu(
                           Offset(
-                            _scroll.viewportWidth - verticalThickness,
+                            boxWidth - verticalThickness,
                             local.dy,
                           ),
                         ),

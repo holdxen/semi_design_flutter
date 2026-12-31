@@ -32,9 +32,10 @@
 //     `minimap.ts:727` (inside the gated `MinimapSamplingState.compute`).
 //
 // The port matches both halves: `computeMinimapLayout`
-// (`editor_minimap.dart:399-465`) only enters the sampling math for
+// (`editor_minimap.dart:373-509`) only enters the sampling math for
 // `fill`/`fit`, and `MinimapVerticalMapping.minimapRowForViewLine` returns
-// the view line itself when `!isSampling` (`editor_minimap.dart:1019-1026`).
+// the view line itself when `!isSampling` (`editor_minimap.dart:1070,
+// 1098-1106`).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_minimap.dart';
@@ -100,10 +101,15 @@ void main() {
         expect(mapping.minimapRowForViewLine(77777), 77777);
         // Rows are the consecutive window lines: `scrollTop 1000 /
         // lineHeight 20` puts line 51 at row y 0, then one view line per 2px
-        // row (the port's viewport-anchored window; upstream anchors the same
+        // row. This pin resolves the mapping WITHOUT a slider, so the bare
+        // window starts at the viewport; the widget and the painter re-anchor
+        // it under the slider right after `resolveMinimapSlider`
+        // (`MinimapVerticalMapping.withSliderTop`, upstream anchors the same
         // consecutive window so the slider covers the viewport,
-        // `minimap.ts:449-495` — window anchoring is a separately documented
-        // deviation, sampling is not: both draw consecutive lines here).
+        // `minimap.ts:449-495`) — pinned in
+        // `minimap_proportional_window_anchor_test.dart`. Sampling is a
+        // separate question (proportional never samples), so both draw
+        // consecutive lines here.
         expect(mapping.viewLineAtY(0), 51);
         expect(mapping.viewLineAtY(2), 52);
         expect(mapping.viewLineAtY(198), 150);

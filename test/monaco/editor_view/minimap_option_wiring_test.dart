@@ -39,7 +39,6 @@ import 'package:semi_design_flutter/src/monaco/editor_view/editor_minimap.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/lib_text_metrics.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/minimap_tokens_color_tracker.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_builtin_themes.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/theme/minimap_colors.dart';
 
 import 'upstream_feature_support.dart';
@@ -132,6 +131,13 @@ Future<MonacoEditorController> _pumpEditor(
   await tester.pump();
   return controller;
 }
+
+/// `getLayoutInfo().contentWidth` (`editorOptions.ts:3110`): the width the
+/// text gets after the strip's slot, independent of the view's box.
+double _contentWidth(WidgetTester tester) => tester
+    .state<SemiCodeEditorStateOf>(find.byType(SemiCodeEditor))
+    .getLayoutInfo()
+    .contentWidth;
 
 void main() {
   setUp(() {
@@ -271,12 +277,12 @@ void main() {
       final MonacoEditorController controller = await _pumpEditor(tester);
 
       final double defaultWidth = _minimap(tester).width;
-      final double defaultContentWidth = tester
-          .getSize(find.byType(MonacoEditorView))
-          .width;
+      final double defaultContentWidth = _contentWidth(tester);
       final Rect defaultMinimapRect = tester.getRect(find.byKey(_minimapKey));
       final Rect editorRect = tester.getRect(find.byType(SemiCodeEditor));
-      expect(defaultMinimapRect.right, closeTo(editorRect.right, 0.01));
+      // The strip ends one scrollbar width short of the editor's edge
+      // (`minimapLeft`, `editorOptions.ts:2999`).
+      expect(defaultMinimapRect.right, closeTo(editorRect.right - 14, 0.01));
 
       controller.options = controller.options.copyWith(
         extraOptions: <String, Object?>{
@@ -300,16 +306,18 @@ void main() {
       expect(minimap.width, lessThan(240));
       expect(painter.width, minimap.width);
 
-      // The layout gave the extra width to the minimap: its painted box is the
-      // computed width, it ends at the editor's right edge, and the text view
-      // shrinks by exactly the delta.
+      // The layout gave the extra width to the minimap: its painted box is
+      // the computed width at `minimapLeft` (`editorOptions.ts:2999`), and
+      // the content width the text gets shrinks by exactly the delta
+      // (`contentWidth = remainingWidth - minimapWidth`, `:3110`). The
+      // view's *box* keeps reaching the editor edge on both sides
+      // (`editorScrollbar.ts:104-117`), so it is the logical width that
+      // moves.
       final Rect minimapRect = tester.getRect(find.byKey(_minimapKey));
       expect(minimapRect.width, closeTo(expected, 0.01));
-      expect(minimapRect.right, closeTo(editorRect.right, 0.01));
+      expect(minimapRect.right, closeTo(editorRect.right - 14, 0.01));
       expect(minimapRect.left, lessThan(defaultMinimapRect.left));
-      final double contentWidth = tester
-          .getSize(find.byType(MonacoEditorView))
-          .width;
+      final double contentWidth = _contentWidth(tester);
       expect(
         contentWidth,
         closeTo(defaultContentWidth - (expected - defaultWidth), 0.01),

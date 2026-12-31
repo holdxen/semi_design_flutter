@@ -2405,6 +2405,15 @@ class _MonacoEditorController implements MonacoEditorController {
       SnippetOvertypingCapturer();
   String? _activeCommandId;
   String? _editGroupType;
+  /// True while an `EditOperationResult.followUp` (`cursor.ts:393-394`) is
+  /// applying its own edit. Upstream's recursion goes straight from
+  /// `_executeEditOperation` into `CommandExecutor.executeCommands`
+  /// (`cursor.ts:394`) and never re-enters `typeWithInterceptors`
+  /// (`cursorTypeOperations.ts:165-187`), so the typing interceptors below
+  /// must stay out of the follow-up's edit — in particular
+  /// `AutoIndentOperation`, which the port runs from the same place.
+  /// The flag is false at every other time, so no other call site changes.
+  bool _followUpEditActive = false;
   ViewModel? _viewModel;
   final List<_CursorHistoryEntry> _cursorUndoStack = <_CursorHistoryEntry>[];
   final List<_CursorHistoryEntry> _cursorRedoStack = <_CursorHistoryEntry>[];
@@ -4163,6 +4172,15 @@ class _MonacoEditorController implements MonacoEditorController {
       // known here and is handed to `_applyUserEditPlans` in place of the
       // caller's (`null` keeps the caller's result / the heuristic).
       EditOperationResult? interceptorPush;
+      // Cursor indices whose plan inserted a closing token together with the
+      // typed character — the set `typeAndAutoCloseWithUndoStop`'s `followUp`
+      // (`cursorTypeEditOperations.ts:190-200`) may insert a *second* edit
+      // for. Recorded per cursor because the port closes pairs per cursor
+      // while upstream resolves one pair for the whole batch.
+      final List<bool> autoCloseFired = List<bool>.filled(
+        selectionsSnapshot.length,
+        false,
+      );
       for (int i = 0; i < selectionsSnapshot.length; i++) {
         final Selection selection = selectionsSnapshot[i];
         final ({int start, int end}) offsets = _selectionOffsets(selection);
@@ -4193,6 +4211,15 @@ class _MonacoEditorController implements MonacoEditorController {
         // `isCompositionCommit`, and stays shut for a preedit update.
         final bool compositionEndInterceptors =
             !isDoingComposition || isCompositionCommit;
+        // Set when this cursor's plan is the first half of upstream
+        // `typeAndAutoCloseWithUndoStop` (`cursorTypeEditOperations.ts:
+        // 185-201`): an interceptor already owns the edit, so the
+        // `SimpleCharacterTypeOperation` overtype step below must not run for
+        // it (upstream `typeWithInterceptors` returns the first match,
+        // `cursorTypeOperations.ts:165-187`). Without the flag the follow-up
+        // split — which leaves `text == inserted` — would look "unadjusted"
+        // to the overtype gate.
+        bool autoCloseWithUndoStop = false;
         if (inserted.length == 1 &&
             pairs.isNotEmpty &&
             compositionEndInterceptors) {
@@ -4242,6 +4269,38 @@ class _MonacoEditorController implements MonacoEditorController {
                   // the preceding characters are already in the document).
                   autoText = ch;
                   autoCaret = start + ch.length;
+                } else if (pair.open.length > ch.length &&
+                    !isCompositionCommit) {
+                  // `AutoClosingOpenCharTypeOperation` →
+                  // `typeAndAutoCloseWithUndoStop`
+                  // (`cursorTypeEditOperations.ts:166-169, 185-201`): with
+                  // `chIsAlreadyTyped: false` (ordinary typing) and an opening
+                  // token longer than the typed character, upstream types `ch`
+                  // as its own edit carrying `shouldPushStackElementBefore:
+                  // true, shouldPushStackElementAfter: true` (`:188-189`) and
+                  // hands the closing token to the `followUp` (`:190-200`),
+                  // which runs as a *second* edit with `false`/`false`. That
+                  // split is what makes the first `Undo` of issue #338693
+                  // remove only the auto-closed characters
+                  // (`cursor.test.ts:4768`). A composition commit passes
+                  // `chIsAlreadyTyped: true`
+                  // (`cursorTypeOperations.ts:152-154`)
+                  // and keeps the single `true`/`false` batch below.
+                  autoText = ch;
+                  autoCaret = start + ch.length;
+                  autoOpenLength = pair.open.length;
+                  autoCloseFired[i] = true;
+                  autoCloseWithUndoStop = true;
+                  planPush = EditOperationResult(
+                    shouldPushStackElementBefore: true,
+                    shouldPushStackElementAfter: true,
+                    followUp: _autoCloseFollowUp(
+                      ch: ch,
+                      closeToken: pair.close,
+                      autoCloseFired: autoCloseFired,
+                      expectedVersionId: _document.getVersionId() + 1,
+                    ),
+                  );
                 } else {
                   // The typed character plus the closing token; for a
                   // single-character open this is `open + close`. Multi-
@@ -4312,6 +4371,7 @@ class _MonacoEditorController implements MonacoEditorController {
             editEnd != offsets.end;
         final bool overtypeAllowed = !isDoingComposition || isCompositionCommit;
         if (!alreadyAdjusted &&
+            !autoCloseWithUndoStop &&
             overtypeAllowed &&
             cursorConfiguration.inputMode == 'overtype' &&
             offsets.start == offsets.end &&
@@ -4383,7 +4443,7 @@ class _MonacoEditorController implements MonacoEditorController {
           ),
         );
       }
-      _applyUserEditPlans(
+      final bool plansApplied = _applyUserEditPlans(
         plans,
         groupType: _activeCommandId ?? 'typing',
         // An interceptor this branch ran owns the pushes for the batch —
@@ -4397,6 +4457,16 @@ class _MonacoEditorController implements MonacoEditorController {
       if (closeUndoGroup) {
         _document.pushStackElement();
         _editGroupType = null;
+      }
+      // `cursor.ts:393-394` — once `:389`'s `After` push has closed the
+      // element the batch opened, run the result's `followUp` with the
+      // post-edit selections (`this.getSelections()`). It runs before the
+      // `noteAutoClosedPair` markers below because those are derived from
+      // the post-follow-up carets (upstream collects its auto-closed ranges
+      // from the follow-up's own commands, `cursor.ts:371-386`), and only
+      // when the batch actually produced an edit (`if (result && ...)`).
+      if (plansApplied) {
+        _runFollowUp((interceptorPush ?? editOperationResult)?.followUp);
       }
       if (autoClosed.isNotEmpty) {
         final List<Selection> after = _cursors.selections;
@@ -4440,7 +4510,13 @@ class _MonacoEditorController implements MonacoEditorController {
     // `SimpleCharacterTypeOperation` would produce. The bridge passes the
     // flag for IME commits (`text_input_bridge.dart`), ordinary typing keeps
     // the default `false` and this branch byte-for-byte.
-    if (oldChanged.isEmpty && inserted.length == 1 && !isDoingComposition) {
+    // `!_followUpEditActive`: the recursive `_executeEditOperation`
+    // (`cursor.ts:394`) runs the follow-up's commands directly and never
+    // through `typeWithInterceptors`, so neither interceptor fires for it.
+    if (oldChanged.isEmpty &&
+        inserted.length == 1 &&
+        !isDoingComposition &&
+        !_followUpEditActive) {
       final ({int start, int end, String text, int caretDelta})?
       autoIndentEdit = _typingAutoIndentEdit(
         oldValue: oldValue,
@@ -4457,9 +4533,21 @@ class _MonacoEditorController implements MonacoEditorController {
         // returns `shouldPushStackElementBefore: true,
         // shouldPushStackElementAfter: false`, so the re-indent opens its own
         // undo element (`cursor.ts:361`) and leaves it open (`cursor.ts:389`
-        // pushes nothing).
-        typingStackPush = const EditOperationResult(
+        // pushes nothing). Exception: when the input bridge already resolved a
+        // *multi-character* auto-close, upstream does not run this branch's
+        // `EditOperationResult` at all —
+        // `_getIndentationAndAutoClosingPairEdits`
+        // sees `autoClosingPair.open.length > ch.length` and delegates to
+        // `typeAndAutoCloseWithUndoStop` instead (`:86-99`), whose result is
+        // `Before: true`, `After: true` plus the `followUp`. The port composes
+        // the two the same way: keep the caller's `followUp`, promote `After`
+        // to true so `cursor.ts:389` closes the typing element before it runs.
+        final EditOperationFollowUp? pendingFollowUp =
+            typingStackPush?.followUp;
+        typingStackPush = EditOperationResult(
           shouldPushStackElementBefore: true,
+          shouldPushStackElementAfter: pendingFollowUp != null,
+          followUp: pendingFollowUp,
         );
       } else if (typingStackPush == null) {
         // Upstream `TypeOperations.typeWithInterceptors` chains
@@ -4559,7 +4647,103 @@ class _MonacoEditorController implements MonacoEditorController {
       after ?? _cursors.selections,
     );
     _emit(content: true, selection: selectionChanged, userInitiated: true);
+    // `cursor.ts:393-394` — the `followUp` slot of `_executeEditOperation`
+    // sits after `cursor.ts:389`'s push (which ran inside the try above) and
+    // after the batch's own content notification, so this edit's content
+    // event precedes the follow-up's exactly like upstream's two
+    // `pushEditOperations` calls. The callback receives the *post-edit*
+    // selections (`this.getSelections()`).
+    _runFollowUp(typingStackPush?.followUp);
     return true;
+  }
+
+  /// `cursor.ts:393-394`: `if (result && opResult.followUp) {
+  /// this._executeEditOperation(opResult.followUp(this.getSelections()),
+  /// editReason); }`.
+  ///
+  /// [followUp] is invoked with the selections as they stand *after* the edit
+  /// that carried it. The callback owns the whole follow-up operation — its
+  /// own `Before`/`After` pushes and its own commands — and normally applies
+  /// them through a nested [applyTextInput], which recurses into this same
+  /// slot for the follow-up's own `followUp` (upstream's
+  /// `_executeEditOperation` recursion). [_followUpEditActive] keeps the
+  /// typing interceptors out of that nested edit, because upstream never
+  /// re-enters `typeWithInterceptors` from `cursor.ts:394`.
+  void _runFollowUp(EditOperationFollowUp? followUp) {
+    if (followUp == null) return;
+    final bool previous = _followUpEditActive;
+    _followUpEditActive = true;
+    try {
+      followUp(_cursors.selections);
+    } finally {
+      _followUpEditActive = previous;
+    }
+  }
+
+  /// The `followUp` half of upstream's `typeAndAutoCloseWithUndoStop`
+  /// (`cursorTypeEditOperations.ts:185-201`), for the multi-cursor typing path
+  /// (the single-cursor path builds the same closure in
+  /// `text_input_bridge.dart`'s `_autoClose`).
+  ///
+  /// Upstream (`:191-198`) re-reads the model when the callback runs and only
+  /// auto-closes when *exactly one* edit landed since the result was built
+  /// (`model.getVersionId() === expectedVersionId`), the selection count still
+  /// matches the `typeCommands`, every selection is a caret past `ch.length`,
+  /// and the `ch.length` characters before each caret are still `ch`. Anything
+  /// else returns null, i.e. no second edit. The port mirrors each guard and
+  /// additionally skips the cursors whose plan never carried a closing token
+  /// ([autoCloseFired]) — the port resolves the pair per cursor while
+  /// upstream
+  /// resolves one pair for the whole batch.
+  ///
+  /// The edit it applies is upstream's
+  /// `new TypeWithAutoClosingCommand(selection, ch, false, close)`
+  /// (`:199`): insert the closing token at the caret and leave the caret
+  /// in front of it (`columnDeltaOffset = -closeCharacter.length`,
+  /// `:973`). Its own result is `false`/`false` (`:198-200`), so it opens a
+  /// fresh undo element right after `cursor.ts:389` closed the typing element
+  /// and leaves that element open — which is exactly what makes the first
+  /// `Undo` remove only the auto-closed characters.
+  EditOperationFollowUp _autoCloseFollowUp({
+    required String ch,
+    required String closeToken,
+    required List<bool> autoCloseFired,
+    required int expectedVersionId,
+  }) {
+    return (List<Selection> postEditSelections) {
+      if (_document.getVersionId() != expectedVersionId) return;
+      if (postEditSelections.length != autoCloseFired.length) return;
+      final String current = _document.getValue();
+      final List<_EditPlan> followUpPlans = <_EditPlan>[];
+      for (int i = 0; i < postEditSelections.length; i++) {
+        if (!autoCloseFired[i]) continue;
+        final Selection selection = postEditSelections[i];
+        final bool isCaret =
+            selection.selectionStartLineNumber ==
+                selection.positionLineNumber &&
+            selection.selectionStartColumn == selection.positionColumn;
+        if (!isCaret) return;
+        if (selection.positionColumn <= ch.length) return;
+        final int caret = _document.getOffsetAt(
+          selection.positionLineNumber,
+          selection.positionColumn,
+        );
+        if (current.substring(caret - ch.length, caret) != ch) return;
+        followUpPlans.add(
+          _EditPlan(
+            start: caret,
+            end: caret,
+            text: closeToken,
+            caretBase: caret,
+          ),
+        );
+      }
+      if (followUpPlans.isEmpty) return;
+      _applyUserEditPlans(
+        followUpPlans,
+        editOperationResult: const EditOperationResult(),
+      );
+    };
   }
 
   Selection _selectionFromOffsets(int anchorOffset, int extentOffset) {
@@ -7879,7 +8063,23 @@ class _MonacoEditorController implements MonacoEditorController {
     final ({String indent, bool actionIndent}) inherited =
         _inheritIndentForLine(position.lineNumber);
     String indentation = inherited.indent;
-    if (!inherited.actionIndent) indentation = _unshiftIndent(indentation);
+    if (!inherited.actionIndent) {
+      // `getIndentActionForType` outdents through the `indentConverter`
+      // `unshiftIndent` it is handed (`autoIndent.ts:396-405` →
+      // `cursorTypeEditOperations.ts:1105-1108`), i.e.
+      // `ShiftCommand.unshiftIndent(indentation, indentation.length + count,
+      // tabSize, indentSize, insertSpaces)` (`shiftCommand.ts:43-58`), which
+      // *recomputes* the indent from the visible column instead of trimming
+      // characters. The local `_unshiftIndent` only trims, so it never moves a
+      // tab-indented line under the default `insertSpaces: true` and the
+      // fixture of `cursor.test.ts:4839` (`\tbegi` → `begin`) would decline.
+      indentation = unshiftIndent(
+        indentation,
+        tabSize: tabSize,
+        indentSize: tabSize,
+        insertSpaces: insertSpaces,
+      );
+    }
     if (indentation == currentIndent) return null;
     final String codeBefore = beforeLine.substring(currentIndent.length);
     final String newText = indentation + codeBefore + inserted;

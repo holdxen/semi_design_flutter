@@ -787,27 +787,100 @@ class EditorInputBridge with TextInputClient {
               ),
             );
           }
-          final String adjusted =
-              newText.substring(0, newCaret) +
-              pair.close +
-              newText.substring(newCaret);
           // The close token starts at the caret; for a multi-character open
           // the opening token starts `pair.open.length` characters before it
           // (`TypeWithAutoClosingCommand` with `insertOpenCharacter: false` in
           // upstream, and the controller's multi-cursor path).
+          //
+          // An opening token *longer* than the typed character takes a
+          // different route upstream: `_runAutoClosingOpenCharType` calls
+          // `typeAndAutoCloseWithUndoStop`
+          // (`cursorTypeEditOperations.ts:166-169, 185-201`) when
+          // `!chIsAlreadyTyped && open.length > ch.length`. That result types
+          // only `ch` with `shouldPushStackElementBefore: true,
+          // shouldPushStackElementAfter: true` (`:188-189`) and hands the
+          // closing token to its `followUp` (`:190-200`), which runs as a
+          // *second* edit with `false`/`false` — so the first `Undo` of issue
+          // #338693 removes only the auto-closed characters
+          // (`cursor.test.ts:4768`). A composition commit passes
+          // `chIsAlreadyTyped: true` (`cursorTypeOperations.ts:152-154`) and
+          // keeps the single `true`/`false` batch, byte-for-byte as before.
+          final bool splitWithUndoStop =
+              pair.open.length > inserted.length && !isCompositionCommit;
+          final int expectedVersionId = controller.model.getVersionId() + 1;
           return (
-            text: adjusted,
+            // With the split the first edit carries only the typed character;
+            // the closing token belongs to the follow-up's own edit below.
+            text: splitWithUndoStop
+                ? newText
+                : newText.substring(0, newCaret) +
+                    pair.close +
+                    newText.substring(newCaret),
             selection: TextSelection.collapsed(offset: newCaret),
-            autoClosedOpenStart: newCaret - pair.open.length,
-            autoClosedCloseOffset: newCaret,
-            // `AutoClosingOpenCharTypeOperation._runAutoClosingOpenCharType`
-            // (`cursorTypeEditOperations.ts:176-177`): `true`/`false`, both
-            // for ordinary typing (`chIsAlreadyTyped: false`) and for the
-            // composition commit (`chIsAlreadyTyped: true`,
-            // `cursorTypeOperations.ts:152-154`).
-            stackPush: const EditOperationResult(
-              shouldPushStackElementBefore: true,
-            ),
+            // The follow-up registers the auto-closed pair itself, because it
+            // may decline (see its guards) and then no close token exists.
+            autoClosedOpenStart: splitWithUndoStop
+                ? null
+                : newCaret - pair.open.length,
+            autoClosedCloseOffset:
+                splitWithUndoStop ? null : newCaret,
+            stackPush: splitWithUndoStop
+                ? EditOperationResult(
+                    shouldPushStackElementBefore: true,
+                    shouldPushStackElementAfter: true,
+                    followUp: (List<Selection> postEditSelections) {
+                      // `cursorTypeEditOperations.ts:191-198` — guards
+                      if (controller.model.getVersionId() !=
+                          expectedVersionId) {
+                        return;
+                      }
+                      if (postEditSelections.length != 1) return;
+                      final Selection selection = postEditSelections.single;
+                      final bool isCaret =
+                          selection.selectionStartLineNumber ==
+                              selection.positionLineNumber &&
+                          selection.selectionStartColumn ==
+                              selection.positionColumn;
+                      if (!isCaret) return;
+                      if (selection.positionColumn <= inserted.length) return;
+                      final int caret = controller.model.getOffsetAt(
+                        selection.positionLineNumber,
+                        selection.positionColumn,
+                      );
+                      final String current = controller.value;
+                      if (current.substring(caret - inserted.length, caret) !=
+                          inserted) {
+                        return;
+                      }
+                      // `TypeWithAutoClosingCommand(selection, ch, false,
+                      // close)` (`:196`): insert the closing token at the
+                      // caret and leave the caret in front of it
+                      // (`columnDeltaOffset = -closeCharacter.length`, `:973`).
+                      // Its own result is `false`/`false` (`:198-200`), so it
+                      // opens a fresh undo element after `cursor.ts:389`
+                      // closed the typing element and leaves it open.
+                      final String after = current.substring(0, caret) +
+                          pair.close +
+                          current.substring(caret);
+                      controller.applyTextInput(
+                        after,
+                        selectionAnchorOffset: caret,
+                        selectionExtentOffset: caret,
+                        // Part of the same keyboard `_type`, so it must not
+                        // re-snapshot the overtyping capturer
+                        // (`codeEditorWidget.ts:1187-1198`).
+                        captureOvertyping: false,
+                        editOperationResult: const EditOperationResult(),
+                      );
+                      controller.noteAutoClosedPair(
+                        openStart: caret - pair.open.length,
+                        closeOffset: caret,
+                      );
+                    },
+                  )
+                : const EditOperationResult(
+                    shouldPushStackElementBefore: true,
+                  ),
           );
         }
       }

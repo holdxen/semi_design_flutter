@@ -2285,6 +2285,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   double _lastEditorHeight = 0;
   double _lastMinimapWidth = 0;
 
+  /// The strip slot the view's box includes on its right
+  /// (`EditorScrollbar._setLayout`, `editorScrollbar.ts:104-117`: the
+  /// scrollable reaches the editor edge while `contentWidth` stops at the
+  /// strip). Recorded with [_lastMinimapWidth] so the in-editor overlays can
+  /// keep their geometry in the content viewport instead of the wider box.
+  double _lastMinimapRightInset = 0;
+
   /// Whether [_viewModel] currently exists. `late` fields cannot be read
   /// before their first assignment, so replacement code checks this flag to
   /// detach the previous projection's tokenization subscriptions.
@@ -11598,17 +11605,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///
   /// `MonacoEditorView` reports every scrollbar press in those coordinates
   /// (`_wrapWithScrollbars`: the vertical bar at
-  /// `(viewportWidth - verticalThickness, local.dy)`, the horizontal bar at
+  /// `(boxWidth - verticalThickness, local.dy)` — the bar's own left edge in
+  /// the box that reaches the editor edge, `editorScrollbar.ts:104-117` —
+  /// the horizontal bar at
   /// `(local.dx, viewportHeight - horizontalThickness + local.dy)`), so the
   /// position is used as-is. The minimap wrapper's `Listener` reports the
   /// strip's own position instead: the strip is the absolute sibling of the
   /// band-shifted content (upstream `view.ts:290`, at the editor's top), so
   /// its x is strip-local — it precedes the glyph margin + gutter + content
-  /// when `side: left`, or follows the content viewport on the right, and
-  /// needs the offset from the content viewport's origin here — while its y
-  /// is the editor's and already lost the Find band in the `Listener` (the
-  /// content viewport starts `_findBand` px lower, `view.ts:279`), so it
-  /// passes through as the content-viewport y.
+  /// when `side: left`, or overlays the content viewport's right end when
+  /// `side: right` (one scrollbar width short of it, `minimapLeft`
+  /// `editorOptions.ts:2999`) — and needs the offset from the content
+  /// viewport's origin here, while its y is the editor's and already lost
+  /// the Find band in the `Listener` (the content viewport starts `_findBand`
+  /// px lower, `view.ts:279`), so it passes through as the content-viewport
+  /// y.
   Offset _scrollbarContextMenuAnchor(
     Offset contentPosition, {
     bool fromMinimap = false,
@@ -11616,20 +11627,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (!fromMinimap) return contentPosition;
     final double glyphWidth = _options.glyphMargin ? _metrics.lineHeight : 0;
     final double gutterWidth = _gutterWidth();
-    // The strip width `build` reserved for the Row, recorded in
-    // `_lastMinimapWidth`: the same number the Row slot, the find-bar inset
-    // and `getLayoutInfo` use. Re-deriving it here from the content viewport
-    // disagreed with the Row (`_scroll.viewportWidth` already excludes the
-    // strip), and with `fill`/`fit` the derivation would also need the editor
-    // height, which the host only has during layout.
+    // The strip width `build` recorded in `_lastMinimapWidth`: the same
+    // number the Row's leading slot (side left), the find-bar inset, the
+    // sticky host and `getLayoutInfo` use. Re-deriving it here from the
+    // content viewport disagreed with those (`_scroll.viewportWidth` is
+    // `contentWidth`, which excludes the strip on the right), and with
+    // `fill`/`fit` the derivation would also need the editor height, which
+    // the host only has during layout.
     final double minimapWidth = _options.minimap ? _lastMinimapWidth : 0;
     // The strip precedes the glyph margin + gutter + content on the left and
-    // follows the content viewport on the right.
+    // overlays the content viewport's right end on the right: upstream puts
+    // it at `minimapLeft = outerWidth - minimapWidth -
+    // verticalScrollbarWidth` (`editorOptions.ts:2999`) = `contentLeft +
+    // contentWidth - verticalScrollbarWidth` (`:3071`), i.e. one scrollbar
+    // width short of the content viewport's right edge — the space the
+    // view's own bar occupies (`verticalScrollbar.ts:76-81`).
     final bool minimapOnLeft =
         _options.minimap && _minimapSide == MinimapSide.left;
     final double stripStart = minimapOnLeft
         ? 0
-        : (gutterWidth + glyphWidth + _scroll.viewportWidth);
+        : gutterWidth +
+              glyphWidth +
+              _scroll.viewportWidth -
+              _verticalScrollbarSize;
     final double contentOrigin = minimapOnLeft
         ? (minimapWidth + glyphWidth + gutterWidth)
         : (gutterWidth + glyphWidth);
@@ -11821,7 +11841,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final double menuHeight =
         math.min(naturalHeight, math.max(56, viewportHeight - 10)) + 2;
     return (
-      left: position.dx.clamp(0, math.max(0, viewportWidth - 196)),
+      // The strip overlays the box's right end, so the menu has to fit in
+      // the content viewport (`contentWidth - verticalScrollbarWidth`).
+      left: position.dx.clamp(
+        0,
+        math.max(0, viewportWidth - _verticalScrollbarSize - 196),
+      ),
       top: position.dy.clamp(0, math.max(0, viewportHeight - menuHeight)),
     );
   }
@@ -13216,7 +13241,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // The constrained scrollable child plus the 1px border on each side.
     final double menuHeight =
         math.min(naturalHeight, math.max(56, viewportHeight - 10)) + 2;
-    final double left = position.dx.clamp(0, math.max(0, viewportWidth - 196));
+    // The strip overlays the box's right end: keep the menu inside the
+    // content viewport (`contentWidth - verticalScrollbarWidth`).
+    final double left = position.dx.clamp(
+      0,
+      math.max(0, viewportWidth - _verticalScrollbarSize - 196),
+    );
     final double top = position.dy.clamp(
       0,
       math.max(0, viewportHeight - menuHeight),
@@ -15374,7 +15404,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return Positioned(
       top: 8,
       left: 0,
-      right: 0,
+      right: _contentViewportRightInset,
       child: Align(
         alignment: Alignment.topCenter,
         child: Material(
@@ -17335,7 +17365,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return Positioned(
       top: 8,
       left: 0,
-      right: 0,
+      right: _contentViewportRightInset,
       child: Align(
         alignment: Alignment.topCenter,
         child: Material(
@@ -19128,7 +19158,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return Positioned(
       top: 8,
       left: 0,
-      right: 0,
+      right: _contentViewportRightInset,
       child: Align(
         alignment: Alignment.topCenter,
         child: Material(
@@ -19538,7 +19568,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return Positioned(
       top: 8,
       left: 0,
-      right: 0,
+      right: _contentViewportRightInset,
       child: Align(
         alignment: Alignment.topCenter,
         child: Material(
@@ -21662,7 +21692,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return Positioned(
       top: 8,
       left: 0,
-      right: 0,
+      right: _contentViewportRightInset,
       child: Align(
         alignment: Alignment.topCenter,
         child: Material(
@@ -31285,7 +31315,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           );
 
     return Positioned(
-      right: 8,
+      // `OverlayWidgets._renderWidget`: a BOTTOM_RIGHT_CORNER overlay is
+      // anchored with `maxRight = 2 * verticalScrollbarWidth + minimapWidth`
+      // (`overlayWidgets.ts:183`) measured from the editor's right edge —
+      // which is this box's right edge (`editorScrollbar.ts:104-117`) minus
+      // the strip's slot, i.e. one scrollbar width clear of the strip.
+      right: 2 * _verticalScrollbarSize + _lastMinimapRightInset,
       bottom: 8,
       child: KeyedSubtree(
         key: const ValueKey<String>('monaco-floating-menu'),
@@ -33266,6 +33301,34 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       x >=
       _stickyContentStart(glyphWidth: glyphWidth, gutterWidth: gutterWidth);
 
+  /// The resolved background for one of the sticky widget's two surfaces
+  /// under the current peek context.
+  ///
+  /// Upstream `stickyScroll.css` defines each background twice: the normal
+  /// rule (`.sticky-widget-line-numbers` `:16-19`, `.sticky-widget-lines-
+  /// scrollable` `:28-30`) and the `.sticky-widget.peek` override (`:21-24`
+  /// and `:33-34`). The class sits on the widget root iff the editor is an
+  /// `EmbeddedCodeEditorWidget` (`stickyScrollWidget.ts:91`), which is the
+  /// same condition `PeekContextController` binds `inReferenceSearchEditor`
+  /// with (`peekView.ts:64-75`); the port's host counterpart of that
+  /// condition is [SemiCodeEditor.isInPeek], so the override is gated on it.
+  ///
+  /// Fallbacks mirror the upstream registration defaults: the plain ids
+  /// register `editorBackground` (`editorColors.ts:32-34`), while both peek
+  /// ids register `peekViewEditor.background` (`peekView.ts:292-293` ->
+  /// `:290`), so a theme without a peek key resolves to the peek editor
+  /// background before the editor background.
+  Color _stickyWidgetBackground(String normalKey, String peekKey) {
+    if (!widget.isInPeek) {
+      return _theme.color(normalKey, fallback: _theme.colors.background);
+    }
+    return _theme.color(
+      peekKey,
+      fallback: _theme.colorOrNull('peekViewEditor.background') ??
+          _theme.colors.background,
+    );
+  }
+
   Widget _buildStickyScroll({
     required double gutterWidth,
     required double glyphWidth,
@@ -33362,9 +33425,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         child: Container(
           key: const ValueKey<String>('monaco-sticky-scroll'),
           decoration: BoxDecoration(
-            color: _theme.color(
+            // Upstream `.sticky-widget-lines-scrollable`
+            // (`stickyScroll.css:28-30`): the widget's background across the
+            // whole width — the gutter strip below overpaints its
+            // `contentLeft` slice, exactly like the floated
+            // `.sticky-widget-line-numbers` node paints over the scrollable
+            // in the DOM. In a peek editor both keys switch together
+            // (`:33-34` via `.sticky-widget.peek`, `stickyScrollWidget.ts:91`).
+            color: _stickyWidgetBackground(
               'editorStickyScroll.background',
-              fallback: _theme.colors.background,
+              'peekViewEditorStickyScroll.background',
             ),
             // Upstream CSS: `border-bottom: 1px solid
             // var(--vscode-editorStickyScroll-border)`; built-in light/dark
@@ -33395,7 +33465,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                     // background (registered default `editorBackground`,
                     // `editorColors.ts:32-34`), which is why the strip was
                     // invisible before wave184 — it separates from the widget
-                    // background only in themes that override the key.
+                    // background only in themes that override the key. In a
+                    // peek editor the `.sticky-widget.peek` rule
+                    // (`stickyScroll.css:21-24`) swaps the strip's key for
+                    // `peekViewEditorStickyScrollGutter.background`.
                     Positioned(
                       left: 0,
                       top: 0,
@@ -33406,16 +33479,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       ),
                       child: ColoredBox(
                         key: const ValueKey<String>('monaco-sticky-gutter-bg'),
-                        color: _theme.color(
+                        color: _stickyWidgetBackground(
                           'editorStickyScrollGutter.background',
-                          // The CSS `var()` carries no fallback
-                          // (`stickyScroll.css:18`), but the theme service
-                          // always defines registered colours through their
-                          // default (`editorBackground` here), so an absent
-                          // palette key resolves to the editor background —
-                          // the same fallback the widget root uses for
-                          // `editorStickyScroll.background`.
-                          fallback: _theme.colors.background,
+                          'peekViewEditorStickyScrollGutter.background',
                         ),
                       ),
                     ),
@@ -34544,6 +34610,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   double get _verticalScrollbarSize =>
       _scrollbarSize('verticalScrollbarSize', 14);
 
+  /// The right inset every in-editor overlay anchors to: the content
+  /// viewport's right edge inside the view's box.
+  ///
+  /// The box reaches the editor's right edge (`editorScrollbar.ts:104-117`)
+  /// while the strip overlays its last `minimapWidth` px at `minimapLeft`
+  /// (`editorOptions.ts:2999`) and the vertical bar the last
+  /// `verticalScrollbarSize` px (`verticalScrollbar.ts:76-81`), so an
+  /// overlay anchored at the box's edge would slide under the strip. The
+  /// band is exactly `contentWidth`'s end (`:3071`) — the width the
+  /// pre-migration box had, so every overlay keeps its old geometry.
+  double get _contentViewportRightInset =>
+      _lastMinimapRightInset + _verticalScrollbarSize;
+
   double get _verticalSliderSize =>
       _scrollbarSize('verticalSliderSize', _verticalScrollbarSize);
 
@@ -35073,7 +35152,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final Position viewPosition = _viewModel.modelToViewPosition(anchor);
     final ViewLayout layout = _viewLayout();
     final double viewportWidth = viewport.maxWidth.isFinite
-        ? viewport.maxWidth
+        ? viewport.maxWidth - _lastMinimapRightInset
         : _scroll.viewportWidth;
     final double viewportHeight = viewport.maxHeight.isFinite
         ? viewport.maxHeight
@@ -35359,6 +35438,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final bool minimapOnLeft =
         options.minimap && minimapSide == MinimapSide.left;
     final double minimapLeftInset = minimapOnLeft ? minimapWidth : 0;
+    // `EditorScrollbar._setLayout` (`editorScrollbar.ts:104-117`): the
+    // scrollable element — this Row's `Expanded` child, `MonacoEditorView` —
+    // is laid out at `contentLeft` with `width = contentWidth + minimapWidth`
+    // on the right (`contentWidth` alone on the left), so its right edge is
+    // the **editor's** right edge in both modes while
+    // `contentWidth = remainingWidth - minimapWidth` (`editorOptions.ts:3071`)
+    // stops at the strip's left edge. The Row therefore reserves the strip's
+    // width on the left only (that slot sits before the gutter) and lets the
+    // view run to the editor edge on the right; the view subtracts this inset
+    // again for its logical widths.
+    final double minimapRightInset = minimapOnLeft ? 0 : minimapWidth;
+    _lastMinimapRightInset = minimapRightInset;
     final Widget? minimapWidget = options.minimap
         // `EditorMinimap` owns the live hover/drag/scroll visibility state
         // (`showSlider` / `autohide`, upstream `minimap.ts:1375-1450,
@@ -35623,7 +35714,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               Expanded(
                 child: LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints constraints) {
-                    _syncViewportWrapWidth(constraints.maxWidth);
+                    // The box reaches the editor edge; upstream wraps at the
+                    // logical content width (`contentWidth`,
+                    // `editorOptions.ts:3071`), which stops at the strip.
+                    _syncViewportWrapWidth(
+                      constraints.maxWidth - minimapRightInset,
+                    );
                     return Focus(
                       canRequestFocus: false,
                       skipTraversal: true,
@@ -35746,6 +35842,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                               .tabSize,
                                           showScrollbars:
                                               options.showScrollbars,
+                                          // The view's box runs to the
+                                          // editor's right edge (the Row no
+                                          // longer reserves the strip's
+                                          // width there); the view subtracts
+                                          // this slot for its logical widths
+                                          // (`editorScrollbar.ts:104-117`).
+                                          minimapRightInset:
+                                              minimapRightInset,
                                           verticalScrollbarVisibility:
                                               _verticalScrollbarVisibility,
                                           horizontalScrollbarVisibility:
@@ -36135,9 +36239,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                             Positioned(
                               left: 0,
                               top: _viewLayout().lineTop(1),
+                              // `placeholderTextContribution.ts:61`:
+                              // `layoutInfo.contentWidth -
+                              // layoutInfo.verticalScrollbarWidth`. The box
+                              // runs to the editor edge, so the strip's slot
+                              // comes off first (`contentWidth`,
+                              // `editorOptions.ts:3071`).
                               width: math.max(
                                 0.0,
-                                constraints.maxWidth - _verticalScrollbarSize,
+                                constraints.maxWidth -
+                                    minimapRightInset -
+                                    _verticalScrollbarSize,
                               ),
                               child: IgnorePointer(
                                 child: Text(
@@ -36192,14 +36304,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                           if (_findOptionsWidgetVisible && !_findVisible)
                             Positioned(
                               top: 10,
-                              right: 8,
+                              right: 8 + _contentViewportRightInset,
                               child: _buildFindOptionsWidget(),
                             ),
                           if (_gotoLineVisible)
                             Positioned(
                               top: 8,
                               left: 0,
-                              right: 0,
+                              right: _contentViewportRightInset,
                               child: Align(
                                 alignment: Alignment.topCenter,
                                 child: _buildGotoLineBar(),
@@ -36209,7 +36321,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                             Positioned(
                               top: 8,
                               left: 0,
-                              right: 0,
+                              right: _contentViewportRightInset,
                               child: Align(
                                 alignment: Alignment.topCenter,
                                 child: _buildFindGotoMatchBar(),
@@ -36219,7 +36331,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                             Positioned(
                               top: 8,
                               left: 0,
-                              right: 0,
+                              right: _contentViewportRightInset,
                               child: Align(
                                 alignment: Alignment.topCenter,
                                 child: _buildRenameBar(),
@@ -36229,7 +36341,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                             Positioned(
                               top: 8,
                               left: 0,
-                              right: 0,
+                              right: _contentViewportRightInset,
                               child: Align(
                                 alignment: Alignment.topCenter,
                                 child: _buildWorkspaceSymbolPickerOverlay(),
@@ -36301,16 +36413,26 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                     onSecondaryTap:
                                         _dismissQuickAccessErrorDialog,
                                   ),
-                                  Align(
-                                    alignment: Alignment.center,
-                                    child: QuickCommandErrorDialog(
-                                      message: _quickAccessErrorDialog!.message,
-                                      detail: _quickAccessErrorDialog!.detail,
-                                      focusNode: _quickAccessErrorDialogFocus,
-                                      onDismiss: _dismissQuickAccessErrorDialog,
-                                      foreground: _theme.colors.foreground,
-                                      background: _widgetBackground,
-                                      border: _widgetBorder,
+                                  Positioned(
+                                    left: 0,
+                                    right: _contentViewportRightInset,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: Align(
+                                      alignment: Alignment.center,
+                                      child: QuickCommandErrorDialog(
+                                        message:
+                                            _quickAccessErrorDialog!.message,
+                                        detail:
+                                            _quickAccessErrorDialog!.detail,
+                                        focusNode:
+                                            _quickAccessErrorDialogFocus,
+                                        onDismiss:
+                                            _dismissQuickAccessErrorDialog,
+                                        foreground: _theme.colors.foreground,
+                                        background: _widgetBackground,
+                                        border: _widgetBorder,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -36376,17 +36498,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   },
                 ),
               ),
-              // Upstream `mouseTarget.ts` `_hitTestMinimap` classifies a
-              // minimap press as `MouseTargetType.SCROLLBAR`. The minimap owns
-              // primary-pointer interaction, so its secondary presses are
-              // forwarded to the same handler as the scrollbars' — by the
-              // `Listener` wrapping `EditorMinimap` in the strip's `Positioned`
-              // sibling of `_findBandHost` below (the slot here only reserves
-              // the width, `editorOptions.ts:3110`, so the text view, the
-              // find-bar inset and the sticky overlays keep consuming the one
-              // strip width).
-              if (!minimapOnLeft && minimapWidget != null)
-                SizedBox(width: minimapWidth),
+              // The Row ends at the editor's right edge: upstream's
+              // scrollable element — this `Expanded` child — is laid out at
+              // `contentLeft` with `width = contentWidth + minimapWidth`
+              // (`editorScrollbar.ts:104-117`), so the text view spans to the
+              // editor edge and the strip overlays its last `minimapWidth` px
+              // at `minimapLeft` (`editorOptions.ts:2999`), leaving the
+              // vertical bar the last `verticalScrollbarSize` px
+              // (`verticalScrollbar.ts:76-81`). The find-bar inset
+              // (`overlayWidgets.ts:183`) and the sticky host still measure
+              // the strip width from the viewpart's right edge below.
             ],
           ),
         ),
@@ -36395,17 +36516,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         // `view.ts:290` node in the guard), absolutely positioned
         // (`minimap.ts:1322`) with only `left`/`width`/`height` ever written
         // (`minimap.ts:1537-1539`, `minimapHeight = layoutInfo.height` at
-        // `:135`): the Find band can neither shift nor shorten it. The Row
-        // slot above only reserves the width; the strip itself lives here,
-        // at the viewpart's top and full `layout.height` — and, as the
-        // later DOM sibling it is (`view.ts:290` appends it after the
-        // overlay widgets), it paints above the Find bar.
+        // `:135`): the Find band can neither shift nor shorten it. The strip
+        // lives here, at the viewpart's top and full `layout.height`, and —
+        // as the later DOM sibling it is (`view.ts:290` appends it after the
+        // overlay widgets) — paints above the Find bar. Its x is
+        // `minimapLeft` (`editorOptions.ts:2999`): `0` with `side: left`,
+        // `outerWidth - minimapWidth - verticalScrollbarWidth` with
+        // `side: right`, i.e. one scrollbar width to the left of the bar the
+        // view draws at its own right edge (`verticalScrollbar.ts:76-81`).
         if (minimapWidget != null)
           Positioned(
             top: 0,
             bottom: 0,
             left: minimapOnLeft ? 0 : null,
-            right: minimapOnLeft ? null : 0,
+            right: minimapOnLeft ? null : _verticalScrollbarSize,
             width: minimapWidth,
             child: minimapWidget,
           ),

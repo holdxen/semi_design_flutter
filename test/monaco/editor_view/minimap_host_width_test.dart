@@ -486,8 +486,10 @@ void main() {
               maxColumn: minimapWidget.maxColumn,
             ),
           );
-          // The strip is exactly as wide as its slot and the text view gives
-          // up exactly that many pixels (`editorOptions.ts:3110`).
+          // The strip sits at `minimapLeft` (`editorOptions.ts:2999`) and
+          // overlays the text view's right end; the view itself runs to the
+          // editor edge like upstream's scrollable element
+          // (`editorScrollbar.ts:104-117`).
           final Rect editorRect = tester.getRect(find.byType(SemiCodeEditor));
           final Rect stripRect = tester.getRect(find.byKey(_minimapKey));
           expect(stripRect.width, closeTo(minimapWidget.width, 0.01));
@@ -496,14 +498,16 @@ void main() {
             closeTo(
               side == 'left'
                   ? editorRect.left
-                  : editorRect.right - minimapWidget.width,
+                  : editorRect.right - 14 - minimapWidget.width,
               0.01,
             ),
           );
           expect(
             tester.getSize(find.byType(MonacoEditorView)).width,
             closeTo(
-              editorRect.width - _gutterWidth(tester) - minimapWidget.width,
+              editorRect.width -
+                  _gutterWidth(tester) -
+                  (side == 'left' ? minimapWidget.width : 0),
               0.01,
             ),
           );
@@ -666,8 +670,9 @@ void main() {
         // Row slot (`minimap.ts:131` reads `layoutInfo`, whose `minimapLeft`
         // comes from `EditorLayoutInfo.minimap`).
         expect(_painter(tester).outerWidth, editorRect.width);
-        // ... while the strip slot itself is untouched: still exactly one
-        // strip wide, at the editor's edge.
+        // ... while the strip keeps its one-strip width at `minimapLeft`
+        // (`editorOptions.ts:2999`), one scrollbar width short of the
+        // editor's edge.
         final Rect stripRect = tester.getRect(find.byKey(_minimapKey));
         expect(stripRect.width, closeTo(minimapWidget.width, 0.01));
         expect(
@@ -675,7 +680,7 @@ void main() {
           closeTo(
             side == 'left'
                 ? editorRect.left
-                : editorRect.right - minimapWidget.width,
+                : editorRect.right - 14 - minimapWidget.width,
             0.01,
           ),
         );
@@ -687,9 +692,9 @@ void main() {
       'editor-space outer size',
       (WidgetTester tester) async {
         // `_handlePointerDown` resolves the line under the press from the
-        // mapping the same `layoutInfo` feeds (`editor_minimap.dart:1963-
-        // 1971`), so plumbing the editor outer width/height into the layout
-        // must not move it.
+        // mapping the same `layoutInfo` feeds (`editor_minimap.dart:2048`,
+        // the `viewLineAtY` call at `:2120`), so plumbing the editor outer
+        // width/height into the layout must not move it.
         final EditorScrollState scroll = EditorScrollState();
         addTearDown(scroll.dispose);
         await _pumpEditor(tester, text: _lines(200), scrollState: scroll);
@@ -828,21 +833,30 @@ void main() {
           expect(stripRect.top, closeTo(editorRect.top, 0.01));
           expect(stripRect.height, closeTo(editorRect.height, 0.01));
           expect(stripRect.bottom, closeTo(editorRect.bottom, 0.01));
-          // The horizontal slot is the Row's, unchanged on both sides.
+          // The strip's x is `minimapLeft` on both sides
+          // (`editorOptions.ts:2999`).
           final double stripWidth = _minimap(tester).width;
           expect(stripRect.width, closeTo(stripWidth, 0.01));
           expect(
             stripRect.left,
             closeTo(
-              side == 'left' ? editorRect.left : editorRect.right - stripWidth,
+              side == 'left'
+                  ? editorRect.left
+                  : editorRect.right - 14 - stripWidth,
               0.01,
             ),
           );
-          // The text view still gives up exactly the strip width
-          // (`editorOptions.ts:3110`), band open or not.
+          // The text view reaches the editor edge with the band open or not
+          // (`editorScrollbar.ts:104-117`); on the left the leading slot
+          // still shifts it.
           expect(
             tester.getSize(find.byType(MonacoEditorView)).width,
-            closeTo(editorRect.width - _gutterWidth(tester) - stripWidth, 0.01),
+            closeTo(
+              editorRect.width -
+                  _gutterWidth(tester) -
+                  (side == 'left' ? stripWidth : 0),
+              0.01,
+            ),
           );
         },
       );

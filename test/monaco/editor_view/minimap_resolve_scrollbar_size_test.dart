@@ -6,7 +6,7 @@
 //
 // `resolve` only reaches its own `computeMinimapLayout` when the caller does
 // not pass `layoutInfo` — the widget `build` (`editor_minimap.dart:2160`)
-// and `MinimapPainter.paint` (`:2560`) both do, so this is the standalone
+// and `MinimapPainter.paint` (`:2670`) both do, so this is the standalone
 // path (tests, hosts without a precomputed layout). Without the option
 // threaded through it the fallback silently used the parameter default `14`
 // and disagreed with `getLayoutInfo().minimap.minimapLeft` for a non-default

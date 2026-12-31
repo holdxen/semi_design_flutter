@@ -7,7 +7,7 @@
 > WP8-B（LSP 核心：分帧/JSON-RPC/传输/生命周期/同步/诊断）见 §1–§5；
 > WP8-F（LSP → 现有 language provider 桥）见 §6。
 
-> **当前验证（2026-12-31，wave184 后）**：`flutter test test/monaco/lsp` **312 passed / 0 failed**（wave184 无 LSP 变更，仍 312；305 → +7 为 wave152 builtin host 注册接线，见 §7.7）；`flutter test test/monaco` **24880 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-31-monaco-tests-after-wave184.log`）；`test/monaco/audit_support/support_mapping_test.dart` **29 passed**（`LSP_CLIENT_MAPPING.json` stats `localTestFiles: 26` / `localTestCount: 312`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
+> **当前验证（2026-12-31，wave185 后）**：`flutter test test/monaco/lsp` **312 passed / 0 failed**（wave185 无 LSP 变更，仍 312；305 → +7 为 wave152 builtin host 注册接线，见 §7.7）；`flutter test test/monaco` **24908 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-31-monaco-tests-after-wave185.log`）；`test/monaco/audit_support/support_mapping_test.dart` **29 passed**（`LSP_CLIENT_MAPPING.json` stats `localTestFiles: 26` / `localTestCount: 312`）。下文 §6.6 / §7.5 中的 207 / 263 / 3868 / 4100 计数是 2026-12-16 WP8-F / WP8-G 当时的局部运行快照，**不是当前数字**；当时记录的 17 条失败随后续 wave 修复，当前这些测试全绿。
 
 ## 1. 范围
 
@@ -339,7 +339,7 @@ flutter test test/monaco                             # 4100 passed, 118 skipped,
 
 ```bash
 flutter test test/monaco/lsp                         # 312 passed / 0 failed（wave166 无 LSP 变更，仍 312）
-flutter test test/monaco                             # 24880 passed / 137 skipped / 0 failed
+flutter test test/monaco                             # 24908 passed / 137 skipped / 0 failed
 flutter test test/monaco/audit_support/support_mapping_test.dart
                                                      # 29 passed（LSP_CLIENT_MAPPING.json stats localTestFiles 26 / localTestCount 312）
 ```
@@ -509,3 +509,7 @@ wave183 为四路并行（pushStackElement undo 分组 +8、token store getLineT
 ### 7.36 wave184：LSP 无变更（当前基线仍 312）
 
 wave184 为四路并行（token store 写/读边 +10、pushStack G1/G2/G3/G5 +9、sticky hover 收尾 +6、minimap fallback/proportional 证伪/落位 blocker +4 = 29），全部新增测试都不在 `test/monaco/lsp` 下。`flutter test test/monaco/lsp` 单独复跑仍 **312 passed / 0 failed**，`flutter test test/monaco` **24880 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-31-monaco-tests-after-wave184.log`）。
+
+### 7.37 wave185：LSP 无变更（当前基线仍 312）
+
+wave185 为四路并行（竖条迁移+条带落位 +10、proportional 锚定+去 step +4、pushStack G4 followUp +8、sticky peek+过期引用撤销 +6 = 28），全部新增测试都不在 `test/monaco/lsp` 下。`flutter test test/monaco/lsp` 单独复跑仍 **312 passed / 0 failed**，`flutter test test/monaco` **24908 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-31-monaco-tests-after-wave185.log`）。

@@ -1453,8 +1453,15 @@ void main() {
     await tester.pump();
     final Offset topLeft = tester.getTopLeft(find.byType(MonacoEditorView));
     final Rect editorRect = tester.getRect(find.byType(MonacoEditorView));
+    // Aim inside the text viewport: the view's box reaches the editor's
+    // right edge (`editorScrollbar.ts:104-117`) and the strip overlays its
+    // right end (`minimap.ts:1537`), so 30 px left of the strip is the old
+    // "far right of the content" point.
+    final Rect strip = tester.getRect(
+      find.byKey(const ValueKey<String>('monaco-minimap')),
+    );
     await tester.tapAt(
-      topLeft + Offset(editorRect.width - 30, editorRect.height - 10),
+      Offset(strip.left - 30, topLeft.dy + editorRect.height - 10),
       buttons: kSecondaryButton,
       kind: PointerDeviceKind.mouse,
     );

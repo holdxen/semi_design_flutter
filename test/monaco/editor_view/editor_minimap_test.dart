@@ -67,8 +67,14 @@ void main() {
       kind: PointerDeviceKind.mouse,
     );
     await tester.pump();
-    // Line 571 centered: (571 - 1) * 20 - (200 - 20) / 2 = 11310.
-    expect(scroll.scrollTop, 11310);
+    // The click maps through the slider-anchored window, exactly like
+    // upstream `lineNumber = floor(offsetY / minimapLineHeight) +
+    // renderedLayout.startLineNumber - topPaddingLineCount`
+    // (`minimap.ts:1388-1396`): sliderTop = 10000 / 19800 * 180 = 90.909,
+    // so the window top is 10000 - 909.09 = 9090.91 and y=140 is content
+    // 10490.91 → line 525. Line 525 centered:
+    // (525 - 1) * 20 - (200 - 20) / 2 = 10390.
+    expect(scroll.scrollTop, 10390);
   });
 
   testWidgets('thumb drag tracks its grab point and can reach both limits', (
@@ -107,17 +113,20 @@ void main() {
       start,
       kind: PointerDeviceKind.mouse,
     );
-    expect(scroll.scrollTop, 1910);
+    // Slider-anchored window (`minimap.ts:1388-1396`): sliderTop = 1000 /
+    // 19800 * 180 = 9.09, window top = 1000 - 90.91 = 909.09, so y=100 is
+    // content 1909.09 → line 96, centered at (96 - 1) * 20 - 90 = 1810.
+    expect(scroll.scrollTop, 1810);
     await tester.pump();
     await mouse.moveBy(const Offset(0, 30));
-    expect(scroll.scrollTop, 1910);
+    expect(scroll.scrollTop, 1810);
     await mouse.up();
     await tester.tapAt(
       start,
       kind: PointerDeviceKind.mouse,
       buttons: kSecondaryButton,
     );
-    expect(scroll.scrollTop, 1910);
+    expect(scroll.scrollTop, 1810);
   });
 
   testWidgets('a tall view zone does not pin the thumb to the bottom early', (

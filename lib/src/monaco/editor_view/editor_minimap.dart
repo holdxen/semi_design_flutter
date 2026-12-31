@@ -38,7 +38,9 @@
 //     overflow guard, so it never shortens the minimap;
 //   * `browser/viewParts/minimap/minimap.ts:358-497` — `MinimapLayout.create`:
 //     the slider geometry (`sliderHeight`, `sliderTop`, `sliderNeeded`,
-//     `computedSliderRatio`) and the `fill`/`fit` (editor-height) branch;
+//     `computedSliderRatio`), the `fill`/`fit` (editor-height) branch, and
+//     the proportional window anchoring: `startLineNumber` derived from the
+//     slider top and the returned `sliderTopAligned` (`:449-495,488-495`);
 //   * `minimap.ts:1375-1397,1437-1450,1510-1528,1608-1621` and
 //     `minimap.css:8-19,38-55` — `showSlider: always` vs `mouseover`
 //     (`.minimap-slider` opacity on hover / `.slider-scrolling` for 500ms
@@ -822,6 +824,19 @@ double minimapScrollOffset(
 /// `2 * fontScale` minimap pixels tall (upstream `minimapLineHeight =
 /// BASE_CHAR_HEIGHT * minimapScale`) and the glyph cells grow with it; the
 /// slider and hit-testing follow the same `scale`.
+///
+/// **Window anchoring (proportional).** Upstream does not pin the window to
+/// raw `scrollTop`: `MinimapLayout.create` derives `startLineNumber` from the
+/// scroll-driven slider top (`minimap.ts:441,449-463`) and returns
+/// `sliderTopAligned` (`:488-495`), the window y of the content position
+/// `scrollTop` — so the slider always covers the viewport's rows inside the
+/// window (upstream oracle `minimapLayout.test.ts:27-31,57`: "the minimap
+/// canvas may re-anchor beneath the slider"). A mapping resolved without a
+/// slider keeps the viewport-anchored window ([sliderTop] `== 0`); the widget
+/// and the painter call [withSliderTop] with
+/// `resolveMinimapSlider(...).rect.top` so paint, hit testing and the slider
+/// share that one window. `fill`/`fit` never re-anchor: their window starts
+/// at line 1 whatever the slider does (`minimap.ts:377-395`).
 class MinimapVerticalMapping {
   MinimapVerticalMapping._({
     required this.lineHeight,
@@ -834,6 +849,7 @@ class MinimapVerticalMapping {
     required this.viewModel,
     required this.lineCount,
     required this.layoutInfo,
+    this.sliderTop = 0,
   });
 
   /// Resolves the mapping for the current frame.
@@ -1000,6 +1016,41 @@ class MinimapVerticalMapping {
   /// `minimapLeft`, effective line height / scale, sampling).
   final MinimapLayoutInfo layoutInfo;
 
+  /// Minimap-space y of the editor's `scrollTop` inside this window: the
+  /// slider's top (`MinimapLayout.sliderTop`).
+  ///
+  /// Upstream returns `sliderTopAligned` here (`minimap.ts:488-495`), the
+  /// window y of the content position `scrollTop` — the rule that makes the
+  /// slider cover the viewport. `0` until [withSliderTop] anchors the window
+  /// (and always `0` for `fill`/`fit`, whose window starts at line 1).
+  final double sliderTop;
+
+  /// Re-anchors the proportional window under [sliderTop] (upstream
+  /// `MinimapLayout.create`, `minimap.ts:449-495`): the window's top content
+  /// position becomes `scrollTop - sliderTop / scale` instead of `scrollTop`,
+  /// so the slider's top edge lands on `scrollTop` and its height spans the
+  /// viewport's rows — the `sliderTopAligned` rule (`:484-493`) evaluated
+  /// with the port's own slider geometry.
+  ///
+  /// `fill`/`fit` keep their static window (line 1 at y 0, `minimap.ts:377-395`)
+  /// and return `this` unchanged, so the contained path stays byte-identical.
+  MinimapVerticalMapping withSliderTop(double sliderTop) {
+    if (isContained || sliderTop == this.sliderTop) return this;
+    return MinimapVerticalMapping._(
+      lineHeight: lineHeight,
+      scrollTop: scrollTop,
+      viewportHeight: viewportHeight,
+      fontScale: fontScale,
+      rowHeight: rowHeight,
+      scale: scale,
+      layout: layout,
+      viewModel: viewModel,
+      lineCount: lineCount,
+      layoutInfo: layoutInfo,
+      sliderTop: sliderTop,
+    );
+  }
+
   /// Whether custom line heights / view zones / a view model drive this mapping.
   bool get isDynamic => layout != null;
 
@@ -1053,10 +1104,17 @@ class MinimapVerticalMapping {
     );
   }
 
-  /// Minimap-space offset of the editor's top edge.
+  /// Minimap-space offset of the editor's top edge, measured from the raw
+  /// `scrollTop` anchor (the [sliderTop] shift is added on top by
+  /// [yForViewLine]).
   double get scrollOffset => isContained ? 0 : scrollTop * scale;
 
   /// Minimap-space top edge of [viewLine] (1-based).
+  ///
+  /// In `proportional` the row is placed inside the slider-anchored window:
+  /// `(lineTop - scrollTop) * scale + sliderTop`, i.e. upstream's
+  /// `getYForLineNumber` over a `startLineNumber` derived from the slider
+  /// (`minimap.ts:449-463,278-280`). [viewLineAtY] inverts exactly this.
   double yForViewLine(int viewLine) {
     if (isContained) {
       final int row = isSampling ? minimapRowForViewLine(viewLine) : viewLine;
@@ -1064,9 +1122,9 @@ class MinimapVerticalMapping {
     }
     final ViewLayout? resolved = layout;
     if (resolved != null) {
-      return (resolved.lineTop(viewLine) - scrollTop) * scale;
+      return (resolved.lineTop(viewLine) - scrollTop) * scale + sliderTop;
     }
-    return (viewLine - 1) * rowHeight - scrollOffset;
+    return (viewLine - 1) * rowHeight - scrollOffset + sliderTop;
   }
 
   /// Minimap-space top edge of 1-based contained [row]: `(row - 1 +
@@ -1098,6 +1156,10 @@ class MinimapVerticalMapping {
   }
 
   /// View line whose minimap row contains [localY].
+  ///
+  /// The exact inverse of [yForViewLine] under the slider anchoring: the
+  /// window's top content position is `scrollTop - sliderTop / scale`, so the
+  /// content under [localY] is that plus `localY / scale`.
   int viewLineAtY(double localY) {
     if (isContained) {
       final double rowHeight = layoutInfo.minimapLineHeight > 0
@@ -1112,7 +1174,7 @@ class MinimapVerticalMapping {
     }
     final ViewLayout? resolved = layout;
     if (resolved != null && scale > 0) {
-      final double contentY = scrollTop + localY / scale;
+      final double contentY = scrollTop + (localY - sliderTop) / scale;
       return resolved
           .lineNumberAtContentY(contentY)
           .clamp(1, lineCount < 1 ? 1 : lineCount);
@@ -1123,6 +1185,7 @@ class MinimapVerticalMapping {
       lineHeight,
       lineCount,
       fontScale: fontScale,
+      sliderTop: sliderTop,
     );
   }
 
@@ -1171,16 +1234,24 @@ class MinimapVerticalMapping {
 }
 
 /// Model line whose minimap row contains [localY].
+///
+/// [sliderTop] is the proportional window's anchor (`0` = the raw-`scrollTop`
+/// window): the row [localY] sits at is measured from
+/// `scrollTop - sliderTop`, the same inversion [MinimapVerticalMapping
+/// .yForViewLine] performs.
 int minimapLineAt(
   double localY,
   double scrollTop,
   double lineHeight,
   int lineCount, {
   double fontScale = 1,
+  double sliderTop = 0,
 }) {
   final double rowHeight = kMinimapLineHeight * fontScale;
   final double contentY =
-      localY + minimapScrollOffset(scrollTop, lineHeight, fontScale: fontScale);
+      localY -
+      sliderTop +
+      minimapScrollOffset(scrollTop, lineHeight, fontScale: fontScale);
   final int line = (contentY / rowHeight).floor() + 1;
   return line.clamp(1, math.max(1, lineCount));
 }
@@ -1690,7 +1761,11 @@ class MinimapSliderLayout {
 ///
 /// `proportional` keeps the port's pre-existing `_minimapSlider` geometry (a
 /// window over the content, the slider spanning the visible viewport rows).
-/// `fill`/`fit` (`layoutInfo.minimapHeightIsEditorHeight`) use upstream's
+/// The caller then re-anchors the proportional window under the returned
+/// `rect.top` (`MinimapVerticalMapping.withSliderTop`, upstream's
+/// `sliderTopAligned` rule `minimap.ts:488-495`), so the thumb and the
+/// painted rows share one window. `fill`/`fit`
+/// (`layoutInfo.minimapHeightIsEditorHeight`) use upstream's
 /// editor-height branch (`minimap.ts:377-395`):
 ///
 /// ```text
@@ -2220,13 +2295,19 @@ class _EditorMinimapState extends State<EditorMinimap> {
                   scrollTop: scroll.scrollTop,
                   maxScrollTop: scroll.maxScrollTop,
                 );
+                // Re-anchor the proportional window under this frame's
+                // slider (`minimap.ts:449-495`): the hit-test mapping the
+                // Listener below receives must be the very window the
+                // painter draws (a no-op for `fill`/`fit`).
+                final MinimapVerticalMapping windowMapping = mapping
+                    .withSliderTop(sliderLayout.rect.top);
                 return Listener(
                   behavior: HitTestBehavior.opaque,
                   onPointerDown: (PointerDownEvent event) => _handlePointerDown(
                     event,
                     height: height,
                     layoutInfo: layoutInfo,
-                    mapping: mapping,
+                    mapping: windowMapping,
                     slider: sliderLayout.rect,
                     ratio: sliderLayout.editorPixelsPerPixel,
                   ),
@@ -2589,7 +2670,7 @@ class MinimapPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (!isMinimapVisible) return;
     final MinimapLayoutInfo layoutInfo = layoutInfoFor(size);
-    final MinimapVerticalMapping mapping = MinimapVerticalMapping.resolve(
+    MinimapVerticalMapping mapping = MinimapVerticalMapping.resolve(
       lineHeight: lineHeight,
       scrollTop: scrollTop,
       viewportHeight: viewportHeight,
@@ -2615,6 +2696,22 @@ class MinimapPainter extends CustomPainter {
     final int lineCount = mapping.lineCount;
     if (lineCount <= 0 || size.height <= 0) return;
 
+    final MinimapSliderLayout sliderLayout = resolveMinimapSlider(
+      layoutInfo: layoutInfo,
+      mapping: mapping,
+      size: size,
+      contentHeight: contentHeight,
+      viewportHeight: viewportHeight,
+      scrollTop: scrollTop,
+      maxScrollTop: maxScrollTop,
+    );
+    // Re-anchor the proportional window under this frame's slider, exactly
+    // like the widget's hit-test mapping (`MinimapLayout.create`,
+    // `minimap.ts:449-495`): the painted rows, the hit inversion and the
+    // thumb must share one window. `fill`/`fit` are unaffected
+    // (`withSliderTop` is a no-op there).
+    mapping = mapping.withSliderTop(sliderLayout.rect.top);
+
     final MinimapTokensColorTracker? tracker = tokensColorTracker;
     final Color background = _minimapBackground(colors, tracker);
     if (tracker != null || colors.minimapBackground != null) {
@@ -2631,10 +2728,12 @@ class MinimapPainter extends CustomPainter {
     }
 
     // `proportional`: `minimapLineHeight` is a 2px line (`2 * minimap.scale`)
-    // and the minimap window follows the editor's scroll position (it is a
-    // window into the document, not the whole file). `fill`/`fit`: the whole
-    // document is drawn statically at the layout's resolved line height
-    // (`mapping.isContained`, `MinimapVerticalMapping`).
+    // and the window is a slider-anchored slice of the document — its top is
+    // `scrollTop - sliderTop / scale`, so the thumb covers the viewport's
+    // rows inside it (`MinimapLayout.create`, `minimap.ts:449-495`).
+    // `fill`/`fit`: the whole document is drawn statically at the layout's
+    // resolved line height (`mapping.isContained`,
+    // `MinimapVerticalMapping`).
     final ViewModel? vm = mapping.viewModel;
     final TextModel? model = vm?.model;
     // Per-token glyphs/runs need a colour tracker with a usable colour table
@@ -2679,14 +2778,19 @@ class MinimapPainter extends CustomPainter {
       );
     } else {
       // `editor.minimap.renderCharacters: false` — the port's pre-existing
-      // solid token runs / foreground bars (Blocks stand-in). Sample lines so
-      // very large documents do not paint one rect per line (only
-      // `proportional`; `fill`/`fit` draw at most one row per minimap pixel
-      // and sampling already selects one line per row).
+      // solid token runs / foreground bars (Blocks stand-in). Upstream paints
+      // EVERY line of the window here: `renderLines` walks
+      // `startLineNumber … endLineNumber` (`minimap.ts:2141-2143,2198-2220`)
+      // and the `needed[]` array of `_renderUntouchedLines` (`:2238-2329`)
+      // only skips re-rendering pixels the retained canvas buffer already
+      // holds — a frame-reuse optimisation, never a content skip. The port's
+      // immediate-mode painter has no retained buffer, so it walks the same
+      // window directly (first line `viewLineAtY(0)` … the row that leaves
+      // the canvas, upstream's `endLineNumber` at `:480`). The port-only
+      // `step = ceil(lineCount / height)` sampling that used to run here
+      // skipped lines upstream renders and left the rest of a large
+      // document's window empty.
       final bool contained = mapping.isContained;
-      final int step = contained
-          ? 1
-          : math.max(1, (lineCount / size.height).ceil());
       final Paint linePaint = Paint()
         ..color = colors.foreground.withValues(
           alpha: kMinimapRunOpacity * foregroundAlpha / 255,
@@ -2731,7 +2835,6 @@ class MinimapPainter extends CustomPainter {
                 tokens: tokens,
                 y: y,
                 rowHeight: rowHeight,
-                step: step,
                 resolver: resolver,
                 tracker: tracker!,
                 useLighterFont: useLighterFont,
@@ -2747,7 +2850,7 @@ class MinimapPainter extends CustomPainter {
           content.length * kMinimapCharWidth,
         );
         canvas.drawRect(
-          Rect.fromLTWH(2, y, lineWidth, math.max(1, rowHeight * step * 0.55)),
+          Rect.fromLTWH(2, y, lineWidth, math.max(1, rowHeight * 0.55)),
           linePaint,
         );
       }
@@ -2763,8 +2866,11 @@ class MinimapPainter extends CustomPainter {
         }
       } else {
         final int firstLine = contained ? 1 : mapping.viewLineAtY(0);
-        final int firstSample = ((firstLine - 1) ~/ step) * step + 1;
-        for (int line = firstSample; line <= lineCount; line += step) {
+        for (int line = firstLine; line <= lineCount; line++) {
+          // Window end: the row that starts below the canvas is upstream's
+          // `endLineNumber + 1` (`minimap.ts:480`). `fill`/`fit` keep the
+          // literal `1 … lineCount` walk — byte-identical to before.
+          if (!contained && mapping.yForViewLine(line) > size.height) break;
           paintBlocksLine(line);
         }
       }
@@ -2776,15 +2882,9 @@ class MinimapPainter extends CustomPainter {
 
     _paintSectionHeaders(canvas, size, mapping, background);
 
-    final Rect slider = resolveMinimapSlider(
-      layoutInfo: layoutInfo,
-      mapping: mapping,
-      size: size,
-      contentHeight: contentHeight,
-      viewportHeight: viewportHeight,
-      scrollTop: scrollTop,
-      maxScrollTop: maxScrollTop,
-    ).rect;
+    // Resolved once above (before the lines were painted) so the window and
+    // the thumb cannot drift apart within one frame.
+    final Rect slider = sliderLayout.rect;
     if (!slider.isEmpty && isSliderVisible) {
       final Paint sliderPaint = Paint()
         ..color =
@@ -2819,7 +2919,6 @@ class MinimapPainter extends CustomPainter {
     required List<TokenizedToken> tokens,
     required double y,
     required double rowHeight,
-    required int step,
     required MinimapTokenColorResolver resolver,
     required MinimapTokensColorTracker tracker,
     required bool useLighterFont,
@@ -2829,7 +2928,7 @@ class MinimapPainter extends CustomPainter {
     // model columns `startColumn..endColumn` (the whole line unless wrapped).
     final int sliceStart = math.max(0, viewLine.startColumn - 1);
     final int sliceEnd = sliceStart + content.length;
-    final double runHeight = math.max(1, rowHeight * step * 0.55);
+    final double runHeight = math.max(1, rowHeight * 0.55);
     final double fontScale = useLighterFont
         ? kMinimapLighterFontRunAlphaScale
         : 1.0;

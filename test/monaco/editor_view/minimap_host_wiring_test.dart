@@ -279,15 +279,17 @@ void main() {
         expect(painter.isSliderVisible, isFalse);
         expect(_minimapOpacity(tester), isNull);
 
-        // Default side right: the minimap is the trailing Row child, ending at
-        // the editor's right edge and taking width away from the text view.
+        // Default side right: the strip sits at `minimapLeft`
+        // (`editorOptions.ts:2999`) — one scrollbar width short of the
+        // editor's edge — and overlays the text view, which runs to the edge
+        // like upstream's scrollable element (`editorScrollbar.ts:104-117`).
         final Rect editorRect = tester.getRect(find.byType(SemiCodeEditor));
         final Rect minimapRect = tester.getRect(find.byKey(_minimapKey));
-        expect(minimapRect.right, closeTo(editorRect.right, 0.01));
+        expect(minimapRect.right, closeTo(editorRect.right - 14, 0.01));
         expect(minimapRect.width, closeTo(minimap.width, 0.01));
         expect(
           tester.getRect(find.byType(MonacoEditorView)).right,
-          closeTo(minimapRect.left, 0.01),
+          closeTo(editorRect.right, 0.01),
         );
         expect(minimapRect.height, closeTo(editorRect.height, 0.01));
       },
@@ -366,7 +368,7 @@ void main() {
         final Rect editorRect = tester.getRect(find.byType(SemiCodeEditor));
         expect(
           tester.getRect(find.byKey(_minimapKey)).right,
-          closeTo(editorRect.right, 0.01),
+          closeTo(editorRect.right - 14, 0.01),
         );
       },
     );
@@ -657,10 +659,10 @@ void main() {
             );
         final Rect glyphRect = tester.getRect(find.byType(EditorGlyphMargin));
         final Rect rightView = tester.getRect(find.byType(MonacoEditorView));
-        expect(rightMinimap.right, closeTo(editorRect.right, 0.01));
+        expect(rightMinimap.right, closeTo(editorRect.right - 14, 0.01));
         expect(glyphRect.left, closeTo(editorRect.left, 0.01));
         expect(rightView.left, closeTo(glyphRect.right + gutter.width, 0.01));
-        expect(rightView.right, closeTo(rightMinimap.left, 0.01));
+        expect(rightView.right, closeTo(editorRect.right, 0.01));
         final Rect rightFoldRect = tester.getRect(
           find.byKey(const ValueKey<String>('monaco-fold-toggle-visible-1')),
         );
@@ -684,7 +686,16 @@ void main() {
         final Rect leftView = tester.getRect(find.byType(MonacoEditorView));
         expect(leftMinimap.left, closeTo(editorRect.left, 0.01));
         expect(leftMinimap.width, closeTo(rightMinimap.width, 0.01));
-        expect(leftView.width, closeTo(rightView.width, 0.01));
+        // The boxes differ by the strip's slot — upstream's scrollable is
+        // `contentWidth + minimapWidth` wide on the right and `contentWidth`
+        // wide on the left (`editorScrollbar.ts:114-116`) — while the
+        // content width the text gets is the same number on both sides
+        // (`contentWidth = remainingWidth - minimapWidth`,
+        // `editorOptions.ts:3110`).
+        expect(
+          leftView.width,
+          closeTo(rightView.width - rightMinimap.width, 0.01),
+        );
         expect(
           leftView.left,
           closeTo(rightView.left + leftMinimap.width, 0.01),
@@ -849,7 +860,13 @@ void main() {
         final Rect minimapRect = tester.getRect(find.byKey(_minimapKey));
         final Rect stickyRect = tester.getRect(find.byKey(_stickyScrollKey));
         expect(stickyRect.left, closeTo(editorRect.left, 0.01));
-        expect(stickyRect.right, closeTo(minimapRect.left, 0.01));
+        // The sticky host spans the content width (`contentWidth`,
+        // `editorOptions.ts:3071`) — the strip's old flush-right position
+        // used to coincide with it.
+        expect(
+          stickyRect.right,
+          closeTo(editorRect.right - minimapRect.width, 0.01),
+        );
         expect(
           stickyRect.width,
           closeTo(editorRect.width - minimapRect.width, 0.01),

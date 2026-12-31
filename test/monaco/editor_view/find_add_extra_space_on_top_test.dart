@@ -237,11 +237,19 @@ void main() {
       );
       await _showFind(tester, controller);
 
-      // `maxRight = 2 * verticalScrollbarWidth + minimapWidth`.
+      // `maxRight = 2 * verticalScrollbarWidth + minimapWidth`
+      // (`overlayWidgets.ts:183`), measured from the **editor's** right
+      // edge. The strip's own left edge (`minimapLeft`,
+      // `editorOptions.ts:2999`) is one scrollbar width further right, so it
+      // is no longer the offset base.
+      final Rect editor = tester.getRect(find.byType(SemiCodeEditor));
       final Rect minimap = tester.getRect(
         find.byKey(const ValueKey<String>('monaco-minimap')),
       );
-      expect(_barRect(tester).right, closeTo(minimap.left - 2 * 14, 0.01));
+      expect(
+        _barRect(tester).right,
+        closeTo(editor.right - 2 * 14 - minimap.width, 0.01),
+      );
     });
 
     testWidgets('expanding the replace part re-lays the zone out', (

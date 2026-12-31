@@ -41,6 +41,15 @@ Text _placeholderText(WidgetTester tester) => tester.widget<Text>(_placeholder);
 Rect _linesViewportRect(WidgetTester tester) =>
     tester.getRect(find.byType(EditorLinesViewport).first);
 
+/// The host's `layoutInfo.contentWidth` (`editorOptions.ts:3071`): the
+/// quantity `placeholderTextContribution.ts:61` measures the placeholder in
+/// (`contentWidth - verticalScrollbarWidth`), independent of how wide the
+/// view's box is.
+double _contentWidth(WidgetTester tester) => tester
+    .state<SemiCodeEditorStateOf>(find.byType(SemiCodeEditor))
+    .getLayoutInfo()
+    .contentWidth;
+
 void main() {
   testWidgets('shows only while the document is empty', (
     WidgetTester tester,
@@ -115,7 +124,7 @@ void main() {
     // `scrollbar.verticalScrollbarSize` (14, `editorOptions.ts:3042`).
     expect(
       placeholder.width,
-      moreOrLessEquals(viewport.width - 14, epsilon: 0.01),
+      moreOrLessEquals(_contentWidth(tester) - 14, epsilon: 0.01),
     );
 
     // `showScrollbars: false` only hides the port's overlay bars: upstream
@@ -123,11 +132,10 @@ void main() {
     // the reservation.
     controller.options = controller.options.copyWith(showScrollbars: false);
     await tester.pump();
-    final Rect viewportNoScrollbar = _linesViewportRect(tester);
     final Rect placeholderNoScrollbar = tester.getRect(_placeholder);
     expect(
       placeholderNoScrollbar.width,
-      moreOrLessEquals(viewportNoScrollbar.width - 14, epsilon: 0.01),
+      moreOrLessEquals(_contentWidth(tester) - 14, epsilon: 0.01),
     );
   });
 
@@ -250,10 +258,9 @@ void main() {
         find.ancestor(of: _placeholder, matching: find.byType(IgnorePointer)),
         findsOneWidget,
       );
-      final Rect viewport = _linesViewportRect(tester);
       expect(
         tester.getRect(_placeholder).width,
-        moreOrLessEquals(viewport.width - 14, epsilon: 0.01),
+        moreOrLessEquals(_contentWidth(tester) - 14, epsilon: 0.01),
       );
     },
   );

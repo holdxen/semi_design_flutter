@@ -22,7 +22,6 @@ import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/lib_text_metrics.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/folding_model.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
@@ -78,9 +77,15 @@ class _Harness {
   /// The row's own box ends where its text ends, so a point near the content's
   /// right edge is unambiguously "after the end of line".
   Future<void> clickAfterEndOfLine() async {
-    final Rect view = tester.getRect(find.byType(MonacoEditorView));
+    final Rect strip = tester.getRect(
+      find.byKey(const ValueKey<String>('monaco-minimap')),
+    );
     final Offset rowCentre = tester.getCenter(_row(1));
-    await tester.tapAt(Offset(view.right - 24, rowCentre.dy));
+    // The view's box reaches the editor's right edge
+    // (`editorScrollbar.ts:104-117`); the text viewport ends where the strip
+    // starts (`minimapLeft`, `editorOptions.ts:2999`), so 24px left of it is
+    // the old "far right of the content" point.
+    await tester.tapAt(Offset(strip.left - 24, rowCentre.dy));
     await tester.pump();
   }
 
