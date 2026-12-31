@@ -16,6 +16,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import '../commands/column_selection_paste_command.dart';
 import '../commands/command_catalog.dart';
 import '../commands/context_key_service.dart';
 import '../commands/structural_diff_command.dart';
@@ -796,6 +797,45 @@ String _snippetNormalizeDriveLetter(String path) {
 }
 
 /// Public editor controller. Obtain one with the factory constructor.
+/// 1:1: `EditOperationType` (`cursorCommon.ts:34-41`) — "an operation type
+/// that will be recorded for undo/redo purposes. The goal is to introduce an
+/// undo stop when the controller switches between different operation types."
+///
+/// The port records it in `_prevEditOperationType`
+/// (`cursor.ts:41,57,255,386`) and reads it where upstream reads
+/// `prevEditOperationType`: the typing dispatch's
+/// `shouldPushStackElementBetween` (`cursorTypeEditOperations.ts:1022-1034`)
+/// and `deleteLeft`/`deleteRight`'s `prev !== DeletingLeft`/
+/// `DeletingRight` (`cursorDeleteOperations.ts:172`, `:207`).
+enum EditOperationType {
+  /// `EditOperationType.Other` (`cursorCommon.ts:35`) — also the field's
+  /// constructor value (`cursor.ts:57`) and its reset on an external content
+  /// change (`cursor.ts:255`).
+  other,
+
+  /// `EditOperationType.DeletingLeft` (`cursorCommon.ts:37`) — set by the
+  /// `deleteLeft` command after its batch (`coreCommands.ts:2068`).
+  deletingLeft,
+
+  /// `EditOperationType.DeletingRight` (`cursorCommon.ts:38`) — set by the
+  /// `deleteRight` command after its batch (`coreCommands.ts:2092`).
+  deletingRight,
+
+  /// `EditOperationType.TypingOther` (`cursorCommon.ts:39`) — the type of
+  /// every interceptor result except the space rules below
+  /// (`cursorTypeEditOperations.ts:98,132,145,175,187,198,581,808`).
+  typingOther,
+
+  /// `EditOperationType.TypingFirstSpace` (`cursorCommon.ts:40`) — the first
+  /// space of a run (`getTypingOperation`, `cursorTypeEditOperations.ts:
+  /// 1015-1020`).
+  typingFirstSpace,
+
+  /// `EditOperationType.TypingConsecutiveSpace` (`cursorCommon.ts:41`) — a
+  /// space after another space (`getTypingOperation`, same lines).
+  typingConsecutiveSpace,
+}
+
 abstract interface class MonacoEditorController {
   factory MonacoEditorController({
     String? text,
@@ -1691,6 +1731,14 @@ abstract interface class MonacoEditorController {
   /// themselves stay in the undo stack.
   bool popUndoStop();
 
+  /// 1:1: `Cursor.getPrevEditOperationType()` (`cursor.ts:317-319`) — the
+  /// [EditOperationType] of the last edit operation (`cursor.ts:386`).
+  ///
+  /// The field survives undo-stack pushes (only a raw content change the
+  /// cursor did not handle resets it, `cursor.ts:255`) and is what the next
+  /// typing/delete operation consults for its `shouldPushStackElementBefore`.
+  EditOperationType getPrevEditOperationType();
+
   /// Applies text coming from the platform input client (M2).
   ///
   /// [newText] is the full document text after the platform edit;
@@ -1760,6 +1808,14 @@ abstract interface class MonacoEditorController {
   /// `if (result)`), which is how a caret-only composition commit carries
   /// `AutoClosingOvertypeWithInterceptorsOperation`'s `Before: true`
   /// (`cursorTypeOperations.ts:146-147`).
+  ///
+  /// [operationType] carries upstream's `EditOperationResult.type`
+  /// (`cursorCommon.ts:405`) — the value `cursor.ts:386` records in
+  /// `prevEditOperationType` after the edit. The default `null` derives it
+  /// from the edited text like `getTypingOperation`
+  /// (`cursorTypeEditOperations.ts:1015-1020`); a producer whose upstream
+  /// result carries a different type (the bridge's surround branch,
+  /// `cursorTypeEditOperations.ts:444`) passes it explicitly.
   bool applyTextInput(
     String newText, {
     required int selectionAnchorOffset,
@@ -1769,6 +1825,7 @@ abstract interface class MonacoEditorController {
     bool isDoingComposition = false,
     bool isCompositionCommit = false,
     EditOperationResult? editOperationResult,
+    EditOperationType? operationType,
   });
 
   /// `editor.edit(textEdit)` for inline suggestion acceptance
@@ -2406,6 +2463,16 @@ class _MonacoEditorController implements MonacoEditorController {
       SnippetOvertypingCapturer();
   String? _activeCommandId;
   String? _editGroupType;
+  /// 1:1: `CursorsController._prevEditOperationType` (`cursor.ts:41`),
+  /// initialized to `EditOperationType.Other` (`cursor.ts:57`).
+  ///
+  /// Unlike [_editGroupType], which every `pushStackElement` clears (the
+  /// port's group-tag heuristic), this field survives pushes exactly like
+  /// upstream: `cursor.ts:386` writes it after each executed edit operation
+  /// and `cursor.ts:361`/`:389`'s pushes never touch it. It is reset only
+  /// where upstream resets (`cursor.ts:255`).
+  EditOperationType _prevEditOperationType = EditOperationType.other;
+
   /// True while an `EditOperationResult.followUp` (`cursor.ts:393-394`) is
   /// applying its own edit. Upstream's recursion goes straight from
   /// `_executeEditOperation` into `CommandExecutor.executeCommands`
@@ -2430,6 +2497,15 @@ class _MonacoEditorController implements MonacoEditorController {
   String? _lastClipboardText;
   bool _lastClipboardFromEmptySelection = false;
   List<String>? _lastClipboardMulticursorText;
+
+  /// The `isBlock` half of the last clipboard write — upstream's
+  /// `ClipboardStoredMetadata.isBlock` (`clipboardUtils.ts:41,108`), recorded
+  /// from `viewModel.getCursorColumnSelectData().isReal` at copy/cut time
+  /// (`clipboardUtils.ts:49`). A paste whose text matches
+  /// [_lastClipboardText] reads it back as the upstream `PastePayload.isBlock`
+  /// (`editorBrowser.ts:562`, `textAreaEditContext.ts:300`), which is what
+  /// routes a rectangular copy into `PasteOperation._blockPaste`.
+  bool _lastClipboardIsBlock = false;
 
   /// `text/html` flavour of the last clipboard write (see [lastCopiedHtml]).
   String? _lastCopiedHtml;
@@ -2864,6 +2940,9 @@ class _MonacoEditorController implements MonacoEditorController {
     _ownsDocument = false;
     if (languageId != null) _languageId = languageId;
     _cursors = CursorCollection(_document);
+    // `cursor.ts:255` — swapping the model is the `Flush` content change:
+    // the previous operation type does not carry over.
+    _prevEditOperationType = EditOperationType.other;
     _lastCursorSelection = _cursors.selections;
     _lastKnownValue = _document.getValue();
     _lastKnownVersionId = _document.getVersionId();
@@ -3926,6 +4005,9 @@ class _MonacoEditorController implements MonacoEditorController {
     _checkNotDisposed();
     final String oldValue = _document.getValue();
     if (value == oldValue) return;
+    // `cursor.ts:255` — a programmatic value set is a raw content change
+    // the cursor did not initiate through its own edit handling.
+    _prevEditOperationType = EditOperationType.other;
 
     // Smallest single edit: strip the common prefix and suffix. This keeps
     // unchanged regions, decorations and folding ranges stable.
@@ -4067,6 +4149,7 @@ class _MonacoEditorController implements MonacoEditorController {
     bool isDoingComposition = false,
     bool isCompositionCommit = false,
     EditOperationResult? editOperationResult,
+    EditOperationType? operationType,
   }) {
     _checkNotDisposed();
     final String oldValue = _document.getValue();
@@ -4174,6 +4257,10 @@ class _MonacoEditorController implements MonacoEditorController {
       // known here and is handed to `_applyUserEditPlans` in place of the
       // caller's (`null` keeps the caller's result / the heuristic).
       EditOperationResult? interceptorPush;
+      // The upstream `EditOperationType` of that interceptor's result
+      // (`EditOperationResult.type`, `cursorCommon.ts:405`) — what
+      // `cursor.ts:386` records after the batch.
+      EditOperationType? interceptorType;
       // Cursor indices whose plan inserted a closing token together with the
       // typed character — the set `typeAndAutoCloseWithUndoStop`'s `followUp`
       // (`cursorTypeEditOperations.ts:190-200`) may insert a *second* edit
@@ -4217,6 +4304,9 @@ class _MonacoEditorController implements MonacoEditorController {
           interceptorPush = const EditOperationResult(
             shouldPushStackElementBefore: true,
           );
+          // `EditOperationResult(TypingOther, …)` (`cursorTypeEditOperations
+          // .ts:579-585`).
+          interceptorType = EditOperationType.typingOther;
           continue;
         }
         if (oldChanged.isNotEmpty &&
@@ -4257,6 +4347,7 @@ class _MonacoEditorController implements MonacoEditorController {
           int? autoOpenLength;
           bool handled = false;
           EditOperationResult? planPush;
+          EditOperationType? planType;
           if (start == end) {
             // Overtype/skip over an existing closing token. This happens
             // before auto-closing an opening token, like upstream
@@ -4274,6 +4365,9 @@ class _MonacoEditorController implements MonacoEditorController {
                 planPush = const EditOperationResult(
                   shouldPushStackElementBefore: true,
                 );
+                // `AutoClosingOvertypeWithInterceptorsOperation` returns
+                // `TypingOther` (`cursorTypeOperations.ts:145-147`).
+                planType = EditOperationType.typingOther;
               }
             }
             if (!handled) {
@@ -4291,6 +4385,9 @@ class _MonacoEditorController implements MonacoEditorController {
                 planPush = const EditOperationResult(
                   shouldPushStackElementBefore: true,
                 );
+                // `AutoClosingOpenCharTypeOperation` returns `TypingOther`
+                // (`cursorTypeEditOperations.ts:175,187`).
+                planType = EditOperationType.typingOther;
                 if (oldValue.startsWith(pair.close, end)) {
                   // The close token already follows the caret: only the typed
                   // character itself is inserted (for a multi-character open
@@ -4329,6 +4426,7 @@ class _MonacoEditorController implements MonacoEditorController {
                       expectedVersionId: _document.getVersionId() + 1,
                     ),
                   );
+                  planType = EditOperationType.typingOther;
                 } else {
                   // The typed character plus the closing token; for a
                   // single-character open this is `open + close`. Multi-
@@ -4366,6 +4464,12 @@ class _MonacoEditorController implements MonacoEditorController {
                       shouldPushStackElementBefore: true,
                       shouldPushStackElementAfter: true,
                     );
+              // The typing surround's own type is `Other`
+              // (`cursorTypeEditOperations.ts:444`), the commit
+              // producer's `TypingOther` (`cursorTypeOperations.ts:146-147`).
+              planType = isCompositionCommit
+                  ? EditOperationType.typingOther
+                  : EditOperationType.other;
               break;
             }
           }
@@ -4377,7 +4481,10 @@ class _MonacoEditorController implements MonacoEditorController {
             if (autoOpenLength != null) {
               autoClosed.add((index: i, openLength: autoOpenLength));
             }
-            if (planPush != null) interceptorPush = planPush;
+            if (planPush != null) {
+              interceptorPush = planPush;
+              interceptorType = planType;
+            }
           }
         }
         // Overtype: replace text after the caret on this line when nothing was
@@ -4471,6 +4578,20 @@ class _MonacoEditorController implements MonacoEditorController {
           ),
         );
       }
+      if (interceptorPush == null && editOperationResult == null) {
+        // The typing dispatch's `shouldPushStackElementBetween(prev,
+        // TypingOther)` (`cursorTypeEditOperations.ts:1022-1034`) in the
+        // state `_prepareEditGroup` cannot represent: right after a
+        // flags-driven push `_editGroupType` is null while upstream's
+        // `prevEditOperationType` survives it (`cursor.ts:386`).
+        if (_editGroupType == null &&
+            _shouldPushStackElementBetween(
+              _prevEditOperationType,
+              _getTypingOperation(inserted, _prevEditOperationType),
+            )) {
+          _document.pushStackElement();
+        }
+      }
       final bool plansApplied = _applyUserEditPlans(
         plans,
         groupType: _activeCommandId ?? 'typing',
@@ -4482,6 +4603,24 @@ class _MonacoEditorController implements MonacoEditorController {
         // for the same cursor, so the two never disagree in practice).
         editOperationResult: interceptorPush ?? editOperationResult,
       );
+      if (plansApplied) {
+        // `cursor.ts:386` — record the operation type after the batch and
+        // before the trailing push/follow-up of `:389`/`:393-394`. A
+        // caller-supplied `EditOperationResult.none` is upstream's
+        // `_executeEditOperation(null)` (`cursor.ts:355-357`), which leaves
+        // the field untouched.
+        final EditOperationResult? batchResult =
+            interceptorPush ?? editOperationResult;
+        if (operationType != null) {
+          _prevEditOperationType = operationType;
+        } else if (!identical(batchResult, EditOperationResult.none)) {
+          _prevEditOperationType =
+              interceptorType ??
+              (isDoingComposition || isCompositionCommit
+                  ? EditOperationType.typingOther
+                  : _getTypingOperation(inserted, _prevEditOperationType));
+        }
+      }
       if (closeUndoGroup) {
         _document.pushStackElement();
         _editGroupType = null;
@@ -4565,6 +4704,11 @@ class _MonacoEditorController implements MonacoEditorController {
     // over from the caller's — upstream returns the first operation that
     // matches, and no later interceptor can match `'\n'` either.
     bool enterTyped = false;
+    // Which operation produced `typingStackPush` below — the three that
+    // live in this method replace the caller's result with their own, so
+    // their upstream `EditOperationResult.type` wins at `cursor.ts:386`.
+    bool autoIndentTyped = false;
+    bool electricTyped = false;
     if (inserted == '\n' &&
         captureOvertyping &&
         !isDoingComposition &&
@@ -4604,6 +4748,7 @@ class _MonacoEditorController implements MonacoEditorController {
         editEnd = autoIndentEdit.end;
         editText = autoIndentEdit.text;
         selectionOffsetDelta = autoIndentEdit.caretDelta;
+        autoIndentTyped = true;
         // `cursorTypeEditOperations.ts:97` — `AutoIndentOperation` always
         // returns `shouldPushStackElementBefore: true,
         // shouldPushStackElementAfter: false`, so the re-indent opens its own
@@ -4647,6 +4792,7 @@ class _MonacoEditorController implements MonacoEditorController {
           editEnd = electricEdit.end;
           editText = electricEdit.text;
           selectionOffsetDelta = electricEdit.caretDelta;
+          electricTyped = true;
           // `cursorTypeEditOperations.ts:546-547`: the re-indent is its own
           // undo boundary *after* the edit (`shouldPushStackElementAfter:
           // true`, `cursor.ts:389`) but does not close whatever element is
@@ -4674,6 +4820,18 @@ class _MonacoEditorController implements MonacoEditorController {
           _editGroupType = null;
         }
       } else {
+        // The typing dispatch's `shouldPushStackElementBetween(prev,
+        // getTypingOperation(text, prev))` (`cursorTypeEditOperations.ts:
+        // 1015-1034`) in the state `_prepareEditGroup` cannot represent:
+        // right after a flags-driven push `_editGroupType` is null while
+        // upstream's `prevEditOperationType` survives it (`cursor.ts:386`).
+        if (_editGroupType == null &&
+            _shouldPushStackElementBetween(
+              _prevEditOperationType,
+              _getTypingOperation(inserted, _prevEditOperationType),
+            )) {
+          _document.pushStackElement();
+        }
         _prepareEditGroup(_activeCommandId ?? 'typing');
       }
       _document.pushEditOperations(
@@ -4706,6 +4864,34 @@ class _MonacoEditorController implements MonacoEditorController {
           return after;
         },
       );
+      // `cursor.ts:386` — record the operation type after the batch and
+      // before `cursor.ts:389`'s trailing push. An
+      // `EditOperationResult.none` is upstream's `_executeEditOperation(null)`
+      // (`cursor.ts:355-357`), which leaves the field untouched; a caller
+      // that knows better passes [operationType].
+      if (enterTyped || autoIndentTyped) {
+        // `EditOperationResult(TypingOther, …)` — Enter
+        // (`cursorTypeEditOperations.ts:579-585`), AutoIndent (`:98`).
+        _prevEditOperationType = EditOperationType.typingOther;
+      } else if (electricTyped) {
+        // `_typeInterceptorElectricChar` returns
+        // `getTypingOperation(typeText, prev)` (`:546`).
+        _prevEditOperationType = _getTypingOperation(
+          editText,
+          _prevEditOperationType,
+        );
+      } else if (operationType != null) {
+        _prevEditOperationType = operationType;
+      } else if (!identical(typingStackPush, EditOperationResult.none)) {
+        _prevEditOperationType = isDoingComposition || isCompositionCommit
+            // `CompositionOperation` (`:808`) and the composition-end
+            // producers (`cursorTypeOperations.ts:145-147`) return
+            // `TypingOther`.
+            ? EditOperationType.typingOther
+            // `SimpleCharacterTypeOperation` (`:567`) /
+            // `TypeWithoutInterceptorsOperation` (`:836`).
+            : _getTypingOperation(editText, _prevEditOperationType);
+      }
       // `cursor.ts:389` pushes the stack element after the batch, whether or
       // not the commands produced an edit. `closeUndoGroup` is the platform's
       // own explicit group close and stays independent of the flags.
@@ -4814,10 +5000,14 @@ class _MonacoEditorController implements MonacoEditorController {
         );
       }
       if (followUpPlans.isEmpty) return;
-      _applyUserEditPlans(
+      final bool applied = _applyUserEditPlans(
         followUpPlans,
         editOperationResult: const EditOperationResult(),
       );
+      // `cursor.ts:386` for the follow-up's own result: its type is
+      // `TypingOther` (`cursorTypeEditOperations.ts:196-200`), recorded
+      // even though the result pushes nothing.
+      if (applied) _prevEditOperationType = EditOperationType.typingOther;
     };
   }
 
@@ -4863,6 +5053,9 @@ class _MonacoEditorController implements MonacoEditorController {
     _document.popStackElement();
     return true;
   }
+
+  @override
+  EditOperationType getPrevEditOperationType() => _prevEditOperationType;
 
   // ---------------------------------------------------------------------------
   // Document events
@@ -4921,6 +5114,11 @@ class _MonacoEditorController implements MonacoEditorController {
       _transformAutoClosedPairs(event.changes);
     }
     if (_suspendModelSync) return;
+    // `cursor.ts:252-255` — a raw content change the cursor did not handle
+    // itself (`_isHandling` false upstream) resets the operation type; the
+    // port's `_suspendModelSync` is the same guard (external `applyEdits`,
+    // and undo/redo — `event.isUndoing` arrives here too).
+    _prevEditOperationType = EditOperationType.other;
     final List<Selection> before = _cursors.selections;
     if (event.resultingSelection != null) {
       _cursors.restoreSelections(event.resultingSelection);
@@ -6154,51 +6352,26 @@ class _MonacoEditorController implements MonacoEditorController {
     return _document.getOffsetAt(endPosition.lineNumber, endPosition.column);
   }
 
-  /// 1:1: `addPositiveOffsetToModelPosition` (`replaceCommand.ts:214-238`).
-  Position _addPositiveOffsetToModelPosition(Position position, int offset) {
-    final int lineCount = _document.getLineCount();
-    Position endPosition = Position(
-      lineCount,
-      _document.getLineMaxColumn(lineCount),
-    );
-    for (
-      int lineNumber = position.lineNumber;
-      lineNumber <= lineCount;
-      lineNumber++
-    ) {
-      if (lineNumber == position.lineNumber) {
-        final int futureOffset =
-            offset -
-            _document.getLineMaxColumn(position.lineNumber) +
-            position.column;
-        if (futureOffset <= 0) {
-          endPosition = Position(
-            position.lineNumber,
-            position.column + offset,
-          );
-          break;
-        }
-        offset = futureOffset;
-      } else {
-        final int futureOffset = offset - _document.getLineMaxColumn(lineNumber);
-        if (futureOffset <= 0) {
-          endPosition = Position(lineNumber, offset);
-          break;
-        }
-        offset = futureOffset;
-      }
-    }
-    return endPosition;
-  }
+  /// 1:1: `addPositiveOffsetToModelPosition` (`replaceCommand.ts:214-238`),
+  /// shared with `ColumnSelectionPasteCommand`'s overtype branch (the upstream
+  /// helper is a module-level function of `replaceCommand.ts` too).
+  Position _addPositiveOffsetToModelPosition(Position position, int offset) =>
+      addPositiveOffsetToModelPosition(_document, position, offset);
 
   /// Ranges and metadata copied/cut for the current selection set. An empty
   /// selection copies/cuts the current line, including its line break unless
   /// it is the last line (Monaco's empty-selection clipboard behaviour).
+  ///
+  /// [isBlock] of the returned record is 1:1: `const isBlock =
+  /// viewModel.getCursorColumnSelectData().isReal` (`clipboardUtils.ts:49`) —
+  /// true only while the selection set came
+  /// from a real column select (`_columnSelectData`, `cursor.ts:289-302`).
   ({
     List<({int start, int end})> ranges,
     String text,
     bool fromEmptySelection,
     List<String>? multicursorText,
+    bool isBlock,
   })
   _clipboardPayload() {
     final String value = _document.getValue();
@@ -6247,6 +6420,7 @@ class _MonacoEditorController implements MonacoEditorController {
       text: texts.join(eol),
       fromEmptySelection: fromEmptySelection,
       multicursorText: _cursors.selections.length > 1 ? texts : null,
+      isBlock: _columnSelectData?.isReal ?? false,
     );
   }
 
@@ -6254,11 +6428,13 @@ class _MonacoEditorController implements MonacoEditorController {
     String text, {
     bool fromEmptySelection = false,
     List<String>? multicursorText,
+    bool isBlock = false,
     String? html,
   }) {
     _lastClipboardText = text;
     _lastClipboardFromEmptySelection = fromEmptySelection;
     _lastClipboardMulticursorText = multicursorText;
+    _lastClipboardIsBlock = isBlock;
     _lastCopiedHtml = html;
     final MonacoClipboard? clipboard = _clipboard;
     if (clipboard == null) return;
@@ -6294,6 +6470,7 @@ class _MonacoEditorController implements MonacoEditorController {
       payload.text,
       fromEmptySelection: payload.fromEmptySelection,
       multicursorText: payload.multicursorText,
+      isBlock: payload.isBlock,
       html: _richTextToCopyHtml(payload.text, force: forceSyntaxHighlighting),
     );
   }
@@ -6390,6 +6567,7 @@ class _MonacoEditorController implements MonacoEditorController {
       payload.text,
       fromEmptySelection: payload.fromEmptySelection,
       multicursorText: payload.multicursorText,
+      isBlock: payload.isBlock,
     );
     _applyUserEditPlans(<_EditPlan>[
       for (final ({int start, int end}) range in payload.ranges)
@@ -6426,7 +6604,6 @@ class _MonacoEditorController implements MonacoEditorController {
             final List<String>? multicursorText = metadataMatches
                 ? _lastClipboardMulticursorText
                 : null;
-            final List<_EditPlan> plans = <_EditPlan>[];
             final List<Selection> selections = List<Selection>.of(
               _cursors.selections,
             );
@@ -6442,6 +6619,31 @@ class _MonacoEditorController implements MonacoEditorController {
             final bool shouldOvertypeOnPaste =
                 pasteConfig.overtypeOnPaste &&
                 pasteConfig.inputMode == 'overtype';
+
+            // `PasteOperation.getEdits` (`cursorTypeEditOperations.ts:711-724`):
+            // `distributeBlockToCursor = isBlock && config.multiCursorPaste ===
+            // 'spread' && selections.length === 1` (`:712`) short-circuits to
+            // `_blockPaste` *before* the multi-cursor distribute logic runs, so
+            // a rectangular copy lands as a column of rows at one cursor even
+            // though it also carries `multicursorText`. `isBlock` is the
+            // clipboard metadata written by `_copy`/`_cut`
+            // (`clipboardUtils.ts:41,49`), read back only when the pasted text
+            // still matches what was last written.
+            final bool isBlock = metadataMatches && _lastClipboardIsBlock;
+            if (isBlock &&
+                pasteConfig.multiCursorPaste ==
+                    MonacoMultiCursorPaste.spread &&
+                selections.length == 1) {
+              _blockPaste(
+                pasteConfig,
+                selections.single,
+                normalized,
+                shouldOvertypeOnPaste: shouldOvertypeOnPaste,
+              );
+              return;
+            }
+
+            final List<_EditPlan> plans = <_EditPlan>[];
 
             List<String>? distributed;
             if (selections.length > 1 &&
@@ -6463,16 +6665,23 @@ class _MonacoEditorController implements MonacoEditorController {
               }
               final List<String> lines = trimmed.split(RegExp(r'\r\n|\r|\n'));
               if (lines.length == selections.length) {
-                selections.sort(
-                  (Selection a, Selection b) =>
-                      _selectionOffsets(a).start
-                          .compareTo(_selectionOffsets(b).start),
-                );
                 distributed = lines;
               }
             }
 
             if (distributed != null) {
+              // `cursorTypeEditOperations.ts:718` — upstream sorts the
+              // selections by range start for *both* halves of
+              // `_distributePasteToCursors` (the `multicursorText branch and
+              // the `spread` line-count branch) before building the
+              // per-cursor `ReplaceCommand`s, so row *i* always lands on the
+              // *i*-th cursor in document order regardless of the order the
+              // cursor set was created in.
+              selections.sort(
+                (Selection a, Selection b) =>
+                    _selectionOffsets(a).start
+                        .compareTo(_selectionOffsets(b).start),
+              );
               for (int i = 0; i < selections.length; i++) {
                 final ({int start, int end}) offsets = _selectionOffsets(
                   selections[i],
@@ -6540,10 +6749,80 @@ class _MonacoEditorController implements MonacoEditorController {
     );
   }
 
+  /// `PasteOperation._blockPaste` (`cursorTypeEditOperations.ts:725-733`).
+  ///
+  /// Splits [text] into rows, builds a [ColumnSelectionPasteCommand] with the
+  /// cursor snapshot's `tabSize` and the `shouldOvertypeOnPaste` gate
+  /// (`config.overtypeOnPaste && config.inputMode === 'overtype'`, `:727`),
+  /// and applies its edit operations as one batch carrying upstream's
+  /// undo-stack push flags (`EditOperationResult` `shouldPushStackElementBefore:
+  /// true` / `shouldPushStackElementAfter: true`, `:730-731`).
+  ///
+  /// `strings.splitLines(text)` (`:726`) and the controller's
+  /// `text.split(RegExp(r'\r\n|\r|\n'))` agree row for row: both split on
+  /// `\r\n`, `\n` or `\r` and both keep a trailing empty row, and [text] here
+  /// is already EOL-normalised to the document (`normalized`), so no row
+  /// content changes.
+  void _blockPaste(
+    CursorConfiguration config,
+    Selection selection,
+    String text, {
+    required bool shouldOvertypeOnPaste,
+  }) {
+    final ColumnSelectionPasteCommand command = ColumnSelectionPasteCommand(
+      selection: selection,
+      text: text.split(RegExp(r'\r\n|\r|\n')),
+      tabSize: config.tabSize,
+      overtype: shouldOvertypeOnPaste,
+    );
+    final List<ColumnPasteEditOperation> operations = command
+        .getEditOperations(_document);
+    final List<_EditPlan> plans = <_EditPlan>[
+      for (final ColumnPasteEditOperation operation in operations)
+        _EditPlan(
+          start: operation.startOffset,
+          end: operation.endOffset,
+          text: operation.text,
+          caretBase: operation.startOffset + operation.text.length,
+        ),
+    ];
+    // `computeCursorState` (`columnSelectionPasteCommand.ts:70-73`) collapses
+    // the whole batch onto the end of the last edit operation it added, so the
+    // per-plan carets above are overridden. That offset only becomes a
+    // position once `_buffer.applyEdits` has run, hence the `adjustSelections`
+    // hook rather than an eager `resultingSelections`.
+    final int caretOffset = command.computeCursorState(_document, operations);
+    _applyUserEditPlans(
+      plans,
+      editOperationResult: const EditOperationResult(
+        shouldPushStackElementBefore: true,
+        shouldPushStackElementAfter: true,
+      ),
+      adjustSelections: (List<Selection> _) => <Selection>[
+        _selectionFromOffsets(caretOffset, caretOffset),
+      ],
+    );
+  }
+
   void _deleteByCharacter({required bool left}) {
     final String value = _document.getValue();
     final int length = value.length;
     final List<_EditPlan> plans = <_EditPlan>[];
+    final EditOperationType deleteType = left
+        ? EditOperationType.deletingLeft
+        : EditOperationType.deletingRight;
+    // `cursorDeleteOperations.ts:172` (`deleteLeft`) / `:207`
+    // (`deleteRight`) + `coreCommands.ts:2063-2066`: the Before push is
+    // `prev !== DeletingLeft/Right`, computed BEFORE the command batch. The
+    // port's `_editGroupType` carries the group while it holds it; right
+    // after a flags-driven push it is null and only
+    // `_prevEditOperationType` still knows the previous operation (G7 —
+    // the wave184 §3 "Known trade"). Not modelled here: upstream's
+    // cross-line force (`cursorDeleteOperations.ts:179-181`) and the pair
+    // delete's unconditional `true` (`:163`) — see the wave187 report §6.
+    if (_editGroupType == null && _prevEditOperationType != deleteType) {
+      _document.pushStackElement();
+    }
     if (left) {
       // Upstream `deleteLeft` first checks whether every caret sits between an
       // auto-closing pair and `autoClosingDelete` allows removing both chars.
@@ -6566,6 +6845,8 @@ class _MonacoEditorController implements MonacoEditorController {
           );
         }
         _applyUserEditPlans(plans);
+        // `coreCommands.ts:2068` sets the type after the batch.
+        _prevEditOperationType = deleteType;
         return;
       }
     }
@@ -6603,8 +6884,14 @@ class _MonacoEditorController implements MonacoEditorController {
         );
       }
     }
-    if (plans.isEmpty) return;
+    if (plans.isEmpty) {
+      // `coreCommands.ts:2068`/`:2092` set the type unconditionally, even
+      // when every command was a no-op (cursor at the start of the file).
+      _prevEditOperationType = deleteType;
+      return;
+    }
     _applyUserEditPlans(plans);
+    _prevEditOperationType = deleteType;
   }
 
   void _deleteByWord({required bool left}) {
@@ -8941,7 +9228,7 @@ class _MonacoEditorController implements MonacoEditorController {
         _selectionOffsets(selection),
     ]);
     if (plans.isNotEmpty) {
-      _applyUserEditPlans(
+      final bool applied = _applyUserEditPlans(
         plans,
         // `EnterOperation.getEdits` returns
         // `shouldPushStackElementBefore: true, shouldPushStackElementAfter:
@@ -8956,6 +9243,11 @@ class _MonacoEditorController implements MonacoEditorController {
           shouldPushStackElementBefore: true,
         ),
       );
+      // `cursor.ts:386` for the action route: the port's
+      // `editor.action.insertNewline` is upstream's `type('\n')`
+      // (EnterOperation), whose result is `EditOperationResult(TypingOther,
+      // …)` (`cursorTypeEditOperations.ts:579-585`).
+      if (applied) _prevEditOperationType = EditOperationType.typingOther;
     }
   }
 
@@ -14217,6 +14509,67 @@ class _MonacoEditorController implements MonacoEditorController {
       _document.pushStackElement();
     }
     _editGroupType = type;
+  }
+
+  /// 1:1: `getTypingOperation`
+  /// (`cursorTypeEditOperations.ts:1015-1020`) — the
+  /// [EditOperationType] a typing edit of [typedText] records, given the
+  /// previous operation type.
+  EditOperationType _getTypingOperation(
+    String typedText,
+    EditOperationType previousTypingOperation,
+  ) {
+    if (typedText == ' ') {
+      return previousTypingOperation ==
+                  EditOperationType.typingFirstSpace ||
+              previousTypingOperation ==
+                  EditOperationType.typingConsecutiveSpace
+          ? EditOperationType.typingConsecutiveSpace
+          : EditOperationType.typingFirstSpace;
+    }
+    return EditOperationType.typingOther;
+  }
+
+  /// 1:1: `isTypingOperation` (`cursorTypeEditOperations.ts:1042-1046`).
+  static bool _isTypingOperation(EditOperationType type) =>
+      type == EditOperationType.typingOther ||
+      type == EditOperationType.typingFirstSpace ||
+      type == EditOperationType.typingConsecutiveSpace;
+
+  /// 1:1: `normalizeOperationType`
+  /// (`cursorTypeEditOperations.ts:1036-1040`).
+  static Object _normalizeOperationType(EditOperationType type) =>
+      (type == EditOperationType.typingConsecutiveSpace ||
+              type == EditOperationType.typingFirstSpace)
+          ? 'space'
+          : type;
+
+  /// 1:1: `shouldPushStackElementBetween`
+  /// (`cursorTypeEditOperations.ts:1022-1034`) — the undo stop between two
+  /// operation types.
+  ///
+  /// The port's `_editGroupType` approximates this while it holds the open
+  /// group, but every `pushStackElement` clears it while upstream's
+  /// `prevEditOperationType` survives (`cursor.ts:386` is the only write on
+  /// the edit path). Right after such a push the typing dispatch therefore
+  /// consults this rule with [_prevEditOperationType] instead of the tag —
+  /// the G7 state machine.
+  bool _shouldPushStackElementBetween(
+    EditOperationType previousTypingOperation,
+    EditOperationType typingOperation,
+  ) {
+    if (_isTypingOperation(previousTypingOperation) &&
+        !_isTypingOperation(typingOperation)) {
+      // Always set an undo stop before non-type operations
+      return true;
+    }
+    if (previousTypingOperation == EditOperationType.typingFirstSpace) {
+      // `abc |d`: No undo stop; `abc  |d`: Undo stop
+      return false;
+    }
+    // Insert undo stop between different operation types
+    return _normalizeOperationType(previousTypingOperation) !=
+        _normalizeOperationType(typingOperation);
   }
 
   // ---------------------------------------------------------------------------

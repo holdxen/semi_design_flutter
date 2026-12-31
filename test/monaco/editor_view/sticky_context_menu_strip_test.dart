@@ -23,11 +23,13 @@
 // editor's own Stack. The editor menu and the workbench scrollbar menu
 // already keep themselves clear of the strip (`viewportWidth - vss - 196`,
 // measured from the content viewport), and the sticky menu has to do the
-// same — with the minimap on the right the sticky host already stops `mmw`
-// short of the editor edge, so the band left to yield is the host's last
-// `vss` px, which is exactly `minimapLeft`. With the minimap on the left the
-// host starts after the strip (`leftInset`) and with the minimap off there
-// is no strip: both keep reaching the editor's right edge.
+// same — with the minimap on the right the strip covers the sticky host's
+// last `mmw` px (wave187: the host is `editorWidth - vss` wide,
+// `stickyScrollWidget.ts:193`), so the band left to yield is everything right
+// of `minimapLeft = outerWidth - mmw - vss` (`editorOptions.ts:2999`). With
+// the minimap on the left the strip sits behind the anchor point (it wins the
+// hit test there) and with the minimap off there is no strip: both keep
+// reaching the editor's right edge.
 import 'package:flutter/material.dart' hide Theme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
@@ -188,9 +190,11 @@ void main() {
         expect(find.byType(EditorMinimap), findsNothing);
         final Rect root = tester.getRect(find.byKey(_stickyRootKey));
 
+        // The host stops `verticalScrollbarSize` short of the editor edge now,
+        // so the press has to land inside it rather than at the editor edge.
         final Rect menu = await _openAt(
           tester,
-          Offset(editor.right - 2, root.top + 10),
+          Offset(root.right - 2, root.top + 10),
         );
 
         expect(menu.right, closeTo(editor.right, 0.5));

@@ -170,6 +170,118 @@ double? computeScrollLeftToReveal({
   return start;
 }
 
+/// The shared `mouseWheelZoom` wheel-gesture accumulator (MON-F-59).
+///
+/// Upstream keeps exactly one of these: the `_setupMouseWheelZoomListener`
+/// closure in `src/vs/editor/browser/controller/mouseHandler.ts:149-188`
+/// closes over `prevMouseWheelTime`, `gestureStartZoomLevel` and
+/// `gestureAccumulatedDelta` (`:144-147`) while registering a **single**
+/// `mousewheel` listener on `viewHelper.viewDomNode` (`:188`), gated on
+/// `EditorOption.mouseWheelZoom` (`:152`). Because that node is the whole
+/// editor, a gesture that starts over the content and continues over the
+/// gutter, the minimap strip or the scrollbar bar keeps accumulating in the
+/// same closure (a gap of more than 50 ms between two wheel events resets it,
+/// `:171-175`).
+///
+/// The port hands each region its own `Listener` instead: the strip and the
+/// gutter are siblings of `MonacoEditorView` (a `Stack` stops hit-testing at
+/// the first child that is hit), so a signal landing there never enters the
+/// view's `State`. The gesture state therefore cannot live inside one widget —
+/// one instance per editor is created by `SemiCodeEditor` and handed to the
+/// view ([MonacoEditorView.zoomGesture]), the strip's wheel handler and
+/// `EditorLineNumberGutter`. The view falls back to a private instance when a
+/// host mounts it standalone without one.
+class EditorWheelZoomGesture {
+  double _accumulator = 0;
+  DateTime? _lastWheelTime;
+
+  /// The zoom half of a region's wheel handler, 1:1 with the first branch of
+  /// `MonacoEditorView._handlePointerSignal` and upstream's `onMouseWheel`
+  /// (`mouseHandler.ts:149-186`).
+  ///
+  /// Claims [event] for zoom when [zoomStep] is non-null (i.e.
+  /// `editor.mouseWheelZoom` is on) and Ctrl/Cmd is held, registering with the
+  /// pointer-signal resolver the way upstream's handler calls
+  /// `preventDefault`/`stopPropagation` (`:164-165`/`:183-184`) so the page around
+  /// the editor does not scroll while zooming. Returns `true` when the caller
+  /// must skip its scroll half — the zoom listener runs before the scroll
+  /// gates, exactly as upstream's capture listener (`:188`) runs before the
+  /// scrollable element's.
+  ///
+  /// Otherwise any partial gesture is dropped (the view's pre-scroll reset),
+  /// because a wheel that did not zoom starts a fresh gesture.
+  bool handleWheelSignal(
+    PointerSignalEvent event, {
+    required ValueChanged<double>? zoomStep,
+  }) {
+    if (zoomStep != null &&
+        event is PointerScrollEvent &&
+        _zoomModifiersPressed()) {
+      GestureBinding.instance.pointerSignalResolver.register(event, (
+        PointerSignalEvent resolved,
+      ) {
+        if (resolved is! PointerScrollEvent) return;
+        apply(resolved.scrollDelta.dy, zoomStep);
+      });
+      return true;
+    }
+    reset();
+    return false;
+  }
+
+  /// Ctrl/Cmd without Shift/Alt — `hasMouseWheelZoomModifiers`
+  /// (`mouseHandler.ts:190-197`). Like the view before it, the port reads
+  /// both control and meta on every platform rather than branching on
+  /// `platform.isMacintosh`.
+  bool _zoomModifiersPressed() {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+  }
+
+  /// Drops any partial gesture — the reset `MonacoEditorView
+  /// ._handlePointerSignal` runs between its zoom branch and its scroll
+  /// gates, so a wheel that did not zoom starts a fresh gesture.
+  void reset() {
+    _accumulator = 0;
+    _lastWheelTime = null;
+  }
+
+  /// Accumulates one wheel delta toward a zoom step, calling [zoomStep] with
+  /// a signed step (+1 zooms in).
+  ///
+  /// A physical wheel notch arrives as one large delta and zooms one step; a
+  /// trackpad sends many small deltas that are accumulated until they reach a
+  /// full step (`mouseHandler.ts:168-184`: one gesture, 50 ms window).
+  void apply(double dy, ValueChanged<double> zoomStep) {
+    if (dy == 0) return;
+    final DateTime now = DateTime.now();
+    final DateTime? last = _lastWheelTime;
+    if (last == null ||
+        now.difference(last) > const Duration(milliseconds: 50)) {
+      _accumulator = 0;
+    }
+    _lastWheelTime = now;
+    // A physical wheel notch arrives as one large delta: zoom one step.
+    if (dy.abs() >= 80) {
+      _accumulator = 0;
+      zoomStep(dy > 0 ? -1 : 1);
+      return;
+    }
+    // Trackpads send many small deltas; accumulate them before zooming.
+    _accumulator += dy;
+    const double threshold = 40;
+    while (_accumulator.abs() >= threshold) {
+      final bool down = _accumulator > 0;
+      _accumulator += down ? -threshold : threshold;
+      zoomStep(down ? -1 : 1);
+    }
+  }
+}
+
 class MonacoEditorView extends StatefulWidget {
   const MonacoEditorView({
     super.key,
@@ -238,6 +350,7 @@ class MonacoEditorView extends StatefulWidget {
     this.renderWhitespace = MonacoRenderWhitespace.none,
     this.whitespaceColor,
     this.onZoomChange,
+    this.zoomGesture,
     this.onHoverPosition,
     this.onPreviewKeyEvent,
     this.onMoveFocus,
@@ -605,6 +718,16 @@ class MonacoEditorView extends StatefulWidget {
 
   /// Called with a signed zoom step when Ctrl/Cmd + wheel is used.
   final ValueChanged<double>? onZoomChange;
+
+  /// Shared `mouseWheelZoom` gesture state (see [EditorWheelZoomGesture]).
+  ///
+  /// Upstream accumulates the whole editor's zoom gesture in one closure on
+  /// the view node (`mouseHandler.ts:144-147`), so a gesture that crosses the
+  /// content, the gutter and the minimap strip keeps accumulating. The host
+  /// that builds those sibling regions passes the same instance to each of
+  /// them and to this view; without one the view keeps a private accumulator
+  /// (it is mounted standalone by hosts and tests that have no strip/gutter).
+  final EditorWheelZoomGesture? zoomGesture;
 
   /// Reports the model position under a mouse hover, or null on exit.
   final ValueChanged<Position?>? onHoverPosition;
@@ -1524,8 +1647,14 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
   /// First chord of a pending multi-chord binding (e.g. `Ctrl+K`).
   EditorKeyChord? _pendingChord;
 
-  double _zoomWheelAccumulator = 0;
-  DateTime? _lastZoomWheelTime;
+  /// The `mouseWheelZoom` accumulator this view writes into: the host's
+  /// shared instance when [MonacoEditorView.zoomGesture] gives one, otherwise
+  /// a private one — the gesture must be reachable from the strip and the
+  /// gutter too, which are siblings of this widget.
+  final EditorWheelZoomGesture _ownZoomGesture = EditorWheelZoomGesture();
+
+  EditorWheelZoomGesture get _zoomGesture =>
+      widget.zoomGesture ?? _ownZoomGesture;
 
   PointerDeviceKind? _activePointerKind;
   bool _isTouchScrolling = false;
@@ -3899,29 +4028,17 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
     final bool shift =
         pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
-    final bool ctrlOrMeta =
-        pressed.contains(LogicalKeyboardKey.controlLeft) ||
-        pressed.contains(LogicalKeyboardKey.controlRight) ||
-        pressed.contains(LogicalKeyboardKey.metaLeft) ||
-        pressed.contains(LogicalKeyboardKey.metaRight);
     final bool alt =
         pressed.contains(LogicalKeyboardKey.altLeft) ||
         pressed.contains(LogicalKeyboardKey.altRight);
-    if (event is PointerScrollEvent &&
-        ctrlOrMeta &&
-        widget.onZoomChange != null) {
-      // Claim the event so the page around the editor does not scroll while
-      // zooming (upstream calls preventDefault/stopPropagation).
-      GestureBinding.instance.pointerSignalResolver.register(event, (
-        PointerSignalEvent resolved,
-      ) {
-        if (resolved is! PointerScrollEvent) return;
-        _applyZoomWheel(resolved.scrollDelta.dy);
-      });
+    // The zoom half (upstream `mouseHandler.ts:149-188`): claims the event
+    // for `mouseWheelZoom` before any scroll gate, and otherwise drops the
+    // partial gesture. The gesture state is shared with the minimap strip and
+    // the gutter, which are siblings of this widget (see
+    // [EditorWheelZoomGesture]).
+    if (_zoomGesture.handleWheelSignal(event, zoomStep: widget.onZoomChange)) {
       return;
     }
-    _zoomWheelAccumulator = 0;
-    _lastZoomWheelTime = null;
     if (!widget.handleMouseWheel) return;
     if (event is PointerScrollEvent &&
         !widget.alwaysConsumeMouseWheel &&
@@ -3962,31 +4079,6 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
       fastSensitivity: widget.fastScrollSensitivity,
       predominantAxis: widget.scrollPredominantAxis,
     );
-  }
-
-  void _applyZoomWheel(double dy) {
-    if (dy == 0) return;
-    final DateTime now = DateTime.now();
-    final DateTime? last = _lastZoomWheelTime;
-    if (last == null ||
-        now.difference(last) > const Duration(milliseconds: 50)) {
-      _zoomWheelAccumulator = 0;
-    }
-    _lastZoomWheelTime = now;
-    // A physical wheel notch arrives as one large delta: zoom one step.
-    if (dy.abs() >= 80) {
-      _zoomWheelAccumulator = 0;
-      widget.onZoomChange!(dy > 0 ? -1 : 1);
-      return;
-    }
-    // Trackpads send many small deltas; accumulate them before zooming.
-    _zoomWheelAccumulator += dy;
-    const double threshold = 40;
-    while (_zoomWheelAccumulator.abs() >= threshold) {
-      final bool down = _zoomWheelAccumulator > 0;
-      _zoomWheelAccumulator += down ? -threshold : threshold;
-      widget.onZoomChange!(down ? -1 : 1);
-    }
   }
 
   /// The ranges the layers paint.

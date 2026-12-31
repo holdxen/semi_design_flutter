@@ -244,9 +244,8 @@ void main() {
       expect(controller.primarySelection, caret(1, 5));
     });
 
-    testWidgets('a multi-character platform edit is not auto-closed', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('a multi-character keyboard edit runs the pair lookup per '
+        'character (`cursor.ts:569-578`)', (WidgetTester tester) async {
       final MonacoEditorController controller = MonacoEditorController(
         text: '',
         languageId: 'html',
@@ -258,11 +257,18 @@ void main() {
       addTearDown(focus.dispose);
       await _pumpEditor(tester, controller, focus);
 
-      // Only single-character typing runs the auto-closing pair lookup; a
-      // multi-character platform edit (paste/commit) is inserted verbatim.
+      // wave187: `Cursor.type` splits keyboard text per character before the
+      // interceptor chain (`cursor.ts:567-578`), so `'<!--'` arrives as four
+      // keystrokes and the last `-` completes the opener — the same result
+      // as the stepwise typing above (`'<!---->'`, caret between, via
+      // `typeAndAutoCloseWithUndoStop`, `cursorTypeEditOperations.ts:
+      // 185-200`). Before wave187 this edit was applied as one insert and
+      // never reached the pair lookup; the verbatim behaviour remains for
+      // non-keyboard callers (`captureOvertyping: false`, pinned in
+      // `keyboard_multi_char_split_test.dart`) and for composition commits.
       _input(tester, '<!--', caret: 4);
       await tester.pump();
-      expect(controller.value, '<!--');
+      expect(controller.value, '<!---->');
       expect(controller.primarySelection, caret(1, 5));
     });
 

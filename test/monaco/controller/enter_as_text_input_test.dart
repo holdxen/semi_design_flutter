@@ -504,6 +504,16 @@ void main() {
       expect(controller.primarySelection, caret(2, 1));
     });
 
+    // wave187 re-evaluation (unchanged expectation): the per-character
+    // keyboard split of `cursor.ts:569-578` lives at the platform keyboard
+    // entry — `EditorInputBridge.updateEditingValue` walks the run with
+    // `nextCharLength` (`keyboard_multi_char_split_test.dart`) — while this
+    // direct `applyTextInput` call is the programmatic seam and keeps the
+    // whole-text insert. The split is grapheme-cluster-based upstream
+    // (`strings.ts:644-647`, GB3 keeps `CR LF` one cluster at `:1033-1036`),
+    // so even through the keyboard path `'\r\n'` stays ONE interceptor run
+    // and a plain insert — wave186 §6.2's "`'\r\n'` would become `'\r'` then
+    // Enter" is re-evaluated as incorrect and pinned by the new test.
     test('multi-character text is still a plain insert', () {
       final MonacoEditorController controller = _oracleController(
         autoIndent: MonacoAutoIndent.full,

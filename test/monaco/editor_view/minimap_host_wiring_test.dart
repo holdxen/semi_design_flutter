@@ -704,7 +704,8 @@ void main() {
     );
 
     testWidgets(
-      'side: left shifts the sticky-scroll host right by minimapWidth',
+      'side: left keeps the sticky host left-anchored; its rows still take '
+      'the minimap inset',
       (WidgetTester tester) async {
         final _Harness h = await _mount(
           tester,
@@ -717,11 +718,16 @@ void main() {
         final Rect editorRect = tester.getRect(find.byType(SemiCodeEditor));
         final Rect minimapRect = tester.getRect(find.byKey(_minimapKey));
         final Rect stickyRect = tester.getRect(find.byKey(_stickyScrollKey));
-        expect(stickyRect.left, closeTo(minimapRect.right, 0.01));
-        expect(stickyRect.right, closeTo(editorRect.right, 0.01));
+        // Upstream `stickyScrollWidget.ts:193`: the host is
+        // `layoutInfo.width - verticalScrollbarWidth` wide and left-anchored
+        // (`stickyScroll.css:11`), so `minimap.side` moves neither edge — the
+        // strip covers the host's leading `minimapWidth` px instead
+        // (`view.ts:289-290`).
+        expect(stickyRect.left, closeTo(editorRect.left, 0.01));
+        expect(stickyRect.right, closeTo(editorRect.right - 14, 0.01));
         expect(
           stickyRect.width,
-          closeTo(editorRect.width - minimapRect.width, 0.01),
+          closeTo(editorRect.width - 14, 0.01),
         );
         // The rows still render inside the shifted host, and their gutter
         // column lines up with the editor's real gutter (not the minimap).
@@ -805,7 +811,13 @@ void main() {
         final Rect editorRect = tester.getRect(find.byType(SemiCodeEditor));
         final Rect minimapRect = tester.getRect(find.byKey(_minimapKey));
         final Rect stickyRect = tester.getRect(find.byKey(_stickyScrollKey));
-        expect(stickyRect.left, closeTo(minimapRect.right, 0.01));
+        expect(stickyRect.left, closeTo(editorRect.left, 0.01),
+            reason: 'the host is left-anchored on both sides '
+                '(`stickyScrollWidget.ts:193`)');
+        // …so with `side: left` the strip covers the host's head instead of
+        // starting where the host does (`view.ts:289-290`).
+        expect(minimapRect.left, closeTo(stickyRect.left, 0.01));
+        expect(minimapRect.right, lessThan(stickyRect.right));
 
         // Interior secondary press: the menu opens exactly at the pointer,
         // which is in editor coordinates (the old code used the sticky host's
@@ -845,8 +857,8 @@ void main() {
     );
 
     testWidgets(
-      'side: right keeps the sticky host spanning left: 0 … editor - mirror '
-      'of the left layout',
+      'side: right keeps the sticky host spanning left: 0 … editor - '
+      'verticalScrollbarWidth',
       (WidgetTester tester) async {
         final _Harness h = await _mount(
           tester,
@@ -860,17 +872,21 @@ void main() {
         final Rect minimapRect = tester.getRect(find.byKey(_minimapKey));
         final Rect stickyRect = tester.getRect(find.byKey(_stickyScrollKey));
         expect(stickyRect.left, closeTo(editorRect.left, 0.01));
-        // The sticky host spans the content width (`contentWidth`,
-        // `editorOptions.ts:3071`) — the strip's old flush-right position
-        // used to coincide with it.
+        // Upstream `stickyScrollWidget.ts:193`: the host is the editor minus
+        // the vertical bar, i.e. it runs *under* the strip
+        // (`view.ts:289-290` paints the minimap over it) rather than stopping
+        // at `minimapLeft` (`editorOptions.ts:2999`).
         expect(
           stickyRect.right,
-          closeTo(editorRect.right - minimapRect.width, 0.01),
+          closeTo(editorRect.right - 14, 0.01),
         );
         expect(
           stickyRect.width,
-          closeTo(editorRect.width - minimapRect.width, 0.01),
+          closeTo(editorRect.width - 14, 0.01),
         );
+        // The strip's right edge and the host's coincide: both stop where the
+        // vertical bar starts (`verticalScrollbar.ts:76-81`).
+        expect(minimapRect.right, closeTo(stickyRect.right, 0.01));
         expect(_rowText(1, 'root'), findsOneWidget);
       },
     );

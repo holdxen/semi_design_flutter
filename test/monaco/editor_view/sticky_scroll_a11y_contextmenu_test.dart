@@ -48,6 +48,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_catalog.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_minimap.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/lib_text_metrics.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
@@ -727,8 +728,14 @@ void main() {
 
         // Empty tail of row 1, right of the text and inside the line-content
         // span's full width (upstream `width: --vscode-editorStickyScroll-
-        // scrollableWidth`).
-        await rightClickAt(tester, Offset(row1.right - 4, row1.center.dy));
+        // scrollableWidth`). It stops at the strip: the host is
+        // `editorWidth - verticalScrollbarWidth` wide
+        // (`stickyScrollWidget.ts:193`) and `view.ts:290` appends the minimap
+        // above the overlay widgets, so the row's last `minimapWidth` px belong
+        // to the strip now.
+        final Rect strip = tester.getRect(find.byType(EditorMinimap));
+        expect(row1.right, closeTo(strip.right, 0.01));
+        await rightClickAt(tester, Offset(strip.left - 4, row1.center.dy));
         expect(find.byKey(_stickyMenuKey), findsOneWidget);
       },
     );

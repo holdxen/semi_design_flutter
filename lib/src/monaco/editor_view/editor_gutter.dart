@@ -4,7 +4,8 @@
 // against the same scroll state and metrics. The widget key
 // `editor-line-number-gutter` is kept for existing diagnostics and tests.
 
-import 'package:flutter/gestures.dart' show PointerSignalEvent, kPrimaryButton;
+import 'package:flutter/gestures.dart'
+    show PointerScrollEvent, PointerSignalEvent, kPrimaryButton;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -201,6 +202,9 @@ class EditorLineNumberGutter extends StatelessWidget {
     this.wheelSensitivity = 1,
     this.fastScrollSensitivity = 5,
     this.scrollPredominantAxis = true,
+    this.handleMouseWheel = true,
+    this.alwaysConsumeMouseWheel = true,
+    this.onZoomWheelSignal,
   });
 
   final Document document;
@@ -293,6 +297,34 @@ class EditorLineNumberGutter extends StatelessWidget {
   final double fastScrollSensitivity;
   final bool scrollPredominantAxis;
 
+  /// `editor.scrollbar.handleMouseWheel` (upstream default `true`): when
+  /// false the gutter leaves the wheel alone.
+  ///
+  /// Upstream has no gutter-specific wheel listener: the gutter wheel reaches
+  /// the one listener the scrollable element attaches to the whole view node
+  /// (`editorScrollbar.ts:45` `listenOnDomNode`, `:58` `handleMouseWheel`), so
+  /// this gate applies to content, gutter, strip and bar alike.
+  final bool handleMouseWheel;
+
+  /// `editor.scrollbar.alwaysConsumeMouseWheel` (upstream default `true`):
+  /// when false, a wheel that would change nothing is not claimed, so an
+  /// enclosing scrollable may take it (`scrollableElement.ts:572-577`
+  /// `consumeMouseWheel = didScroll`).
+  final bool alwaysConsumeMouseWheel;
+
+  /// The `mouseWheelZoom` claim for a wheel over the gutter, supplied by the
+  /// host (non-null ⇔ `editor.mouseWheelZoom`); returns true when the signal
+  /// was consumed for zoom and the scroll half must be skipped.
+  ///
+  /// Upstream zooms from the same view node the gutter wheel reaches
+  /// (`mouseHandler.ts:149-188`, capture listener at `:188`, gated at `:152`),
+  /// independently of `handleMouseWheel` — so the claim runs before the scroll
+  /// gates, exactly like `MonacoEditorView._handlePointerSignal` and the
+  /// minimap strip's handler. Optional: a host that builds its own gutter
+  /// (the read-only `SemiCodeView`) keeps the pre-wave187 behaviour until it
+  /// passes one.
+  final bool Function(PointerSignalEvent event)? onZoomWheelSignal;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -304,8 +336,16 @@ class EditorLineNumberGutter extends StatelessWidget {
         // without this a wheel over the line numbers did nothing at all. Registration goes
         // through the resolver so the wheel scrolls the editor rather than the page it is
         // embedded in.
+        //
+        // Upstream has no separate gutter listener: this one handler stands in for
+        // both halves of the view node's wheel handling — `mouseWheelZoom` first
+        // (`mouseHandler.ts:149-188`) and then the `editor.scrollbar.*` gates
+        // (`editorScrollbar.ts:58-63` → `scrollableElement.ts:487-488,572-577`),
+        // so the gutter behaves exactly like the content, the strip and the bar.
         child: Listener(
           onPointerSignal: (PointerSignalEvent event) {
+            if (onZoomWheelSignal?.call(event) ?? false) return;
+            if (event is! PointerScrollEvent) return;
             final Set<LogicalKeyboardKey> pressed =
                 HardwareKeyboard.instance.logicalKeysPressed;
             final bool shift =
@@ -314,6 +354,22 @@ class EditorLineNumberGutter extends StatelessWidget {
             final bool alt =
                 pressed.contains(LogicalKeyboardKey.altLeft) ||
                 pressed.contains(LogicalKeyboardKey.altRight);
+            if (!handleMouseWheel) return;
+            if (!alwaysConsumeMouseWheel &&
+                !wheelWouldScroll(
+                  scroll,
+                  event,
+                  shiftPressed: shift,
+                  altPressed: alt,
+                  sensitivity: wheelSensitivity,
+                  fastSensitivity: fastScrollSensitivity,
+                  predominantAxis: scrollPredominantAxis,
+                )) {
+              // `consumeMouseWheel = didScroll` (`scrollableElement.ts:
+              // 572-577`): a wheel that changes nothing is not registered,
+              // so whatever encloses the editor may take it.
+              return;
+            }
             registerWheelScroll(
               event,
               scroll,

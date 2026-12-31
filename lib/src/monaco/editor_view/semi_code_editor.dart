@@ -11630,11 +11630,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final double gutterWidth = _gutterWidth();
     // The strip width `build` recorded in `_lastMinimapWidth`: the same
     // number the Row's leading slot (side left), the find-bar inset, the
-    // sticky host and `getLayoutInfo` use. Re-deriving it here from the
-    // content viewport disagreed with those (`_scroll.viewportWidth` is
-    // `contentWidth`, which excludes the strip on the right), and with
-    // `fill`/`fit` the derivation would also need the editor height, which
-    // the host only has during layout.
+    // sticky host's inner geometry and `getLayoutInfo` use (the host itself
+    // is `editorWidth - verticalScrollbarSize` wide, `stickyScrollWidget.ts:
+    // 193`). Re-deriving it here from the content viewport disagreed with
+    // those (`_scroll.viewportWidth` is `contentWidth`, which excludes the
+    // strip on the right), and with `fill`/`fit` the derivation would also
+    // need the editor height, which the host only has during layout.
     final double minimapWidth = _options.minimap ? _lastMinimapWidth : 0;
     // The strip precedes the glyph margin + gutter + content on the left and
     // overlays the content viewport's right end on the right: upstream puts
@@ -12359,47 +12360,39 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// Positions the sticky context menu at the secondary press, clamped inside
   /// the editor viewport like `_positionedContextMenu`. The sticky widget
-  /// spans the glyph margin + line-number gutter + content area (its Positioned
-  /// is `left: 0, right: minimapWidth` on the right and
-  /// `left: minimapWidth, right: 0` on the left), so the horizontal clamp uses
-  /// the sticky host's width rather than the content-only
-  /// `_scroll.viewportWidth`. The press position is in the sticky host's
-  /// coordinate space, so [leftInset] (the minimap width when `side: left`) is
-  /// added to translate it back into the editor-root Stack where the menu is
-  /// positioned.
-  Widget _positionedStickyContextMenu({double leftInset = 0}) {
+  /// spans the glyph margin + line-number gutter + content area and is
+  /// left-anchored at the editor's left edge, `verticalScrollbarSize` short of
+  /// the right one (`stickyScrollWidget.ts:193`), so the press position the
+  /// widget reports is already in the editor-root Stack's coordinates and
+  /// needs no inset added back.
+  Widget _positionedStickyContextMenu() {
     final Offset? position = _stickyContextMenuPosition;
     if (position == null) return const SizedBox.shrink();
     final int itemCount = _stickyContextMenuItems().length;
     final double naturalHeight = itemCount * 28.0 + 2;
-    final double viewportWidth =
-        _scroll.viewportWidth +
-        _gutterWidth() +
-        (_options.glyphMargin ? _metrics.lineHeight : 0);
     final double viewportHeight = _scroll.viewportHeight;
-    // With the minimap on the right the strip overlays the host's last
-    // `verticalScrollbarSize` px: the host already stops `minimapWidth`
-    // short of the editor edge, and the strip starts `verticalScrollbarSize`
-    // before it (`minimapLeft = outerWidth - minimapWidth -
-    // verticalScrollbarWidth`, `editorOptions.ts:2999`), so the band left to
-    // yield is exactly `minimapLeft`. The menu keeps the same
-    // `viewportWidth - vss - 196` rule the editor and scrollbar menus apply
-    // inside the box. Upstream needs no such clamp — its context view is a
-    // workbench layer rendered above the whole editor, minimap included
+    // The strip overlays the host's last `minimapWidth` px when it is on the
+    // right, so the menu has to stop at `minimapLeft = outerWidth -
+    // minimapWidth - verticalScrollbarWidth` (`editorOptions.ts:2999`) — the
+    // wave186 clamp, re-derived from the editor now that the host itself ends
+    // `verticalScrollbarSize` short of the edge instead of at the strip. On
+    // the left the strip cannot be under the anchor point (it wins the hit
+    // test there, so the press cannot start left of it), and with the minimap
+    // off there is no strip: both keep reaching the editor's right edge.
+    // Upstream needs no such clamp — its context view is a workbench layer
+    // rendered above the whole editor, minimap included
     // (`stickyScrollController.ts:411-419` anchors at the raw event) — but
     // the port draws the menu inside the editor's own Stack, and keeping all
     // three port menus clear of the strip is what makes the strip's band
-    // unambiguous. On the left the strip is already yielded by [leftInset],
-    // and with the minimap off there is no strip, so both keep reaching the
-    // editor's right edge.
+    // unambiguous.
     final bool stripOnRight =
         _options.minimap &&
         _minimapSide == MinimapSide.right &&
         _lastMinimapWidth > 0;
-    final double stripYield = stripOnRight ? _verticalScrollbarSize : 0;
-    final double left =
-        leftInset +
-        position.dx.clamp(0, math.max(0, viewportWidth - stripYield - 196));
+    final double rightLimit = stripOnRight
+        ? _lastEditorWidth - _lastMinimapWidth - _verticalScrollbarSize
+        : _lastEditorWidth;
+    final double left = position.dx.clamp(0, math.max(0, rightLimit - 196));
     final double top = position.dy.clamp(
       0,
       math.max(0, viewportHeight - naturalHeight),
@@ -33351,9 +33344,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// Builds the sticky-scroll widget (`stickyScrollWidget.ts`).
+  ///
+  /// [leftInset] is the minimap strip's width when `minimap.side: left` — the
+  /// `minimapWidth` upstream adds to `contentLeft`/`lineNumbersLeft`
+  /// (`editorOptions.ts:3103-3109`). The host itself no longer carries that
+  /// inset in its own `left`: upstream anchors the widget at the overlay
+  /// container's left edge and only subtracts the vertical scrollbar from its
+  /// width (`stickyScrollWidget.ts:193`), so the widget's leading `minimapWidth`
+  /// px sit *under* the strip (`view.ts:289-290`) and the inner geometry has
+  /// to reproduce `contentLeft` instead.
   Widget _buildStickyScroll({
     required double gutterWidth,
     required double glyphWidth,
+    required double leftInset,
   }) {
     final ({
       List<({int line, String content, FoldingRegion? fold, int endLine})> rows,
@@ -33495,7 +33499,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       left: 0,
                       top: 0,
                       bottom: 0,
-                      width: _stickyContentStart(
+                      // Upstream's strip is `layoutInfo.contentLeft` wide
+                      // (`stickyScrollWidget.ts:190-191`), which includes the
+                      // strip itself when `minimap.side: left`
+                      // (`editorOptions.ts:3103-3109`), so it starts at the
+                      // widget's left edge and covers the inset.
+                      width: leftInset + _stickyContentStart(
                         glyphWidth: glyphWidth,
                         gutterWidth: gutterWidth,
                       ),
@@ -33512,7 +33521,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                           displayLines[i] <= viewLineCount)
                         Positioned(
                           top: rowTops[i],
-                          left: 0,
+                          // The rows start where the real gutter starts:
+                          // `contentLeft` shifted right by the strip with
+                          // `side: left` (`editorOptions.ts:3103-3109`).
+                          left: leftInset,
                           right: 0,
                           height: lineHeight,
                           child: FocusTraversalOrder(
@@ -33543,7 +33555,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       left: 0,
                       top: 0,
                       bottom: 0,
-                      width: glyphWidth + gutterWidth,
+                      width: leftInset + glyphWidth + gutterWidth,
                       child: MouseRegion(
                         key: const ValueKey<String>(
                           'monaco-sticky-fold-controls-hover',
@@ -34309,6 +34321,31 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (next == options.zoomLevel) return;
     _controller.options = options.copyWith(zoomLevel: next);
   }
+
+  /// The one `mouseWheelZoom` gesture accumulator of this editor.
+  ///
+  /// Upstream keeps the gesture in a single closure on the view node
+  /// (`mouseHandler.ts:144-147`), and the strip, the gutter and the content
+  /// all reach that node, so the port shares one instance between
+  /// `MonacoEditorView`, the strip's wheel handler and `EditorLineNumberGutter`
+  /// (see [EditorWheelZoomGesture] — a wheel that starts over the strip and
+  /// continues over the content keeps accumulating).
+  final EditorWheelZoomGesture _zoomWheelGesture = EditorWheelZoomGesture();
+
+  /// The `mouseWheelZoom` claim for a wheel over a region whose signal never
+  /// enters `MonacoEditorView` (the minimap strip, the line-number gutter).
+  ///
+  /// Returns true when the signal was consumed for zoom and the caller must
+  /// skip its scroll half; false (including when `editor.mouseWheelZoom` is
+  /// off) also drops any partial gesture, exactly like the view's own handler.
+  /// 1:1: upstream's zoom half of the single view-node wheel listener
+  /// (`mouseHandler.ts:149-188`, gated at `:152`), which the gutter and the
+  /// strip reach with no listener of their own.
+  bool _handleZoomWheelSignal(PointerSignalEvent event) =>
+      _zoomWheelGesture.handleWheelSignal(
+        event,
+        zoomStep: _options.mouseWheelZoom ? _zoomBy : null,
+      );
 
   /// 1:1 `ICodeEditor.getLayoutInfo()` — see
   /// `SemiCodeEditorStateOf.getLayoutInfo` for the port adaptations.
@@ -35454,7 +35491,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// signal the way `EditorGutter` already does, through the shared
   /// [registerWheelScroll] / [wheelWouldScroll] pair and the same
   /// `editor.scrollbar.*` gates the view applies.
+  ///
+  /// The **zoom** half runs first: upstream's `mouseWheelZoom` listener sits
+  /// on that same view node (`mouseHandler.ts:149-188`, `{capture: true}` at
+  /// `:188`), so a Ctrl+wheel over the strip zooms instead of scrolling. It
+  /// goes through the accumulator this editor shares with the view and the
+  /// gutter ([EditorWheelZoomGesture]) — upstream's gesture state is one
+  /// closure for every region.
   void _handleMinimapWheelSignal(PointerSignalEvent event) {
+    if (_handleZoomWheelSignal(event)) return;
     if (event is! PointerScrollEvent) return;
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
@@ -35511,7 +35556,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // `contentLeft` `+= minimapWidth`; the minimap itself sits at
     // `minimapLeft = 0`, `editorOptions.ts:2999`). The Row's leading minimap
     // slot moves the gutter and content, and the editor-root overlays (fold
-    // controls, sticky scroll, sticky context menu) take the same inset.
+    // controls, the sticky context menu) take the same inset; the sticky host
+    // applies it inside its own widget instead of to its `Positioned`, since
+    // upstream anchors that host at the editor's left edge
+    // (`stickyScrollWidget.ts:193` + `stickyScroll.css:11`).
     final MinimapSide minimapSide = options.minimap
         ? _minimapSide
         : MinimapSide.right;
@@ -35781,6 +35829,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   wheelSensitivity: options.mouseWheelScrollSensitivity,
                   fastScrollSensitivity: options.fastScrollSensitivity,
                   scrollPredominantAxis: options.scrollPredominantAxis,
+                  // The gutter's wheel reaches the same view node upstream's
+                  // zoom listener is on (`mouseHandler.ts:149-188`), and its
+                  // scroll half obeys the same `editor.scrollbar.*` gates as
+                  // the content and the strip (`editorScrollbar.ts:58-63`).
+                  handleMouseWheel: _scrollbarHandleMouseWheel,
+                  alwaysConsumeMouseWheel: _scrollbarAlwaysConsumeMouseWheel,
+                  onZoomWheelSignal: _handleZoomWheelSignal,
                 ),
               // Upstream `contentLeft = decorationsLeft + lineDecorationsWidth`
               // (`editorOptions.ts:3068-3069`) always reserves
@@ -36001,6 +36056,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                           onZoomChange: options.mouseWheelZoom
                                               ? _zoomBy
                                               : null,
+                                          zoomGesture: _zoomWheelGesture,
                                           onHoverPosition: _onHoverPosition,
                                           onLinkActivated:
                                               widget.documentLinkService ==
@@ -36591,33 +36647,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               // at `minimapLeft` (`editorOptions.ts:2999`), leaving the
               // vertical bar the last `verticalScrollbarSize` px
               // (`verticalScrollbar.ts:76-81`). The find-bar inset
-              // (`overlayWidgets.ts:183`) and the sticky host still measure
-              // the strip width from the viewpart's right edge below.
+              // (`overlayWidgets.ts:183`) still measures the strip width from
+              // the viewpart's right edge below.
             ],
           ),
         ),
-        // Upstream keeps the minimap node a sibling of the view zones in the
-        // overflow guard (`view.ts:279` band inside `_linesContent` vs
-        // `view.ts:290` node in the guard), absolutely positioned
-        // (`minimap.ts:1322`) with only `left`/`width`/`height` ever written
-        // (`minimap.ts:1537-1539`, `minimapHeight = layoutInfo.height` at
-        // `:135`): the Find band can neither shift nor shorten it. The strip
-        // lives here, at the viewpart's top and full `layout.height`, and —
-        // as the later DOM sibling it is (`view.ts:290` appends it after the
-        // overlay widgets) — paints above the Find bar. Its x is
-        // `minimapLeft` (`editorOptions.ts:2999`): `0` with `side: left`,
-        // `outerWidth - minimapWidth - verticalScrollbarWidth` with
-        // `side: right`, i.e. one scrollbar width to the left of the bar the
-        // view draws at its own right edge (`verticalScrollbar.ts:76-81`).
-        if (minimapWidget != null)
-          Positioned(
-            top: 0,
-            bottom: 0,
-            left: minimapOnLeft ? 0 : null,
-            right: minimapOnLeft ? null : _verticalScrollbarSize,
-            width: minimapWidth,
-            child: minimapWidget,
-          ),
         _buildFoldControls(
           glyphWidth: glyphWidth,
           gutterWidth: gutterWidth,
@@ -36632,11 +36666,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         if (options.stickyScroll)
           Positioned(
             top: 0,
-            // Sticky scroll spans the gutter + content area; with the minimap
-            // on the left the host starts after the minimap strip and reaches
-            // the editor's right edge (the mirror of `right: minimapWidth`).
-            left: minimapLeftInset,
-            right: minimapOnLeft ? 0 : minimapWidth,
+            // Upstream `stickyScrollWidget.ts:193`: the root is
+            // `layoutInfo.width - verticalScrollbarWidth` wide, and it is
+            // left-anchored — `.sticky-widget { right: initial !important }`
+            // (`stickyScroll.css:11`) overrides the `right: 50%` the TOP_CENTER
+            // overlay placement writes (`overlayWidgets.ts:198-199`), leaving
+            // the static position at the overlay container's left edge. So the
+            // host is `[0, editorWidth - vss]` on **both** minimap sides and
+            // runs *under* the strip, which `view.ts:289-290` paints above the
+            // overlay widgets. The inner geometry picks the `minimapWidth` up
+            // again through `minimapLeftInset` ([_buildStickyScroll]'s
+            // `leftInset`), mirroring `contentLeft`.
+            left: 0,
+            right: _verticalScrollbarSize,
             // Sticky lines are interactive (click jumps to the line, like
             // Monaco's sticky scroll widget); do not wrap in IgnorePointer.
             child: ListenableBuilder(
@@ -36645,8 +36687,33 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   _buildStickyScroll(
                     gutterWidth: gutterWidth,
                     glyphWidth: glyphWidth,
+                    leftInset: minimapLeftInset,
                   ),
             ),
+          ),
+        // Upstream keeps the minimap node a sibling of the view zones in the
+        // overflow guard (`view.ts:279` band inside `_linesContent` vs
+        // `view.ts:290` node in the guard), absolutely positioned
+        // (`minimap.ts:1322`) with only `left`/`width`/`height` ever written
+        // (`minimap.ts:1537-1539`, `minimapHeight = layoutInfo.height` at
+        // `:135`): the Find band can neither shift nor shorten it. The strip
+        // lives here, at the viewpart's top and full `layout.height`, and —
+        // as the later DOM sibling it is (`view.ts:290` appends it after the
+        // overlay widgets of `:289`) — paints **and hits** above the Find bar
+        // and above the sticky host, whose last `minimapWidth` px it covers
+        // exactly like upstream. Its x is `minimapLeft`
+        // (`editorOptions.ts:2999`): `0` with `side: left`, `outerWidth -
+        // minimapWidth - verticalScrollbarWidth` with `side: right`, i.e. one
+        // scrollbar width to the left of the bar the view draws at its own
+        // right edge (`verticalScrollbar.ts:76-81`).
+        if (minimapWidget != null)
+          Positioned(
+            top: 0,
+            bottom: 0,
+            left: minimapOnLeft ? 0 : null,
+            right: minimapOnLeft ? null : _verticalScrollbarSize,
+            width: minimapWidth,
+            child: minimapWidget,
           ),
         // `MenuId.StickyScrollContext` (upstream `StickyScrollController.
         // _onContextMenu`): the menu must paint above the sticky rows, because
@@ -36673,7 +36740,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             ),
           ),
         if (_stickyContextMenuPosition != null)
-          _positionedStickyContextMenu(leftInset: minimapLeftInset),
+          _positionedStickyContextMenu(),
         if (_unusualPrompt != null)
           Positioned.fill(
             child: _buildUnusualLineTerminatorsDialog(_unusualPrompt!),
