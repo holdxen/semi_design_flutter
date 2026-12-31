@@ -3615,7 +3615,28 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
       tabSize: widget.tabSize,
     );
     final List<Selection> selections = columnSelectSelectionsByLine(result);
-    if (selections.isNotEmpty) controller.setSelections(selections);
+    if (selections.isNotEmpty) {
+      controller.setSelections(selections);
+      // Upstream's mouse column-select ends in
+      // `CoreNavigationCommands.ColumnSelect.runCoreEditorCommand`
+      // (`viewController.ts:331-341` → `coreCommands.ts:411-435`):
+      // `setCursorStates` runs first (it clears the stored data,
+      // `cursor.ts:134`) and then `setCursorColumnSelectData({ isReal: true,
+      // from/to line/visual-column })` records the rectangle (`:426-433`).
+      // `clipboardUtils.ts:49` reads it back as `isBlock` at copy time, so a
+      // drag-rectangle copy pastes as a block — without this write only the
+      // keyboard `cursorColumnSelect*` commands (which store the same shape
+      // in `_columnSelect`) produced a rectangular copy.
+      controller.setColumnSelectData(
+        ColumnSelectData(
+          isReal: true,
+          fromViewLineNumber: result.fromLineNumber,
+          fromViewVisualColumn: result.fromVisualColumn,
+          toViewLineNumber: result.toLineNumber,
+          toViewVisualColumn: result.toVisualColumn,
+        ),
+      );
+    }
   }
 
   /// Handles a press, promoting it to a word or line selection on repeat clicks.

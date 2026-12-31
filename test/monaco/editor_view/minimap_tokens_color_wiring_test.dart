@@ -166,8 +166,10 @@ void main() {
       expect(recorder.rects.first.rect, const Rect.fromLTWH(0, 0, 84, 200));
       expect(recorder.rects.first.paint.color.toARGB32(), 0xFF123456);
 
+      // Upstream `_renderLine` starts `dx` at `MINIMAP_GUTTER_WIDTH` (8)
+      // (`minimap.ts:2353`), so every solid run starts there.
       final List<({Rect rect, Paint paint})> bars = recorder.rects
-          .where((({Rect rect, Paint paint}) r) => r.rect.left == 2)
+          .where((({Rect rect, Paint paint}) r) => r.rect.left == 8)
           .toList();
       expect(bars, isNotEmpty);
       // The bar is the foreground blended `0.5 * (foregroundAlpha / 255)`
@@ -215,7 +217,7 @@ void main() {
         expect(
           recorder.rects.where(
             (({Rect rect, Paint paint}) r) =>
-                r.rect.left == 2 && r.rect.top == 0,
+                r.rect.left == 8 && r.rect.top == 0,
           ),
           isNotEmpty,
         );
@@ -235,7 +237,9 @@ void main() {
         ),
         isEmpty,
       );
-      expect(recorder.rects.first.rect.left, 2);
+      // No tracker → no background fill, so the first rect is the fallback
+      // foreground bar, at upstream's `MINIMAP_GUTTER_WIDTH` (`:2353`).
+      expect(recorder.rects.first.rect.left, 8);
     });
 
     test('shouldRepaint sees an in-place tracker colour-map rebuild', () {

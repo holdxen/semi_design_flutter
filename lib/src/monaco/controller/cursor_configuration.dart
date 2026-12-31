@@ -142,7 +142,13 @@ class _CursorOptionValues {
         true,
       ),
       multiCursorPaste: options.multiCursorPaste,
-      multiCursorLimit: _intOption(options, 'multiCursorLimit', 10000),
+      multiCursorLimit: _clampedIntOption(
+        options,
+        'multiCursorLimit',
+        10000,
+        1,
+        100000,
+      ),
       autoClosingBrackets: options.autoClosingBrackets,
       autoClosingComments: _autoClosingBehaviorOption(
         options,
@@ -242,6 +248,28 @@ int _intOption(MonacoEditorOptions options, String key, int fallback) {
   if (value is int) return value;
   if (value is num) return value.toInt();
   return fallback;
+}
+
+/// The `EditorIntOption` clamp applied at this option's read site:
+/// `validate` (`editorOptions.ts:1320-1322`) runs `clampedInt`
+/// (`editorOptions.ts:1286-1297`), i.e. `max(minimum, min(maximum, value))`,
+/// with the bounds from the registration. `multiCursorLimit` registers
+/// `EditorIntOption(..., 10000, 1, 100000)` (`editorOptions.ts:6662-6663`),
+/// so upstream's cursor layer only ever sees `1..100000`.
+///
+/// Kept option-specific: the shared [_intOption] serves the other int
+/// options, whose upstream bounds (if any) differ.
+int _clampedIntOption(
+  MonacoEditorOptions options,
+  String key,
+  int fallback,
+  int minimum,
+  int maximum,
+) {
+  final int value = _intOption(options, key, fallback);
+  if (value < minimum) return minimum;
+  if (value > maximum) return maximum;
+  return value;
 }
 
 String _stringOption(MonacoEditorOptions options, String key, String fallback) {
@@ -593,7 +621,11 @@ class CursorConfiguration {
   MonacoMultiCursorPaste get multiCursorPaste =>
       _snapshot.optionValues.multiCursorPaste;
 
-  /// Upstream `CursorConfiguration.multiCursorLimit`.
+  /// Upstream `CursorConfiguration.multiCursorLimit`, clamped to
+  /// `1..100000` at the read site exactly like upstream's
+  /// `EditorIntOption.validate` (`editorOptions.ts:1320-1322` →
+  /// `clampedInt` `:1286-1297`, bounds `:6662-6663`): the value reported
+  /// here is the value the cursor layer acts on.
   int get multiCursorLimit => _snapshot.optionValues.multiCursorLimit;
 
   /// Upstream `CursorConfiguration.autoClosingBrackets`.

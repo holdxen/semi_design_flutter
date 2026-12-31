@@ -641,7 +641,9 @@ void main() {
 
         final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, 0);
         expect(runs.length, 5);
-        expect(runs.first.rect.left, closeTo(2, 0.001));
+        // wave189 (b): `dx` starts at `MINIMAP_GUTTER_WIDTH` (8),
+        // `minimap.ts:2353`.
+        expect(runs.first.rect.left, closeTo(8, 0.001));
         expect(runs.first.rect.width, closeTo(5, 0.001));
         // Proportional rows take upstream's block glyph box: the row is
         // `baseCharHeight * scale` = 3px (`editorOptions.ts:2890`) with the

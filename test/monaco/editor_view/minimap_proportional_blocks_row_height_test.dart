@@ -22,10 +22,9 @@
 //     3px row with a 1px gap below it at scale 1;
 //   * `minimapCharSheet.ts:15` — `BASE_CHAR_HEIGHT = 2`.
 //
-// Scope: PROPORTIONAL only. The `fill`/`fit` painter keeps its pre-existing
-// contained bar geometry (`rowHeight * 0.55`) byte-identically — asserted at
-// the bottom of this file — because wave146 accepted that stand-in and this
-// wave only closes the proportional residual.
+// Scope: PROPORTIONAL rows (the `fill`/`fit` bar geometry is pinned at the
+// bottom of this file and re-anchored by wave189 to the same upstream box,
+// see `minimap_contained_blocks_test.dart`).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,10 +50,11 @@ class _RectRecorder implements Canvas {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-/// Bars are drawn at x=2; the slider occupies the full width at x=0.
+/// Bars are drawn at x=8 (upstream `MINIMAP_GUTTER_WIDTH`, `minimap.ts:2353`);
+/// the slider occupies the full width at x=0.
 List<Rect> _bars(_RectRecorder recorder) => <Rect>[
   for (final ({Rect rect, Paint paint}) r in recorder.rects)
-    if (r.rect.left == 2) r.rect,
+    if (r.rect.left == 8) r.rect,
 ];
 
 void main() {
@@ -224,10 +224,12 @@ void main() {
           expect(bars, hasLength(10));
           expect(bars.first.top, closeTo(0, 1e-9));
           expect(bars[1].top - bars[0].top, closeTo(3, 1e-9));
-          // The contained path keeps the pre-existing `rowHeight * 0.55`
-          // bar (1.65px here) — it must NOT pick up the proportional
-          // 2px block glyph.
-          expect(bars.first.height, closeTo(3 * 0.55, 1e-9));
+          // wave189: the contained bar takes the SAME upstream box as the
+          // proportional one — `renderMinimapLineHeight = 3 * fontScale`
+          // (`minimap.ts:2184-2186`) centres nothing here (row 3 == 3) and
+          // `blockRenderChar` paints `BASE_CHAR_HEIGHT * scale` = 2px
+          // (`minimapCharRenderer.ts:93-94`).
+          expect(bars.first.height, closeTo(2, 1e-9));
         },
       );
     },

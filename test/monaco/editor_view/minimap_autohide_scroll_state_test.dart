@@ -80,10 +80,11 @@ List<Rect> _sliderRects(MinimapPainter painter) => <Rect>[
     if (r.left == 0 && r.width == painter.width && r.height < painter.height) r,
 ];
 
-/// Solid-bar map tops (rects painted at x=2 by the Blocks stand-in).
+/// Solid-bar map tops (rects painted at x=8, upstream `MINIMAP_GUTTER_WIDTH`
+/// `minimap.ts:2353`, by the Blocks stand-in).
 List<double> _barTops(MinimapPainter painter) => <double>[
   for (final Rect r in _paintedRects(painter))
-    if (r.left == 2) r.top,
+    if (r.left == 8) r.top,
 ];
 
 String _lines(int count) =>

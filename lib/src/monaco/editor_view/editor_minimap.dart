@@ -57,12 +57,14 @@
 // `fontScale = minimap.scale` logical pixels per column and
 // `baseCharHeight * fontScale` per row (2 for text, 3 for blocks,
 // `editorOptions.ts:2887-2890`); `renderCharacters: false` keeps the port's
-// pre-existing solid
-// token runs (`_paintTokenRuns`, the `blocks` stand-in) and the
-// `colors.foreground` bar. `maxColumn` caps the drawn columns, and
+// one-rect-per-token-run map (`_paintTokenRuns`) and its fallback
+// `colors.foreground` bar, both taking upstream's block cell width, blend,
+// `MINIMAP_GUTTER_WIDTH` x-inset and row box on every size mode since
+// wave188/wave189 (`minimapCharRenderer.ts:83-133`, `minimap.ts:2184-2214,
+// 2353`). `maxColumn` caps the drawn columns, and
 // `minimap.foregroundOpacity` (the theme colour's alpha) scales the glyph
-// coverage blend / run opacity. Without a token tracker or accurate tokens
-// the glyph renderer paints the line in `colors.foreground`.
+// coverage blend / the block blend factor. Without a token tracker or
+// accurate tokens the glyph renderer paints the line in `colors.foreground`.
 // It is intentionally a view over (document, scrollState) so it works with both
 // the read-only viewer and the editable editor.
 import 'dart:async' show Timer;
@@ -108,15 +110,6 @@ const double kMinimapLineHeight = 2;
 /// minimapScale` (`editorOptions.ts:2890`).
 int minimapBaseCharHeight(bool renderCharacters) => renderCharacters ? 2 : 3;
 
-/// Horizontal advance of one character in the `fill`/`fit` bar/run map, in
-/// logical pixels (the pre-existing bar width was `content.length * 1.1`).
-///
-/// wave146 accepted this stand-in for the CONTAINED strip; upstream draws a
-/// block cell `Constants.BASE_CHAR_WIDTH * scale` wide
-/// (`minimapCharSheet.ts:16`, `minimapCharRenderer.ts:83`) everywhere, and
-/// the PROPORTIONAL strip now uses exactly that (see `MinimapPainter.paint`).
-const double kMinimapCharWidth = 1.1;
-
 /// `editor.minimap.maxColumn` default (`editorOptions.ts:3588`).
 const int kMinimapMaxColumn = 120;
 
@@ -127,35 +120,16 @@ const int kMinimapDefaultScale = 1;
 /// laying out minimap glyphs (`minimap.ts:2362-2367`).
 const int kMinimapDefaultTabSize = 4;
 
-/// Opacity of the `fill`/`fit` solid line/token runs (the pre-existing bar
-/// opacity, `colors.foreground.withValues(alpha: 0.38)`).
-///
-/// wave146 accepted this stand-in for the CONTAINED strip. Upstream's
-/// `blockRenderChar` blends with `c = 0.5 * (foregroundAlpha / 255)` into
-/// the resolved background instead (`minimapCharRenderer.ts:103`), and the
-/// PROPORTIONAL strip now does exactly that (see `minimapBlockPixel`).
-const double kMinimapRunOpacity = 0.38;
-
-/// Upstream `MinimapCharRenderer` glyph-coverage softening
-/// (`browser/viewParts/minimap/minimapCharRenderer.ts:22-24`): the "normal"
-/// bitmap is softened by `12/15`, the light-background ("lighter font")
-/// bitmap by `50/60`; `renderChar` picks `charDataLight` when
-/// `useLighterFont = tokensColorTracker.backgroundIsLight()`
-/// (`minimap.ts:2178,2385`).
-///
-/// The glyph renderer (`MinimapCharRenderer`) applies the exact bitmap
-/// softening; the solid token runs that `renderCharacters: false` keeps still
-/// approximate it by applying the relative coverage
-/// `(50/60)/(12/15) = 25/24` to a run's alpha on light backgrounds.
-const double kMinimapLighterFontRunAlphaScale = (50 / 60) / (12 / 15);
-
 /// `editor.minimap.sectionHeaderFontSize` default.
 const double kMinimapSectionHeaderFontSize = 9;
 
 /// `editor.minimap.sectionHeaderLetterSpacing` default.
 const double kMinimapSectionHeaderLetterSpacing = 1;
 
-/// Left inset for section header labels (upstream `MINIMAP_GUTTER_WIDTH`).
+/// Upstream `MINIMAP_GUTTER_WIDTH` (8): the left inset for section header
+/// labels, for the folded-background fill, and — since wave189 — the `dx`
+/// every solid block run starts at (`_renderLine`, `minimap.ts:2353`),
+/// exactly like the glyph path already did.
 const double kMinimapSectionHeaderGutterWidth = 8;
 
 /// Vertical fill behind a section header label, relative to the font size.
@@ -772,8 +746,11 @@ Rgba8 minimapBlockPixel({
 /// Port of `MinimapCharRenderer` (`minimapCharRenderer.ts:12-134`).
 ///
 /// Holds the upstream softened coverage bitmaps for one `fontScale`:
-/// `charDataNormal` (`12/15`) and `charDataLight` (`50/60`). `coverageAt`
-/// returns the 0..255 coverage of one glyph pixel; the painter blends it with
+/// `charDataNormal` (softened by `12/15`) and `charDataLight` (by `50/60`),
+/// the two `MinimapCharRenderer.soften` ratios of `minimapCharRenderer.ts:
+/// 22-24` picked by `useLighterFont` (`:50`, a `renderChar`-only input —
+/// `blockRenderChar` has no coverage bitmap). `coverageAt` returns the
+/// 0..255 coverage of one glyph pixel; the painter blends it with
 /// [minimapGlyphPixel].
 class MinimapCharRenderer {
   MinimapCharRenderer._(this.scale, this.charDataNormal, this.charDataLight);
@@ -3184,8 +3161,9 @@ class MinimapPainter extends CustomPainter {
     // Upstream `minimap.ts:2178`: `useLighterFont = tokensColorTracker
     // .backgroundIsLight()` (`>= 0.5` default-background luminance); it picks
     // the heavier `charDataLight` glyph bitmap (`minimapCharRenderer.ts:22-24,
-    // 50`). The solid-run renderer applies the same relative coverage to the
-    // run alpha (see `kMinimapLighterFontRunAlphaScale`).
+    // 50`). It is a `renderChar` input only: `blockRenderChar` has no
+    // `useLighterFont` (`minimapCharRenderer.ts:83-92`), so the solid block
+    // runs never read it.
     final bool useLighterFont = tracker != null && tracker.backgroundIsLight();
     if (renderCharacters) {
       // `editor.minimap.renderCharacters: true` — `RenderMinimap.Text`:
@@ -3216,36 +3194,32 @@ class MinimapPainter extends CustomPainter {
       // skipped lines upstream renders and left the rest of a large
       // document's window empty.
       final bool contained = mapping.isContained;
-      // Upstream `_renderLine`'s blend base for every block cell:
+      // Upstream `_renderLine`'s blend base for every block cell, in EVERY
+      // size mode — `renderLines` feeds `fill`/`fit` and `proportional`
+      // through the same `_renderLine` (`minimap.ts:2200-2214`):
       // `renderBackground = background over DefaultBackground`
       // (`minimap.ts:2189-2194`) at `backgroundAlpha = background.a`
       // (`:2175,2203`), consumed by `blockRenderChar`
-      // (`minimapCharRenderer.ts:93-117`). `fill`/`fit` keep the wave146
-      // stand-in below and never read it.
+      // (`minimapCharRenderer.ts:93-117`).
       final Rgba8 renderBackground = _minimapRenderBackgroundRgb(
         background,
         tracker,
       );
       final int backgroundAlpha = _minimapRgba8(background).a;
-      // `minimapCharRenderer.ts:83` — `charWidth = Constants.BASE_CHAR_WIDTH
+      // `minimapCharRenderer.ts:93` — `charWidth = Constants.BASE_CHAR_WIDTH
       // * this.scale`, one logical pixel per column at scale 1
-      // (`minimapCharSheet.ts:16`).
-      final double cellWidth = contained
-          ? kMinimapCharWidth
-          : kMinimapBaseCharWidth * mapping.fontScale;
+      // (`minimapCharSheet.ts:16`). `fill`/`fit` uses the same formula with
+      // the contained branch's `minimapScale` (`editorOptions.ts:2915-2963`).
+      final double cellWidth = kMinimapBaseCharWidth * mapping.fontScale;
       final Paint linePaint = Paint()
-        ..color = contained
-        ? colors.foreground.withValues(
-            alpha: kMinimapRunOpacity * foregroundAlpha / 255,
-          )
-        : Color(
-            minimapBlockPixel(
-              background: renderBackground,
-              tokenColor: _minimapRgba8(colors.foreground),
-              foregroundAlpha: foregroundAlpha,
-              backgroundAlpha: backgroundAlpha,
-            ).argb,
-          );
+        ..color = Color(
+          minimapBlockPixel(
+            background: renderBackground,
+            tokenColor: _minimapRgba8(colors.foreground),
+            foregroundAlpha: foregroundAlpha,
+            backgroundAlpha: backgroundAlpha,
+          ).argb,
+        );
       void paintBlocksLine(int line, {double? lineY, double? lineRowHeight}) {
         final ViewLine? viewLine = vm?.getLine(line);
         final String content = viewLine != null
@@ -3263,7 +3237,7 @@ class MinimapPainter extends CustomPainter {
         // Upstream's block glyph box inside this row
         // (`minimap.ts:2184-2186` + `minimapCharRenderer.ts:83-95`).
         final ({double top, double height}) bar = _blocksBarBox(
-          contained: contained,
+          force1pxHeight: layoutInfo.minimapLineHeight == 1,
           y: y,
           rowHeight: rowHeight,
           fontScale: mapping.fontScale,
@@ -3296,9 +3270,7 @@ class MinimapPainter extends CustomPainter {
                 runHeight: bar.height,
                 resolver: resolver,
                 tracker: tracker!,
-                useLighterFont: useLighterFont,
                 foregroundAlpha: foregroundAlpha,
-                contained: contained,
                 renderBackground: renderBackground,
                 backgroundAlpha: backgroundAlpha,
                 cellWidth: cellWidth,
@@ -3314,7 +3286,12 @@ class MinimapPainter extends CustomPainter {
           content.length * cellWidth,
         );
         canvas.drawRect(
-          Rect.fromLTWH(2, bar.top, lineWidth, bar.height),
+          Rect.fromLTWH(
+            kMinimapSectionHeaderGutterWidth,
+            bar.top,
+            lineWidth,
+            bar.height,
+          ),
           linePaint,
         );
       }
@@ -3368,28 +3345,30 @@ class MinimapPainter extends CustomPainter {
   /// tall (`minimapCharRenderer.ts:86-91`). So a proportional BLOCKS row is
   /// 3px at scale 1 with a 2px block at its top and a 1px gap below.
   ///
-  /// [contained] (`fill`/`fit`) keeps the pre-existing `rowHeight * 0.55`
-  /// stand-in bar so that path stays byte-identical (wave146 accepted it);
-  /// only the PROPORTIONAL rows take the upstream geometry. Rows taller
-  /// than `renderMinimapLineHeight` (the port's custom line heights, which
-  /// upstream's fixed-pitch minimap has no counterpart for) centre the
-  /// block exactly like upstream centres a glyph in a taller row.
+  /// wave189: `fill`/`fit` takes the SAME box — `renderLines` feeds both
+  /// size modes through one `_renderLine` (`minimap.ts:2200-2214`), so the
+  /// contained `rowHeight * 0.55` stand-in is gone too. Rows taller than
+  /// `renderMinimapLineHeight` (contained `fill` rows, and the port's custom
+  /// line heights, which upstream's fixed-pitch minimap has no counterpart
+  /// for) centre the block exactly like upstream centres a glyph in a
+  /// taller row; [force1pxHeight] is upstream's
+  /// `force1pxHeight = (minimapLineHeight === 1)` (`minimap.ts:2185`),
+  /// which `blockRenderChar` turns into `renderHeight = 1`
+  /// (`minimapCharRenderer.ts:95`) — the contained sampling rows and the
+  /// `fit`-becomes-`fill` 1px rows.
   ({double top, double height}) _blocksBarBox({
-    required bool contained,
+    required bool force1pxHeight,
     required double y,
     required double rowHeight,
     required double fontScale,
   }) {
-    if (contained) {
-      return (top: y, height: math.max(1, rowHeight * 0.55));
-    }
     final double renderLineHeight = minimapBaseCharHeight(false) * fontScale;
     final double innerLinePadding = rowHeight > renderLineHeight
         ? ((rowHeight - renderLineHeight) / 2).floorToDouble()
         : 0;
     return (
       top: y + innerLinePadding,
-      height: kMinimapLineHeight * fontScale,
+      height: force1pxHeight ? 1 : kMinimapLineHeight * fontScale,
     );
   }
 
@@ -3414,15 +3393,13 @@ class MinimapPainter extends CustomPainter {
   ///     blocks renderer reads `color.r/g/b` only, `:103-117`).
   ///
   /// The port still draws one run per token instead of one cell per
-  /// character (no glyph atlas on this path), and keeps the same 2px inset the
-  /// bar map has used since its first version (upstream's
-  /// `MINIMAP_GUTTER_WIDTH` is 8) — but on the PROPORTIONAL strip the colour
-  /// and the cell width are now upstream's. [contained] keeps the wave146
-  /// stand-in byte-for-byte: [kMinimapRunOpacity] (scaled by the relative
-  /// lighter-font coverage, `kMinimapLighterFontRunAlphaScale`) over
-  /// [kMinimapCharWidth] cells, because closing it there also has to move the
-  /// contained bar geometry (`rowHeight * 0.55`) and needs its own wave.
-  /// The run's box ([y] / [runHeight]) comes from [_blocksBarBox].
+  /// character (no glyph atlas on this path), but since wave188/wave189 the
+  /// colour, the cell width, the x-inset and the box are upstream's on BOTH
+  /// strips: `dx` starts at `MINIMAP_GUTTER_WIDTH` (`minimap.ts:2353`), the
+  /// colour is [minimapBlockPixel] and the box comes from [_blocksBarBox].
+  /// Before wave189 `fill`/`fit` still drew the wave146 run stand-in
+  /// (`kMinimapRunOpacity` alpha over `kMinimapCharWidth` cells at a 2px
+  /// inset) — both constants are gone with it.
   void _paintTokenRuns(
     Canvas canvas, {
     required Size size,
@@ -3433,9 +3410,7 @@ class MinimapPainter extends CustomPainter {
     required double runHeight,
     required MinimapTokenColorResolver resolver,
     required MinimapTokensColorTracker tracker,
-    required bool useLighterFont,
     required int foregroundAlpha,
-    required bool contained,
     required Rgba8 renderBackground,
     required int backgroundAlpha,
     required double cellWidth,
@@ -3444,9 +3419,6 @@ class MinimapPainter extends CustomPainter {
     // model columns `startColumn..endColumn` (the whole line unless wrapped).
     final int sliceStart = math.max(0, viewLine.startColumn - 1);
     final int sliceEnd = sliceStart + content.length;
-    final double lighterScale = useLighterFont
-        ? kMinimapLighterFontRunAlphaScale
-        : 1.0;
     for (final TokenizedToken token in tokens) {
       final int start = math.max(token.startIndex, sliceStart);
       final int end = math.min(token.endIndex, sliceEnd);
@@ -3464,34 +3436,25 @@ class MinimapPainter extends CustomPainter {
       }
       if (localEnd <= localStart) continue;
       final Rgba8 color = tracker.getColor(resolver.colorIdForToken(token));
-      if (contained && color.a == 0) continue;
-      final double x = 2 + localStart * cellWidth;
+      // `let dx = MINIMAP_GUTTER_WIDTH` (`minimap.ts:2353`) — upstream never
+      // skips a cell for a transparent token colour either: `blockRenderChar`
+      // reads `color.r/g/b` only (`minimapCharRenderer.ts:105-111`).
+      final double x =
+          kMinimapSectionHeaderGutterWidth + localStart * cellWidth;
       if (x >= size.width) return;
       final double runWidth = math.min(
         size.width - x,
         (localEnd - localStart) * cellWidth,
       );
       if (runWidth <= 0) continue;
-      final Color paintColor;
-      if (contained) {
-        final double alpha =
-            (color.a / 255) *
-            kMinimapRunOpacity *
-            lighterScale *
-            (foregroundAlpha / 255);
-        paintColor = Color(
-          color.argb,
-        ).withValues(alpha: alpha.clamp(0.0, 1.0));
-      } else {
-        paintColor = Color(
-          minimapBlockPixel(
-            background: renderBackground,
-            tokenColor: color,
-            foregroundAlpha: foregroundAlpha,
-            backgroundAlpha: backgroundAlpha,
-          ).argb,
-        );
-      }
+      final Color paintColor = Color(
+        minimapBlockPixel(
+          background: renderBackground,
+          tokenColor: color,
+          foregroundAlpha: foregroundAlpha,
+          backgroundAlpha: backgroundAlpha,
+        ).argb,
+      );
       canvas.drawRect(
         Rect.fromLTWH(x, y, runWidth, runHeight),
         Paint()..color = paintColor,

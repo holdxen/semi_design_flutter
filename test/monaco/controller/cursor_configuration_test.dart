@@ -287,6 +287,41 @@ void main() {
       expect(registry.getCalls, 1);
     });
 
+    test('multiCursorLimit is clamped to 1..100000 at the read site '
+        '(editorOptions.ts:1320-1322)', () {
+      // `EditorIntOption.validate` (`editorOptions.ts:1320-1322`) runs
+      // `clampedInt` (`editorOptions.ts:1286-1297`) with the bounds from
+      // the option registration (`editorOptions.ts:6662-6663`,
+      // `10000, 1, 100000`), so upstream's cursor layer never sees a value
+      // outside `1..100000`. The port clamps where it reads the option
+      // (`_CursorOptionValues.from`), keeping the shared `_intOption`
+      // helper untouched for the other int options.
+      final _CountingRegistry registry = _CountingRegistry();
+      final _CountingService service = _CountingService(registry: registry);
+      addTearDown(service.dispose);
+
+      CursorConfiguration configurationFor(int limit) {
+        final CursorConfiguration configuration = CursorConfiguration(
+          languageId: 'unknown',
+          languageConfigurationService: service,
+          options: MonacoEditorOptions(
+            extraOptions: <String, Object?>{'multiCursorLimit': limit},
+          ),
+        );
+        addTearDown(configuration.dispose);
+        return configuration;
+      }
+
+      expect(configurationFor(0).multiCursorLimit, 1);
+      expect(configurationFor(-5).multiCursorLimit, 1);
+      expect(configurationFor(1000001).multiCursorLimit, 100000);
+      expect(configurationFor(500).multiCursorLimit, 500);
+      // The in-range bounds and the default round-trip untouched.
+      expect(configurationFor(1).multiCursorLimit, 1);
+      expect(configurationFor(100000).multiCursorLimit, 100000);
+      expect(configurationFor(10000).multiCursorLimit, 10000);
+    });
+
     test('defaults to an empty resolved config for an unregistered language '
         'and to option defaults', () {
       final _CountingRegistry registry = _CountingRegistry();

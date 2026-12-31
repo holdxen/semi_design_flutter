@@ -53,16 +53,8 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 import 'package:semi_design_flutter/src/monaco/textmate/textmate.dart'
     show RawTheme, Theme;
 
-/// The port's solid-run opacity for one minimap line (`kMinimapRunOpacity`).
-const double _normalAlpha = 0.38;
-
-/// `MinimapCharRenderer` softens the light-background bitmap by `50/60` and the
-/// normal one by `12/15`; the port scales a run's alpha by their ratio
-/// `(50/60)/(12/15) = 25/24` on light backgrounds.
-const double _lightAlpha = 0.38 * 25 / 24;
-
-/// Upstream `MinimapCharRenderer.blockRenderChar` output for one PROPORTIONAL
-/// block cell (`minimapCharRenderer.ts:103,115`): `c = 0.5 *
+/// Upstream `MinimapCharRenderer.blockRenderChar` output for one BLOCKS cell
+/// of either strip (`minimapCharRenderer.ts:103,115`): `c = 0.5 *
 /// (foregroundAlpha / 255)`, `cell = background + (tokenColor - background)
 /// * c`, written at `max(foregroundAlpha, backgroundAlpha)`. The channels
 /// round like upstream's `Uint8ClampedArray` (ties to even), and neither
@@ -414,7 +406,7 @@ void main() {
       final List<({Rect rect, Paint paint})> line1 = _runsAt(recorder, 0);
       expect(line1.length, 5);
 
-      expect(line1[0].rect.left, closeTo(2, 0.001));
+      expect(line1[0].rect.left, closeTo(8, 0.001));
       expect(line1[0].rect.width, closeTo(5 * 1, 0.001));
       expect(line1[0].rect.top, closeTo(0, 0.001));
       // Proportional BLOCKS rows: upstream's 2px block glyph
@@ -424,24 +416,24 @@ void main() {
       expect(line1[0].rect.height, closeTo(2, 0.001));
       expect(line1[0].paint.color.toARGB32(), _blockArgb(0x0000FF));
 
-      expect(line1[1].rect.left, closeTo(2 + 6 * 1, 0.001));
+      expect(line1[1].rect.left, closeTo(8 + 6 * 1, 0.001));
       expect(line1[1].rect.width, closeTo(1, 0.001));
       expect(line1[1].paint.color.toARGB32(), _blockArgb(0x000000));
 
-      expect(line1[2].rect.left, closeTo(2 + 8 * 1, 0.001));
+      expect(line1[2].rect.left, closeTo(8 + 8 * 1, 0.001));
       expect(line1[2].paint.color.toARGB32(), _blockArgb(0x000000));
 
-      expect(line1[3].rect.left, closeTo(2 + 10 * 1, 0.001));
+      expect(line1[3].rect.left, closeTo(8 + 10 * 1, 0.001));
       expect(line1[3].rect.width, closeTo(1, 0.001));
       expect(line1[3].paint.color.toARGB32(), _blockArgb(0x098658));
 
-      expect(line1[4].rect.left, closeTo(2 + 11 * 1, 0.001));
+      expect(line1[4].rect.left, closeTo(8 + 11 * 1, 0.001));
       expect(line1[4].paint.color.toARGB32(), _blockArgb(0x000000));
 
       // Line 2 `// comment`: one whole-token run in the comment colour.
       final List<({Rect rect, Paint paint})> line2 = _runsAt(recorder, 3);
       expect(line2.length, 1);
-      expect(line2.single.rect.left, closeTo(2, 0.001));
+      expect(line2.single.rect.left, closeTo(8, 0.001));
       expect(line2.single.rect.width, closeTo(10 * 1, 0.001));
       expect(
         line2.single.paint.color.toARGB32(),
@@ -460,7 +452,7 @@ void main() {
         line3.where(
           (({Rect rect, Paint paint}) r) =>
               r.paint.color.toARGB32() == _blockArgb(0x098658) &&
-              (r.rect.left - (2 + 8 * 1)).abs() < 0.001,
+              (r.rect.left - (8 + 8 * 1)).abs() < 0.001,
         ),
         isNotEmpty,
       );
@@ -509,8 +501,11 @@ void main() {
       expect(darkKeyword.a, 1.0);
       expect(lightKeyword.a / darkKeyword.a, closeTo(1, 0.000001));
 
-      // The 25/24 relative coverage still drives the wave146 CONTAINED
-      // stand-in, which `fill`/`fit` keeps byte-identical.
+      // wave189: `fill`/`fit` renders through the SAME `blockRenderChar`
+      // machinery, so the contained cell is opaque and the lighter-font
+      // coverage ratio is gone from both strips (`blockRenderChar` takes no
+      // `useLighterFont` — `minimapCharRenderer.ts:83-93`; the blend base is
+      // `renderBackground` at `backgroundAlpha`, `minimap.ts:2189-2194,2203`).
       final MinimapPainter contained = _painter(
         f0,
         tokenTheme: MonacoThemes.vs.tokenTheme,
@@ -518,13 +513,25 @@ void main() {
       );
       final _RectRecorder containedRecorder = _RectRecorder();
       contained.paint(containedRecorder, const Size(84, 200));
-      final Color containedKeyword = _runsAt(containedRecorder, 0)
-          .first
-          .paint
-          .color;
-      expect(containedKeyword.a, closeTo(_lightAlpha, 0.002));
-      expect(containedKeyword.a / _normalAlpha, closeTo(25 / 24, 0.001));
-      expect(_lightAlpha / _normalAlpha, closeTo(25 / 24, 0.000001));
+      // Contained `fill` for this 1-line fixture: `desiredRatio = (0 + 1 + 9)
+      // / 200 = 0.05` → `minimapLineHeight = min(20, floor(1 / 0.05)) = 20`
+      // and `minimapScale = min(2, floor(20 / 3)) = 2`
+      // (`editorOptions.ts:2942,2959`), so the block box sits at
+      // `innerLinePadding = floor((20 - 3 * 2) / 2) = 7`
+      // (`minimap.ts:2185-2186`) and is `BASE_CHAR_HEIGHT * scale` = 4px tall
+      // (`minimapCharRenderer.ts:94`).
+      final List<({Rect rect, Paint paint})> containedRuns = _runsAt(
+        containedRecorder,
+        7,
+      );
+      expect(containedRuns, hasLength(5));
+      expect(containedRuns.first.rect.left, closeTo(8, 0.001));
+      expect(containedRuns.first.rect.width, closeTo(5 * 2, 0.001));
+      expect(containedRuns.first.rect.height, closeTo(2 * 2, 0.001));
+      final Color containedKeyword = containedRuns.first.paint.color;
+      expect(containedKeyword.toARGB32(), _blockArgb(0x0000FF));
+      expect(containedKeyword.a, 1.0);
+      expect(containedKeyword.a, isNot(closeTo(0.38 * 25 / 24, 0.002)));
     });
 
     test('lines without accurate tokens keep the foreground bar; tokenized '
@@ -548,12 +555,12 @@ void main() {
         _blockArgb(0x0000FF),
       );
 
-      // Line 2: one unchanged foreground bar: x=2, width = 12 * 1,
-      // foreground @ 0.38 (the pre-existing bar colour, not scaled by
-      // useLighterFont).
+      // Line 2: one unchanged foreground bar: x=8 (upstream
+      // `MINIMAP_GUTTER_WIDTH`, `minimap.ts:2353`), width = 12 * 1, the
+      // foreground blended into the resolved background.
       final List<({Rect rect, Paint paint})> line2 = _runsAt(recorder, 3);
       expect(line2.length, 1);
-      expect(line2.single.rect.left, closeTo(2, 0.001));
+      expect(line2.single.rect.left, closeTo(8, 0.001));
       expect(line2.single.rect.width, closeTo(12 * 1, 0.001));
       expect(
         line2.single.paint.color.toARGB32(),
@@ -580,7 +587,7 @@ void main() {
         for (final double top in <double>[0, 3]) {
           final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, top);
           expect(runs.length, 1);
-          expect(runs.single.rect.left, closeTo(2, 0.001));
+          expect(runs.single.rect.left, closeTo(8, 0.001));
           expect(runs.single.rect.width, closeTo(12 * 1, 0.001));
           expect(
             runs.single.paint.color.toARGB32(),
@@ -610,7 +617,7 @@ void main() {
         isEmpty,
       );
       expect(recorder.rects.length, 1);
-      expect(recorder.rects.single.rect.left, closeTo(2, 0.001));
+      expect(recorder.rects.single.rect.left, closeTo(8, 0.001));
       expect(recorder.rects.single.rect.width, closeTo(12 * 1, 0.001));
       expect(
         recorder.rects.single.paint.color.toARGB32(),
@@ -639,7 +646,7 @@ void main() {
       );
       final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, 0);
       expect(runs.length, 1);
-      expect(runs.single.rect.left, closeTo(2, 0.001));
+      expect(runs.single.rect.left, closeTo(8, 0.001));
       expect(
         runs.single.paint.color.toARGB32(),
         _blockArgb(
@@ -667,7 +674,7 @@ void main() {
       // Row 1: `const` (model offsets 0..5).
       final List<({Rect rect, Paint paint})> row1 = _runsAt(recorder, 0);
       expect(row1.length, 1);
-      expect(row1.single.rect.left, closeTo(2, 0.001));
+      expect(row1.single.rect.left, closeTo(8, 0.001));
       expect(row1.single.rect.width, closeTo(5 * 1, 0.001));
       expect(
         row1.single.paint.color.toARGB32(),
@@ -678,19 +685,19 @@ void main() {
       // spaces are skipped; no keyword remainder bleeds past local 0.
       final List<({Rect rect, Paint paint})> row2 = _runsAt(recorder, 3);
       expect(row2.length, 2);
-      expect(row2[0].rect.left, closeTo(2 + 1 * 1, 0.001));
+      expect(row2[0].rect.left, closeTo(8 + 1 * 1, 0.001));
       expect(row2[0].rect.width, closeTo(1, 0.001));
       expect(row2[0].paint.color.toARGB32(), _blockArgb(0x000000));
-      expect(row2[1].rect.left, closeTo(2 + 3 * 1, 0.001));
+      expect(row2[1].rect.left, closeTo(8 + 3 * 1, 0.001));
       expect(row2[1].paint.color.toARGB32(), _blockArgb(0x000000));
 
       // Row 3: `1;` -> number at local 0..1, `;` at local 1..2.
       final List<({Rect rect, Paint paint})> row3 = _runsAt(recorder, 6);
       expect(row3.length, 2);
-      expect(row3[0].rect.left, closeTo(2, 0.001));
+      expect(row3[0].rect.left, closeTo(8, 0.001));
       expect(row3[0].rect.width, closeTo(1, 0.001));
       expect(row3[0].paint.color.toARGB32(), _blockArgb(0x098658));
-      expect(row3[1].rect.left, closeTo(2 + 1 * 1, 0.001));
+      expect(row3[1].rect.left, closeTo(8 + 1 * 1, 0.001));
       expect(row3[1].paint.color.toARGB32(), _blockArgb(0x000000));
     });
 

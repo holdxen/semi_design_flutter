@@ -69,6 +69,7 @@ import '../textbuffer/word_character_classifier.dart'
         WordCharacterClassifier,
         getMapForWordSeparators,
         usualWordSeparators;
+import '../support/clipboard_metadata_manager.dart';
 import 'auto_closing_token_type.dart' show AutoClosingTokenTypeGate;
 import 'clipboard.dart';
 import 'column_selection.dart';
@@ -161,6 +162,24 @@ typedef MonacoEditorListener = void Function(MonacoEditorChange change);
 
 /// Executes a registered command with the optional argument.
 typedef MonacoEditorCommandHandler = void Function(Object? argument);
+
+/// 1:1: `IPasteEvent` (`src/vs/editor/browser/editorBrowser.ts:548-552`) —
+/// the payload of [MonacoEditorController.addDidPasteListener].
+///
+/// Upstream also carries `languageId` (the `mode` a rich-text copy recorded,
+/// `clipboardUtils.ts:63`) and the DOM `clipboardEvent`. The port never
+/// serialises a rich-text mode onto the clipboard (its HTML flavour is kept
+/// per controller as [MonacoEditorController.lastCopiedHtml]) and has no DOM
+/// event, so both fields are absent — documented deviation; every upstream
+/// consumer (`indentation.ts:400`, `formatActions.ts:200`) reads `range`.
+final class MonacoPasteEvent {
+  const MonacoPasteEvent({required this.range});
+
+  /// `codeEditorWidget.ts:1211-1216`: the primary selection's start
+  /// position before `viewModel.paste` to the primary selection's start
+  /// position after it — one range per paste, never one per cursor.
+  final Range range;
+}
 
 /// Built-in snippet variables derived from a per-edit / per-selection
 /// [SnippetVariableContext], mirroring the resolvers upstream
@@ -1184,6 +1203,39 @@ abstract interface class MonacoEditorController {
   void addAttemptReadOnlyEditListener(void Function() listener);
   void removeAttemptReadOnlyEditListener(void Function() listener);
 
+  /// Upstream `CursorStateChangedEvent.reachedMaxCursorCount`
+  /// (`viewModelEventDispatcher.ts:397-406`): reports once per cursor-set
+  /// replacement that `multiCursorLimit` cut (`cursor.ts:122-128`), carrying
+  /// the limit in effect — the value upstream's warning message prints
+  /// ("The number of cursors has been limited to {0} …",
+  /// `codeEditorWidget.ts:1813-1837`, whose prompt offers *Find and
+  /// Replace* / *Increase Multi Cursor Limit*; oracle
+  /// `codeEditorWidget.test.ts:113-141`).
+  ///
+  /// Delivery mirrors upstream's gate: the flag only rides a
+  /// `CursorStateChangedEvent`, and `_emitStateChangedIfNecessary`
+  /// (`cursor.ts:411-433`) emits that event when — and only when — the
+  /// state changed, so a truncation that leaves the cursor set identical is
+  /// silent.
+  ///
+  /// The port has no notification service, so the warning toast itself
+  /// (message, docs link, actions) is out of scope: this listener is the
+  /// port's equivalent seam — a host renders or ignores the warning from
+  /// here.
+  void addReachedMaxCursorCountListener(
+    void Function(int multiCursorLimit) listener,
+  );
+  void removeReachedMaxCursorCountListener(
+    void Function(int multiCursorLimit) listener,
+  );
+
+  /// `ICodeEditor.onDidPaste` (`editorBrowser.ts:731` →
+  /// `codeEditorWidget.ts:149-150`) — fires once per paste with the pasted
+  /// range (`codeEditorWidget.ts:1207-1218`), including block/column-
+  /// selection pastes; never for plain typing.
+  void addDidPasteListener(void Function(MonacoPasteEvent event) listener);
+  void removeDidPasteListener(void Function(MonacoPasteEvent event) listener);
+
   /// Reports a read-only edit attempt coming from the view's input layer.
   /// No-op on a writable model. Exposed so a view can report printable key
   /// presses, which never reach [applyTextInput] on a read-only editor (the
@@ -1239,6 +1291,17 @@ abstract interface class MonacoEditorController {
   /// All cursors, primary first.
   List<Selection> get selections;
   void setSelections(List<Selection> selections);
+
+  /// `viewModel.setCursorColumnSelectData` (`viewModelImpl.ts:1174-1176` →
+  /// `cursor.ts:141-143`) — stores the rectangle identity a column-select
+  /// command or the mouse column-select drag just produced. Copy/cut read it
+  /// back as `isBlock` (`clipboardUtils.ts:49`); `setCursorStates` clears it
+  /// on the next selection change (`cursor.ts:134`), which the port mirrors
+  /// in `_emit`.
+  ///
+  /// Callers run `setSelections` first (upstream's `setCursorStates` clears
+  /// the stored data before `coreCommands.ts:428` writes the fresh value).
+  void setColumnSelectData(ColumnSelectData data);
 
   /// View projection used by wrapped-line movement. Supplied by the hosting
   /// widget; pure-headless controllers leave it null.
@@ -2427,6 +2490,12 @@ class _MonacoEditorController implements MonacoEditorController {
   final MonacoMessageController _messageController = MonacoMessageController();
   final List<void Function()> _attemptReadOnlyEditListeners =
       <void Function()>[];
+  /// Listeners for
+  /// [MonacoEditorController.addReachedMaxCursorCountListener].
+  final List<void Function(int multiCursorLimit)>
+      _reachedMaxCursorCountListeners = <void Function(int multiCursorLimit)>[];
+  final List<void Function(MonacoPasteEvent event)> _didPasteListeners =
+      <void Function(MonacoPasteEvent event)>[];
   SnippetSession? _snippetSession;
   /// Port of upstream `SnippetController2._modelVersionId`
   /// (`snippetController2.ts:72,154,236-240`): the model's alternative version
@@ -2494,18 +2563,14 @@ class _MonacoEditorController implements MonacoEditorController {
   ColumnSelectData? _columnSelectData;
   List<Selection>? _columnSelectLastSelections;
   bool _preserveColumnSelectData = false;
-  String? _lastClipboardText;
-  bool _lastClipboardFromEmptySelection = false;
-  List<String>? _lastClipboardMulticursorText;
 
-  /// The `isBlock` half of the last clipboard write — upstream's
-  /// `ClipboardStoredMetadata.isBlock` (`clipboardUtils.ts:41,108`), recorded
-  /// from `viewModel.getCursorColumnSelectData().isReal` at copy/cut time
-  /// (`clipboardUtils.ts:49`). A paste whose text matches
-  /// [_lastClipboardText] reads it back as the upstream `PastePayload.isBlock`
-  /// (`editorBrowser.ts:562`, `textAreaEditContext.ts:300`), which is what
-  /// routes a rectangular copy into `PasteOperation._blockPaste`.
-  bool _lastClipboardIsBlock = false;
+  // The clipboard metadata (`isFromEmptySelection` / `isBlock` /
+  // `multicursorText` — upstream `ClipboardStoredMetadata`,
+  // `clipboardUtils.ts:116-123`) is no longer kept per controller: copy and
+  // cut write it to the process-wide
+  // `InMemoryClipboardMetadataManager.INSTANCE` (`clipboardUtils.ts:83-104`)
+  // and paste reads it back, so a copy in one editor survives into a paste
+  // in another. See `_writeClipboard` / `_paste`.
 
   /// `text/html` flavour of the last clipboard write (see [lastCopiedHtml]).
   String? _lastCopiedHtml;
@@ -2836,6 +2901,30 @@ class _MonacoEditorController implements MonacoEditorController {
   @override
   void removeAttemptReadOnlyEditListener(void Function() listener) {
     _attemptReadOnlyEditListeners.remove(listener);
+  }
+
+  @override
+  void addReachedMaxCursorCountListener(
+    void Function(int multiCursorLimit) listener,
+  ) {
+    _reachedMaxCursorCountListeners.add(listener);
+  }
+
+  @override
+  void removeReachedMaxCursorCountListener(
+    void Function(int multiCursorLimit) listener,
+  ) {
+    _reachedMaxCursorCountListeners.remove(listener);
+  }
+
+  @override
+  void addDidPasteListener(void Function(MonacoPasteEvent event) listener) {
+    _didPasteListeners.add(listener);
+  }
+
+  @override
+  void removeDidPasteListener(void Function(MonacoPasteEvent event) listener) {
+    _didPasteListeners.remove(listener);
   }
 
   @override
@@ -3186,16 +3275,13 @@ class _MonacoEditorController implements MonacoEditorController {
   /// `EditorIntOption multiCursorLimit, 'multiCursorLimit', 10000, 1, 100000`
   /// (`editorOptions.ts:6662-6663`).
   ///
-  /// `EditorIntOption.validate` clamps to `minimum..maximum`
-  /// (`editorOptions.ts:6677-6679`); the port's raw option reader stores the
-  /// value unclamped, so the clamp is applied here — upstream's cursor layer
-  /// only ever sees a value inside `1..100000`.
-  int get _multiCursorLimit {
-    final int limit = cursorConfiguration.multiCursorLimit;
-    if (limit < 1) return 1;
-    if (limit > 100000) return 100000;
-    return limit;
-  }
+  /// Upstream's `EditorIntOption.validate` clamp
+  /// (`editorOptions.ts:1320-1322` → `clampedInt` `:1286-1297`) now lives
+  /// where the port reads the option (`cursor_configuration.dart`
+  /// `_clampedIntOption`), so — like upstream's cursor layer, which reads
+  /// `cursorConfig.multiCursorLimit` straight (`cursor.ts:125`) — this
+  /// getter needs no clamp of its own.
+  int get _multiCursorLimit => cursorConfiguration.multiCursorLimit;
 
   /// The port's mirror of the truncation at the top of `Cursor.setStates`
   /// (`common/cursor/cursor.ts:122-128`): upstream slices the incoming state
@@ -3213,11 +3299,41 @@ class _MonacoEditorController implements MonacoEditorController {
   /// `states.slice(0, multiCursorLimit)`. Callers whose list is a 1:1 mapping
   /// of the current cursors can never exceed the limit once the invariant
   /// holds, so they are unaffected.
+  ///
+  /// A slice reports the truncation through [_reportReachedMaxCursorCount],
+  /// the port's `reachedMaxCursorCount` seam.
   void _setCursorStates(List<Selection> selections) {
     final int limit = _multiCursorLimit;
-    _cursors.setSelections(
-      selections.length > limit ? selections.sublist(0, limit) : selections,
-    );
+    if (selections.length <= limit) {
+      _cursors.setSelections(selections);
+      return;
+    }
+    final List<Selection> before = _cursors.selections;
+    _cursors.setSelections(selections.sublist(0, limit));
+    _reportReachedMaxCursorCount(before);
+  }
+
+  /// Publishes a truncation to the [addReachedMaxCursorCountListener]
+  /// listeners — the port's equivalent of upstream's warning prompt
+  /// (`codeEditorWidget.ts:1813-1837`; see the interface docs).
+  ///
+  /// [before] is the selection list from before the replacement. Upstream
+  /// computes the flag in `Cursor.setStates` (`cursor.ts:122-128`) but only
+  /// delivers it on a `CursorStateChangedEvent`, which
+  /// `_emitStateChangedIfNecessary` (`cursor.ts:411-433`) emits when — and
+  /// only when — the state changed: `:413-416` returns early when nothing
+  /// changed and `:424-431` carries `reachedMaxCursorCount` out, so a
+  /// truncation whose head equals the current state produces no event and
+  /// no prompt. [before] applies that same gate here.
+  void _reportReachedMaxCursorCount(List<Selection> before) {
+    if (_disposed) return;
+    if (Selection.selectionsArrEqual(before, _cursors.selections)) return;
+    for (final void Function(int multiCursorLimit) listener
+        in List<void Function(int multiCursorLimit)>.of(
+          _reachedMaxCursorCountListeners,
+        )) {
+      listener(_multiCursorLimit);
+    }
   }
 
   @override
@@ -4235,10 +4351,26 @@ class _MonacoEditorController implements MonacoEditorController {
       // a supplied result owns both pushes here too (the port's composition
       // commit that only moved the caret — the skip-over interceptor
       // `AutoClosingOvertypeWithInterceptorsOperation`,
-      // `cursorTypeOperations.ts:146-147` — is exactly this case).
+      // `cursorTypeEditOperations.ts:145-146`, reached from
+      // `cursorTypeOperations.ts:152-155` — is exactly this case).
       if (editOperationResult?.shouldPushStackElementBefore ?? false) {
         _document.pushStackElement();
         _editGroupType = null;
+      }
+      // `cursor.ts:386` — record the operation type after the batch and
+      // before `cursor.ts:389`'s trailing push, gated exactly like upstream's
+      // `if (result)`. The port applies no text change here, but a producer
+      // whose upstream commands really did run still records its type:
+      // skip-over's `ReplaceCommand` over the doubled close token
+      // (`cursorTypeEditOperations.ts:130`/`:144`) is a real operation, so
+      // `CommandExecutor.executeCommands` returns a non-null result
+      // (`cursor.ts:794-796`) while the port drops the platform's copy. With
+      // no declared type the field stays untouched, which is upstream's
+      // `_executeEditOperation(null)` (`cursor.ts:355-357`) and the
+      // zero-operation batch (`cursor.ts:789-796`) — a caret-only move
+      // leaves `_prevEditOperationType` alone on both sides.
+      if (operationType != null) {
+        _prevEditOperationType = operationType;
       }
       if (closeUndoGroup ||
           (editOperationResult?.shouldPushStackElementAfter ?? false)) {
@@ -4402,13 +4534,13 @@ class _MonacoEditorController implements MonacoEditorController {
               // (`cursorTypeEditOperations.ts:133-134`, conditional `Before`
               // the heuristic already approximates) → no result; a commit:
               // `AutoClosingOvertypeWithInterceptorsOperation`
-              // (`cursorTypeOperations.ts:146-147`, `true`/`false`).
+              // (`cursorTypeEditOperations.ts:145-147`, `true`/`false`).
               if (isCompositionCommit) {
                 planPush = const EditOperationResult(
                   shouldPushStackElementBefore: true,
                 );
                 // `AutoClosingOvertypeWithInterceptorsOperation` returns
-                // `TypingOther` (`cursorTypeOperations.ts:145-147`).
+                // `TypingOther` (`cursorTypeEditOperations.ts:145`).
                 planType = EditOperationType.typingOther;
               }
             }
@@ -4643,6 +4775,13 @@ class _MonacoEditorController implements MonacoEditorController {
           _editGroupType = null;
         }
       }
+      // The prev type this batch derives its own from. `_applyUserEditPlans`
+      // records `cursor.ts:641`'s `Other` for a batch that carried no
+      // producer result (wave189, gap (c)), while upstream's
+      // `getTypingOperation(str, prev)` (`cursorTypeEditOperations.ts:567`)
+      // reads the field as it stood *before* this operation
+      // (`cursor.ts:578` passes `this._prevEditOperationType` in).
+      final EditOperationType prevBeforeBatch = _prevEditOperationType;
       final bool plansApplied = _applyUserEditPlans(
         plans,
         groupType: _activeCommandId ?? 'typing',
@@ -4669,7 +4808,7 @@ class _MonacoEditorController implements MonacoEditorController {
               interceptorType ??
               (isDoingComposition || isCompositionCommit
                   ? EditOperationType.typingOther
-                  : _getTypingOperation(inserted, _prevEditOperationType));
+                  : _getTypingOperation(inserted, prevBeforeBatch));
         }
       }
       if (closeUndoGroup) {
@@ -6417,6 +6556,23 @@ class _MonacoEditorController implements MonacoEditorController {
   Position _addPositiveOffsetToModelPosition(Position position, int offset) =>
       addPositiveOffsetToModelPosition(_document, position, offset);
 
+  /// `viewModel.setCursorColumnSelectData` (`viewModelImpl.ts:1174-1176` →
+  /// `cursor.ts:141-143`) — a plain setter for the rectangle identity.
+  ///
+  /// The port additionally records [_columnSelectLastSelections] alongside
+  /// it: upstream's stored data is valid for the current cursor states until
+  /// the next `setCursorStates` (`cursor.ts:134`), and the keyboard
+  /// `_columnSelect` prev-data check needs the port's validity shadow to
+  /// accept the stored value for the same states (a mouse-dragged rectangle
+  /// must continue as the anchor of the next `cursorColumnSelect*`, exactly
+  /// like `ColumnSelectCommand` does with
+  /// `viewModel.getCursorColumnSelectData()` — `coreCommands.ts:422`).
+  @override
+  void setColumnSelectData(ColumnSelectData data) {
+    _columnSelectData = data;
+    _columnSelectLastSelections = _cursors.selections;
+  }
+
   /// Ranges and metadata copied/cut for the current selection set. An empty
   /// selection copies/cuts the current line, including its line break unless
   /// it is the last line (Monaco's empty-selection clipboard behaviour).
@@ -6490,10 +6646,20 @@ class _MonacoEditorController implements MonacoEditorController {
     bool isBlock = false,
     String? html,
   }) {
-    _lastClipboardText = text;
-    _lastClipboardFromEmptySelection = fromEmptySelection;
-    _lastClipboardMulticursorText = multicursorText;
-    _lastClipboardIsBlock = isBlock;
+    // `storeMetadataInMemory` / `generateDataToCopyAndStoreInMemory`
+    // (`clipboardUtils.ts:17-30`): every write records the metadata under
+    // the copied text in the process-wide singleton, so ANY editor of the
+    // process reads it back on the next matching paste (`:96-103,310`).
+    // Before wave189 these four values lived on the controller instance and
+    // a copy in editor A was lost to a paste in editor B.
+    InMemoryClipboardMetadataManager.INSTANCE.set(
+      text,
+      ClipboardStoredMetadata(
+        isFromEmptySelection: fromEmptySelection,
+        isBlock: isBlock,
+        multicursorText: multicursorText,
+      ),
+    );
     _lastCopiedHtml = html;
     final MonacoClipboard? clipboard = _clipboard;
     if (clipboard == null) return;
@@ -6647,22 +6813,30 @@ class _MonacoEditorController implements MonacoEditorController {
           .readText()
           .then((String? text) {
             if (_disposed || text == null) return;
+            // `codeEditorWidget.ts:1211` — the pasted range starts at the
+            // primary selection's start position before `viewModel.paste`.
+            final Position startPosition = _cursors.primarySelection
+                .getStartPosition();
             final String eol = _document.getEOL();
             final String normalized = text.replaceAll(
               RegExp(r'\r\n|\r|\n'),
               eol,
             );
-            final String? stored = _lastClipboardText;
-            final bool metadataMatches =
-                stored != null &&
-                stored.replaceAll(RegExp(r'\r\n|\r|\n'), eol) == normalized;
+            // `createClipboardPasteEvent` (`clipboardUtils.ts:309-310`): the
+            // metadata comes from the serialized `vscode-editor-data`
+            // flavour — which the port does not write (documented residual)
+            // — or, failing that, from the process-wide
+            // `InMemoryClipboardMetadataManager.INSTANCE` keyed by the
+            // EXACT pasted text (`:96-103`; a mismatch clears the slot).
+            // Before wave189 the port kept these values per controller, so a
+            // copy in editor A was invisible to a paste in editor B.
+            final ClipboardStoredMetadata? metadata =
+                InMemoryClipboardMetadataManager.INSTANCE.get(text);
             final bool pasteOnNewLine =
-                metadataMatches &&
-                _lastClipboardFromEmptySelection &&
+                metadata != null &&
+                metadata.isFromEmptySelection &&
                 _options.emptySelectionClipboard;
-            final List<String>? multicursorText = metadataMatches
-                ? _lastClipboardMulticursorText
-                : null;
+            final List<String>? multicursorText = metadata?.multicursorText;
             final List<Selection> selections = List<Selection>.of(
               _cursors.selections,
             );
@@ -6686,19 +6860,29 @@ class _MonacoEditorController implements MonacoEditorController {
             // a rectangular copy lands as a column of rows at one cursor even
             // though it also carries `multicursorText`. `isBlock` is the
             // clipboard metadata written by `_copy`/`_cut`
-            // (`clipboardUtils.ts:41,49`), read back only when the pasted text
-            // still matches what was last written.
-            final bool isBlock = metadataMatches && _lastClipboardIsBlock;
+            // (`clipboardUtils.ts:41,49`), read back only when the pasted
+            // text still matches what was last written.
+            final bool isBlock = metadata?.isBlock ?? false;
             if (isBlock &&
                 pasteConfig.multiCursorPaste ==
                     MonacoMultiCursorPaste.spread &&
                 selections.length == 1) {
-              _blockPaste(
+              final bool applied = _blockPaste(
                 pasteConfig,
                 selections.single,
                 normalized,
                 shouldOvertypeOnPaste: shouldOvertypeOnPaste,
               );
+              // `cursor.ts:386` — the paste's `EditOperationResult` carries
+              // `EditOperationType.Other` (`cursorTypeEditOperations.ts:729`)
+              // and the batch applied, so the field the next typing dispatch
+              // consults is reset from the stale pre-paste typing value.
+              if (applied) _prevEditOperationType = EditOperationType.other;
+              // `codeEditorWidget.ts:1213-1217` — fire after
+              // `viewModel.paste`, with the range from the pre-paste start
+              // to the post-paste start of the primary selection (block
+              // paste included: `columnSelectionPaste.test.ts:495`).
+              _fireDidPaste(startPosition);
               return;
             }
 
@@ -6798,14 +6982,52 @@ class _MonacoEditorController implements MonacoEditorController {
               }
             }
             final bool applied = _applyUserEditPlans(plans);
+            // `cursor.ts:386` — `_simplePaste` / `_distributedPaste` carry
+            // `EditOperationType.Other` (`cursorTypeEditOperations.ts:770,
+            // 797`), recorded once the batch applied and before the fire
+            // below, exactly like upstream's order inside
+            // `_executeEditOperation` (`:386` precedes `:389`'s trailing
+            // push, and `pushStackElement` never touches the field).
+            if (applied) _prevEditOperationType = EditOperationType.other;
+            // `codeEditorWidget.ts:1213-1217` — fire `onDidPaste` once per
+            // paste, right after `viewModel.paste`. The upstream
+            // `source === 'keyboard'` gate is always true for the port's
+            // single paste entry (`editor.action.clipboardPasteAction` ←
+            // `clipboard.ts:326` and the edit-context delegate
+            // `codeEditorWidget.ts:1932` both pass `'keyboard'`).
+            _fireDidPaste(startPosition);
             // `contrib/indentation`'s `AutoIndentOnPaste` listens to
-            // `editor.onDidPaste(({ range }) => this.trigger(range))`; the
-            // headless controller has no paste event, so the contribution is
-            // triggered from the paste path with the edit plan it just applied.
+            // `editor.onDidPaste(({ range }) => this.trigger(range))`
+            // (`indentation.ts:400`); the port's ported consumer runs from
+            // the same paste path with the edit plan it just applied, because
+            // it needs the plan's padded rows, not only the event range
+            // (documented residual: the event range alone is wrong for a
+            // padded block paste — wave187 report §6.1).
             if (applied) _autoIndentOnPasteAfterPaste(plans, normalized);
           })
           .catchError((Object _) {}),
     );
+  }
+
+  /// `codeEditorWidget.ts:1213-1217` — delivers one `onDidPaste` event for
+  /// a completed paste: the range spans [startPosition] (the primary
+  /// selection's start before `viewModel.paste`) to the primary selection's
+  /// start after it. Listeners receive a copy of the list so they may
+  /// unsubscribe during dispatch (upstream `Emitter` semantics).
+  void _fireDidPaste(Position startPosition) {
+    final Position endPosition = _cursors.primarySelection.getStartPosition();
+    final MonacoPasteEvent event = MonacoPasteEvent(
+      range: Range(
+        startPosition.lineNumber,
+        startPosition.column,
+        endPosition.lineNumber,
+        endPosition.column,
+      ),
+    );
+    for (final void Function(MonacoPasteEvent event) listener
+        in List<void Function(MonacoPasteEvent event)>.of(_didPasteListeners)) {
+      listener(event);
+    }
   }
 
   /// `PasteOperation._blockPaste` (`cursorTypeEditOperations.ts:725-733`).
@@ -6822,7 +7044,7 @@ class _MonacoEditorController implements MonacoEditorController {
   /// `\r\n`, `\n` or `\r` and both keep a trailing empty row, and [text] here
   /// is already EOL-normalised to the document (`normalized`), so no row
   /// content changes.
-  void _blockPaste(
+  bool _blockPaste(
     CursorConfiguration config,
     Selection selection,
     String text, {
@@ -6851,7 +7073,7 @@ class _MonacoEditorController implements MonacoEditorController {
     // position once `_buffer.applyEdits` has run, hence the `adjustSelections`
     // hook rather than an eager `resultingSelections`.
     final int caretOffset = command.computeCursorState(_document, operations);
-    _applyUserEditPlans(
+    return _applyUserEditPlans(
       plans,
       editOperationResult: const EditOperationResult(
         shouldPushStackElementBefore: true,
@@ -9682,9 +9904,14 @@ class _MonacoEditorController implements MonacoEditorController {
     // dropped, which is upstream's "slice back to `before`, no state change,
     // no event" while the reveal/announce below still run, as upstream does.
     final int room = _multiCursorLimit - before.length;
-    for (final Position target in targets.take(room < 0 ? 0 : room)) {
+    final int kept = room < 0 ? 0 : room;
+    for (final Position target in targets.take(kept)) {
       _cursors.addCursor(target);
     }
+    // The targets that did not fit are what upstream's whole-array slice
+    // (`cursor.ts:124-127`) would have cut, so they report under the same
+    // state-change gate (`cursor.ts:411-433`).
+    if (targets.length > kept) _reportReachedMaxCursorCount(before);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: true);
     }
@@ -14467,6 +14694,28 @@ class _MonacoEditorController implements MonacoEditorController {
         after = _cursors.selections;
         return after;
       });
+      // `cursor.ts:386` — the batch's `if (result)`: record the operation
+      // type after the commands ran and before `cursor.ts:389`'s trailing
+      // push. This function only reaches here with at least one plan (the
+      // `plans.isEmpty` return above is upstream's `null` result for a batch
+      // that produced no operation, `cursor.ts:789-796`), so the port's
+      // `result` is always truthy here — exactly upstream's gate.
+      //
+      // No supplied [editOperationResult] means this batch is the port's
+      // `Cursor.executeCommand` / `Cursor.executeCommands` seam: upstream
+      // wraps both in `new EditOperationResult(EditOperationType.Other, …)`
+      // (`cursor.ts:630-633`, `:641-644`) and `Cursor.cut` in
+      // `DeleteOperations.cut`'s `EditOperationType.Other`
+      // (`cursorDeleteOperations.ts:291-293`), so `Other` is what such a
+      // batch records — the paste producers too
+      // (`cursorTypeEditOperations.ts:729`, `:770`, `:797`). A caller that
+      // *does* supply a result models a producer carrying its own
+      // `EditOperationResult.type`; those record the field themselves right
+      // after this call, the way `coreCommands.ts:2068`/`:2092` set
+      // `DeletingLeft`/`DeletingRight` *after* `editor.executeCommands`.
+      if (editOperationResult == null) {
+        _prevEditOperationType = EditOperationType.other;
+      }
       // Upstream editing commands (paste/cut/comment/lines operations/...)
       // call `pushUndoStop` both before and after the edit so consecutive
       // identical commands are separate undo steps. Typing and deletion
@@ -14994,6 +15243,7 @@ class _MonacoEditorController implements MonacoEditorController {
     _customMetadata.clear();
     _attemptReadOnlyEditListeners.clear();
     _announcementListeners.clear();
+    _reachedMaxCursorCountListeners.clear();
     _messageController.dispose();
     _document.removeContentListener(_documentListener);
     if (_ownsDocument) _document.dispose();

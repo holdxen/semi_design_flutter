@@ -10,7 +10,8 @@
 //   * `src/vs/editor/common/cursor/cursorTypeOperations.ts:75-163` —
 //     `compositionEndWithInterceptors` is the commit's producer chain:
 //     `CompositionSurroundSelectionCommand` `:147-148`,
-//     `AutoClosingOvertypeWithInterceptorsOperation` `:146-147`,
+//     `AutoClosingOvertypeWithInterceptorsOperation`
+//     (`cursorTypeEditOperations.ts:145-147`),
 //     `AutoClosingOpenCharTypeOperation` (`chIsAlreadyTyped: true`)
 //     `:152-154`, and the final `CompositionEndOvertypeOperation` fallback
 //     `:159-162` that returns `null` in insert mode
@@ -343,7 +344,7 @@ void main() {
 
   group(
     'composition skip-over — AutoClosingOvertypeWithInterceptorsOperation '
-    '(cursorTypeOperations.ts:146-147: Before true, After false)',
+    '(cursorTypeEditOperations.ts:145-147: Before true, After false)',
     () {
       testWidgets(
         'the caret-only commit still splits the element open before it',

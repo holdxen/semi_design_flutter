@@ -115,15 +115,16 @@ MinimapSliderLayout _slider(MinimapVerticalMapping mapping) =>
       maxScrollTop: _maxScrollTop,
     );
 
-/// Bars are drawn at x=2; the slider occupies the full width at x=0.
+/// Bars start at upstream's `MINIMAP_GUTTER_WIDTH` = 8 (`minimap.ts:2353`);
+/// the slider occupies the full width at x=0.
 List<double> _barTops(_RectRecorder recorder) => <double>[
   for (final ({Rect rect, Paint paint}) r in recorder.rects)
-    if (r.rect.left == 2) r.rect.top,
+    if (r.rect.left == 8) r.rect.top,
 ];
 
 List<Rect> _bars(_RectRecorder recorder) => <Rect>[
   for (final ({Rect rect, Paint paint}) r in recorder.rects)
-    if (r.rect.left == 2) r.rect,
+    if (r.rect.left == 8) r.rect,
 ];
 
 void main() {

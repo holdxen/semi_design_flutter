@@ -21,10 +21,10 @@
 // `{ text, pasteOnNewLine: false, multicursorText: splitLines(text), isBlock:
 // true }` straight into `Handler.Paste` (`columnSelectionPaste.test.ts:35-44`).
 // The port's `_paste()` reads those fields back from the clipboard metadata
-// `_copy` wrote (the port keeps that metadata per controller, unlike
-// upstream's global `InMemoryClipboardMetadataManager`), so each case below
-// copies a real rectangle with the `cursorColumnSelect*` core commands
-// (`coreCommands.ts:413-580`) on the *same* controller and then pastes it.
+// `_copy` wrote — since wave189 in upstream's global
+// `InMemoryClipboardMetadataManager` (`clipboardUtils.ts:83-104`), so each
+// case below copies a real rectangle with the `cursorColumnSelect*` core
+// commands (`coreCommands.ts:413-580`) and then pastes it.
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +34,7 @@ import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/goto_line.dart'
     show visibleColumnFromColumn;
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/support/clipboard_metadata_manager.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/model_types.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
@@ -58,11 +59,21 @@ const String _block = 'A\nBC\nD';
 ///
 /// Mirrors `assertPaste` (`columnSelectionPaste.test.ts:46-61`), which runs
 /// `withTestCodeEditor(text, …)` + `paste(editor, …)` in one editor.
+///
+/// [pasteOptions] is applied after the copy and before the paste: the copy's
+/// per-line column-select states run through `Cursor.setStates` upstream as
+/// well (`coreCommands.ts:426` → `cursor.ts:124-127`), so a low
+/// `multiCursorLimit` in force during the copy would truncate the copied
+/// rectangle itself. The upstream oracle never copies — it injects the
+/// payload straight into `Handler.Paste`
+/// (`columnSelectionPaste.test.ts:35-44`) — and [pasteOptions] reproduces
+/// that split: payload first, limit in force for the paste.
 Future<MonacoEditorController> _pasteRectangle({
   required String source,
   required String text,
   required List<Selection> selections,
   MonacoEditorOptions? options,
+  MonacoEditorOptions? pasteOptions,
 }) async {
   final MonacoEditorOptions resolved = options ?? MonacoEditorOptions();
   final MemoryMonacoClipboard clipboard = MemoryMonacoClipboard();
@@ -97,6 +108,8 @@ Future<MonacoEditorController> _pasteRectangle({
   controller.executeCommand('editor.action.clipboardCopyAction');
   await _settle();
 
+  if (pasteOptions != null) controller.options = pasteOptions;
+
   controller.value = text;
   controller.setSelections(selections);
   controller.executeCommand('editor.action.clipboardPasteAction');
@@ -104,16 +117,22 @@ Future<MonacoEditorController> _pasteRectangle({
   return controller;
 }
 
-/// Pastes [clipboardText] from a controller that never copied anything, so the
-/// port's clipboard metadata (`multicursorText`, `isBlock`) is absent — the
-/// upstream suite's `payload: { multicursorText: null }` /
-/// `isBlock: undefined` variants.
+/// Pastes [clipboardText] with no clipboard metadata (`multicursorText`,
+/// `isBlock`) available — the upstream suite's
+/// `payload: { multicursorText: null }` / `isBlock: undefined` variants.
+///
+/// Since wave189 the metadata lives in the process-wide
+/// `InMemoryClipboardMetadataManager.INSTANCE`, so a fresh controller alone
+/// no longer guarantees its absence: the singleton is cleared first, the way
+/// the upstream suite's teardown does (`columnSelectionPaste.test.ts:31-33`,
+/// `INSTANCE.get('')`).
 Future<MonacoEditorController> _pasteWithoutMetadata({
   required String clipboardText,
   required String text,
   required List<Selection> selections,
   MonacoEditorOptions? options,
 }) async {
+  InMemoryClipboardMetadataManager.INSTANCE.get('');
   final MonacoEditorController controller = MonacoEditorController(
     text: text,
     clipboard: MemoryMonacoClipboard(clipboardText),
@@ -171,6 +190,37 @@ void main() {
         'leftD --right',
       ]);
       expect(c.primarySelection, _sel(3, 7, 3, 7));
+    });
+
+    test('does not create cursors or truncate at the multi-cursor limit '
+        '(columnSelectionPaste.test.ts:246-253)', () async {
+      // The oracle runs this exact fixture with `multiCursorLimit: 1`: the
+      // block paste must still land every padded row from the one cursor,
+      // and the cursor set must not be cut. Upstream reaches
+      // `Cursor.setStates` only after the edits, with the single selection
+      // `computeCursorState` returns (`columnSelectionPasteCommand.ts:70-73`),
+      // so the incoming array has length 1 — inside the limit, so the slice
+      // at `cursor.ts:124-127` never runs. The port's
+      // `_paste → _blockPaste → _applyUserEditPlans` hands
+      // `_setCursorStates` that same single caret. The limit is applied
+      // after the copy for the harness reason documented on
+      // `_pasteRectangle`: the payload is produced first, exactly as the
+      // oracle injects it (`columnSelectionPaste.test.ts:35-44`).
+      final MonacoEditorController c = await _pasteRectangle(
+        source: _block,
+        text: 'left--right\nleft--right\nleft--right',
+        selections: <Selection>[_sel(1, 5, 1, 5)],
+        pasteOptions: MonacoEditorOptions(
+          extraOptions: const <String, Object?>{'multiCursorLimit': 1},
+        ),
+      );
+      expect(c.value.split('\n'), <String>[
+        'leftA --right',
+        'leftBC--right',
+        'leftD --right',
+      ]);
+      // The one cursor survives: no cursor was created, none was truncated.
+      expect(c.selections, <Selection>[_sel(3, 7, 3, 7)]);
     });
 
     test('replaces a single-line selection with the first row', () async {
@@ -613,6 +663,34 @@ void main() {
         ],
       );
       expect(c.value.split('\n'), <String>['xAx', 'yBCy', 'zDz']);
+    });
+
+    test('a distributed paste at the cursor limit keeps every cursor '
+        '(multiCursorLimit = cursor count)', () async {
+      // Same three destinations as the test above, now at exactly
+      // `multiCursorLimit: 3`: the paste replaces the states 1:1
+      // (`_applyUserEditPlans` builds one resulting selection per plan), so
+      // the array handed to `_setCursorStates` is inside the limit and the
+      // slice at `cursor.ts:124-127` never runs — paste neither creates nor
+      // loses cursors when the set sits at the limit.
+      final MonacoEditorController c = await _pasteRectangle(
+        source: _block,
+        text: 'xx\nyy\nzz',
+        selections: <Selection>[
+          _sel(3, 2, 3, 2),
+          _sel(1, 2, 1, 2),
+          _sel(2, 2, 2, 2),
+        ],
+        options: MonacoEditorOptions(
+          extraOptions: const <String, Object?>{'multiCursorLimit': 3},
+        ),
+      );
+      expect(c.value.split('\n'), <String>['xAx', 'yBCy', 'zDz']);
+      expect(c.selections, <Selection>[
+        _sel(1, 3, 1, 3),
+        _sel(2, 4, 2, 4),
+        _sel(3, 3, 3, 3),
+      ]);
     });
 
     test('distributes matching non-empty selections', () async {

@@ -161,10 +161,11 @@ class _Fixture {
 
 List<double> _barTops(Canvas canvas) {
   final _RectRecorder recorder = canvas as _RectRecorder;
-  // Bars are drawn at x=2; the slider occupies the full width at x=0.
+  // Bars start at upstream's `MINIMAP_GUTTER_WIDTH` = 8 (`minimap.ts:2353`);
+  // the slider occupies the full width at x=0.
   return <double>[
     for (final Rect rect in recorder.rects)
-      if (rect.left == 2) rect.top,
+      if (rect.left == 8) rect.top,
   ];
 }
 
@@ -309,7 +310,7 @@ void main() {
       // 2px tall (`minimapCharRenderer.ts:86-91`), tall row or not.
       final List<Rect> bars = <Rect>[
         for (final Rect rect in recorder.rects)
-          if (rect.left == 2) rect,
+          if (rect.left == 8) rect,
       ];
       expect(bars[1].height, closeTo(2, 0.001));
       expect(bars[2].height, closeTo(2, 0.001));

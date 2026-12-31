@@ -525,3 +525,7 @@ wave187 为四路并行（列块粘贴 +38、键盘拆分+G7 +14、滚轮缩放/
 ### 7.40 wave188：LSP 无变更（当前基线仍 312）
 
 wave188 为四路并行（滚轮族收尾 +19、proportional 渲染保真 +10、G7 尾三件 +7、multiCursorLimit +10 = 46），全部新增测试都不在 `test/monaco/lsp` 下。`flutter test test/monaco/lsp` 单独复跑仍 **312 passed / 0 failed**，`flutter test test/monaco` **25073 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-31-monaco-tests-after-wave188.log`）。
+
+### 7.41 wave189：LSP 无变更（当前基线仍 312）
+
+wave189 为四路并行（G7 生产者 +5、multiCursorLimit 尾巴 +12、minimap contained 保真 +7、paste 区残余 +12 = 36），全部新增测试都不在 `test/monaco/lsp` 下。`flutter test test/monaco/lsp` 单独复跑仍 **312 passed / 0 failed**，`flutter test test/monaco` **25112 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-31-monaco-tests-after-wave189.log`；含外来提交 `5f868bee7` 的 3 条 diff-editor 测试）。

@@ -74,13 +74,14 @@ MinimapPainter _painter(WidgetTester tester) =>
 String _lines(int count) =>
     List<String>.generate(count, (int i) => 'line $i').join('\n');
 
-/// Solid-bar map tops (rects painted at x=2 by the Blocks stand-in).
+/// Solid-bar map tops (rects painted at x=8, upstream `MINIMAP_GUTTER_WIDTH`
+/// `minimap.ts:2353`, by the Blocks stand-in).
 List<double> _barTops(MinimapPainter painter) {
   final _RectRecorder recorder = _RectRecorder();
   painter.paint(recorder, Size(painter.width, painter.height));
   return <double>[
     for (final ({Rect rect, Paint paint}) r in recorder.rects)
-      if (r.rect.left == 2) r.rect.top,
+      if (r.rect.left == 8) r.rect.top,
   ];
 }
 

@@ -1,6 +1,5 @@
-// wave188 (a) — PROPORTIONAL blocks colour and cell metrics: the port's run
-// stand-in (`kMinimapRunOpacity` 0.38 over `kMinimapCharWidth` 1.1px cells)
-// vs upstream `MinimapCharRenderer.blockRenderChar`
+// wave188 (a) / wave189 (a)(b) — BLOCKS colour, cell metrics and x-inset:
+// the port's run map vs upstream `MinimapCharRenderer.blockRenderChar`
 // (`browser/viewParts/minimap/minimapCharRenderer.ts:83-127`).
 //
 // Upstream reference (VS Code `bfbf12b35b9` = 1.148.0):
@@ -24,11 +23,12 @@
 //   * `minimapCharRenderer.ts:42,93` — the same `charWidth` the TEXT
 //     renderer uses, i.e. one logical pixel per column at scale 1.
 //
-// The port's proportional BLOCKS strip now takes all of that (see
-// `minimapBlockPixel` and `MinimapPainter.paint`). `fill`/`fit` keeps the
-// wave146-accepted run stand-in byte-for-byte — closing it there also has to
-// move the contained bar geometry (`rowHeight * 0.55`) and needs its own
-// wave — and this suite pins that it is untouched.
+// The port's BLOCKS strip now takes all of that on BOTH strips (see
+// `minimapBlockPixel` and `MinimapPainter.paint`): wave188 closed the
+// proportional colour/cell metrics, wave189 closed `fill`/`fit` (the wave146
+// `kMinimapRunOpacity` 0.38 / `kMinimapCharWidth` 1.1px / `rowHeight * 0.55`
+// stand-ins) and moved the run inset from the port's 2px to upstream's
+// `MINIMAP_GUTTER_WIDTH` = 8 (`minimap.ts:2353`).
 
 import 'package:flutter/material.dart' hide Theme;
 import 'package:flutter_test/flutter_test.dart';
@@ -147,13 +147,13 @@ MinimapPainter _painter(
   renderCharacters: false,
 );
 
-/// The solid runs of one row: everything drawn at `x >= 2` that is not the
-/// full-canvas background (x = 0).
+/// The solid runs of one row: everything drawn at `x >= 8` (upstream
+/// `MINIMAP_GUTTER_WIDTH`) that is not the full-canvas background (x = 0).
 List<({Rect rect, Paint paint})> _runsAt(_Recorder recorder, double top) =>
     recorder.rects
         .where(
           (({Rect rect, Paint paint}) r) =>
-              r.rect.top == top && r.rect.left >= 2,
+              r.rect.top == top && r.rect.left >= 8,
         )
         .toList();
 
@@ -168,8 +168,8 @@ void main() {
       () {
         // `const x = 1;` tokenizes into `const`(0..5) ` `(skip) `x`(6..7)
         // ` `(skip) `=`(8..9) ` `(skip) `1`(10..11) `;`(11..12): five runs
-        // whose cells start at `2 + column * cellWidth` — the port keeps its
-        // 2px bar-map inset (upstream's `MINIMAP_GUTTER_WIDTH` is 8).
+        // whose cells start at `MINIMAP_GUTTER_WIDTH + column * cellWidth`
+        // (`minimap.ts:2353`: `let dx = MINIMAP_GUTTER_WIDTH`).
         final _Fixture f = _Fixture('const x = 1;');
         addTearDown(f.dispose);
 
@@ -179,7 +179,7 @@ void main() {
           _painter(f, scale: scale).paint(recorder, const Size(84, 200));
           final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, 0);
           expect(runs.length, 5, reason: 'scale $scale');
-          expect(runs[0].rect.left, closeTo(2, 1e-9), reason: 'scale $scale');
+          expect(runs[0].rect.left, closeTo(8, 1e-9), reason: 'scale $scale');
           expect(
             runs[0].rect.width,
             closeTo(5 * cell, 1e-9),
@@ -187,7 +187,7 @@ void main() {
           );
           expect(
             runs[1].rect.left,
-            closeTo(2 + 6 * cell, 1e-9),
+            closeTo(8 + 6 * cell, 1e-9),
             reason: 'scale $scale',
           );
           expect(
@@ -197,7 +197,7 @@ void main() {
           );
           expect(
             runs[3].rect.left,
-            closeTo(2 + 10 * cell, 1e-9),
+            closeTo(8 + 10 * cell, 1e-9),
             reason: 'scale $scale',
           );
           expect(
@@ -304,7 +304,7 @@ void main() {
         painter.paint(recorder, const Size(84, 200));
         final List<({Rect rect, Paint paint})> bars = _runsAt(recorder, 0);
         expect(bars.length, 1);
-        expect(bars.single.rect.left, closeTo(2, 1e-9));
+        expect(bars.single.rect.left, closeTo(8, 1e-9));
         // `content.length * Constants.BASE_CHAR_WIDTH * scale`.
         expect(bars.single.rect.width, closeTo(12, 1e-9));
         // `colors.foreground` (#000000) blended into #fffffe at c = 0.5.
@@ -357,35 +357,59 @@ void main() {
     });
 
     test(
-      'fill/fit keeps the wave146 run stand-in byte-identical '
-      '(1.1px cells, kMinimapRunOpacity)',
+      'fill/fit takes the upstream blockRenderChar machinery '
+      '(BASE_CHAR_WIDTH * scale cells at MINIMAP_GUTTER_WIDTH, '
+      'dy + innerLinePadding box, 0.5 blend)',
       () {
+        // wave189 (a): `fill`/`fit` renders through the SAME `_renderLine` +
+        // `blockRenderChar` as the proportional strip (`minimap.ts:2200-2214,
+        // 2331-2395` — `dx = MINIMAP_GUTTER_WIDTH`, `:2353`), so the wave146
+        // run stand-ins (1.1px cells, 0.38 × 25/24 alpha, `rowHeight * 0.55`
+        // bar) are gone from the contained path too.
         final _Fixture f = _Fixture('const x = 1;');
         addTearDown(f.dispose);
+        // Contained `fill` layout for a 1-line document in a 200px box at
+        // lineHeight 20 with `scrollBeyondLastLine` (`editorOptions.ts:
+        // 2909-2972`): `extraLinesBeyondLastLine = floor(200/20) - 1 = 9`,
+        // `desiredRatio = (0 + 1 + 9) / 200 = 0.05`,
+        // `minimapLineHeight = min(20, floor(1 / 0.05)) = 20`,
+        // `minimapScale = min(2, max(1, floor(20 / 3))) = 2`, no sampling
+        // (`ratio = 1/20 <= 1`).
+        final MinimapLayoutInfo info = _painter(
+          f,
+          size: MinimapSize.fill,
+        ).layoutInfoFor(const Size(84, 200));
+        expect(info.minimapLineHeight, 20);
+        expect(info.minimapScale, 2);
+        expect(info.minimapIsSampling, isFalse);
+        // `renderMinimapLineHeight = baseCharHeight * fontScale = 3 * 2 = 6`
+        // and `innerLinePadding = floor((20 - 6) / 2) = 7`
+        // (`minimap.ts:2184-2186`); the block box is `BASE_CHAR_HEIGHT *
+        // scale` = 4px tall at `dy + innerLinePadding` (`minimapCharRenderer
+        // .ts:94`). The old stand-in was 11px (= 20 * 0.55) at the row top.
+        const double cell = kMinimapBaseCharWidth * 2;
         final _Recorder recorder = _Recorder();
         _painter(
           f,
           size: MinimapSize.fill,
         ).paint(recorder, const Size(84, 200));
-        final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, 0);
+        final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, 7);
         expect(runs.length, 5);
-        expect(runs[0].rect.left, closeTo(2, 1e-9));
-        expect(runs[0].rect.width, closeTo(5 * kMinimapCharWidth, 1e-9));
-        expect(runs[1].rect.left, closeTo(2 + 6 * kMinimapCharWidth, 1e-9));
-        // The wave146-accepted translucent run over the resolved background:
-        // `kMinimapRunOpacity` × the lighter-font coverage ratio (vs reads
-        // light), i.e. an `srcOver` of 0.38 * 25/24 alpha.
+        expect(runs[0].rect.left, closeTo(8, 1e-9));
+        expect(runs[0].rect.width, closeTo(5 * cell, 1e-9));
+        expect(runs[0].rect.height, closeTo(2 * 2, 1e-9));
+        expect(runs[1].rect.left, closeTo(8 + 6 * cell, 1e-9));
+        expect(runs[1].rect.width, closeTo(cell, 1e-9));
+        // The same blend as the proportional strip: keyword #0000FF over the
+        // resolved #fffffe at `c = 0.5 * (255/255)`, written at
+        // `max(255, 255)` (`minimapCharRenderer.ts:103,117`).
+        expect(runs[0].paint.color.toARGB32(), 0xFF8080FE);
         expect(
           runs[0].paint.color.toARGB32(),
-          Color(0xFF0000FF)
-              .withValues(alpha: kMinimapRunOpacity * 25 / 24)
-              .toARGB32(),
+          _blockArgb(0x0000FF, bgRgb: _vsBackground),
         );
-        // (`Color.a` round-trips through float32, hence the loose bound.)
-        expect(
-          runs[0].paint.color.a,
-          closeTo(kMinimapRunOpacity * 25 / 24, 1e-6),
-        );
+        expect(runs[0].paint.color.a, 1.0);
+        expect(runs[1].paint.color.toARGB32(), 0xFF80807F);
       },
     );
   });

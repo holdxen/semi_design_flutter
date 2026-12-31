@@ -862,9 +862,21 @@ class EditorInputBridge with TextInputClient {
           // `_prepareEditGroup('typing')` already approximates → `null` keeps
           // the heuristic. At a commit the same situation is
           // `AutoClosingOvertypeWithInterceptorsOperation` with the
-          // unconditional `true`/`false` (`cursorTypeOperations.ts:146-147`).
-          // Text is unchanged, so `applyTextInput` records no type.
-          operationType: null,
+          // unconditional `true`/`false`, reached from
+          // `compositionEndWithInterceptors` (`cursorTypeOperations.ts:
+          // 152-155`) → `cursorTypeEditOperations.ts:145-146`.
+          // Both producers' type is `TypingOther`
+          // (`cursorTypeEditOperations.ts:132`, `:145`) and `cursor.ts:386`
+          // records it whenever the batch produced an edit operation. It
+          // does: upstream's `ReplaceCommand` over the doubled close token
+          // (`:130`, `:144`) is a real operation, so
+          // `CommandExecutor.executeCommands` returns a non-null result
+          // (`cursor.ts:794-796`) even though the document ends up
+          // unchanged. The port drops the platform's copy instead, so the
+          // text it applies is identical and `applyTextInput` cannot derive
+          // the type from it — it has to be declared here (the type of the
+          // caret-only edit, wave189 report §3(b)).
+          operationType: EditOperationType.typingOther,
           stackPush: isCompositionCommit
               ? const EditOperationResult(shouldPushStackElementBefore: true)
               : null,
@@ -1025,12 +1037,22 @@ class EditorInputBridge with TextInputClient {
             autoClosedOpenStart: null,
             autoClosedCloseOffset: null,
             // Pair deletion is upstream's `deleteLeft` /
-            // `isAutoClosingPairDelete` (`cursorDeleteOperations.ts:69-160`),
-            // whose `Before` is the conditional `prev !== DeletingLeft` the
-            // port's `_prepareEditGroup` already models — out of this wave's
-            // scope (rows 17/18 of the wave183 producer table).
-            operationType: null,
-            stackPush: null,
+            // `isAutoClosingPairDelete` (`cursorDeleteOperations.ts:69-160`).
+            // That path returns `_runAutoClosingPairDelete`'s
+            // `[true, commands]` (`:151-164`, the flag's value at `:163`)
+            // from `deleteLeft` at `:167-169` — *before* the
+            // `prev !== DeletingLeft` consult of `:172`. So the pair's
+            // Before push is unconditional: a pair delete is its own undo
+            // step whatever the previous operation type or the open group
+            // says, and `null` here would let the port's
+            // `_prepareEditGroup` merge it with the typing it deleted from.
+            // The type travels with the push: `coreCommands.ts:2068` records
+            // `EditOperationType.DeletingLeft` right after the batch, and
+            // this record is that batch's `EditOperationResult`.
+            operationType: EditOperationType.deletingLeft,
+            stackPush: const EditOperationResult(
+              shouldPushStackElementBefore: true,
+            ),
           );
         }
       }
