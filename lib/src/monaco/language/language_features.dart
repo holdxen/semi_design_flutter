@@ -644,14 +644,23 @@ const int kModelSyncLimit = 50 * 1024 * 1024;
 /// `!model.isTooLargeForSyncing() && !model.isForSimpleWidget`).
 ///
 /// The port models the first conjunct from the model's buffer length
-/// (`bufferTextLength`, upstream `textModel.ts:333`); it has no
-/// `isForSimpleWidget` model state, so the second conjunct is vacuously true.
-/// A model above [limit] scores 0 for every selector filter that does not set
-/// `hasAccessToAllModels` (`languageSelector.ts:66-68`).
+/// (`bufferTextLength`, upstream `textModel.ts:333`) and the second from
+/// [isForSimpleWidget], which defaults to `false` exactly like upstream's
+/// `DEFAULT_CREATION_OPTIONS.isForSimpleWidget` (`textModel.ts:193-194`): the
+/// only setter is `IModelService.createModel(..., isForSimpleWidget = false)`
+/// (`modelService.ts:440`), all `true` call sites live under
+/// `src/vs/workbench/**`, and Monaco's standalone `createModel`
+/// (`standaloneEditor.ts:224-235` → `standaloneCodeEditor.ts:616-617`) passes
+/// three arguments, so a model built through this port's public surface is
+/// always `false` and only the first conjunct is production-observable.
+/// A model above [limit] or flagged [isForSimpleWidget] scores 0 for every
+/// selector filter that does not set `hasAccessToAllModels`
+/// (`languageSelector.ts:66-68`).
 bool shouldSynchronizeModel({
   required int modelValueLength,
   int limit = kModelSyncLimit,
-}) => modelValueLength <= limit;
+  bool isForSimpleWidget = false,
+}) => !isForSimpleWidget && modelValueLength <= limit;
 
 /// The scoring candidate for a selector: the port's counterpart of upstream
 /// `score(selector, candidateUri, candidateLanguage, candidateIsSynchronized,
@@ -687,20 +696,30 @@ class LanguageFeatureCandidate {
   ///   (see [LanguageSelector.score]) — only language/notebook-only selectors
   ///   can still match.
   /// * [modelValueLength] is the model's `bufferTextLength`; null leaves
-  ///   [isSynchronized] `true` because the caller had no model to measure.
+  ///   [isSynchronized] `true` because the caller had no model to measure —
+  ///   unless [isForSimpleWidget] is set, which means the caller *did* know
+  ///   the model and upstream's `!model.isForSimpleWidget` (`model.ts:1631`)
+  ///   wins.
+  /// * [isForSimpleWidget] is the model's `isForSimpleWidget`
+  ///   (`model.ts:724-729`, default `false` per `textModel.ts:193-194`); it
+  ///   only ever reaches `false` through this port's public surface because
+  ///   Monaco's `monaco.d.ts` does not expose it.
   /// * The candidate language is always the *model's* language id: upstream
   ///   never feeds `getLanguageIdAtPosition` into the registry score.
   factory LanguageFeatureCandidate.forDocument({
     required String languageId,
     String? documentUri,
     int? modelValueLength,
+    bool isForSimpleWidget = false,
   }) {
     final String raw = documentUri ?? '';
     return LanguageFeatureCandidate(
       languageId: languageId,
       uri: raw.isEmpty ? null : Uri.tryParse(raw),
-      isSynchronized: modelValueLength == null ||
-          shouldSynchronizeModel(modelValueLength: modelValueLength),
+      isSynchronized: isForSimpleWidget
+          ? false
+          : modelValueLength == null ||
+                shouldSynchronizeModel(modelValueLength: modelValueLength),
     );
   }
 
@@ -714,7 +733,10 @@ class LanguageFeatureCandidate {
 
   /// `candidateIsSynchronized` (`languageSelector.ts:29`): upstream
   /// `shouldSynchronizeModel(model)` (`model.ts:1629-1633`: `!model
-  /// .isTooLargeForSyncing() && !model.isForSimpleWidget`). Defaults to `true`.
+  /// .isTooLargeForSyncing() && !model.isForSimpleWidget`) — both conjuncts
+  /// are modelled (size via `modelValueLength`, flag via
+  /// [LanguageFeatureCandidate.forDocument]'s `isForSimpleWidget`).
+  /// Defaults to `true` (the direct-constructor path has no model to read).
   final bool isSynchronized;
 
   /// `candidateNotebookUri` (`languageSelector.ts:29`): the notebook's URI when

@@ -35,6 +35,15 @@
 //     `sliderLine = startLineNumber - topPaddingLineCount + sliderTop /
 //     minimapLineHeight`.
 //
+// wave186 adjusted this file's FIXTURES where upstream demands it: the
+// upstream `minimapLayout.test.ts` fixture sets `minimapLineHeight: 2`
+// (= a TEXT strip, `editorOptions.ts:2890`) and turns `scrollBeyondLastLine`
+// off, so `_mapping()` now says both explicitly (the slider then takes
+// `maxMinimapSliderTop`'s else branch, `minimap.ts:435-436`). The two
+// painter tests stay on `renderCharacters: false` — BLOCKS rows are 3px now
+// (`baseCharHeight` 3) — and carry re-derived numbers; the window/slider
+// invariants are unchanged.
+//
 // The port's slider geometry already matches upstream's scroll-driven math
 // (`_minimapSlider` / `resolveMinimapSlider`), but its window used to be
 // viewport-anchored (`y = (contentY - scrollTop) * scale`), so the thumb and
@@ -50,9 +59,9 @@ import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_view.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 
 /// The upstream `minimapLayout.test.ts:16-19,33-34` fixture: 1000 lines of
-/// 20px, viewport 400, minimap 400px tall, `minimapLineHeight` 2,
-/// `pixelRatio` 1, `canvasInnerHeight` 400, no padding, no
-/// `scrollBeyondLastLine`.
+/// 20px, viewport 400, minimap 400px tall, `minimapLineHeight` 2 (a TEXT
+/// strip, `baseCharHeight` 2), `pixelRatio` 1, `canvasInnerHeight` 400, no
+/// padding, no `scrollBeyondLastLine`.
 const int _lineCount = 1000;
 const double _lineHeight = 20;
 const double _viewportHeight = 400;
@@ -87,7 +96,8 @@ MinimapVerticalMapping _mapping({
   viewportHeight: viewportHeight,
   documentLineCount: lineCount,
   size: size,
-  renderCharacters: false,
+  renderCharacters: true,
+  scrollBeyondLastLine: false,
   outerHeight: outerHeight,
   minimapWidth: 84,
   outerWidth: 800,
@@ -188,27 +198,37 @@ void main() {
       final _RectRecorder recorder = _RectRecorder();
       painter.paint(recorder, const Size(84, _minimapHeight));
 
+      // The painter is a BLOCKS strip (`renderCharacters: false`), so its
+      // rows are `baseCharHeight * scale` = 3px (`editorOptions.ts:2890`)
+      // and the thumb follows `minimap.ts:406-441` with
+      // `scrollBeyondLastLine` (the painter default) on:
+      //   sliderHeight      = floor((400 / 20) * 3) = 60
+      //   extraLinesBottom  = max(0, 400 / 20 - 1) = 19 > 0 → branch 1
+      //   maxTop = (0 + 1000 + 19 - 20 - 1) * 3 = 2994
+      //   maxTop = min(400 - 60, 2994) = 340
+      //   sliderTop = 8000 * 340 / 19600 = 138.7755
       final List<double> tops = _barTops(recorder);
       final List<Rect> bars = _bars(recorder);
       // Window top content = `scrollTop - sliderTop / scale` = 8000 -
-      // 1469.3878 = 6530.6122 → line 327 starts 1.06px above the canvas,
-      // exactly upstream's quantised `startLineNumber` = 327.
+      // 925.1701 = 7074.8299 → line 354 starts 2.22px above the canvas
+      // (the port's window is fractional; upstream quantises it to
+      // `startLineNumber`, `minimap.ts:456`).
       expect(tops, isNotEmpty);
-      expect(tops.first, closeTo(-1.0612244897959184, 1e-6));
+      expect(tops.first, closeTo(-2.224489795918373, 1e-6));
       // The viewport's first line is painted at the slider's top.
       expect(
         tops.any(
-          (double t) => (t - _scrollTop * 360 / _maxScrollTop).abs() < 1e-9,
+          (double t) => (t - _scrollTop * 340 / _maxScrollTop).abs() < 1e-9,
         ),
         isTrue,
         reason: 'line 401 must sit at the slider top (sliderTopAligned)',
       );
-      // One bar per window line — 327…527 (201 rows), 2px apart, the
-      // un-inflated `rowHeight * 0.55` height: upstream renders every window
-      // line (`minimap.ts:2198-2220`), no `step` sampling.
-      expect(tops.length, 201);
-      expect(tops[1] - tops[0], closeTo(2, 1e-9));
-      expect(bars.first.height, closeTo(2 * 0.55, 1e-9));
+      // One bar per window line — 354…488 (135 rows), 3px apart, with the
+      // 2px block glyph (`minimapCharRenderer.ts:83-95`): upstream renders
+      // every window line (`minimap.ts:2198-2220`), no `step` sampling.
+      expect(tops.length, 135);
+      expect(tops[1] - tops[0], closeTo(3, 1e-9));
+      expect(bars.first.height, closeTo(2, 1e-9));
       expect(bars.length, tops.length);
     });
 
@@ -270,21 +290,26 @@ void main() {
 
       final List<double> tops = _barTops(recorder);
       final List<Rect> bars = _bars(recorder);
-      // sliderTop = 1000000 / 1999800 * 180 = 90.0090009 → window top
-      // content = 1000000 - 900.090009 = 999099.909991 → line 49955 starts
-      // at -1.991px; the window ends where the row leaves the canvas
-      // (line 50055), i.e. 101 rows — upstream's `minimapLinesFitting`
+      // BLOCKS rows again (3px), `scrollBeyondLastLine` on:
+      //   sliderHeight     = floor((200 / 20) * 3) = 30
+      //   extraLinesBottom = max(0, 200 / 20 - 1) = 9 > 0 → branch 1
+      //   maxTop = (0 + 100000 + 9 - 10 - 1) * 3 = 299994
+      //   maxTop = min(200 - 30, 299994) = 170
+      // sliderTop = 1000000 / 1999800 * 170 = 85.0085 → window top
+      // content = 1000000 - 566.7233 = 999433.2767 → line 49972 starts
+      // at -1.9915px; the window ends where the row leaves the canvas
+      // (line 50040), i.e. 68 rows — upstream's `minimapLinesFitting`
       // window (`minimap.ts:480`) un-quantised.
       expect(tops, isNotEmpty);
-      expect(tops.first, closeTo(-1.9909990999099104, 1e-6));
-      expect(tops.length, 101);
-      expect(tops[1] - tops[0], closeTo(2, 1e-9));
-      // No `step` inflation: the bar is `rowHeight * 0.55` like every other
-      // proportional row.
-      expect(bars.first.height, closeTo(2 * 0.55, 1e-9));
+      expect(tops.first, closeTo(-1.9914991499149863, 1e-6));
+      expect(tops.length, 68);
+      expect(tops[1] - tops[0], closeTo(3, 1e-9));
+      // No `step` inflation: the bar is upstream's 2px block glyph
+      // (`Constants.BASE_CHAR_HEIGHT * scale`) inside the 3px row.
+      expect(bars.first.height, closeTo(2, 1e-9));
       // Every row of the window is painted — nothing is skipped.
       for (int i = 1; i < tops.length; i++) {
-        expect(tops[i] - tops[i - 1], closeTo(2, 1e-9));
+        expect(tops[i] - tops[i - 1], closeTo(3, 1e-9));
       }
     });
   });

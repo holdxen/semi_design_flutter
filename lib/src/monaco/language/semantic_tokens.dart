@@ -187,6 +187,7 @@ class SemanticTokensService {
             modelValueLength: model.getValueLengthInRange(
               model.getFullModelRange(),
             ),
+            isForSimpleWidget: model.isForSimpleWidget,
           ),
         );
     _lastTouchedModel = model;

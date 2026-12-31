@@ -351,12 +351,14 @@ class SemanticTokenRendering {
   /// The candidate language is [languageId] (the model's language id; upstream
   /// never scores against `getLanguageIdAtPosition`), the URI is the host's
   /// [documentUri] (null when the host supplied none) and `isSynchronized`
-  /// comes from the model's buffer length.
+  /// comes from the model's buffer length and its `isForSimpleWidget`
+  /// (`model.ts:1629-1633`).
   LanguageFeatureCandidate get _candidate => LanguageFeatureCandidate
       .forDocument(
         languageId: languageId,
         documentUri: documentUri,
         modelValueLength: model.getValueLength(),
+        isForSimpleWidget: model.document.isForSimpleWidget,
       );
 
   /// 1:1: `_updateRelevantProviders` (`documentSemanticTokens.ts:212-214`) —

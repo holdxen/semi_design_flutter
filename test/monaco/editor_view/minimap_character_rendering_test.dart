@@ -609,7 +609,12 @@ void main() {
         expect(runs.length, 5);
         expect(runs.first.rect.left, closeTo(2, 0.001));
         expect(runs.first.rect.width, closeTo(5 * 1.1, 0.001));
-        expect(runs.first.rect.height, closeTo(2 * 0.55, 0.001));
+        // Proportional rows take upstream's block glyph box: the row is
+        // `baseCharHeight * scale` = 3px (`editorOptions.ts:2890`) with the
+        // `Constants.BASE_CHAR_HEIGHT * scale` = 2px block at its top
+        // (`minimap.ts:2184-2186`, `minimapCharRenderer.ts:83-95`), not the
+        // legacy `rowHeight * 0.55` bar.
+        expect(runs.first.rect.height, closeTo(2, 0.001));
         expect(
           runs.first.paint.color.toARGB32(),
           const Color(0xFF0000FF)

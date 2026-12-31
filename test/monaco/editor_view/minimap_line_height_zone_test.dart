@@ -277,36 +277,42 @@ void main() {
       final _RectRecorder recorder = _RectRecorder();
       f.painter().paint(recorder, const Size(84, 200));
 
+      // BLOCKS rows (`_painter`'s `renderCharacters: false`): one minimap
+      // row is `baseCharHeight * scale` = 3px (`editorOptions.ts:2890`), so
+      // the dynamic content space is scaled by 3/20 = 0.15 and the 30px
+      // zone adds 4.5px. Line 2's 40px row is 6px tall and centres its
+      // 3px render line (`minimap.ts:2185-2186`), i.e. `floor((6 - 3) / 2)
+      // = 1` of padding above the block.
       expect(_barTops(recorder), <double>[
-        0,
-        2,
-        6,
-        11,
-        13,
-        15,
-        17,
-        19,
-        21,
-        23,
-        25,
-        27,
-        29,
-        31,
-        33,
-        35,
-        37,
-        39,
-        41,
-        43,
+        0, // line 1 @ 0
+        4, // line 2 @ 3 + 1px centre padding
+        9, // line 3 @ 60 * 0.15
+        16.5, // line 4 @ 110 * 0.15 (past the zone)
+        19.5,
+        22.5,
+        25.5,
+        28.5,
+        31.5,
+        34.5,
+        37.5,
+        40.5,
+        43.5,
+        46.5,
+        49.5,
+        52.5,
+        55.5,
+        58.5,
+        61.5,
+        64.5,
       ]);
-      // The tall row's bar is 4px tall (2 * 2 * 0.55 = 2.2); the default row's
-      // is 2 * 0.55 = 1.1.
+      // Every block glyph is upstream's fixed `BASE_CHAR_HEIGHT * scale` =
+      // 2px tall (`minimapCharRenderer.ts:86-91`), tall row or not.
       final List<Rect> bars = <Rect>[
         for (final Rect rect in recorder.rects)
           if (rect.left == 2) rect,
       ];
-      expect(bars[1].height, closeTo(4 * 0.55, 0.001));
-      expect(bars[2].height, closeTo(2 * 0.55, 0.001));
+      expect(bars[1].height, closeTo(2, 0.001));
+      expect(bars[2].height, closeTo(2, 0.001));
     });
 
     test('bars at a scroll offset start at the first visible row', () {
@@ -315,25 +321,34 @@ void main() {
       final _RectRecorder recorder = _RectRecorder();
       f.painter(scrollTop: 40).paint(recorder, const Size(84, 200));
 
-      // scrollTop 40 -> contentY 40 -> line 2 (20..60) is the first visible
-      // row; its bar top is (20 - 40) * 0.1 = -2, then line 3 at 2, line 4 at 7.
+      // The thumb follows `minimap.ts:406-441`: sliderHeight
+      // floor((100 / 20) * 3) = 15, `extraLinesAtTheBottom` = max(0,
+      // 100/20 - 1) = 4, `maxTop = (0 + 20 + 4 - 5 - 1) * 3 = 54`, so at
+      // scrollTop 40 the thumb top is 40 * 54 / 350 = 6.1714 and the
+      // window top content is 40 - 6.1714 / 0.15 = -1.14: line 1 is the
+      // first row (the port's window is fractional where upstream clamps
+      // `startLineNumber` to 1, `minimap.ts:456-463`), then line 2's
+      // padded block, line 3 and line 4.
+      final double sliderTop = 40 * 54 / 350;
       final List<double> tops = _barTops(recorder);
       expect(tops.take(4).toList(), <Matcher>[
-        closeTo(-2, 0.001),
-        closeTo(2, 0.001),
-        closeTo(7, 0.001),
-        closeTo(9, 0.001),
+        closeTo(-6 + sliderTop, 0.001), // line 1 @ (0 - 40) * 0.15
+        closeTo(-3 + sliderTop + 1, 0.001), // line 2 + 1px centre padding
+        closeTo(3 + sliderTop, 0.001), // line 3 @ (60 - 40) * 0.15
+        closeTo(10.5 + sliderTop, 0.001), // line 4 @ (110 - 40) * 0.15
       ]);
     });
 
-    test('the legacy painter keeps fixed 2px rows', () {
+    test('the legacy painter keeps fixed rows (3px for blocks)', () {
       final _Fixture f = _Fixture();
       addTearDown(f.dispose);
       final _RectRecorder recorder = _RectRecorder();
       f.painter(dynamic: false).paint(recorder, const Size(84, 200));
 
+      // No dynamic inputs → the fixed-height path: `rowHeight =
+      // baseCharHeight * scale` = 3px for the solid-block map.
       final List<double> tops = _barTops(recorder);
-      expect(tops.take(5).toList(), <double>[0, 2, 4, 6, 8]);
+      expect(tops.take(5).toList(), <double>[0, 3, 6, 9, 12]);
     });
 
     test('section headers follow the dynamic mapping', () {

@@ -200,6 +200,7 @@ class DocumentRangeSemanticTokensService {
             modelValueLength: model.getValueLengthInRange(
               model.getFullModelRange(),
             ),
+            isForSimpleWidget: model.isForSimpleWidget,
           ),
         );
     if (providers.isEmpty) return null;

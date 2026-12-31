@@ -54,8 +54,10 @@
 //
 // Port adaptation: `renderCharacters: true` paints **character glyphs** from
 // the ported upstream prebaked atlas (`MinimapCharRenderer`) at
-// `fontScale = minimap.scale` logical pixels per column and `2 * fontScale`
-// per row; `renderCharacters: false` keeps the port's pre-existing solid
+// `fontScale = minimap.scale` logical pixels per column and
+// `baseCharHeight * fontScale` per row (2 for text, 3 for blocks,
+// `editorOptions.ts:2887-2890`); `renderCharacters: false` keeps the port's
+// pre-existing solid
 // token runs (`_paintTokenRuns`, the `blocks` stand-in) and the
 // `colors.foreground` bar. `maxColumn` caps the drawn columns, and
 // `minimap.foregroundOpacity` (the theme colour's alpha) scales the glyph
@@ -91,8 +93,20 @@ import 'view_layout.dart';
 import 'view_model.dart';
 import 'view_zones.dart';
 
-/// Height of one model line in the minimap.
+/// Height of one TEXT row in the minimap, and of one block glyph: upstream
+/// `Constants.BASE_CHAR_HEIGHT` (`minimapCharSheet.ts:15`).
+///
+/// A text row is `kMinimapLineHeight * scale`; a BLOCKS row is
+/// `baseCharHeight * scale` = 3px at scale 1 (`editorOptions.ts:2887-2890`,
+/// see [minimapBaseCharHeight]) with a 2px block drawn inside it
+/// (`minimapCharRenderer.ts:83-95`).
 const double kMinimapLineHeight = 2;
+
+/// Upstream `baseCharHeight` (`editorOptions.ts:2887`): 2 for
+/// `editor.minimap.renderCharacters` (text glyphs), 3 for the Blocks
+/// renderer — the row pitch of `minimapLineHeight = baseCharHeight *
+/// minimapScale` (`editorOptions.ts:2890`).
+int minimapBaseCharHeight(bool renderCharacters) => renderCharacters ? 2 : 3;
 
 /// Horizontal advance of one character in the minimap's bar/run map, in
 /// logical pixels (the pre-existing bar width was `content.length * 1.1`).
@@ -392,12 +406,15 @@ MinimapLayoutInfo computeMinimapLayout({
   final double height = outerHeight.isFinite && outerHeight > 0
       ? outerHeight
       : 0;
-  final int baseCharHeight = renderCharacters ? 2 : 3;
+  final int baseCharHeight = minimapBaseCharHeight(renderCharacters);
   int minimapScale = configuredScale;
-  // Port adaptation: the solid-block stand-in keeps its legacy 2px rows in
-  // `proportional` mode (`MinimapVerticalMapping` never used 3px rows); the
-  // `fill`/`fit` math below uses upstream's `baseCharHeight` (3 for blocks).
-  double minimapLineHeight = kMinimapLineHeight * minimapScale;
+  // `editorOptions.ts:2887-2890`: `baseCharHeight = minimapRenderCharacters
+  // ? 2 : 3` and `minimapLineHeight = baseCharHeight * minimapScale` in
+  // EVERY size mode — a proportional blocks strip has 3px rows at scale 1
+  // (a text strip 2px). The port's layout-info computer already mirrors
+  // that (`editor_layout_info.dart:_computeMinimapLayout`); this used to
+  // keep a legacy 2px row for the solid-block stand-in.
+  double minimapLineHeight = (baseCharHeight * minimapScale).toDouble();
   double minimapCharWidth = minimapScale.toDouble();
   double widthMultiplier = 1;
   double canvasInnerHeight = height;
@@ -790,16 +807,20 @@ class MinimapCharRenderer {
 
 /// Minimap-space scroll offset matching an editor [scrollTop].
 ///
-/// [fontScale] is `editor.minimap.scale` (1..3): upstream's minimap row height
-/// is `BASE_CHAR_HEIGHT * fontScale` (2 logical pixels per row at scale 1),
-/// so the offset scales with it.
+/// [fontScale] is `editor.minimap.scale` (1..3). [rowHeight] overrides the
+/// row pitch: upstream's row is `baseCharHeight * fontScale` — 2 logical
+/// pixels per TEXT row, 3 per BLOCKS row (`editorOptions.ts:2887-2890`) —
+/// so the offset scales with it. The default keeps the pre-existing 2px
+/// pitch for standalone callers.
 double minimapScrollOffset(
   double scrollTop,
   double lineHeight, {
   double fontScale = 1,
+  double? rowHeight,
 }) {
   if (lineHeight <= 0) return 0;
-  return (scrollTop / lineHeight) * kMinimapLineHeight * fontScale;
+  final double pitch = rowHeight ?? kMinimapLineHeight * fontScale;
+  return (scrollTop / lineHeight) * pitch;
 }
 
 /// Vertical mapping between editor content pixels and minimap pixels for one
@@ -814,16 +835,17 @@ double minimapScrollOffset(
 ///     bit-for-bit for callers that pass only `lineHeight`.
 ///   * **Dynamic** (any of `lineHeights`, `viewZoneController` or `viewModel`
 ///     supplied): the minimap is a linear scale of the editor's *content space*,
-///     `y = (contentY - scrollTop) * kMinimapLineHeight * fontScale /
-///     defaultLineHeight`.
+///     `y = (contentY - scrollTop) * rowHeight / defaultLineHeight` where
+///     `rowHeight` is `baseCharHeight * fontScale` (2px text / 3px blocks).
 ///     A custom-height row therefore takes proportionally more minimap space and
 ///     a view zone (CodeLens row, diff spacer, …) leaves a real gap, so the
 ///     minimap window keeps tracking the editor's scroll position exactly.
 ///
 /// With `fontScale > 1` (`editor.minimap.scale: 2|3`) every row is
-/// `2 * fontScale` minimap pixels tall (upstream `minimapLineHeight =
-/// BASE_CHAR_HEIGHT * minimapScale`) and the glyph cells grow with it; the
-/// slider and hit-testing follow the same `scale`.
+/// `baseCharHeight * fontScale` minimap pixels tall (upstream
+/// `minimapLineHeight = baseCharHeight * minimapScale`,
+/// `editorOptions.ts:2887-2890`: 2 for text, 3 for blocks) and the glyph
+/// cells grow with it; the slider and hit-testing follow the same `scale`.
 ///
 /// **Window anchoring (proportional).** Upstream does not pin the window to
 /// raw `scrollTop`: `MinimapLayout.create` derives `startLineNumber` from the
@@ -964,9 +986,13 @@ class MinimapVerticalMapping {
     final double effectiveFontScale = staticRows
         ? info.minimapScale.toDouble()
         : resolvedFontScale;
+    // `editorOptions.ts:2887-2890`: one row is `baseCharHeight *
+    // minimapScale` — 2px per text glyph, 3px per block row (the block glyph
+    // itself stays 2px, see `MinimapPainter._blocksBarBox`).
+    final int baseCharHeight = minimapBaseCharHeight(renderCharacters);
     final double rowHeight = staticRows
         ? info.minimapLineHeight
-        : kMinimapLineHeight * resolvedFontScale;
+        : baseCharHeight * resolvedFontScale;
     final double effectiveLineHeight = staticRows && info.editorLineHeight > 0
         ? info.editorLineHeight
         : resolvedHeight;
@@ -996,8 +1022,9 @@ class MinimapVerticalMapping {
   /// `editor.minimap.scale` (clamped to upstream's 1..3).
   final double fontScale;
 
-  /// Minimap row height in logical pixels: `2 * fontScale`
-  /// (`minimapLineHeight = BASE_CHAR_HEIGHT * minimapScale` upstream).
+  /// Minimap row height in logical pixels: `baseCharHeight * fontScale`
+  /// (`minimapLineHeight = baseCharHeight * minimapScale` upstream,
+  /// `editorOptions.ts:2887-2890` — 2 for text rows, 3 for blocks rows).
   final double rowHeight;
 
   /// Minimap pixels per editor pixel.
@@ -1186,6 +1213,9 @@ class MinimapVerticalMapping {
       lineCount,
       fontScale: fontScale,
       sliderTop: sliderTop,
+      // Same pitch `yForViewLine` places the rows with (2px text / 3px
+      // blocks), so paint and hit testing stay inverses on this path.
+      rowHeight: rowHeight,
     );
   }
 
@@ -1238,7 +1268,9 @@ class MinimapVerticalMapping {
 /// [sliderTop] is the proportional window's anchor (`0` = the raw-`scrollTop`
 /// window): the row [localY] sits at is measured from
 /// `scrollTop - sliderTop`, the same inversion [MinimapVerticalMapping
-/// .yForViewLine] performs.
+/// .yForViewLine] performs. [rowHeight] is the row pitch the caller paints
+/// with (2px per text row, 3px per blocks row,
+/// `editorOptions.ts:2887-2890`); the default keeps the legacy 2px pitch.
 int minimapLineAt(
   double localY,
   double scrollTop,
@@ -1246,13 +1278,19 @@ int minimapLineAt(
   int lineCount, {
   double fontScale = 1,
   double sliderTop = 0,
+  double? rowHeight,
 }) {
-  final double rowHeight = kMinimapLineHeight * fontScale;
+  final double row = rowHeight ?? kMinimapLineHeight * fontScale;
   final double contentY =
       localY -
       sliderTop +
-      minimapScrollOffset(scrollTop, lineHeight, fontScale: fontScale);
-  final int line = (contentY / rowHeight).floor() + 1;
+      minimapScrollOffset(
+        scrollTop,
+        lineHeight,
+        fontScale: fontScale,
+        rowHeight: row,
+      );
+  final int line = (contentY / row).floor() + 1;
   return line.clamp(1, math.max(1, lineCount));
 }
 
@@ -1700,31 +1738,144 @@ class EditorMinimap extends StatefulWidget {
   State<EditorMinimap> createState() => _EditorMinimapState();
 }
 
-/// Paint and hit-test the same thumb, and use its full travel for drag math.
-({Rect rect, double editorPixelsPerPixel}) _minimapSlider({
+/// Upstream `MinimapLayout.create`'s PROPORTIONAL slider geometry
+/// (`minimap.ts:406-441`), the branch taken whenever
+/// `!minimapHeightIsEditorHeight`.
+///
+/// * `sliderHeight` (`:406-414`): `floor(expectedViewportLineCount *
+///   minimapLineHeight / pixelRatio)` with `expectedViewportLineCount =
+///   viewportHeight / lineHeight`; when the viewport spans view zones and
+///   does not end on the last line it is
+///   `floor((viewportEndLineNumber - viewportStartLineNumber + 1) *
+///   minimapLineHeight / pixelRatio)` instead (`:409-412`, driven by
+///   `viewportContainsWhitespaceGaps` = `whitespaceViewportData.length > 0`,
+///   `minimap.ts:1080`). The port's logical pixels are upstream's
+///   `pixelRatio == 1`.
+/// * `extraLinesAtTheTop/Bottom` (`:416-421`): whole lines of
+///   `paddingTop`/`paddingBottom`, with `scrollBeyondLastLine` raising the
+///   bottom count to `expectedViewportLineCount - 1`.
+/// * `maxMinimapSliderTop` (`:423-436`): the two branches — with bottom
+///   extra lines the thumb stops with the LAST LINE AT ITS TOP, without
+///   them it stops with the last line at its bottom — then clamped by
+///   `min(minimapHeight - sliderHeight, …)`.
+/// * `computedSliderRatio` / `sliderTop` / `sliderNeeded` (`:438-441`).
+///
+/// [maxScrollTop] is upstream's `scrollHeight - viewportHeight`: the host's
+/// scroll extent already carries `scrollBeyondLastLine`'s extra page and any
+/// view-zone band (`viewLayout.ts:_getContentHeight`, `:263-274`), so it is
+/// the same denominator upstream divides `maxMinimapSliderTop` by.
+/// [layoutInfo.minimapHeight] is upstream's `options.minimapHeight =
+/// layoutInfo.height` (`minimap.ts:135`), which in the port is the editor
+/// height the widget's strip keeps as its box height.
+({
+  Rect rect,
+  double editorPixelsPerPixel,
+  bool sliderNeeded,
+  double sliderHeight,
+})
+_proportionalMinimapSlider({
+  required MinimapLayoutInfo layoutInfo,
+  required MinimapVerticalMapping mapping,
   required Size size,
-  required double scale,
-  required double contentHeight,
   required double viewportHeight,
   required double scrollTop,
   required double maxScrollTop,
 }) {
-  if (maxScrollTop <= 0 || viewportHeight <= 0 || size.height <= 0) {
-    return (rect: Rect.zero, editorPixelsPerPixel: 0);
-  }
-  final double trackHeight = math.min(size.height, contentHeight * scale);
-  // Keep the viewport's visual height when the map fits. In a short minimap
-  // the thumb must still leave room to move over the scrollable range.
-  final double thumbHeight = math.min(
-    trackHeight - 1,
-    math.max(1, (viewportHeight * scale).floorToDouble()),
+  final ({
+    Rect rect,
+    double editorPixelsPerPixel,
+    bool sliderNeeded,
+    double sliderHeight,
+  }) hidden = (
+    rect: Rect.zero,
+    editorPixelsPerPixel: 0.0,
+    sliderNeeded: false,
+    sliderHeight: 0.0,
   );
-  if (thumbHeight <= 0) return (rect: Rect.zero, editorPixelsPerPixel: 0);
-  final double travel = trackHeight - thumbHeight;
-  final double top = (scrollTop / maxScrollTop).clamp(0.0, 1.0) * travel;
+  if (viewportHeight <= 0 || size.height <= 0 || maxScrollTop <= 0) {
+    return hidden;
+  }
+  final double lineHeight = layoutInfo.editorLineHeight > 0
+      ? layoutInfo.editorLineHeight
+      : mapping.lineHeight;
+  final double minimapLineHeight = layoutInfo.minimapLineHeight;
+  if (lineHeight <= 0 || minimapLineHeight <= 0) return hidden;
+
+  final int lineCount = mapping.lineCount;
+  final ViewLayout? resolved = mapping.layout;
+
+  // `minimap.ts:406-414` — the slider's height.
+  final double expectedViewportLineCount = viewportHeight / lineHeight;
+  final bool viewportContainsWhitespaceGaps =
+      resolved?.zonesInViewport.isNotEmpty ?? false;
+  // Upstream takes these from `LinesLayout.getLinesViewportData(scrollTop,
+  // scrollTop + viewportHeight)` (`minimap.ts:1663-1667`, the port's
+  // `ViewLayout.visibleRowRange` mirrors `getLineNumberAtOrAfterVerticalOffset`
+  // + the end-of-viewport walk, `view_layout.dart:761-774`), so a viewport
+  // sitting inside a view zone starts at the first line BELOW the zone.
+  final ({int startLineNumber, int endLineNumber}) viewportRows =
+      resolved != null
+      ? resolved.visibleRowRange
+      : ViewLayout.fixedVisibleRowRange(
+          paddingTop: layoutInfo.paddingTop,
+          lineHeight: lineHeight,
+          scrollTop: scrollTop,
+          viewportHeight: viewportHeight,
+          totalLines: lineCount,
+        );
+  final double sliderHeight;
+  if (viewportContainsWhitespaceGaps &&
+      viewportRows.endLineNumber != lineCount) {
+    final int viewportLineCount =
+        viewportRows.endLineNumber - viewportRows.startLineNumber + 1;
+    sliderHeight = (math.max(1, viewportLineCount) * minimapLineHeight)
+        .floorToDouble();
+  } else {
+    sliderHeight = (expectedViewportLineCount * minimapLineHeight)
+        .floorToDouble();
+  }
+
+  // `minimap.ts:416-421` — whole extra lines above/below the content.
+  double extraLinesAtTheTop = (layoutInfo.paddingTop / lineHeight)
+      .floorToDouble();
+  double extraLinesAtTheBottom = (layoutInfo.paddingBottom / lineHeight)
+      .floorToDouble();
+  if (layoutInfo.scrollBeyondLastLine) {
+    extraLinesAtTheBottom = math.max(
+      extraLinesAtTheBottom,
+      expectedViewportLineCount - 1,
+    );
+  }
+
+  // `minimap.ts:423-436` — the two `maxMinimapSliderTop` branches.
+  final double maxMinimapSliderTop = math.min(
+    layoutInfo.minimapHeight - sliderHeight,
+    extraLinesAtTheBottom > 0
+        ? (extraLinesAtTheTop +
+                  lineCount +
+                  extraLinesAtTheBottom -
+                  expectedViewportLineCount -
+                  1) *
+              minimapLineHeight
+        : math.max(
+            0,
+            (extraLinesAtTheTop + lineCount) * minimapLineHeight -
+                sliderHeight,
+          ),
+  );
+  if (maxMinimapSliderTop <= 0 || sliderHeight <= 0) return hidden;
+
+  // `minimap.ts:440-441` — the scroll-driven thumb.
+  final double computedSliderRatio = maxMinimapSliderTop / maxScrollTop;
+  final double sliderTop = scrollTop * computedSliderRatio;
   return (
-    rect: Rect.fromLTWH(0, top, size.width, thumbHeight),
-    editorPixelsPerPixel: maxScrollTop / travel,
+    rect: Rect.fromLTWH(0, sliderTop, size.width, sliderHeight),
+    editorPixelsPerPixel: maxScrollTop / maxMinimapSliderTop,
+    sliderNeeded: true,
+    // Kept as the raw computed value: `Rect.height` re-derives
+    // `bottom - top`, which round-trips a fractionally different number for
+    // some thumb tops (the contained branch stores the raw value too).
+    sliderHeight: sliderHeight,
   );
 }
 
@@ -1759,8 +1910,13 @@ class MinimapSliderLayout {
 
 /// Resolves the minimap slider for the current frame.
 ///
-/// `proportional` keeps the port's pre-existing `_minimapSlider` geometry (a
-/// window over the content, the slider spanning the visible viewport rows).
+/// `proportional` — and every `fit` that stays fit, whose
+/// `minimapHeightIsEditorHeight` is false — takes upstream's proportional
+/// branch of `MinimapLayout.create` (`minimap.ts:406-441`): `sliderHeight`,
+/// `extraLinesAtTheTop/Bottom`, the two `maxMinimapSliderTop` branches, the
+/// `minimapHeight - sliderHeight` clamp and the `computedSliderRatio` /
+/// `sliderTop` / `sliderNeeded` triple
+/// ([_proportionalMinimapSlider] maps each term to its port line).
 /// The caller then re-anchors the proportional window under the returned
 /// `rect.top` (`MinimapVerticalMapping.withSliderTop`, upstream's
 /// `sliderTopAligned` rule `minimap.ts:488-495`), so the thumb and the
@@ -1779,9 +1935,10 @@ class MinimapSliderLayout {
 /// sliderNeeded        = maxSliderTop > 0
 /// ```
 ///
-/// The port uses its actual scroll range (`contentHeight - viewportHeight`, the
-/// same extent [scrollTop] is clamped against) for `scrollHeight`; upstream
-/// remaps to the zone-free scroll position in `fill`/`fit`
+/// The port uses its actual scroll range (`maxScrollTop`, i.e.
+/// `contentHeight - viewportHeight`, the same extent [scrollTop] is clamped
+/// against) for upstream's `scrollHeight - viewportHeight`; upstream remaps
+/// to the zone-free scroll position in `fill`/`fit`
 /// (`MinimapLayout.getZoneFreeScrollPosition`, `minimap.ts:286-331`).
 MinimapSliderLayout resolveMinimapSlider({
   required MinimapLayoutInfo layoutInfo,
@@ -1796,20 +1953,22 @@ MinimapSliderLayout resolveMinimapSlider({
     final (
       rect: Rect rect,
       editorPixelsPerPixel: double ratio,
-    ) = _minimapSlider(
+      sliderNeeded: bool needed,
+      sliderHeight: double sliderHeight,
+    ) = _proportionalMinimapSlider(
+      layoutInfo: layoutInfo,
+      mapping: mapping,
       size: size,
-      scale: mapping.scale,
-      contentHeight: contentHeight,
       viewportHeight: viewportHeight,
       scrollTop: scrollTop,
       maxScrollTop: maxScrollTop,
     );
     return MinimapSliderLayout(
       rect: rect,
-      sliderNeeded: ratio > 0 && !rect.isEmpty,
+      sliderNeeded: needed,
       editorPixelsPerPixel: ratio,
       sliderTop: rect.top,
-      sliderHeight: rect.height,
+      sliderHeight: sliderHeight,
     );
   }
   if (size.height <= 0 || viewportHeight <= 0) {
@@ -2727,8 +2886,9 @@ class MinimapPainter extends CustomPainter {
       canvas.drawRect(Offset.zero & size, Paint()..color = background);
     }
 
-    // `proportional`: `minimapLineHeight` is a 2px line (`2 * minimap.scale`)
-    // and the window is a slider-anchored slice of the document — its top is
+    // `proportional`: one row is `baseCharHeight * scale` (2px text,
+    // 3px blocks) and the window is a slider-anchored slice of the
+    // document — its top is
     // `scrollTop - sliderTop / scale`, so the thumb covers the viewport's
     // rows inside it (`MinimapLayout.create`, `minimap.ts:449-495`).
     // `fill`/`fit`: the whole document is drawn statically at the layout's
@@ -2809,6 +2969,14 @@ class MinimapPainter extends CustomPainter {
             lineRowHeight ?? mapping.rowHeightForViewLine(line);
         if (y + rowHeight < 0) return;
         if (y > size.height) return;
+        // Upstream's block glyph box inside this row
+        // (`minimap.ts:2184-2186` + `minimapCharRenderer.ts:83-95`).
+        final ({double top, double height}) bar = _blocksBarBox(
+          contained: contained,
+          y: y,
+          rowHeight: rowHeight,
+          fontScale: mapping.fontScale,
+        );
         final MinimapTokenColorResolver? resolver = tokenColorResolver;
         if (resolver != null && viewLine != null && model != null) {
           // `model.tokenization.getLineTokens` is the port counterpart of
@@ -2833,8 +3001,8 @@ class MinimapPainter extends CustomPainter {
                 content: content,
                 viewLine: viewLine,
                 tokens: tokens,
-                y: y,
-                rowHeight: rowHeight,
+                y: bar.top,
+                runHeight: bar.height,
                 resolver: resolver,
                 tracker: tracker!,
                 useLighterFont: useLighterFont,
@@ -2850,7 +3018,7 @@ class MinimapPainter extends CustomPainter {
           content.length * kMinimapCharWidth,
         );
         canvas.drawRect(
-          Rect.fromLTWH(2, y, lineWidth, math.max(1, rowHeight * 0.55)),
+          Rect.fromLTWH(2, bar.top, lineWidth, bar.height),
           linePaint,
         );
       }
@@ -2893,6 +3061,42 @@ class MinimapPainter extends CustomPainter {
     }
   }
 
+  /// Upstream's block-glyph box for one row of the solid BLOCKS stand-in.
+  ///
+  /// `minimap.ts:2184-2186` sizes the renderer with
+  /// `baseCharHeight = (Text ? 2 : 3)` → `renderMinimapLineHeight =
+  /// baseCharHeight * fontScale` and centres with `innerLinePadding =
+  /// floor((minimapLineHeight - renderMinimapLineHeight) / 2)`;
+  /// `blockRenderChar` then paints `Constants.BASE_CHAR_HEIGHT * scale`
+  /// (`minimapCharSheet.ts:15`) = [kMinimapLineHeight] `* fontScale` px
+  /// tall (`minimapCharRenderer.ts:86-91`). So a proportional BLOCKS row is
+  /// 3px at scale 1 with a 2px block at its top and a 1px gap below.
+  ///
+  /// [contained] (`fill`/`fit`) keeps the pre-existing `rowHeight * 0.55`
+  /// stand-in bar so that path stays byte-identical (wave146 accepted it);
+  /// only the PROPORTIONAL rows take the upstream geometry. Rows taller
+  /// than `renderMinimapLineHeight` (the port's custom line heights, which
+  /// upstream's fixed-pitch minimap has no counterpart for) centre the
+  /// block exactly like upstream centres a glyph in a taller row.
+  ({double top, double height}) _blocksBarBox({
+    required bool contained,
+    required double y,
+    required double rowHeight,
+    required double fontScale,
+  }) {
+    if (contained) {
+      return (top: y, height: math.max(1, rowHeight * 0.55));
+    }
+    final double renderLineHeight = minimapBaseCharHeight(false) * fontScale;
+    final double innerLinePadding = rowHeight > renderLineHeight
+        ? ((rowHeight - renderLineHeight) / 2).floorToDouble()
+        : 0;
+    return (
+      top: y + innerLinePadding,
+      height: kMinimapLineHeight * fontScale,
+    );
+  }
+
   /// Port stand-in for `InnerMinimap._renderLine` in `RenderMinimap.Blocks`
   /// mode (`browser/viewParts/minimap/minimap.ts:2332-2395`), used when
   /// [renderCharacters] is false.
@@ -2911,6 +3115,7 @@ class MinimapPainter extends CustomPainter {
   /// at [kMinimapRunOpacity] (the existing bar opacity) with the token colour,
   /// and cells are [kMinimapCharWidth] wide from the same 2px inset the bar map
   /// has used since its first version (upstream's `MINIMAP_GUTTER_WIDTH` is 8).
+  /// The run's box ([y] / [runHeight]) comes from [_blocksBarBox].
   void _paintTokenRuns(
     Canvas canvas, {
     required Size size,
@@ -2918,7 +3123,7 @@ class MinimapPainter extends CustomPainter {
     required ViewLine viewLine,
     required List<TokenizedToken> tokens,
     required double y,
-    required double rowHeight,
+    required double runHeight,
     required MinimapTokenColorResolver resolver,
     required MinimapTokensColorTracker tracker,
     required bool useLighterFont,
@@ -2928,7 +3133,6 @@ class MinimapPainter extends CustomPainter {
     // model columns `startColumn..endColumn` (the whole line unless wrapped).
     final int sliceStart = math.max(0, viewLine.startColumn - 1);
     final int sliceEnd = sliceStart + content.length;
-    final double runHeight = math.max(1, rowHeight * 0.55);
     final double fontScale = useLighterFont
         ? kMinimapLighterFontRunAlphaScale
         : 1.0;

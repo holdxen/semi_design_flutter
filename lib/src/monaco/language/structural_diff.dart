@@ -493,6 +493,7 @@ abstract final class StructuralDiffs {
             modelValueLength: modifiedModel.document.getValueLengthInRange(
               modifiedModel.document.getFullModelRange(),
             ),
+            isForSimpleWidget: modifiedModel.document.isForSimpleWidget,
           ),
         );
     if (providers.isEmpty) {

@@ -143,14 +143,22 @@ void main() {
       contentHeight: 40000,
       scrollTop: 19900,
     );
-    // Half the editor scroll range places the thumb at y=90..110 rather
-    // than pinning it against the bottom while still inside the view zone.
+    // Half the editor scroll range places the thumb mid-track rather than
+    // pinning it against the bottom while still inside the view zone. The
+    // slider geometry is upstream's (`minimap.ts:406-441`): the viewport
+    // sits inside the zone, so `visibleRowRange` is 2..5
+    // (`getLinesViewportData`, `linesLayout.ts:613-620`), the whitespace-gap
+    // branch gives `sliderHeight = floor(4 * 2) = 8` and
+    // `maxTop = min(200 - 8, (0 + 1000 + 9 - 10 - 1) * 2) = 192`
+    // (`extraLinesAtTheBottom = 9` from `scrollBeyondLastLine`), so at
+    // scrollTop 19900 = half of 39800 the thumb is at y=96..104 and half
+    // its 192px track (96px of drag) reaches the bottom.
     final TestGesture mouse = await tester.startGesture(
-      origin + const Offset(40, 95),
+      origin + const Offset(40, 100),
       kind: PointerDeviceKind.mouse,
     );
     expect(scroll.scrollTop, 19900);
-    await mouse.moveBy(const Offset(0, 90));
+    await mouse.moveBy(const Offset(0, 96));
     expect(scroll.scrollTop, 39800);
     await mouse.up();
   });

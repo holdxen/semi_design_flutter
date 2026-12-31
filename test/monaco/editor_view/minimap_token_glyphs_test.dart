@@ -377,7 +377,11 @@ void main() {
       expect(line1[0].rect.left, closeTo(2, 0.001));
       expect(line1[0].rect.width, closeTo(5 * 1.1, 0.001));
       expect(line1[0].rect.top, closeTo(0, 0.001));
-      expect(line1[0].rect.height, closeTo(2 * 0.55, 0.001));
+      // Proportional BLOCKS rows: upstream's 2px block glyph
+      // (`Constants.BASE_CHAR_HEIGHT * scale`, `minimapCharRenderer.ts:86-91`)
+      // inside a 3px row (`editorOptions.ts:2890`), not the legacy
+      // `rowHeight * 0.55` bar.
+      expect(line1[0].rect.height, closeTo(2, 0.001));
       expect(line1[0].paint.color.toARGB32(), _runArgb(0x0000FF, _lightAlpha));
 
       expect(line1[1].rect.left, closeTo(2 + 6 * 1.1, 0.001));
@@ -395,7 +399,7 @@ void main() {
       expect(line1[4].paint.color.toARGB32(), _runArgb(0x000000, _lightAlpha));
 
       // Line 2 `// comment`: one whole-token run in the comment colour.
-      final List<({Rect rect, Paint paint})> line2 = _runsAt(recorder, 2);
+      final List<({Rect rect, Paint paint})> line2 = _runsAt(recorder, 3);
       expect(line2.length, 1);
       expect(line2.single.rect.left, closeTo(2, 0.001));
       expect(line2.single.rect.width, closeTo(10 * 1.1, 0.001));
@@ -405,7 +409,7 @@ void main() {
       );
 
       // Line 3 `let y = 2;`: keyword + number on their own row.
-      final List<({Rect rect, Paint paint})> line3 = _runsAt(recorder, 4);
+      final List<({Rect rect, Paint paint})> line3 = _runsAt(recorder, 6);
       expect(line3.length, 5);
       expect(
         line3.first.paint.color.toARGB32(),
@@ -482,7 +486,7 @@ void main() {
       // Line 2: one unchanged foreground bar: x=2, width = 12 * 1.1,
       // foreground @ 0.38 (the pre-existing bar colour, not scaled by
       // useLighterFont).
-      final List<({Rect rect, Paint paint})> line2 = _runsAt(recorder, 2);
+      final List<({Rect rect, Paint paint})> line2 = _runsAt(recorder, 3);
       expect(line2.length, 1);
       expect(line2.single.rect.left, closeTo(2, 0.001));
       expect(line2.single.rect.width, closeTo(12 * 1.1, 0.001));
@@ -505,7 +509,7 @@ void main() {
         final _RectRecorder recorder = _RectRecorder();
         _painter(f).paint(recorder, const Size(84, 200));
 
-        for (final double top in <double>[0, 2]) {
+        for (final double top in <double>[0, 3]) {
           final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, top);
           expect(runs.length, 1);
           expect(runs.single.rect.left, closeTo(2, 0.001));
@@ -595,7 +599,7 @@ void main() {
 
       // Row 2: ` x = ` -> identifier at local 1..2, `=` at local 3..4; the
       // spaces are skipped; no keyword remainder bleeds past local 0.
-      final List<({Rect rect, Paint paint})> row2 = _runsAt(recorder, 2);
+      final List<({Rect rect, Paint paint})> row2 = _runsAt(recorder, 3);
       expect(row2.length, 2);
       expect(row2[0].rect.left, closeTo(2 + 1 * 1.1, 0.001));
       expect(row2[0].rect.width, closeTo(1.1, 0.001));
@@ -604,7 +608,7 @@ void main() {
       expect(row2[1].paint.color.toARGB32(), _runArgb(0x000000, _lightAlpha));
 
       // Row 3: `1;` -> number at local 0..1, `;` at local 1..2.
-      final List<({Rect rect, Paint paint})> row3 = _runsAt(recorder, 4);
+      final List<({Rect rect, Paint paint})> row3 = _runsAt(recorder, 6);
       expect(row3.length, 2);
       expect(row3[0].rect.left, closeTo(2, 0.001));
       expect(row3[0].rect.width, closeTo(1.1, 0.001));

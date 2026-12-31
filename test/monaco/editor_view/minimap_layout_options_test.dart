@@ -303,16 +303,19 @@ void main() {
       );
       expect(left.minimapLeft, 0);
 
-      // Port adaptation: the solid-block stand-in keeps its legacy 2px rows
-      // in `proportional` mode (`baseCharHeight` 3 only enters the `fill` /
-      // `fit` math below), so scale 2 → 4px rows.
+      // Blocks: `baseCharHeight` 3 in EVERY size mode
+      // (`editorOptions.ts:2887-2890`, `minimapLineHeight =
+      // baseCharHeight * minimapScale`), so scale 2 → 6px rows — the same
+      // value the layout-info computer reports
+      // (`editor_layout_info_test.dart`, "Blocks use baseCharHeight 3").
       final MinimapLayoutInfo blocks = layout(
         viewLineCount: 1000,
         renderCharacters: false,
         scale: 2,
       );
-      expect(blocks.minimapLineHeight, 4);
+      expect(blocks.minimapLineHeight, 6);
       expect(blocks.minimapScale, 2);
+      expect(blocks.minimapLineCount, 33); // floor(200 / 6)
     });
 
     test('fill: a short document stretches to the editor height', () {
@@ -572,8 +575,13 @@ void main() {
       outerWidth: 800,
     );
 
-    // Proportional: track = min(200, 20000 * 0.1) = 200, thumb 20,
-    // travel 180, top = 1000 / 19800 * 180, ratio = 19800 / 180 = 110.
+    // Proportional, upstream `minimap.ts:406-441` (blocks rows: 3px):
+    //   expectedViewportLineCount = 200 / 20 = 10
+    //   sliderHeight              = floor(10 * 3) = 30
+    //   extraLinesAtTheBottom     = max(0, 10 - 1) = 9  (scrollBeyond)
+    //   maxTop = (0 + 1000 + 9 - 10 - 1) * 3 = 2994
+    //   maxTop = min(200 - 30, 2994) = 170
+    //   ratio = 19800 / 170, top = 1000 * 170 / 19800.
     final MinimapVerticalMapping proportionalMapping =
         MinimapVerticalMapping.resolve(
           lineHeight: 20,
@@ -595,13 +603,15 @@ void main() {
       maxScrollTop: 19800,
     );
     expect(proportional.sliderNeeded, isTrue);
-    expect(proportional.sliderHeight, 20);
-    expect(proportional.sliderTop, closeTo(1000 / 19800 * 180, 0.0001));
-    expect(proportional.editorPixelsPerPixel, closeTo(110, 0.0001));
+    expect(proportional.sliderHeight, 30);
+    expect(proportional.sliderTop, closeTo(1000 * 170 / 19800, 0.0001));
+    expect(proportional.editorPixelsPerPixel, closeTo(19800 / 170, 0.0001));
     expect(proportional.rect.left, 0);
     expect(proportional.rect.width, 84);
-    expect(proportional.rect.height, 20);
-    expect(proportional.rect.top, closeTo(1000 / 19800 * 180, 0.0001));
+    // `Rect.height` re-derives `bottom - top`, so it round-trips a fraction
+    // off the stored thumb height.
+    expect(proportional.rect.height, closeTo(30, 0.0001));
+    expect(proportional.rect.top, closeTo(1000 * 170 / 19800, 0.0001));
 
     // Contained `fill`, 20 lines of 20px in a 200px editor (scrollBeyond off):
     // logicalScrollHeight 400 → sliderHeight floor(200² / 400) = 100,
@@ -672,9 +682,12 @@ void main() {
       expect(tops.last, 177);
     });
 
-    testWidgets('proportional keeps 2px rows for the scrolling window', (
+    testWidgets('proportional blocks keep 3px rows for the scrolling window', (
       WidgetTester tester,
     ) async {
+      // Blocks (`_mount`'s `renderCharacters: false`): `baseCharHeight` 3
+      // gives `minimapLineHeight = 3` in proportional too
+      // (`editorOptions.ts:2890`), so 60 rows span 177px instead of 118.
       await _mount(
         tester,
         lineCount: 60,
@@ -685,11 +698,11 @@ void main() {
       final MinimapPainter painter = _painter(tester);
       final MinimapLayoutInfo info = painter.layoutInfoFor(const Size(84, 200));
       expect(info.minimapHeightIsEditorHeight, isFalse);
-      expect(info.minimapLineHeight, 2);
+      expect(info.minimapLineHeight, 3);
       final List<double> tops = _barTops(painter);
       expect(tops.length, 60);
-      expect(tops[1], 2);
-      expect(tops.last, 118);
+      expect(tops[1], 3);
+      expect(tops.last, 177);
     });
 
     testWidgets(
@@ -881,7 +894,7 @@ void main() {
       // the geometry is unaffected by visibility.
       expect(
         _sliderRects(_statePainter(document, pointerOver: true)).single.top,
-        closeTo(1000 / 19800 * 180, 0.0001),
+        closeTo(1000 * 170 / 19800, 0.0001),
       );
       // `shouldRepaint` reacts to a state change.
       expect(
@@ -900,8 +913,8 @@ void main() {
       expect(sliders.length, 1);
       expect(sliders.single.left, 0);
       expect(sliders.single.width, 84);
-      expect(sliders.single.height, 20);
-      expect(sliders.single.top, closeTo(1000 / 19800 * 180, 0.0001));
+      expect(sliders.single.height, closeTo(30, 0.0001));
+      expect(sliders.single.top, closeTo(1000 * 170 / 19800, 0.0001));
 
       await _mount(tester);
       painter = _painter(tester);
@@ -937,7 +950,7 @@ void main() {
       WidgetTester tester,
     ) async {
       final (:document, :scroll, :origin) = await _mount(tester);
-      // Drag starts on the (hidden) thumb at y = 15 (slider 9.09..29.09).
+      // Drag starts on the (hidden) thumb at y = 15 (slider 8.59..38.59).
       final TestGesture drag = await tester.startGesture(
         origin + const Offset(40, 15),
         kind: PointerDeviceKind.mouse,

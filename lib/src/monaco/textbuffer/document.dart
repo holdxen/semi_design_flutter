@@ -129,16 +129,25 @@ class Document
         UndoRedoModelHost,
         SearchableModel,
         IndentationSource {
-  Document._(this._buffer, this._defaultEOL);
+  Document._(this._buffer, this._defaultEOL, this.isForSimpleWidget);
 
   /// 1:1: build from a builder so the EOL/BOM flags come from the content.
-  factory Document.create(String text,
-      {int defaultEOL = DefaultEndOfLine.lf}) {
+  ///
+  /// [isForSimpleWidget] mirrors the fourth argument of upstream
+  /// `IModelService.createModel(value, languageSelection, resource?,
+  /// isForSimpleWidget = false)` (`modelService.ts:440`) — the only place a
+  /// `TextModel` gets the flag (`textModel.ts:320`).
+  factory Document.create(
+    String text, {
+    int defaultEOL = DefaultEndOfLine.lf,
+    bool isForSimpleWidget = false,
+  }) {
     final PieceTreeTextBufferBuilder builder = PieceTreeTextBufferBuilder()
       ..acceptChunk(text);
     final PieceTreeTextBuffer buffer =
         builder.finish().create(defaultEOL).textBuffer;
-    return Document._(buffer, defaultEOL).._resetForBuffer();
+    return Document._(buffer, defaultEOL, isForSimpleWidget)
+      .._resetForBuffer();
   }
 
   PieceTreeTextBuffer _buffer;
@@ -163,6 +172,23 @@ class Document
 
   /// The `DefaultEndOfLine` used as the fallback for [setValue] replacements.
   int get defaultEOL => _defaultEOL;
+
+  /// 1:1: `ITextModel.isForSimpleWidget` (`model.ts:724-729`, `@internal`:
+  /// "This model is constructed for a simple widget code editor"), stored
+  /// from the creation options (`textModel.ts:251,320`) that default to
+  /// `false` (`textModel.ts:193-194` `DEFAULT_CREATION_OPTIONS`).
+  ///
+  /// The only upstream setter is `IModelService.createModel(...,
+  /// isForSimpleWidget = false)` (`modelService.ts:440`): every
+  /// `createModel(..., true)` call site lives under `src/vs/workbench/**`
+  /// (chat, notebook diff, debug REPL, suggest-enabled input, terminal chat)
+  /// and none under `src/vs/editor/**`, while Monaco's standalone
+  /// `createModel` (`standaloneEditor.ts:224-235` → `standaloneCodeEditor.ts:
+  /// 616-617`) passes three arguments and `monaco.d.ts` never exposes the
+  /// flag — so a model built through this port's public surface is always
+  /// `false`. It feeds `shouldSynchronizeModel`
+  /// (`language_features.dart`: `model.ts:1629-1633`).
+  final bool isForSimpleWidget;
 
   /// 1:1: `TextModel._options.trimAutoWhitespace` passed down to the buffer so
   /// auto-whitespace edits record their trim candidates.

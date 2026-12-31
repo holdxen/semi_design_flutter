@@ -940,8 +940,9 @@ abstract interface class MonacoEditorController {
   /// honest stand-in for `model.uri` (null when the host supplied none, which
   /// zeroes every `scheme` / `pattern` / `globPattern` selector score — see
   /// [LanguageSelector.score]); the model's buffer length drives
-  /// `isSynchronized`, and the candidate language is the *model's* language id
-  /// (upstream never scores against `getLanguageIdAtPosition`).
+  /// `isSynchronized` together with the model's `isForSimpleWidget`
+  /// (`model.ts:1629-1633`), and the candidate language is the *model's*
+  /// language id (upstream never scores against `getLanguageIdAtPosition`).
   LanguageFeatureCandidate get languageFeatureCandidate;
 
   /// The single-folder workspace root (a file-system path or a `file://` URI)
@@ -3788,6 +3789,7 @@ class _MonacoEditorController implements MonacoEditorController {
         languageId: languageId,
         documentUri: documentUri,
         modelValueLength: model.getValueLengthInRange(model.getFullModelRange()),
+        isForSimpleWidget: model.isForSimpleWidget,
       );
 
   @override
@@ -4191,6 +4193,32 @@ class _MonacoEditorController implements MonacoEditorController {
         String text = inserted;
         int caretBase = start + inserted.length;
         int? autoCaretExtent;
+        // Upstream `typeWithInterceptors` tries `EnterOperation` FIRST
+        // (`cursorTypeOperations.ts:167`) and `EnterOperation.getEdits` maps
+        // `_enter` over every selection (`cursorTypeEditOperations.ts:
+        // 577-581`), so a `'\n'` delivered as keyboard text replaces each
+        // cursor's own selection with the Enter text — the same per-cursor
+        // plan `_insertNewline` builds for the action route. Returning a
+        // result here means nothing later in the chain runs for this batch
+        // (auto-closing/surround/overtype/electric can never match `'\n'`
+        // anyway), which is why the look-back and interceptor attempts below
+        // are skipped. The gates are the single-cursor ones: `ch === '\n'`
+        // (`:576`), `source === 'keyboard'` (`cursor.ts:567` → the seam's
+        // `captureOvertyping`), `!isDoingComposition` (`:576`) and
+        // `!_followUpEditActive` (`cursor.ts:394`).
+        if (inserted == '\n' &&
+            captureOvertyping &&
+            !isDoingComposition &&
+            !_followUpEditActive) {
+          plans.add(_enterEditPlan(start: start, end: end));
+          // `cursorTypeEditOperations.ts:582-583`: Enter's own result owns
+          // the batch's pushes (`Before: true`, `After: false`), replacing
+          // the caller's like every other first-match interceptor above.
+          interceptorPush = const EditOperationResult(
+            shouldPushStackElementBefore: true,
+          );
+          continue;
+        }
         if (oldChanged.isNotEmpty &&
             offsets.start == offsets.end &&
             (i == 0 || primaryWasCollapsed)) {
@@ -4513,7 +4541,54 @@ class _MonacoEditorController implements MonacoEditorController {
     // `!_followUpEditActive`: the recursive `_executeEditOperation`
     // (`cursor.ts:394`) runs the follow-up's commands directly and never
     // through `typeWithInterceptors`, so neither interceptor fires for it.
-    if (oldChanged.isEmpty &&
+    // Upstream `typeWithInterceptors` tries `EnterOperation` FIRST
+    // (`cursorTypeOperations.ts:167`): a `'\n'` delivered as keyboard text
+    // through this seam runs `EnterOperation.getEdits`
+    // (`cursorTypeEditOperations.ts:573-587`) — auto-indent, electric and the
+    // rest of the chain only ever see the character when Enter declined it.
+    // The gates mirror upstream one for one:
+    //   * `inserted == '\n'` — `ch === '\n'` (`:576`); `Cursor.type` splits
+    //     keyboard text into characters before the chain (`cursor.ts:569-578`),
+    //     so a platform edit of exactly one newline is one `ch`.
+    //   * `captureOvertyping` — `Cursor.type` runs the chain only for
+    //     `source === 'keyboard'` (`cursor.ts:567,578`) and falls back to
+    //     `typeWithoutInterceptors` (`:580-585`, as does `Cursor.paste`
+    //     `:609-615`); on this seam the keyboard signal is the same flag the
+    //     overtyping capturer consumes, which every programmatic caller
+    //     (paste/drop, snippet, find-replace, diff revert) passes as false.
+    //   * `!isDoingComposition` — `!isDoingComposition && ch === '\n'`
+    //     (`:576`), and `compositionEndWithInterceptors` has no Enter step
+    //     (`cursorTypeOperations.ts:75-163`).
+    //   * `!_followUpEditActive` — `cursor.ts:394` never re-enters
+    //     `typeWithInterceptors` for a follow-up.
+    // Enter's own result (`:582-583`: `Before: true`, `After: false`) takes
+    // over from the caller's — upstream returns the first operation that
+    // matches, and no later interceptor can match `'\n'` either.
+    bool enterTyped = false;
+    if (inserted == '\n' &&
+        captureOvertyping &&
+        !isDoingComposition &&
+        !_followUpEditActive) {
+      // The plan covers the same range this edit already replaced
+      // (`[prefix, oldEndOffset)` is exactly what the platform swapped for
+      // the raw newline, i.e. the caret or the selection it overwrote), so
+      // only the text and the caret move.
+      final _EditPlan enterPlan = _enterEditPlan(
+        start: prefix,
+        end: oldEndOffset,
+      );
+      editText = enterPlan.text;
+      // The platform's post-edit selection sits right behind the raw `'\n'`
+      // it inserted (`prefix + inserted.length`); `_enter` may insert the EOL
+      // plus an indentation run, so shift both offsets by the difference.
+      selectionOffsetDelta = enterPlan.caretBase - (prefix + inserted.length);
+      typingStackPush = const EditOperationResult(
+        shouldPushStackElementBefore: true,
+      );
+      enterTyped = true;
+    }
+    if (!enterTyped &&
+        oldChanged.isEmpty &&
         inserted.length == 1 &&
         !isDoingComposition &&
         !_followUpEditActive) {
@@ -8628,7 +8703,25 @@ class _MonacoEditorController implements MonacoEditorController {
     );
   }
 
-  void _insertNewline() {
+  /// `EnterOperation._enter` (`cursorTypeEditOperations.ts:589-666`) for the
+  /// single pre-edit range `[start, end)`.
+  ///
+  /// Thin wrapper over [_enterEditPlans] for the platform text route inside
+  /// [applyTextInput], which needs the plan itself (its `text` and
+  /// `caretBase`) instead of an already-applied edit.
+  _EditPlan _enterEditPlan({required int start, required int end}) =>
+      _enterEditPlans(<({int start, int end})>[
+        (start: start, end: end),
+      ]).single;
+
+  /// The `_EditPlan`s `EnterOperation.getEdits` builds for [ranges]
+  /// (`cursorTypeEditOperations.ts:577-581` maps `_enter` over every
+  /// selection): the shared body of both Enter routes — the action route
+  /// (`_insertNewline`, reached from `performAction(TextInputAction.newline)`
+  /// → `editor.action.insertNewline`) and the platform text route (a `'\n'`
+  /// delivered through [applyTextInput], wave186), so the two produce
+  /// byte-identical documents, carets and undo grouping.
+  List<_EditPlan> _enterEditPlans(List<({int start, int end})> ranges) {
     final LanguageConfiguration? config = languageConfiguration;
     final String eol = _document.getEOL();
     final bool insertSpaces = this.insertSpaces;
@@ -8655,8 +8748,7 @@ class _MonacoEditorController implements MonacoEditorController {
     final bool hasOnEnterSupport =
         config?.hasOnEnterSupportSource ?? false;
 
-    for (final Selection selection in _cursors.selections) {
-      final ({int start, int end}) offsets = _selectionOffsets(selection);
+    for (final ({int start, int end}) offsets in ranges) {
       final Position startPosition = _document.getPositionAt(offsets.start);
       final String lineContent = _document.getLineContent(
         startPosition.lineNumber,
@@ -8840,6 +8932,14 @@ class _MonacoEditorController implements MonacoEditorController {
         ),
       );
     }
+    return plans;
+  }
+
+  void _insertNewline() {
+    final List<_EditPlan> plans = _enterEditPlans(<({int start, int end})>[
+      for (final Selection selection in _cursors.selections)
+        _selectionOffsets(selection),
+    ]);
     if (plans.isNotEmpty) {
       _applyUserEditPlans(
         plans,

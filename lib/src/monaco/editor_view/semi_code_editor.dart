@@ -19,6 +19,7 @@ import 'package:flutter/gestures.dart'
         PointerEnterEvent,
         PointerExitEvent,
         PointerHoverEvent,
+        PointerScrollEvent,
         PointerSignalEvent,
         kSecondaryButton;
 import 'package:flutter/foundation.dart'
@@ -12376,8 +12377,29 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _gutterWidth() +
         (_options.glyphMargin ? _metrics.lineHeight : 0);
     final double viewportHeight = _scroll.viewportHeight;
+    // With the minimap on the right the strip overlays the host's last
+    // `verticalScrollbarSize` px: the host already stops `minimapWidth`
+    // short of the editor edge, and the strip starts `verticalScrollbarSize`
+    // before it (`minimapLeft = outerWidth - minimapWidth -
+    // verticalScrollbarWidth`, `editorOptions.ts:2999`), so the band left to
+    // yield is exactly `minimapLeft`. The menu keeps the same
+    // `viewportWidth - vss - 196` rule the editor and scrollbar menus apply
+    // inside the box. Upstream needs no such clamp — its context view is a
+    // workbench layer rendered above the whole editor, minimap included
+    // (`stickyScrollController.ts:411-419` anchors at the raw event) — but
+    // the port draws the menu inside the editor's own Stack, and keeping all
+    // three port menus clear of the strip is what makes the strip's band
+    // unambiguous. On the left the strip is already yielded by [leftInset],
+    // and with the minimap off there is no strip, so both keep reaching the
+    // editor's right edge.
+    final bool stripOnRight =
+        _options.minimap &&
+        _minimapSide == MinimapSide.right &&
+        _lastMinimapWidth > 0;
+    final double stripYield = stripOnRight ? _verticalScrollbarSize : 0;
     final double left =
-        leftInset + position.dx.clamp(0, math.max(0, viewportWidth - 196));
+        leftInset +
+        position.dx.clamp(0, math.max(0, viewportWidth - stripYield - 196));
     final double top = position.dy.clamp(
       0,
       math.max(0, viewportHeight - naturalHeight),
@@ -35411,6 +35433,64 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// The minimap strip's wheel, forwarded to the editor's scroll path.
+  ///
+  /// Upstream attaches the scrollable element's wheel listener to the whole
+  /// view node (`editorScrollbar.ts:45` `listenOnDomNode: viewDomNode`), and
+  /// the minimap node is a descendant of that node with no wheel listener of
+  /// its own (`view.ts:290,292`; there is no `wheel` match anywhere in
+  /// `minimap.ts`), so a wheel over the strip reaches the same
+  /// `ScrollableElement._onMouseWheel` (`scrollableElement.ts:467,471`) as a
+  /// wheel over the content — with the same `handleMouseWheel` /
+  /// `alwaysConsumeMouseWheel` / `mouseWheelScrollSensitivity` /
+  /// `fastScrollSensitivity` / `scrollPredominantAxis` options
+  /// (`editorScrollbar.ts:58-63`), which `scrollableElement.ts:487-488`
+  /// applies to the deltas and `:572-577` uses to decide whether the event
+  /// is consumed at all.
+  ///
+  /// The strip is a viewpart-level sibling of `MonacoEditorView`, so the
+  /// view's own wheel `Listener` is not on its hit path (a `Stack` stops
+  /// hit-testing at the first child that is hit). It therefore forwards the
+  /// signal the way `EditorGutter` already does, through the shared
+  /// [registerWheelScroll] / [wheelWouldScroll] pair and the same
+  /// `editor.scrollbar.*` gates the view applies.
+  void _handleMinimapWheelSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool shift =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    final bool alt =
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    if (!_scrollbarHandleMouseWheel) return;
+    if (!_scrollbarAlwaysConsumeMouseWheel &&
+        !wheelWouldScroll(
+          _scroll,
+          event,
+          shiftPressed: shift,
+          altPressed: alt,
+          sensitivity: _options.mouseWheelScrollSensitivity,
+          fastSensitivity: _options.fastScrollSensitivity,
+          predominantAxis: _options.scrollPredominantAxis,
+        )) {
+      // `consumeMouseWheel = didScroll` (`scrollableElement.ts:572-577`): a
+      // wheel that changes nothing is not registered, so whatever encloses
+      // the editor may take it.
+      return;
+    }
+    registerWheelScroll(
+      event,
+      _scroll,
+      shiftPressed: shift,
+      altPressed: alt,
+      sensitivity: _options.mouseWheelScrollSensitivity,
+      fastSensitivity: _options.fastScrollSensitivity,
+      predominantAxis: _options.scrollPredominantAxis,
+    );
+  }
+
   /// The editor viewpart (gutter, text, minimap, overlays). It sits below the
   /// optional banner band and is sized by the enclosing [Expanded], so the
   /// banner shrinks the editing area exactly like upstream's `setBanner`.
@@ -35462,6 +35542,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         ? ListenableBuilder(
             listenable: _scroll,
             builder: (BuildContext context, Widget? child) => Listener(
+              // The strip is a viewpart-level sibling of `MonacoEditorView`,
+              // so the view's own wheel `Listener` never sees a signal that
+              // lands here: forward it to the editor's scroll path
+              // (`editorScrollbar.ts:45` listens on the whole view node).
+              onPointerSignal: _handleMinimapWheelSignal,
               onPointerDown: (PointerDownEvent event) {
                 if ((event.buttons & kSecondaryButton) == 0) return;
                 // The strip is an absolute sibling of the band-shifted

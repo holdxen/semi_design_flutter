@@ -15,8 +15,11 @@
 //  * `languageFeatureRegistry.ts:189` — `entry._score = score(...,
 //    shouldSynchronizeModel(model), ...)`.
 //
-// The port models `isForSimpleWidget` as absent (no simple-widget model), so
-// only the 50 MB half is observable — see `shouldSynchronizeModel`. These
+// The port models `isForSimpleWidget` as a `Document.create` creation option
+// (default `false`, 1:1 with `modelService.createModel`'s default
+// `modelService.ts:440`), so in production only the 50 MB half is observable
+// — see `shouldSynchronizeModel`; the flag half is pinned in
+// `is_for_simple_widget_test.dart`. These
 // tests build a real `kModelSyncLimit + 1` character document (≈180 ms) so
 // the gate is exercised end to end through each service, not just as a pure
 // function.
