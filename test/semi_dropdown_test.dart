@@ -1227,6 +1227,201 @@ void main() {
     });
   });
 
+  group('viewport bounded menu', () {
+    List<SemiDropdownNode> manyNodes([int count = 40]) => [
+      for (var i = 0; i < count; i++)
+        SemiDropdownItemData(name: 'item $i', onTap: () {}),
+    ];
+
+    Future<void> openDropdown(
+      WidgetTester tester,
+      Widget drop, {
+      Size viewport = const Size(600, 600),
+      Alignment alignment = Alignment.center,
+    }) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = viewport;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(_app(Align(alignment: alignment, child: drop)));
+      await tester.tap(find.text('open'));
+      await _settle(tester);
+    }
+
+    testWidgets('a menu taller than the viewport is capped and wheel-scrolls', (
+      tester,
+    ) async {
+      await openDropdown(
+        tester,
+        SemiDropdown(
+          trigger: SemiTooltipTrigger.click,
+          motion: false,
+          menu: manyNodes(),
+          child: _trigger('open'),
+        ),
+      );
+      expect(find.byType(SemiTooltipPopup), findsOneWidget);
+      final rect = tester.getRect(find.byType(SemiMenuSurface));
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(600));
+      // The menu is bounded to the space on the side it opens toward.
+      expect(rect.height, lessThan(600));
+
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, greaterThan(0));
+      // Default scrollbar treatment: a SemiScrollArea wrapped the menu's
+      // scrollable, with its thumb kept visible while the menu overflows.
+      expect(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(SemiScrollArea),
+        ),
+        findsOneWidget,
+      );
+      final bar = tester.widget<RawScrollbar>(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byWidgetPredicate((w) => w is RawScrollbar),
+        ),
+      );
+      expect(bar.thumbVisibility, isTrue);
+
+      // Mouse wheel over the menu scrolls the menu body, not the page.
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      pointer.hover(rect.center);
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 300)));
+      await tester.pump();
+      expect(scrollable.position.pixels, greaterThan(0));
+      expect(tester.takeException(), isNull);
+
+      // The trailing row is reachable and stays inside the capped surface.
+      scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+      await tester.pump();
+      final last = tester.getRect(find.text('item 39'));
+      expect(last.top, greaterThanOrEqualTo(rect.top - 0.5));
+      expect(last.bottom, lessThanOrEqualTo(rect.bottom + 0.5));
+    });
+
+    testWidgets('a menu that fits is not capped and does not scroll', (
+      tester,
+    ) async {
+      await openDropdown(
+        tester,
+        SemiDropdown(
+          trigger: SemiTooltipTrigger.click,
+          motion: false,
+          menu: manyNodes(3),
+          child: _trigger('open'),
+        ),
+      );
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, 0);
+      final rect = tester.getRect(find.byType(SemiMenuSurface));
+      // Natural height (3 rows + menu padding), not the viewport cap.
+      expect(rect.height, lessThan(200));
+    });
+
+    testWidgets('a menu near the bottom opens upward within the viewport', (
+      tester,
+    ) async {
+      await openDropdown(
+        tester,
+        SemiDropdown(
+          trigger: SemiTooltipTrigger.click,
+          motion: false,
+          menu: manyNodes(),
+          child: _trigger('open'),
+        ),
+        alignment: Alignment.bottomCenter,
+      );
+      final rect = tester.getRect(find.byType(SemiMenuSurface));
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(600));
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    });
+
+    testWidgets('shrinking the window re-caps and re-positions the menu', (
+      tester,
+    ) async {
+      await openDropdown(
+        tester,
+        SemiDropdown(
+          trigger: SemiTooltipTrigger.click,
+          motion: false,
+          menu: manyNodes(5),
+          child: _trigger('open'),
+        ),
+      );
+      // At 600px height 5 rows fit without scrolling.
+      var scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, 0);
+
+      tester.view.physicalSize = const Size(600, 200);
+      await tester.pump();
+      await _settle(tester);
+      expect(find.byType(SemiTooltipPopup), findsOneWidget);
+      final rect = tester.getRect(find.byType(SemiMenuSurface));
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(200));
+      // The shrunk viewport caps the menu and its remaining rows scroll.
+      scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('custom content is not viewport-capped', (tester) async {
+      await openDropdown(
+        tester,
+        SemiDropdown(
+          trigger: SemiTooltipTrigger.click,
+          motion: false,
+          content: const SizedBox(width: 120, height: 60, child: Text('panel')),
+          child: _trigger('open'),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(SemiTooltipPopup),
+          matching: find.text('panel'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(SemiMenuSurface),
+          matching: find.byType(SemiScrollArea),
+        ),
+        findsNothing,
+      );
+    });
+  });
+
   group('theme', () {
     test('36 fields default to their Sass sources', () {
       const theme = SemiThemeData.light();

@@ -42,6 +42,7 @@ SemiDropdown(
 | `onEscKeyDown` | Escape 被消费时回调 | - |
 | `repositionKey` | 变化强制重定位（上游 `rePosKey`） | - |
 | `zIndex` | 对齐底座参数（未使用，插入顺序决定层叠）；默认取 `$z-dropdown` 1050 | 1050 |
+| `scrollWrap` | 包住菜单内部滚动区（`menu` 路径），例如换用 `SemiScrollArea` 控制滚动条；null 时菜单默认使用 `SemiScrollArea(thumbVisibility: true)` | null |
 
 菜单节点（sealed `SemiDropdownNode`，上游 `DropDownMenuItem`）：
 
@@ -75,6 +76,8 @@ DecoratedBox(bg3 / 圆角 medium / shadow-elevated 两行)   ← 容器
 ★`menu` 与 `content` 两条路径同住上游 `-wrapper`：`content` 形态同样套这层表面
 （bg3 / 圆角 / 两道阴影，`_DropdownWrapperSurface`）；此前 content 裸内容漂浮
 无卡片——SemiNavigation 的 Sub 列表与 SemiBreadcrumb 的溢出面板同步修正。
+
+**视口限高（本库增强，上游没有）**：`menu` 路径按触发器与视口算出可用高度并作为 `SemiMenuSurface.maxHeight` 传入——纵向方位取触发器上下两侧可用空间（扣除 `spacing` 与 8px 视口边距）中较大的一侧，横向方位取视口高度减 2×8px；窗口缩放后重新计算。内容超过上限时在菜单内部 `SingleChildScrollView` 中滚动（鼠标滚轮可用），默认再包一层 `SemiScrollArea(thumbVisibility: true)`，溢出时显示主题滚动条（不溢出时不绘制）。`content` 路径不自动限高。`SemiTooltip` 侧会在弹层尺寸变化或视口指标变化时重新定位，避免限高后的弹层仍停留在旧位置。
 
 - item 行 `Row(center)`：对勾列（12×12 + 右距 9）→ icon（12×12 + 右距 9）→ label（`Flexible`，280 换行）。非 `active` 行的对勾位是同尺寸透明占位（上游 `IconTick color: transparent`）。
 - 背景：hover/键盘高亮 `fill-0`、按下 `fill-1`；`active` 行跳过 hover/按下填充；`disabled` 透明底 + 禁色。`animationDuration/animationCurve`（item 背景过渡，实际 0ms/easeOut）驱动 `AnimatedContainer`。

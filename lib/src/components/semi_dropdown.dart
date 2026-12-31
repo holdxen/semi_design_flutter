@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/services.dart';
@@ -125,6 +126,10 @@ class SemiDropdown extends StatefulWidget {
 }
 
 class _SemiDropdownState extends State<SemiDropdown> {
+  /// The trigger subtree; measured by the menu's viewport cap so the popup can
+  /// be constrained to the space on the side it opens toward.
+  final GlobalKey _triggerKey = GlobalKey();
+
   /// Mirrors upstream `popVisible` (aria-expanded state).
   late bool _popVisible;
 
@@ -160,10 +165,22 @@ class _SemiDropdownState extends State<SemiDropdown> {
     // top-level ones to SPACING (4); an explicit numeric spacing always wins.
     final spacing = widget.spacing ?? (level > 0 ? _kNestedSpacing : _kSpacing);
     final body = widget.menu != null
-        ? _SemiDropdownMenu(
-            nodes: widget.menu!,
-            focusOnShow: widget.trigger == SemiTooltipTrigger.click,
-            scrollWrap: widget.scrollWrap,
+        // Built in the overlay context: the viewport/trigger measurement has
+        // to happen when the popup actually lays out (the trigger rect is not
+        // available at trigger-build time).
+        ? _DropdownMenuViewportBound(
+            triggerKey: _triggerKey,
+            position: widget.position,
+            spacing: spacing,
+            builder: (context, maxHeight) => _SemiDropdownMenu(
+              nodes: widget.menu!,
+              focusOnShow: widget.trigger == SemiTooltipTrigger.click,
+              // The menu owns a SingleChildScrollView; when the viewport cap
+              // clips it, the bar is always visible (and only paints while
+              // the menu actually overflows). Callers can still override it.
+              scrollWrap: widget.scrollWrap ?? _defaultDropdownScrollWrap,
+              maxHeight: maxHeight,
+            ),
           )
         // Custom `content` renders (SemiNavigation's Sub list, SemiBreadcrumb's
         // overflow panel) live in the same upstream `-wrapper` as the menu, so
@@ -201,6 +218,7 @@ class _SemiDropdownState extends State<SemiDropdown> {
       showArrow: false,
       popupBare: true,
       child: Semantics(
+        key: _triggerKey,
         button: true,
         expanded: _popVisible,
         child: widget.child,
@@ -214,6 +232,121 @@ const double _kSpacing = 4;
 
 /// Upstream `numbers.NESTED_SPACING: 2` (same file).
 const double _kNestedSpacing = 2;
+
+/// Distance kept between a viewport-capped dropdown menu and the window edge.
+const double _kDropdownViewportMargin = 8;
+
+/// Default scrollbar treatment for the menu body: overflows get a visible
+/// thumb (layout-reserved like a classic scrollbar) whose mouse wheel and
+/// drag work through the shared [SemiScrollArea]. A menu that fits is
+/// untouched — [SemiScrollBar] only paints when the scroll extent overflows.
+Widget _defaultDropdownScrollWrap(
+  Widget scrollable,
+  ScrollController? controller,
+) => SemiScrollArea(
+  controller: controller,
+  thumbVisibility: true,
+  child: scrollable,
+);
+
+/// Caps a dropdown menu to the viewport: the menu opens on the larger of the
+/// space above/below its trigger (or the full viewport height for lateral
+/// placements), so a short window makes the menu scroll instead of letting
+/// the trailing rows fall outside the viewport. Measuring the trigger here
+/// (in the overlay) rather than in [SemiDropdown.build] keeps the value live
+/// when the window resizes.
+class _DropdownMenuViewportBound extends StatefulWidget {
+  const _DropdownMenuViewportBound({
+    required this.triggerKey,
+    required this.position,
+    required this.spacing,
+    required this.builder,
+  });
+
+  final GlobalKey triggerKey;
+  final SemiTooltipPosition position;
+  final double spacing;
+  final Widget Function(BuildContext context, double? maxHeight) builder;
+
+  @override
+  State<_DropdownMenuViewportBound> createState() =>
+      _DropdownMenuViewportBoundState();
+}
+
+class _DropdownMenuViewportBoundState extends State<_DropdownMenuViewportBound>
+    with WidgetsBindingObserver {
+  double? _lastMaxHeight;
+  bool _recheckScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
+  Size _viewportSize(BuildContext context) {
+    final media = MediaQuery.maybeOf(context);
+    if (media != null) return media.size;
+    final view = View.of(context);
+    return view.physicalSize / view.devicePixelRatio;
+  }
+
+  double? _maxHeight(BuildContext context) {
+    final viewport = _viewportSize(context);
+    if (viewport.height <= 0) return null;
+    final viewportCap = math.max(
+      0.0,
+      viewport.height - 2 * _kDropdownViewportMargin,
+    );
+    final placement = tooltipPlacementOf(widget.position);
+    if (!placement.isVerticalAxis) return viewportCap;
+    final triggerBox =
+        widget.triggerKey.currentContext?.findRenderObject() as RenderBox?;
+    if (triggerBox == null || !triggerBox.hasSize) return viewportCap;
+    final rect = triggerBox.localToGlobal(Offset.zero) & triggerBox.size;
+    final above = rect.top - widget.spacing - _kDropdownViewportMargin;
+    final below =
+        viewport.height -
+        _kDropdownViewportMargin -
+        (rect.bottom + widget.spacing);
+    return math.max(0.0, math.max(above, below));
+  }
+
+  /// A viewport resize rebuilds the popup before the main tree has relaid the
+  /// trigger, so the first cap can be computed from stale trigger coordinates.
+  /// Re-measure once the frame settles and rebuild only when it changed.
+  void _scheduleRecheck() {
+    if (_recheckScheduled) return;
+    _recheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _recheckScheduled = false;
+      if (!mounted) return;
+      final next = _maxHeight(context);
+      if (next != _lastMaxHeight) {
+        setState(() => _lastMaxHeight = next);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxHeight = _maxHeight(context);
+    _lastMaxHeight = maxHeight;
+    _scheduleRecheck();
+    return widget.builder(context, maxHeight);
+  }
+}
 
 /// The `-wrapper` popup surface of `dropdown.scss` (background `bg3`, medium
 /// radius and the two `shadow-elevated` layers). Menu mode carries the same
@@ -272,6 +405,7 @@ class _SemiDropdownMenu extends StatefulWidget {
     required this.nodes,
     required this.focusOnShow,
     this.scrollWrap,
+    this.maxHeight,
   });
 
   final List<SemiDropdownNode> nodes;
@@ -283,6 +417,9 @@ class _SemiDropdownMenu extends StatefulWidget {
 
   /// Forwarded from [SemiDropdown.scrollWrap].
   final SemiScrollWrap? scrollWrap;
+
+  /// Viewport-derived height cap (null = leave the menu content-driven).
+  final double? maxHeight;
 
   @override
   State<_SemiDropdownMenu> createState() => _SemiDropdownMenuState();
@@ -461,6 +598,7 @@ class _SemiDropdownMenuState extends State<_SemiDropdownMenu> {
         child: SemiMenuSurface(
           theme: theme,
           scrollWrap: widget.scrollWrap,
+          maxHeight: widget.maxHeight,
           children: children,
         ),
       ),

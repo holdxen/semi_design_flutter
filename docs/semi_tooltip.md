@@ -161,3 +161,4 @@ Tooltip 的 wrapper `FocusNode` 只负责监听/冒泡键盘事件；它不应�
 - **`afterClose`（已移植）**：离场动画结束并移除 Overlay 条目后回调一次；`motion: false`/`disableAnimations`/`TickerMode` 关闭时在移除条目时回调；组件 dispose 不回调。对应上游 `tooltip/index.tsx:786-790` 的 leave 结束回调。
 - **动画细节**：收起动画为展开动画的对称逆播（100ms scale/opacity 回落），未逐关键帧复刻上游 `zoomOut`（60% 处 opacity 已到 0）；动画中重开挂起补播（`_pendingShow`）语义保留。
 - **布局引擎**：web 的 body margin 修正、缩放容器（scaled）补偿、容器内滚动补偿不适用（Flutter 容器为无滚动 Overlay），不移植；`reduce` 门限按上游意图生效（见上）。
+- **尺寸/视口变化重定位（本库增强）**：弹层内容布局尺寸变化（`SizeChangedLayoutNotifier`）或窗口指标变化（`WidgetsBindingObserver.didChangeMetrics`）时会重跑定位，避免限高弹层（如视口受限的 Dropdown 菜单）停留在旧位置或翻转后越界；上游对应 `ResizeObserver` 与 window resize 监听。

@@ -913,6 +913,45 @@ void main() {
     );
   });
 
+  testWidgets('growing popup content repositions the tooltip', (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(300, 300);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final taller = ValueNotifier<bool>(false);
+    addTearDown(taller.dispose);
+    await tester.pumpWidget(
+      _app(
+        ValueListenableBuilder<bool>(
+          valueListenable: taller,
+          builder: (context, value, _) => SemiTooltip(
+            trigger: SemiTooltipTrigger.click,
+            motion: false,
+            position: SemiTooltipPosition.bottom,
+            content: SizedBox(width: 120, height: value ? 120 : 40),
+            child: _trigger(),
+          ),
+        ),
+        alignment: const Alignment(0, 0.2),
+      ),
+    );
+    await tester.tap(find.byKey(_kTrigger), warnIfMissed: false);
+    await _settleOpen(tester);
+    expect(_popup(tester).placement, TooltipPlacement.bottom);
+
+    // The content grows past the bottom edge of the 300px viewport; the
+    // tooltip must flip up and stay inside the viewport.
+    taller.value = true;
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    final popup = _popup(tester);
+    expect(popup.placement, TooltipPlacement.top);
+    final rect = tester.getRect(find.byType(SemiTooltipPopup));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(300));
+  });
+
   testWidgets('unload removes the entry and cancels pending timers', (
     tester,
   ) async {

@@ -246,7 +246,7 @@ class SemiOverlayPointerExempt extends InheritedWidget {
 }
 
 class _SemiTooltipState extends State<SemiTooltip>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final LayerLink _link = LayerLink();
   final GlobalKey _targetKey = GlobalKey();
   final GlobalKey _popupKey = GlobalKey();
@@ -260,6 +260,12 @@ class _SemiTooltipState extends State<SemiTooltip>
   Timer? _timer;
   CapturedThemes? _captured;
   TooltipPositionResult? _result;
+
+  /// Popup size the current [_result] was computed for. A constrained popup
+  /// (e.g. a dropdown menu capped to the viewport) can change size after the
+  /// first position pass; the position then has to be recomputed.
+  Size? _positionedPopupSize;
+  bool _popupSizeSyncScheduled = false;
   Offset _triggerOrigin = Offset.zero;
   bool _pendingShow = false;
   bool _showScheduled = false;
@@ -334,6 +340,7 @@ class _SemiTooltipState extends State<SemiTooltip>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 100),
@@ -409,6 +416,13 @@ class _SemiTooltipState extends State<SemiTooltip>
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  /// Viewport metrics changed (window resize, rotation): the placement may
+  /// need to flip or pin against the new bounds.
+  @override
+  void didChangeMetrics() {
+    if (_entry != null && _result != null) _schedulePostFrame(_reposition);
+  }
+
   void _scheduleFocusTraversalProbe() {
     if (!_wrapperMayOwnFocusTarget || _focusProbeScheduled) return;
     _focusProbeScheduled = true;
@@ -425,6 +439,7 @@ class _SemiTooltipState extends State<SemiTooltip>
   @override
   void dispose() {
     _disposed = true;
+    WidgetsBinding.instance.removeObserver(this);
     _routeEntry?.remove();
     _routeEntry = null;
     _clearTimer();
@@ -482,6 +497,7 @@ class _SemiTooltipState extends State<SemiTooltip>
     final resolved = SemiTooltipTheme.resolve(context);
     _configureAnimations(resolved);
     _result = null;
+    _positionedPopupSize = null;
     _captured = InheritedTheme.capture(
       from: context,
       to: Overlay.of(context).context,
@@ -563,6 +579,7 @@ class _SemiTooltipState extends State<SemiTooltip>
     _entry?.remove();
     _entry = null;
     _result = null;
+    _positionedPopupSize = null;
     _exemptScope = null;
     if (notifyAfterClose) widget.afterClose?.call();
   }
@@ -686,6 +703,33 @@ class _SemiTooltipState extends State<SemiTooltip>
           resolved.arrowAdjustedOffsetY,
       arrowBoundingOffsetY: widget.arrowBoundingOffsetY,
     );
+    _positionedPopupSize = popupBox.size;
+  }
+
+  void _handlePopupSizeChanged() => _schedulePopupSizeSync();
+
+  /// Re-run positioning when the popup's laid-out size changed after the
+  /// initial pass (e.g. a dropdown menu constrained by the viewport).
+  void _schedulePopupSizeSync() {
+    if (_popupSizeSyncScheduled) return;
+    _popupSizeSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _popupSizeSyncScheduled = false;
+      if (_disposed || _entry == null || _result == null) return;
+      final popupBox =
+          _popupKey.currentContext?.findRenderObject() as RenderBox?;
+      final triggerBox =
+          _targetKey.currentContext?.findRenderObject() as RenderBox?;
+      if (popupBox == null ||
+          triggerBox == null ||
+          !popupBox.hasSize ||
+          !triggerBox.hasSize) {
+        return;
+      }
+      if (_positionedPopupSize == popupBox.size) return;
+      _updatePosition(popupBox, triggerBox);
+      _entry?.markNeedsBuild();
+    });
   }
 
   Size _viewportSize() {
@@ -721,6 +765,9 @@ class _SemiTooltipState extends State<SemiTooltip>
   // -- popup ----------------------------------------------------------------
 
   Widget _buildEntry(BuildContext entryContext) {
+    // If the content (or its constraints) changes size after layout, the
+    // first measurement is stale; sync once the frame settles.
+    _schedulePopupSizeSync();
     final result = _result;
     return _captured!.wrap(
       Stack(
@@ -785,15 +832,27 @@ class _SemiTooltipState extends State<SemiTooltip>
                               skipTraversal: true,
                               includeSemantics: false,
                               onKeyEvent: _handleKeyEvent,
-                              child: SemiTooltipPopup(
-                                key: _popupKey,
-                                content: widget.content,
-                                positionResult: result,
-                                showArrow: widget.showArrow,
-                                popupBare: widget.popupBare,
-                                arrowColor: widget.arrowColor,
-                                arrowFringeColor: widget.arrowFringeColor,
-                              ),
+                              child:
+                                  NotificationListener<
+                                    SizeChangedLayoutNotification
+                                  >(
+                                    onNotification: (_) {
+                                      _handlePopupSizeChanged();
+                                      return false;
+                                    },
+                                    child: SizeChangedLayoutNotifier(
+                                      child: SemiTooltipPopup(
+                                        key: _popupKey,
+                                        content: widget.content,
+                                        positionResult: result,
+                                        showArrow: widget.showArrow,
+                                        popupBare: widget.popupBare,
+                                        arrowColor: widget.arrowColor,
+                                        arrowFringeColor:
+                                            widget.arrowFringeColor,
+                                      ),
+                                    ),
+                                  ),
                             ),
                           ),
                         ),
