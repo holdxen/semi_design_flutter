@@ -108,8 +108,13 @@ const double kMinimapLineHeight = 2;
 /// minimapScale` (`editorOptions.ts:2890`).
 int minimapBaseCharHeight(bool renderCharacters) => renderCharacters ? 2 : 3;
 
-/// Horizontal advance of one character in the minimap's bar/run map, in
+/// Horizontal advance of one character in the `fill`/`fit` bar/run map, in
 /// logical pixels (the pre-existing bar width was `content.length * 1.1`).
+///
+/// wave146 accepted this stand-in for the CONTAINED strip; upstream draws a
+/// block cell `Constants.BASE_CHAR_WIDTH * scale` wide
+/// (`minimapCharSheet.ts:16`, `minimapCharRenderer.ts:83`) everywhere, and
+/// the PROPORTIONAL strip now uses exactly that (see `MinimapPainter.paint`).
 const double kMinimapCharWidth = 1.1;
 
 /// `editor.minimap.maxColumn` default (`editorOptions.ts:3588`).
@@ -122,8 +127,13 @@ const int kMinimapDefaultScale = 1;
 /// laying out minimap glyphs (`minimap.ts:2362-2367`).
 const int kMinimapDefaultTabSize = 4;
 
-/// Opacity of the minimap's solid line/token runs (the pre-existing bar
+/// Opacity of the `fill`/`fit` solid line/token runs (the pre-existing bar
 /// opacity, `colors.foreground.withValues(alpha: 0.38)`).
+///
+/// wave146 accepted this stand-in for the CONTAINED strip. Upstream's
+/// `blockRenderChar` blends with `c = 0.5 * (foregroundAlpha / 255)` into
+/// the resolved background instead (`minimapCharRenderer.ts:103`), and the
+/// PROPORTIONAL strip now does exactly that (see `minimapBlockPixel`).
 const double kMinimapRunOpacity = 0.38;
 
 /// Upstream `MinimapCharRenderer` glyph-coverage softening
@@ -731,6 +741,32 @@ Rgba8 minimapGlyphPixel({
     background.b + (tokenColor.b - background.b) * c,
   );
   return Rgba8(r, g, b, math.max(fg, bgA));
+}
+
+/// Port of `MinimapCharRenderer.blockRenderChar` (`minimapCharRenderer.ts:
+/// 83-127`): the output pixel of one BLOCKS cell.
+///
+/// `const c = 0.5 * (foregroundAlpha / 255)` (`:103`) blends the token
+/// colour into the resolved `renderBackground` (`minimap.ts:2189-2194`),
+/// the cell is written at `destAlpha = Math.max(foregroundAlpha,
+/// backgroundAlpha)` (`:117`), and — unlike `renderChar` — `useLighterFont`
+/// never applies: the blocks renderer has no coverage bitmap (`:103-117`
+/// reads `color.r/g/b` only, so the token's own alpha is ignored too).
+Rgba8 minimapBlockPixel({
+  required Rgba8 background,
+  required Rgba8 tokenColor,
+  required int foregroundAlpha,
+  required int backgroundAlpha,
+}) {
+  final int fg = foregroundAlpha.clamp(0, 255);
+  final int bgA = backgroundAlpha.clamp(0, 255);
+  final double c = 0.5 * (fg / 255);
+  return Rgba8(
+    _minimapClampToUint8(background.r + (tokenColor.r - background.r) * c),
+    _minimapClampToUint8(background.g + (tokenColor.g - background.g) * c),
+    _minimapClampToUint8(background.b + (tokenColor.b - background.b) * c),
+    math.max(fg, bgA),
+  );
 }
 
 /// Port of `MinimapCharRenderer` (`minimapCharRenderer.ts:12-134`).
@@ -1738,6 +1774,68 @@ class EditorMinimap extends StatefulWidget {
   State<EditorMinimap> createState() => _EditorMinimapState();
 }
 
+/// Upstream `MinimapLayout.create`'s window decision for one frame
+/// (`minimap.ts:443-495`): the quantized integer `startLineNumber` and the
+/// `topPaddingLineCount` paired with it. The `previousLayout` hysteresis of
+/// `minimap.ts:465-478` compares the next frame's fresh decision against
+/// exactly these two numbers.
+typedef MinimapWindowDecision = ({
+  double scrollTop,
+  double scrollHeight,
+  int startLineNumber,
+  int topPaddingLineCount,
+});
+
+/// Frame-to-frame state of the proportional window: upstream's
+/// `previousLayout` argument of `MinimapLayout.create`
+/// (`minimap.ts:449-478`).
+///
+/// Upstream recreates the layout on every render, so `previousLayout` is the
+/// layout the render BEFORE produced. The port resolves the same geometry
+/// more than once per frame (the widget's build for hit testing, the painter
+/// for paint) and can rebuild without scrolling (the 500ms slider/autohide
+/// timers), so this holder pins ONE decision per distinct scroll frame:
+/// [resolveMinimapSlider] returns the stored slider while the frame's
+/// inputs are unchanged and only re-derives — chaining from the stored
+/// decision, exactly upstream's `previousLayout` — when they move on. Paint,
+/// hit testing and the thumb therefore always share one window.
+class MinimapWindowHistory {
+  _MinimapWindowFrame? _frame;
+
+  /// The decision of the frame currently stored, for assertions and for the
+  /// next frame's hysteresis (`minimap.ts:465-478`).
+  MinimapWindowDecision? get decision => _frame?.decision;
+}
+
+/// Inputs that pin one proportional-window decision. `scrollTop` and
+/// `scrollHeight` are upstream's `previousLayout.scrollTop/scrollHeight`
+/// (`minimap.ts:465-466`); the rest are the terms the decision is a pure
+/// function of, so a rebuild that changes any of them re-derives instead of
+/// returning a stale window.
+typedef _MinimapWindowKey = ({
+  double scrollTop,
+  double scrollHeight,
+  double viewportHeight,
+  int lineCount,
+  double minimapHeight,
+  double paddingTop,
+  double paddingBottom,
+  bool scrollBeyondLastLine,
+  int zoneCount,
+});
+
+class _MinimapWindowFrame {
+  const _MinimapWindowFrame({
+    required this.key,
+    required this.layout,
+    required this.decision,
+  });
+
+  final _MinimapWindowKey key;
+  final MinimapSliderLayout layout;
+  final MinimapWindowDecision decision;
+}
+
 /// Upstream `MinimapLayout.create`'s PROPORTIONAL slider geometry
 /// (`minimap.ts:406-441`), the branch taken whenever
 /// `!minimapHeightIsEditorHeight`.
@@ -1767,12 +1865,7 @@ class EditorMinimap extends StatefulWidget {
 /// [layoutInfo.minimapHeight] is upstream's `options.minimapHeight =
 /// layoutInfo.height` (`minimap.ts:135`), which in the port is the editor
 /// height the widget's strip keeps as its box height.
-({
-  Rect rect,
-  double editorPixelsPerPixel,
-  bool sliderNeeded,
-  double sliderHeight,
-})
+({MinimapSliderLayout layout, MinimapWindowDecision decision})
 _proportionalMinimapSlider({
   required MinimapLayoutInfo layoutInfo,
   required MinimapVerticalMapping mapping,
@@ -1780,26 +1873,41 @@ _proportionalMinimapSlider({
   required double viewportHeight,
   required double scrollTop,
   required double maxScrollTop,
+  MinimapWindowDecision? previousWindow,
 }) {
-  final ({
-    Rect rect,
-    double editorPixelsPerPixel,
-    bool sliderNeeded,
-    double sliderHeight,
-  }) hidden = (
-    rect: Rect.zero,
-    editorPixelsPerPixel: 0.0,
-    sliderNeeded: false,
-    sliderHeight: 0.0,
+  final double scrollHeight = maxScrollTop + viewportHeight;
+  MinimapWindowDecision pinnedWindow(
+    double scrollHeight,
+    double scrollTop,
+  ) => (
+    scrollTop: scrollTop,
+    scrollHeight: scrollHeight,
+    startLineNumber: 1,
+    topPaddingLineCount: 0,
+  );
+  ({
+    MinimapSliderLayout layout,
+    MinimapWindowDecision decision,
+  }) hidden(MinimapWindowDecision decision) => (
+    layout: const MinimapSliderLayout(
+      rect: Rect.zero,
+      sliderNeeded: false,
+      editorPixelsPerPixel: 0,
+      sliderTop: 0,
+      sliderHeight: 0,
+    ),
+    decision: decision,
   );
   if (viewportHeight <= 0 || size.height <= 0 || maxScrollTop <= 0) {
-    return hidden;
+    return hidden(pinnedWindow(scrollHeight, scrollTop));
   }
   final double lineHeight = layoutInfo.editorLineHeight > 0
       ? layoutInfo.editorLineHeight
       : mapping.lineHeight;
   final double minimapLineHeight = layoutInfo.minimapLineHeight;
-  if (lineHeight <= 0 || minimapLineHeight <= 0) return hidden;
+  if (lineHeight <= 0 || minimapLineHeight <= 0) {
+    return hidden(pinnedWindow(scrollHeight, scrollTop));
+  }
 
   final int lineCount = mapping.lineCount;
   final ViewLayout? resolved = mapping.layout;
@@ -1863,19 +1971,141 @@ _proportionalMinimapSlider({
                 sliderHeight,
           ),
   );
-  if (maxMinimapSliderTop <= 0 || sliderHeight <= 0) return hidden;
+  if (maxMinimapSliderTop <= 0 || sliderHeight <= 0) {
+    return hidden(pinnedWindow(scrollHeight, scrollTop));
+  }
 
-  // `minimap.ts:440-441` — the scroll-driven thumb.
+  // `minimap.ts:440-441` — the scroll-driven thumb and its inverse.
   final double computedSliderRatio = maxMinimapSliderTop / maxScrollTop;
-  final double sliderTop = scrollTop * computedSliderRatio;
-  return (
-    rect: Rect.fromLTWH(0, sliderTop, size.width, sliderHeight),
-    editorPixelsPerPixel: maxScrollTop / maxMinimapSliderTop,
+  final double rawSliderTop = scrollTop * computedSliderRatio;
+  final double editorPixelsPerPixel = maxScrollTop / maxMinimapSliderTop;
+  MinimapSliderLayout slider(double top) => MinimapSliderLayout(
+    rect: Rect.fromLTWH(0, top, size.width, sliderHeight),
     sliderNeeded: true,
+    editorPixelsPerPixel: editorPixelsPerPixel,
+    sliderTop: top,
     // Kept as the raw computed value: `Rect.height` re-derives
     // `bottom - top`, which round-trips a fractionally different number for
     // some thumb tops (the contained branch stores the raw value too).
     sliderHeight: sliderHeight,
+  );
+
+  final int minimapLinesFitting = layoutInfo.minimapLineCount;
+  if (minimapLinesFitting >=
+      extraLinesAtTheTop + lineCount + extraLinesAtTheBottom) {
+    // `minimap.ts:443-446` — "All lines fit in the minimap": upstream keeps
+    // the RAW `sliderTop` (`:441`) and pins the window to `startLineNumber =
+    // 1`, `topPaddingLineCount = extraLinesAtTheTop`. The port's fractional
+    // window sits at most one row off that pin (bounded by
+    // `1 - floor(paddingTop / lineHeight)` rows with `scrollBeyondLastLine`,
+    // `floor(paddingTop/lineHeight) + floor(paddingBottom/lineHeight)`
+    // without it — both pinned by the oracle test) while the thumb is
+    // upstream's raw value byte-for-byte, so this branch is unchanged.
+    return (
+      layout: slider(rawSliderTop),
+      decision: (
+        scrollTop: scrollTop,
+        scrollHeight: scrollHeight,
+        startLineNumber: 1,
+        topPaddingLineCount: extraLinesAtTheTop.toInt(),
+      ),
+    );
+  }
+
+  // `minimap.ts:448-463` — the sliding window: `startLineNumber` is an
+  // INTEGER, so the window's first row is always a whole document line.
+  final int viewportStartLineNumber = viewportRows.startLineNumber;
+  final double viewportStartVerticalOffset = resolved != null
+      ? resolved.lineTop(viewportStartLineNumber)
+      : layoutInfo.paddingTop + (viewportStartLineNumber - 1) * lineHeight;
+  final double viewportStartLineHeight = resolved != null
+      ? resolved.lineHeightFor(viewportStartLineNumber)
+      : lineHeight;
+  final double consideringStartLineNumber = viewportStartLineNumber > 1
+      ? viewportStartLineNumber + extraLinesAtTheTop
+      : math.max(1, scrollTop / lineHeight);
+  int topPaddingLineCount;
+  int startLineNumber = math.max(
+    1,
+    (consideringStartLineNumber - rawSliderTop / minimapLineHeight).floor(),
+  );
+  if (startLineNumber < extraLinesAtTheTop) {
+    topPaddingLineCount = (extraLinesAtTheTop - startLineNumber + 1).toInt();
+    startLineNumber = 1;
+  } else {
+    topPaddingLineCount = 0;
+    startLineNumber = math.max(1, startLineNumber - extraLinesAtTheTop.toInt());
+  }
+
+  // `minimap.ts:465-478` — "Avoid flickering caused by a partial viewport
+  // start line by being consistent w.r.t. the previous layout decision":
+  // scrolling up never INCREASES `startLineNumber`, scrolling down never
+  // DECREASES it, and the paired `topPaddingLineCount` moves the opposite
+  // way. Without it the fresh `floor(...)` walks backward ~170 times over a
+  // full-document sweep (the window jumps back one row while the editor
+  // moves forward); with it the sweep is monotone — both pinned by the
+  // oracle test.
+  final MinimapWindowDecision? previous = previousWindow;
+  if (previous != null && previous.scrollHeight == scrollHeight) {
+    if (previous.scrollTop > scrollTop) {
+      // Scrolling up => never increase `startLineNumber`.
+      startLineNumber = math.min(startLineNumber, previous.startLineNumber);
+      topPaddingLineCount = math.max(
+        topPaddingLineCount,
+        previous.topPaddingLineCount,
+      );
+    }
+    if (previous.scrollTop < scrollTop) {
+      // Scrolling down => never decrease `startLineNumber`.
+      startLineNumber = math.max(startLineNumber, previous.startLineNumber);
+      topPaddingLineCount = math.min(
+        topPaddingLineCount,
+        previous.topPaddingLineCount,
+      );
+    }
+  }
+
+  // `minimap.ts:481-486` — how far the viewport has scrolled into its first
+  // line; a custom line height can round to 0px and then has no partial
+  // progress.
+  final double partialLine =
+      viewportStartLineHeight > 0
+      ? math.min(
+            math.max(0, scrollTop - viewportStartVerticalOffset),
+            viewportStartLineHeight,
+          ) /
+          viewportStartLineHeight
+      : 0;
+
+  // `minimap.ts:488-493` — the returned `sliderTopAligned`: the WINDOW Y of
+  // the content position `scrollTop`, measured inside the quantized window,
+  // so the thumb covers the viewport's rows. Anchoring the port's window
+  // with this number puts its top content position at
+  // `paddingTop + (startLineNumber - 1 - topPaddingLineCount) * lineHeight`
+  // — upstream's `getYForLineNumber` window (`minimap.ts:278-280`) exactly.
+  final double sliderTopAligned;
+  if (scrollTop >= layoutInfo.paddingTop) {
+    sliderTopAligned =
+        (viewportStartLineNumber -
+                startLineNumber +
+                topPaddingLineCount +
+                partialLine) *
+        minimapLineHeight;
+  } else {
+    sliderTopAligned =
+        (scrollTop / layoutInfo.paddingTop) *
+            (topPaddingLineCount + partialLine) *
+            minimapLineHeight;
+  }
+
+  return (
+    layout: slider(sliderTopAligned),
+    decision: (
+      scrollTop: scrollTop,
+      scrollHeight: scrollHeight,
+      startLineNumber: startLineNumber,
+      topPaddingLineCount: topPaddingLineCount,
+    ),
   );
 }
 
@@ -1940,6 +2170,14 @@ class MinimapSliderLayout {
 /// against) for upstream's `scrollHeight - viewportHeight`; upstream remaps
 /// to the zone-free scroll position in `fill`/`fit`
 /// (`MinimapLayout.getZoneFreeScrollPosition`, `minimap.ts:286-331`).
+///
+/// [history] carries upstream's `previousLayout` (`minimap.ts:449-478`) for
+/// the proportional branch: pass the SAME instance from the widget's build
+/// and from the painter so both resolve one window per scroll frame, and
+/// pass null for a first frame (upstream's `previousLayout = null`) or a
+/// standalone painter. While the frame's inputs are unchanged the stored
+/// slider is returned as-is, so a rebuild without scrolling (the 500ms
+/// slider/autohide timers) cannot move the window.
 MinimapSliderLayout resolveMinimapSlider({
   required MinimapLayoutInfo layoutInfo,
   required MinimapVerticalMapping mapping,
@@ -1948,28 +2186,40 @@ MinimapSliderLayout resolveMinimapSlider({
   required double viewportHeight,
   required double scrollTop,
   required double maxScrollTop,
+  MinimapWindowHistory? history,
 }) {
   if (!layoutInfo.minimapHeightIsEditorHeight) {
-    final (
-      rect: Rect rect,
-      editorPixelsPerPixel: double ratio,
-      sliderNeeded: bool needed,
-      sliderHeight: double sliderHeight,
-    ) = _proportionalMinimapSlider(
+    final _MinimapWindowKey key = (
+      scrollTop: scrollTop,
+      scrollHeight: maxScrollTop + viewportHeight,
+      viewportHeight: viewportHeight,
+      lineCount: mapping.lineCount,
+      minimapHeight: size.height,
+      paddingTop: layoutInfo.paddingTop,
+      paddingBottom: layoutInfo.paddingBottom,
+      scrollBeyondLastLine: layoutInfo.scrollBeyondLastLine,
+      zoneCount: mapping.layout?.zonesInViewport.length ?? 0,
+    );
+    final _MinimapWindowFrame? cached = history?._frame;
+    if (cached != null && cached.key == key) return cached.layout;
+    final ({MinimapSliderLayout layout, MinimapWindowDecision decision})
+    resolved = _proportionalMinimapSlider(
       layoutInfo: layoutInfo,
       mapping: mapping,
       size: size,
       viewportHeight: viewportHeight,
       scrollTop: scrollTop,
       maxScrollTop: maxScrollTop,
+      previousWindow: history?.decision,
     );
-    return MinimapSliderLayout(
-      rect: rect,
-      sliderNeeded: needed,
-      editorPixelsPerPixel: ratio,
-      sliderTop: rect.top,
-      sliderHeight: sliderHeight,
-    );
+    if (history != null) {
+      history._frame = _MinimapWindowFrame(
+        key: key,
+        layout: resolved.layout,
+        decision: resolved.decision,
+      );
+    }
+    return resolved.layout;
   }
   if (size.height <= 0 || viewportHeight <= 0) {
     return const MinimapSliderLayout(
@@ -2028,6 +2278,11 @@ MinimapSliderLayout resolveMinimapSlider({
 class _EditorMinimapState extends State<EditorMinimap> {
   ({int pointer, Offset origin, double scrollTop, double ratio, bool touch})?
   _drag;
+
+  /// `previousLayout` of `MinimapLayout.create` (`minimap.ts:449-478`), shared
+  /// with the painter below so hit testing and paint resolve ONE proportional
+  /// window per scroll frame.
+  final MinimapWindowHistory _windowHistory = MinimapWindowHistory();
 
   /// Pointer is over the minimap (upstream `_isMouseOverMinimap`).
   bool _pointerOver = false;
@@ -2453,6 +2708,7 @@ class _EditorMinimapState extends State<EditorMinimap> {
                   viewportHeight: scroll.viewportHeight,
                   scrollTop: scroll.scrollTop,
                   maxScrollTop: scroll.maxScrollTop,
+                  history: _windowHistory,
                 );
                 // Re-anchor the proportional window under this frame's
                 // slider (`minimap.ts:449-495`): the hit-test mapping the
@@ -2627,6 +2883,7 @@ class MinimapPainter extends CustomPainter {
     this.sliderScrolling = false,
     this.autohideScrollActive = false,
     this.verticalScrollbarSize = 14,
+    this.windowHistory,
     double? outerWidth,
     double? outerHeight,
   }) : tokenTheme = tokenTheme ?? MonacoThemes.currentTheme.tokenTheme,
@@ -2776,6 +3033,13 @@ class MinimapPainter extends CustomPainter {
   /// the upstream 14.
   final double verticalScrollbarSize;
 
+  /// The shared `previousLayout` state of the proportional window
+  /// (`minimap.ts:449-478`). The widget passes its own instance so the
+  /// painter resolves the very slider the hit-test mapping was anchored
+  /// with; `null` (a standalone painter) resolves the first frame with
+  /// `previousLayout = null`, exactly upstream's first render.
+  final MinimapWindowHistory? windowHistory;
+
   /// Whether the minimap is painted for the current autohide state: upstream
   /// applies `opacity: 0` to the whole minimap node for
   /// `.minimap-autohide-mouseover` (while not hovered) and
@@ -2858,6 +3122,7 @@ class MinimapPainter extends CustomPainter {
     final MinimapSliderLayout sliderLayout = resolveMinimapSlider(
       layoutInfo: layoutInfo,
       mapping: mapping,
+      history: windowHistory,
       size: size,
       contentHeight: contentHeight,
       viewportHeight: viewportHeight,
@@ -2951,10 +3216,36 @@ class MinimapPainter extends CustomPainter {
       // skipped lines upstream renders and left the rest of a large
       // document's window empty.
       final bool contained = mapping.isContained;
+      // Upstream `_renderLine`'s blend base for every block cell:
+      // `renderBackground = background over DefaultBackground`
+      // (`minimap.ts:2189-2194`) at `backgroundAlpha = background.a`
+      // (`:2175,2203`), consumed by `blockRenderChar`
+      // (`minimapCharRenderer.ts:93-117`). `fill`/`fit` keep the wave146
+      // stand-in below and never read it.
+      final Rgba8 renderBackground = _minimapRenderBackgroundRgb(
+        background,
+        tracker,
+      );
+      final int backgroundAlpha = _minimapRgba8(background).a;
+      // `minimapCharRenderer.ts:83` — `charWidth = Constants.BASE_CHAR_WIDTH
+      // * this.scale`, one logical pixel per column at scale 1
+      // (`minimapCharSheet.ts:16`).
+      final double cellWidth = contained
+          ? kMinimapCharWidth
+          : kMinimapBaseCharWidth * mapping.fontScale;
       final Paint linePaint = Paint()
-        ..color = colors.foreground.withValues(
-          alpha: kMinimapRunOpacity * foregroundAlpha / 255,
-        );
+        ..color = contained
+        ? colors.foreground.withValues(
+            alpha: kMinimapRunOpacity * foregroundAlpha / 255,
+          )
+        : Color(
+            minimapBlockPixel(
+              background: renderBackground,
+              tokenColor: _minimapRgba8(colors.foreground),
+              foregroundAlpha: foregroundAlpha,
+              backgroundAlpha: backgroundAlpha,
+            ).argb,
+          );
       void paintBlocksLine(int line, {double? lineY, double? lineRowHeight}) {
         final ViewLine? viewLine = vm?.getLine(line);
         final String content = viewLine != null
@@ -3007,15 +3298,20 @@ class MinimapPainter extends CustomPainter {
                 tracker: tracker!,
                 useLighterFont: useLighterFont,
                 foregroundAlpha: foregroundAlpha,
+                contained: contained,
+                renderBackground: renderBackground,
+                backgroundAlpha: backgroundAlpha,
+                cellWidth: cellWidth,
               );
               return;
             }
           }
         }
-        // Fallback: the pre-existing foreground bar.
+        // Fallback: the pre-existing foreground bar (port-only: upstream
+        // always has at least one token, so it always walks `blockRenderChar`).
         final double lineWidth = math.min(
           size.width,
-          content.length * kMinimapCharWidth,
+          content.length * cellWidth,
         );
         canvas.drawRect(
           Rect.fromLTWH(2, bar.top, lineWidth, bar.height),
@@ -3097,24 +3393,35 @@ class MinimapPainter extends CustomPainter {
     );
   }
 
-  /// Port stand-in for `InnerMinimap._renderLine` in `RenderMinimap.Blocks`
-  /// mode (`browser/viewParts/minimap/minimap.ts:2332-2395`), used when
+  /// `InnerMinimap._renderLine` in `RenderMinimap.Blocks` mode
+  /// (`browser/viewParts/minimap/minimap.ts:2332-2395`), used when
   /// [renderCharacters] is false.
   ///
   /// For every token of the view line, colour = `tracker.getColor(
   /// resolver.colorIdForToken(token))` and the token's non-whitespace cells are
-  /// painted as one run. Upstream renders each glyph in that colour:
+  /// painted as one run. Upstream renders each cell with
+  /// `blockRenderChar`:
   ///   * spaces and tabs are skipped (`minimap.ts:2362-2369`);
   ///   * the line stops at the minimap edge (`dx > maxDx` -> `return`);
-  ///   * `useLighterFont` selects the heavier light-background glyph bitmap
-  ///     (`kMinimapLighterFontRunAlphaScale`);
-  ///   * the run alpha is multiplied by `foregroundAlpha / 255` like upstream
-  ///     `blockRenderChar`'s `0.5 * (foregroundAlpha / 255)`.
+  ///   * the cell is `Constants.BASE_CHAR_WIDTH * scale` wide
+  ///     (`minimapCharSheet.ts:16`, `minimapCharRenderer.ts:83`) —
+  ///     [cellWidth];
+  ///   * its colour is `background + (tokenColor - background) * 0.5 *
+  ///     (foregroundAlpha / 255)` at `max(foregroundAlpha,
+  ///     backgroundAlpha)` (`minimapCharRenderer.ts:103,115`) —
+  ///     [minimapBlockPixel] with [renderBackground] / [backgroundAlpha];
+  ///     `useLighterFont` and the token's own alpha do NOT apply (the
+  ///     blocks renderer reads `color.r/g/b` only, `:103-117`).
   ///
-  /// The pre-existing port bar map has no glyph atlas, so a run is a solid bar
-  /// at [kMinimapRunOpacity] (the existing bar opacity) with the token colour,
-  /// and cells are [kMinimapCharWidth] wide from the same 2px inset the bar map
-  /// has used since its first version (upstream's `MINIMAP_GUTTER_WIDTH` is 8).
+  /// The port still draws one run per token instead of one cell per
+  /// character (no glyph atlas on this path), and keeps the same 2px inset the
+  /// bar map has used since its first version (upstream's
+  /// `MINIMAP_GUTTER_WIDTH` is 8) — but on the PROPORTIONAL strip the colour
+  /// and the cell width are now upstream's. [contained] keeps the wave146
+  /// stand-in byte-for-byte: [kMinimapRunOpacity] (scaled by the relative
+  /// lighter-font coverage, `kMinimapLighterFontRunAlphaScale`) over
+  /// [kMinimapCharWidth] cells, because closing it there also has to move the
+  /// contained bar geometry (`rowHeight * 0.55`) and needs its own wave.
   /// The run's box ([y] / [runHeight]) comes from [_blocksBarBox].
   void _paintTokenRuns(
     Canvas canvas, {
@@ -3128,12 +3435,16 @@ class MinimapPainter extends CustomPainter {
     required MinimapTokensColorTracker tracker,
     required bool useLighterFont,
     required int foregroundAlpha,
+    required bool contained,
+    required Rgba8 renderBackground,
+    required int backgroundAlpha,
+    required double cellWidth,
   }) {
     // Tokens are offsets in the model line; the view line shows the slice of
     // model columns `startColumn..endColumn` (the whole line unless wrapped).
     final int sliceStart = math.max(0, viewLine.startColumn - 1);
     final int sliceEnd = sliceStart + content.length;
-    final double fontScale = useLighterFont
+    final double lighterScale = useLighterFont
         ? kMinimapLighterFontRunAlphaScale
         : 1.0;
     for (final TokenizedToken token in tokens) {
@@ -3153,23 +3464,37 @@ class MinimapPainter extends CustomPainter {
       }
       if (localEnd <= localStart) continue;
       final Rgba8 color = tracker.getColor(resolver.colorIdForToken(token));
-      if (color.a == 0) continue;
-      final double x = 2 + localStart * kMinimapCharWidth;
+      if (contained && color.a == 0) continue;
+      final double x = 2 + localStart * cellWidth;
       if (x >= size.width) return;
       final double runWidth = math.min(
         size.width - x,
-        (localEnd - localStart) * kMinimapCharWidth,
+        (localEnd - localStart) * cellWidth,
       );
       if (runWidth <= 0) continue;
-      final double alpha =
-          (color.a / 255) *
-          kMinimapRunOpacity *
-          fontScale *
-          (foregroundAlpha / 255);
+      final Color paintColor;
+      if (contained) {
+        final double alpha =
+            (color.a / 255) *
+            kMinimapRunOpacity *
+            lighterScale *
+            (foregroundAlpha / 255);
+        paintColor = Color(
+          color.argb,
+        ).withValues(alpha: alpha.clamp(0.0, 1.0));
+      } else {
+        paintColor = Color(
+          minimapBlockPixel(
+            background: renderBackground,
+            tokenColor: color,
+            foregroundAlpha: foregroundAlpha,
+            backgroundAlpha: backgroundAlpha,
+          ).argb,
+        );
+      }
       canvas.drawRect(
         Rect.fromLTWH(x, y, runWidth, runHeight),
-        Paint()
-          ..color = Color(color.argb).withValues(alpha: alpha.clamp(0.0, 1.0)),
+        Paint()..color = paintColor,
       );
     }
   }

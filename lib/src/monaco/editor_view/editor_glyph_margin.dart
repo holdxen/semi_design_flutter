@@ -1,5 +1,9 @@
 // Glyph margin: a narrow column left of the line numbers that shows markers
 // (breakpoints, diagnostics, etc.) aligned to model lines.
+import 'package:flutter/gestures.dart'
+    show PointerScrollEvent, PointerSignalEvent;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import '../textbuffer/document.dart';
@@ -40,6 +44,12 @@ class EditorGlyphMargin extends StatelessWidget {
     this.lineHeights,
     this.viewZoneController,
     this.layout,
+    this.wheelSensitivity = 1,
+    this.fastScrollSensitivity = 5,
+    this.scrollPredominantAxis = true,
+    this.handleMouseWheel = true,
+    this.alwaysConsumeMouseWheel = true,
+    this.onZoomWheelSignal,
   });
 
   final Document document;
@@ -73,33 +83,121 @@ class EditorGlyphMargin extends StatelessWidget {
   /// [viewModel] / [lineHeights] / [viewZoneController] on demand.
   final ViewLayout? layout;
 
+  /// `editor.mouseWheelScrollSensitivity` for a wheel over the band (upstream
+  /// feeds the one view-node listener with it, `editorScrollbar.ts:59`).
+  final double wheelSensitivity;
+
+  /// `editor.fastScrollSensitivity` (Alt+wheel multiplier,
+  /// `editorScrollbar.ts:60`).
+  final double fastScrollSensitivity;
+
+  /// `editor.scrollPredominantAxis` (`editorScrollbar.ts:61`).
+  final bool scrollPredominantAxis;
+
+  /// `editor.scrollbar.handleMouseWheel` (upstream default `true`): when
+  /// false the glyph margin leaves the wheel alone.
+  ///
+  /// Upstream has no glyph-margin-specific wheel listener: the band is part
+  /// of the view node's content, so its wheel reaches the one listener the
+  /// scrollable element attaches to the whole node
+  /// (`editorScrollbar.ts:45` `listenOnDomNode`, `:58` `handleMouseWheel`),
+  /// which gates content, gutter, strip and bar alike.
+  final bool handleMouseWheel;
+
+  /// `editor.scrollbar.alwaysConsumeMouseWheel` (upstream default `true`):
+  /// when false, a wheel that would change nothing is not claimed, so an
+  /// enclosing scrollable may take it (`scrollableElement.ts:571-577`
+  /// `consumeMouseWheel = didScroll`).
+  final bool alwaysConsumeMouseWheel;
+
+  /// The `mouseWheelZoom` claim for a wheel over the glyph margin, supplied
+  /// by the host (non-null ⇔ `editor.mouseWheelZoom`); returns true when the
+  /// signal was consumed for zoom and the scroll half must be skipped.
+  ///
+  /// Upstream zooms from the same view node the band belongs to
+  /// (`mouseHandler.ts:149-188`, capture listener at `:188`, gated at `:152`),
+  /// independently of `handleMouseWheel` — so the claim runs before the scroll
+  /// gates, exactly like `MonacoEditorView._handlePointerSignal`, the
+  /// minimap strip's handler and `EditorLineNumberGutter`. Optional: a host
+  /// that builds its own margin keeps the pre-wave188 behaviour (no wheel
+  /// handling at all) until it passes one.
+  final bool Function(PointerSignalEvent event)? onZoomWheelSignal;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: width,
-      child: ColoredBox(
-        color: colors.background,
-        child: ListenableBuilder(
-          listenable: viewZoneController == null
-              ? scroll
-              : Listenable.merge(<Listenable>[scroll, viewZoneController!]),
-          builder: (BuildContext context, Widget? child) {
-            return CustomPaint(
-              key: const ValueKey<String>('monaco-glyph-margin'),
-              painter: _GlyphMarginPainter(
-                document: document,
-                metrics: metrics,
-                scrollTop: scroll.scrollTop,
-                markers: markers,
-                color: colors.foreground,
-                width: width,
-                viewModel: viewModel,
-                lineHeights: lineHeights,
-                viewZoneController: viewZoneController,
-                layout: layout,
-              ),
-            );
-          },
+      // The glyph margin accepts the wheel too: upstream it sits inside the
+      // view node's content band, so a wheel over it reaches both halves of
+      // the node's handling — the `mouseWheelZoom` capture listener first
+      // (`mouseHandler.ts:149-188`) and then the `editor.scrollbar.*` gates
+      // (`editorScrollbar.ts:58-63` → `scrollableElement.ts:471,487-488,
+      // 571-577`). Before wave188 this band had no `Listener` at all: a wheel
+      // over it fell through to the enclosing page — neither scroll nor zoom.
+      // Registration goes through the resolver so the wheel scrolls the
+      // editor rather than the page it is embedded in.
+      child: Listener(
+        onPointerSignal: (PointerSignalEvent event) {
+          if (onZoomWheelSignal?.call(event) ?? false) return;
+          if (event is! PointerScrollEvent) return;
+          final Set<LogicalKeyboardKey> pressed =
+              HardwareKeyboard.instance.logicalKeysPressed;
+          final bool shift =
+              pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+              pressed.contains(LogicalKeyboardKey.shiftRight);
+          final bool alt =
+              pressed.contains(LogicalKeyboardKey.altLeft) ||
+              pressed.contains(LogicalKeyboardKey.altRight);
+          if (!handleMouseWheel) return;
+          if (!alwaysConsumeMouseWheel &&
+              !wheelWouldScroll(
+                scroll,
+                event,
+                shiftPressed: shift,
+                altPressed: alt,
+                sensitivity: wheelSensitivity,
+                fastSensitivity: fastScrollSensitivity,
+                predominantAxis: scrollPredominantAxis,
+              )) {
+            // `consumeMouseWheel = didScroll` (`scrollableElement.ts:
+            // 571-577`): a wheel that changes nothing is not registered, so
+            // whatever encloses the editor may take it.
+            return;
+          }
+          registerWheelScroll(
+            event,
+            scroll,
+            shiftPressed: shift,
+            altPressed: alt,
+            sensitivity: wheelSensitivity,
+            fastSensitivity: fastScrollSensitivity,
+            predominantAxis: scrollPredominantAxis,
+          );
+        },
+        child: ColoredBox(
+          color: colors.background,
+          child: ListenableBuilder(
+            listenable: viewZoneController == null
+                ? scroll
+                : Listenable.merge(<Listenable>[scroll, viewZoneController!]),
+            builder: (BuildContext context, Widget? child) {
+              return CustomPaint(
+                key: const ValueKey<String>('monaco-glyph-margin'),
+                painter: _GlyphMarginPainter(
+                  document: document,
+                  metrics: metrics,
+                  scrollTop: scroll.scrollTop,
+                  markers: markers,
+                  color: colors.foreground,
+                  width: width,
+                  viewModel: viewModel,
+                  lineHeights: lineHeights,
+                  viewZoneController: viewZoneController,
+                  layout: layout,
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

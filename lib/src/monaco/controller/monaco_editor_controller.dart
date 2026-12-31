@@ -3172,10 +3172,52 @@ class _MonacoEditorController implements MonacoEditorController {
   void setSelections(List<Selection> selections) {
     _checkNotDisposed();
     final List<Selection> before = _cursors.selections;
-    _cursors.setSelections(selections);
+    _setCursorStates(selections);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true);
     }
+  }
+
+  /// Upstream `CursorConfiguration.multiCursorLimit` (`cursorCommon.ts:69`),
+  /// read from the cached [cursorConfiguration] snapshot so a live option
+  /// change reaches the next cursor set: upstream recreates the snapshot when
+  /// `EditorOption.multiCursorLimit` changes (`cursorCommon.ts:94`), and the
+  /// value itself comes from
+  /// `EditorIntOption multiCursorLimit, 'multiCursorLimit', 10000, 1, 100000`
+  /// (`editorOptions.ts:6662-6663`).
+  ///
+  /// `EditorIntOption.validate` clamps to `minimum..maximum`
+  /// (`editorOptions.ts:6677-6679`); the port's raw option reader stores the
+  /// value unclamped, so the clamp is applied here — upstream's cursor layer
+  /// only ever sees a value inside `1..100000`.
+  int get _multiCursorLimit {
+    final int limit = cursorConfiguration.multiCursorLimit;
+    if (limit < 1) return 1;
+    if (limit > 100000) return 100000;
+    return limit;
+  }
+
+  /// The port's mirror of the truncation at the top of `Cursor.setStates`
+  /// (`common/cursor/cursor.ts:122-128`): upstream slices the incoming state
+  /// array to its FIRST `multiCursorLimit` entries *before*
+  /// `CursorCollection.setStates` / `normalize` run and only then reports
+  /// `reachedMaxCursorCount`.
+  ///
+  /// Every whole-cursor-set replacement in this controller funnels through
+  /// here, exactly as every upstream replacement funnels through
+  /// `Cursor.setStates` (upstream `CursorCollection.setSelections`
+  /// `cursorCollection.ts:97-99` has no caller outside that class). The port's
+  /// `CursorCollection` preserves the order it is handed — its `_normalize`
+  /// (`cursor_collection.dart:252-317`) merges only and never re-sorts — so
+  /// the kept states are the head of the caller's list, matching upstream's
+  /// `states.slice(0, multiCursorLimit)`. Callers whose list is a 1:1 mapping
+  /// of the current cursors can never exceed the limit once the invariant
+  /// holds, so they are unaffected.
+  void _setCursorStates(List<Selection> selections) {
+    final int limit = _multiCursorLimit;
+    _cursors.setSelections(
+      selections.length > limit ? selections.sublist(0, limit) : selections,
+    );
   }
 
   @override
@@ -3946,7 +3988,7 @@ class _MonacoEditorController implements MonacoEditorController {
           for (final ({int anchor, int extent}) offsets in mappedOffsets)
             _selectionFromOffsets(offsets.anchor, offsets.extent),
         ];
-        _cursors.setSelections(selections);
+        _setCursorStates(selections);
         after = _cursors.selections;
         return after;
       });
@@ -4099,7 +4141,7 @@ class _MonacoEditorController implements MonacoEditorController {
               ),
             );
           }
-          _cursors.setSelections(mapped);
+          _setCursorStates(mapped);
           after = _cursors.selections;
           return after;
         },
@@ -4184,7 +4226,7 @@ class _MonacoEditorController implements MonacoEditorController {
       // With multiple cursors the platform only mirrors the primary selection;
       // a selection-only update must not collapse the other cursors.
       if (_cursors.length == 1) {
-        _cursors.setSelections(<Selection>[
+        _setCursorStates(<Selection>[
           _selectionFromOffsets(selectionAnchorOffset, selectionExtentOffset),
         ]);
       }
@@ -4580,16 +4622,25 @@ class _MonacoEditorController implements MonacoEditorController {
       }
       if (interceptorPush == null && editOperationResult == null) {
         // The typing dispatch's `shouldPushStackElementBetween(prev,
-        // TypingOther)` (`cursorTypeEditOperations.ts:1022-1034`) in the
-        // state `_prepareEditGroup` cannot represent: right after a
-        // flags-driven push `_editGroupType` is null while upstream's
-        // `prevEditOperationType` survives it (`cursor.ts:386`).
-        if (_editGroupType == null &&
+        // getTypingOperation(text, prev))` (`cursorTypeEditOperations.ts:
+        // 1015-1034`) in the state `_prepareEditGroup` cannot represent:
+        // right after a flags-driven push `_editGroupType` is null while
+        // upstream's `prevEditOperationType` survives it (`cursor.ts:386`).
+        // The consult also runs while the tag still holds the open
+        // `'typing'` group (wave187 report §6, item 3): the group-type
+        // heuristic merges every keystroke into one element, but upstream
+        // splits before a first space (`normalizeOperationType` `'space'`
+        // vs `TypingOther`, `:1031-1033`) and after two spaces
+        // (`'space'` vs `TypingOther` again), while
+        // `previousTypingOperation === TypingFirstSpace` (`:1027`) keeps
+        // the text after a single space merged.
+        if ((_editGroupType == null || _editGroupType == 'typing') &&
             _shouldPushStackElementBetween(
               _prevEditOperationType,
               _getTypingOperation(inserted, _prevEditOperationType),
             )) {
           _document.pushStackElement();
+          _editGroupType = null;
         }
       }
       final bool plansApplied = _applyUserEditPlans(
@@ -4825,12 +4876,20 @@ class _MonacoEditorController implements MonacoEditorController {
         // 1015-1034`) in the state `_prepareEditGroup` cannot represent:
         // right after a flags-driven push `_editGroupType` is null while
         // upstream's `prevEditOperationType` survives it (`cursor.ts:386`).
-        if (_editGroupType == null &&
+        // The consult also runs while the tag still holds the open
+        // `'typing'` group (wave187 report §6, item 3): the group-type
+        // heuristic merges every keystroke into one element, but upstream
+        // splits before a first space (`normalizeOperationType` `'space'`
+        // vs `TypingOther`, `:1031-1033`) and after two spaces, while
+        // `previousTypingOperation === TypingFirstSpace` (`:1027`) keeps
+        // the text after a single space merged.
+        if ((_editGroupType == null || _editGroupType == 'typing') &&
             _shouldPushStackElementBetween(
               _prevEditOperationType,
               _getTypingOperation(inserted, _prevEditOperationType),
             )) {
           _document.pushStackElement();
+          _editGroupType = null;
         }
         _prepareEditGroup(_activeCommandId ?? 'typing');
       }
@@ -4854,7 +4913,7 @@ class _MonacoEditorController implements MonacoEditorController {
         (List<IValidEditOperation> inverse) {
           // The platform's offsets are against the post-edit text, so resolve
           // them after the buffer has been updated.
-          _cursors.setSelections(<Selection>[
+          _setCursorStates(<Selection>[
             _selectionFromOffsets(
               selectionAnchorOffset + selectionOffsetDelta,
               selectionExtentOffset + selectionOffsetDelta,
@@ -5127,7 +5186,7 @@ class _MonacoEditorController implements MonacoEditorController {
       // `resultingSelection`): map cursor positions through the changes
       // instead of merely clamping them, so editors built on an external
       // Document keep sensible cursors.
-      _cursors.setSelections(
+      _setCursorStates(
         _mapSelectionsThroughChanges(before, oldValue, event.changes),
       );
     } else {
@@ -6811,21 +6870,11 @@ class _MonacoEditorController implements MonacoEditorController {
     final EditOperationType deleteType = left
         ? EditOperationType.deletingLeft
         : EditOperationType.deletingRight;
-    // `cursorDeleteOperations.ts:172` (`deleteLeft`) / `:207`
-    // (`deleteRight`) + `coreCommands.ts:2063-2066`: the Before push is
-    // `prev !== DeletingLeft/Right`, computed BEFORE the command batch. The
-    // port's `_editGroupType` carries the group while it holds it; right
-    // after a flags-driven push it is null and only
-    // `_prevEditOperationType` still knows the previous operation (G7 —
-    // the wave184 §3 "Known trade"). Not modelled here: upstream's
-    // cross-line force (`cursorDeleteOperations.ts:179-181`) and the pair
-    // delete's unconditional `true` (`:163`) — see the wave187 report §6.
-    if (_editGroupType == null && _prevEditOperationType != deleteType) {
-      _document.pushStackElement();
-    }
     if (left) {
-      // Upstream `deleteLeft` first checks whether every caret sits between an
-      // auto-closing pair and `autoClosingDelete` allows removing both chars.
+      // Upstream `deleteLeft` checks this BEFORE anything else: whether every
+      // caret sits between an auto-closing pair and `autoClosingDelete` allows
+      // removing both chars (`cursorDeleteOperations.ts:167-169`), which
+      // bypasses the `prev` consult at `:172` entirely.
       bool allAutoClosingPair = _cursors.selections.isNotEmpty;
       for (final Selection selection in _cursors.selections) {
         final ({int start, int end}) offsets = _selectionOffsets(selection);
@@ -6844,6 +6893,15 @@ class _MonacoEditorController implements MonacoEditorController {
             _EditPlan(start: start, end: end, text: '', caretBase: start),
           );
         }
+        // `_runAutoClosingPairDelete` returns `[true, commands]`
+        // unconditionally (`cursorDeleteOperations.ts:151-164`, the flag's
+        // value at `:163`): the pair delete pushes a stack element before
+        // the batch no matter what `prevEditOperationType` says or which
+        // group the port's `_editGroupType` still holds — consecutive pair
+        // deletes are separate undo steps upstream (wave187 report §6,
+        // item 2).
+        _document.pushStackElement();
+        _editGroupType = null;
         _applyUserEditPlans(plans);
         // `coreCommands.ts:2068` sets the type after the batch.
         _prevEditOperationType = deleteType;
@@ -6884,9 +6942,39 @@ class _MonacoEditorController implements MonacoEditorController {
         );
       }
     }
+    // `cursorDeleteOperations.ts:172` (`deleteLeft`) / `:22` (`deleteRight`)
+    // + `coreCommands.ts:2063-2066`: the Before push is
+    // `prev !== DeletingLeft/Right`, computed BEFORE the command batch. The
+    // port's `_editGroupType` carries the group while it holds it; right
+    // after a flags-driven push it is null and only
+    // `_prevEditOperationType` still knows the previous operation (G7 —
+    // the wave184 §3 "Known trade"). On top of that consult the cross-line
+    // force (`cursorDeleteOperations.ts:183-185` for `deleteLeft`, `:34-36`
+    // for `deleteRight`): a delete range spanning lines pushes
+    // unconditionally even when `prev` is the same deleting type — wave187
+    // report §6, item 1.
+    bool shouldPushStackElementBefore =
+        _editGroupType == null && _prevEditOperationType != deleteType;
+    if (!shouldPushStackElementBefore) {
+      for (final _EditPlan plan in plans) {
+        if (_document.getPositionAt(plan.start).lineNumber !=
+            _document.getPositionAt(plan.end).lineNumber) {
+          shouldPushStackElementBefore = true;
+          break;
+        }
+      }
+    }
+    if (shouldPushStackElementBefore) {
+      _document.pushStackElement();
+      _editGroupType = null;
+    }
     if (plans.isEmpty) {
       // `coreCommands.ts:2068`/`:2092` set the type unconditionally, even
       // when every command was a no-op (cursor at the start of the file).
+      // The Before push above already ran when `prev` asked for it, exactly
+      // like upstream: `shouldPushStackElementBefore` is computed before the
+      // loop and empty ranges only skip the cross-line force
+      // (`cursorDeleteOperations.ts:177-181`).
       _prevEditOperationType = deleteType;
       return;
     }
@@ -8226,7 +8314,7 @@ class _MonacoEditorController implements MonacoEditorController {
       changed = true;
     }
     if (!changed) return;
-    _cursors.setSelections(next);
+    _setCursorStates(next);
     _emit(selection: true, userInitiated: true);
   }
 
@@ -8309,7 +8397,7 @@ class _MonacoEditorController implements MonacoEditorController {
       changed = true;
     }
     if (!changed) return;
-    _cursors.setSelections(next);
+    _setCursorStates(next);
     _emit(selection: true, userInitiated: true);
   }
 
@@ -8879,7 +8967,7 @@ class _MonacoEditorController implements MonacoEditorController {
             );
           }
           after = <Selection>[next];
-          _cursors.setSelections(after!);
+          _setCursorStates(after!);
           return after;
         },
       );
@@ -8971,7 +9059,7 @@ class _MonacoEditorController implements MonacoEditorController {
         before,
         <ValidAnnotatedEditOperation>[operation],
         (List<IValidEditOperation> inverse) {
-          _cursors.setSelections(before);
+          _setCursorStates(before);
           after = _cursors.selections;
           return after;
         },
@@ -9321,7 +9409,7 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     _smartSelectIgnoreSelection = true;
     try {
-      _cursors.setSelections(newSelections);
+      _setCursorStates(newSelections);
     } finally {
       _smartSelectIgnoreSelection = false;
     }
@@ -9476,7 +9564,7 @@ class _MonacoEditorController implements MonacoEditorController {
         Selection.collapsed(Position(line, _document.getLineMaxColumn(line))),
     ];
     if (selections.isEmpty) return;
-    _cursors.setSelections(selections);
+    _setCursorStates(selections);
     _emit(selection: true, userInitiated: true);
   }
 
@@ -9506,7 +9594,7 @@ class _MonacoEditorController implements MonacoEditorController {
   void _applyCursorHistoryEntry(_CursorHistoryEntry entry) {
     _replayingCursorHistory = true;
     try {
-      _cursors.setSelections(entry.selections);
+      _setCursorStates(entry.selections);
       _emit(selection: true, userInitiated: true);
       // Restore after the listeners ran so the view's caret reveal cannot
       // override the saved position (upstream calls setScrollPosition after
@@ -9583,7 +9671,18 @@ class _MonacoEditorController implements MonacoEditorController {
       targets.add(Position(line, column));
     }
     if (targets.isEmpty) return;
-    for (final Position target in targets) {
+    // `InsertCursorAbove`/`InsertCursorBelow` build the WHOLE new state array
+    // (`cursorMoveCommands.ts:18-46`: each existing state followed by its
+    // `translateUp` twin) and hand it to `viewModel.setCursorStates`
+    // (`multicursor.ts:80-86`), so `Cursor.setStates` slices the combined
+    // array down to its first `multiCursorLimit` entries
+    // (`cursor.ts:122-128`). The port appends one cursor per target instead,
+    // so the equivalent head truncation keeps `limit - before.length` of the
+    // new targets: when the collection is already at the limit every target is
+    // dropped, which is upstream's "slice back to `before`, no state change,
+    // no event" while the reveal/announce below still run, as upstream does.
+    final int room = _multiCursorLimit - before.length;
+    for (final Position target in targets.take(room < 0 ? 0 : room)) {
       _cursors.addCursor(target);
     }
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
@@ -9679,7 +9778,7 @@ class _MonacoEditorController implements MonacoEditorController {
     // sort the per-line selections by line to preserve that contract.
     final List<Selection> selections = columnSelectSelectionsByLine(result);
     if (selections.isEmpty) return;
-    _cursors.setSelections(selections);
+    _setCursorStates(selections);
     _columnSelectLastSelections = _cursors.selections;
     _columnSelectData = ColumnSelectData(
       isReal: true,
@@ -9774,7 +9873,7 @@ class _MonacoEditorController implements MonacoEditorController {
       word.endColumn,
     );
     if (selectWord) {
-      _cursors.setSelections(<Selection>[wordSelection]);
+      _setCursorStates(<Selection>[wordSelection]);
       _emit(selection: true, userInitiated: true);
     }
     return _document.getValueInRange(wordSelection.getRange());
@@ -9840,7 +9939,7 @@ class _MonacoEditorController implements MonacoEditorController {
       }
     }
     if (candidate == null) return;
-    _cursors.setSelections(<Selection>[...before, candidate]);
+    _setCursorStates(<Selection>[...before, candidate]);
     _emit(selection: true, userInitiated: true);
     // `MultiCursorSelectionControllerAction.run` (`multicursor.ts:719`).
     _announceCursorChange(before, _cursors.selections);
@@ -9861,7 +9960,7 @@ class _MonacoEditorController implements MonacoEditorController {
         ),
     ];
     final List<Selection> before = _cursors.selections;
-    _cursors.setSelections(selections);
+    _setCursorStates(selections);
     _emit(selection: true, userInitiated: true);
     // `MultiCursorSelectionControllerAction.run` announces the cursors the
     // action added (`multicursor.ts:719`).
@@ -9941,7 +10040,7 @@ class _MonacoEditorController implements MonacoEditorController {
       ...before.sublist(0, before.length - 1),
       candidate,
     ];
-    _cursors.setSelections(next);
+    _setCursorStates(next);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
@@ -9972,7 +10071,7 @@ class _MonacoEditorController implements MonacoEditorController {
         next.add(Selection(line, startColumn, line, endColumn));
       }
     }
-    _cursors.setSelections(next);
+    _setCursorStates(next);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
@@ -9998,7 +10097,7 @@ class _MonacoEditorController implements MonacoEditorController {
       states.insert(0, moved);
     }
     final List<Selection> before = _cursors.selections;
-    _cursors.setSelections(<Selection>[
+    _setCursorStates(<Selection>[
       for (final CursorState state in states) state.selection,
     ]);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
@@ -10289,7 +10388,7 @@ class _MonacoEditorController implements MonacoEditorController {
             : Selection.collapsed(outPosition),
       );
     }
-    _cursors.setSelections(next);
+    _setCursorStates(next);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
@@ -10341,7 +10440,7 @@ class _MonacoEditorController implements MonacoEditorController {
             : Selection.collapsed(outPosition),
       );
     }
-    _cursors.setSelections(next);
+    _setCursorStates(next);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
@@ -10517,7 +10616,7 @@ class _MonacoEditorController implements MonacoEditorController {
       for (final Selection selection in before)
         line_selection.expandLineSelection(_document, selection),
     ];
-    _cursors.setSelections(next);
+    _setCursorStates(next);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
@@ -12786,7 +12885,7 @@ class _MonacoEditorController implements MonacoEditorController {
       _document.pushEditOperations(before, operations, (
         List<IValidEditOperation> inverse,
       ) {
-        _cursors.setSelections(
+        _setCursorStates(
           _mapSelectionsThroughChanges(before, oldValue, changes),
         );
         return _cursors.selections;
@@ -13156,7 +13255,7 @@ class _MonacoEditorController implements MonacoEditorController {
           for (final ({int anchor, int extent}) result in mapped)
             _selectionFromOffsets(result.anchor, result.extent),
         ];
-        _cursors.setSelections(selections);
+        _setCursorStates(selections);
         after = _cursors.selections;
         return after;
       });
@@ -13776,7 +13875,7 @@ class _MonacoEditorController implements MonacoEditorController {
           before,
           resolved.losers,
         );
-        _cursors.setSelections(next);
+        _setCursorStates(next);
         after = _cursors.selections;
         return after!;
       });
@@ -14130,7 +14229,7 @@ class _MonacoEditorController implements MonacoEditorController {
             afterSelections.add(before[index]);
           }
         }
-        _cursors.setSelections(afterSelections);
+        _setCursorStates(afterSelections);
         after = _cursors.selections;
         return after;
       });
@@ -14268,7 +14367,7 @@ class _MonacoEditorController implements MonacoEditorController {
           oldValue,
           changes,
         );
-        _cursors.setSelections(mapped);
+        _setCursorStates(mapped);
         return _cursors.selections;
       });
     } finally {
@@ -14364,7 +14463,7 @@ class _MonacoEditorController implements MonacoEditorController {
         if (adjustSelections != null) {
           selections = adjustSelections(selections);
         }
-        _cursors.setSelections(selections);
+        _setCursorStates(selections);
         after = _cursors.selections;
         return after;
       });
@@ -14410,7 +14509,7 @@ class _MonacoEditorController implements MonacoEditorController {
   void _selectAll() {
     final List<Selection> before = _cursors.selections;
     final int lastLine = _document.getLineCount();
-    _cursors.setSelections(<Selection>[
+    _setCursorStates(<Selection>[
       Selection(1, 1, lastLine, _document.getLineMaxColumn(lastLine)),
     ]);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
@@ -14423,7 +14522,7 @@ class _MonacoEditorController implements MonacoEditorController {
     _document.pushStackElement();
     final Position active = _cursors.primarySelection.getPosition();
     final List<Selection> before = _cursors.selections;
-    _cursors.setSelections(<Selection>[Selection.collapsed(active)]);
+    _setCursorStates(<Selection>[Selection.collapsed(active)]);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
@@ -14433,7 +14532,7 @@ class _MonacoEditorController implements MonacoEditorController {
     if (_cursors.length <= 1) return;
     _document.pushStackElement();
     final List<Selection> before = _cursors.selections;
-    _cursors.setSelections(<Selection>[_cursors.primarySelection]);
+    _setCursorStates(<Selection>[_cursors.primarySelection]);
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
@@ -14553,7 +14652,10 @@ class _MonacoEditorController implements MonacoEditorController {
   /// `prevEditOperationType` survives (`cursor.ts:386` is the only write on
   /// the edit path). Right after such a push the typing dispatch therefore
   /// consults this rule with [_prevEditOperationType] instead of the tag —
-  /// the G7 state machine.
+  /// the G7 state machine — and it also consults it while the tag holds the
+  /// open `'typing'` group, because the group-type merge cannot express the
+  /// `TypingFirstSpace` splits (`cursorTypeEditOperations.ts:1027`,
+  /// `:1031-1033`).
   bool _shouldPushStackElementBetween(
     EditOperationType previousTypingOperation,
     EditOperationType typingOperation,

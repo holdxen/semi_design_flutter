@@ -581,7 +581,12 @@ void main() {
     //   extraLinesAtTheBottom     = max(0, 10 - 1) = 9  (scrollBeyond)
     //   maxTop = (0 + 1000 + 9 - 10 - 1) * 3 = 2994
     //   maxTop = min(200 - 30, 2994) = 170
-    //   ratio = 19800 / 170, top = 1000 * 170 / 19800.
+    //   ratio = 19800 / 170, rawTop = 1000 * 170 / 19800 = 8.5859.
+    // The RETURNED `sliderTop` is upstream's `sliderTopAligned`
+    // (`minimap.ts:488-493`): `viewportStartLineNumber` = floor(1000 / 20) +
+    // 1 = 51, `startLineNumber` = floor(51 - 8.5859 / 3) = floor(48.138) =
+    // 48 (`minimap.ts:456`), `partialLine` = 0 (scrollTop sits on a line
+    // top) → aligned = (51 - 48 + 0 + 0) * 3 = 9.
     final MinimapVerticalMapping proportionalMapping =
         MinimapVerticalMapping.resolve(
           lineHeight: 20,
@@ -604,14 +609,14 @@ void main() {
     );
     expect(proportional.sliderNeeded, isTrue);
     expect(proportional.sliderHeight, 30);
-    expect(proportional.sliderTop, closeTo(1000 * 170 / 19800, 0.0001));
+    expect(proportional.sliderTop, closeTo(9, 0.0001));
     expect(proportional.editorPixelsPerPixel, closeTo(19800 / 170, 0.0001));
     expect(proportional.rect.left, 0);
     expect(proportional.rect.width, 84);
     // `Rect.height` re-derives `bottom - top`, so it round-trips a fraction
     // off the stored thumb height.
     expect(proportional.rect.height, closeTo(30, 0.0001));
-    expect(proportional.rect.top, closeTo(1000 * 170 / 19800, 0.0001));
+    expect(proportional.rect.top, closeTo(9, 0.0001));
 
     // Contained `fill`, 20 lines of 20px in a 200px editor (scrollBeyond off):
     // logicalScrollHeight 400 → sliderHeight floor(200² / 400) = 100,
@@ -894,7 +899,7 @@ void main() {
       // the geometry is unaffected by visibility.
       expect(
         _sliderRects(_statePainter(document, pointerOver: true)).single.top,
-        closeTo(1000 * 170 / 19800, 0.0001),
+        closeTo(9, 0.0001),
       );
       // `shouldRepaint` reacts to a state change.
       expect(
@@ -914,7 +919,7 @@ void main() {
       expect(sliders.single.left, 0);
       expect(sliders.single.width, 84);
       expect(sliders.single.height, closeTo(30, 0.0001));
-      expect(sliders.single.top, closeTo(1000 * 170 / 19800, 0.0001));
+      expect(sliders.single.top, closeTo(9, 0.0001));
 
       await _mount(tester);
       painter = _painter(tester);

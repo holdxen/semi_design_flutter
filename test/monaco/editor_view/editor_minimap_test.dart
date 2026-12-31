@@ -143,18 +143,24 @@ void main() {
       contentHeight: 40000,
       scrollTop: 19900,
     );
-    // Half the editor scroll range places the thumb mid-track rather than
-    // pinning it against the bottom while still inside the view zone. The
-    // slider geometry is upstream's (`minimap.ts:406-441`): the viewport
-    // sits inside the zone, so `visibleRowRange` is 2..5
+    // The slider geometry is upstream's (`minimap.ts:406-441`): the
+    // viewport sits inside the zone, so `visibleRowRange` is 2..5
     // (`getLinesViewportData`, `linesLayout.ts:613-620`), the whitespace-gap
     // branch gives `sliderHeight = floor(4 * 2) = 8` and
     // `maxTop = min(200 - 8, (0 + 1000 + 9 - 10 - 1) * 2) = 192`
     // (`extraLinesAtTheBottom = 9` from `scrollBeyondLastLine`), so at
-    // scrollTop 19900 = half of 39800 the thumb is at y=96..104 and half
-    // its 192px track (96px of drag) reaches the bottom.
+    // scrollTop 19900 = half of 39800 the RAW thumb would sit at
+    // 19900 * 192 / 39800 = 96. The RETURNED thumb is upstream's
+    // `sliderTopAligned` (`minimap.ts:488-493`): while the viewport is
+    // inside the zone `viewportStartLineNumber` stays 2 and `partialLine`
+    // clamps to 0 (`:482-487`), `startLineNumber = max(1, floor(2 - 96/2))
+    // = 1` (`:456`), so the thumb marks the first line BELOW the zone at
+    // y = (2 - 1 + 0 + 0) * 2 = 2 — the thumb does not travel while the
+    // editor scrolls through a zone the minimap has no rows for. Grab it
+    // there: half of its 192px track (96px of drag * 39800/192) still
+    // reaches the bottom, i.e. the thumb is NOT pinned early.
     final TestGesture mouse = await tester.startGesture(
-      origin + const Offset(40, 100),
+      origin + const Offset(40, 6),
       kind: PointerDeviceKind.mouse,
     );
     expect(scroll.scrollTop, 19900);

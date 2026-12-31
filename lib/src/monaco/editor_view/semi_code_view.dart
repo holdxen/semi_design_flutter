@@ -14,6 +14,7 @@
 //
 // Reference: `ViewLines` (content) + `Margin`/`LineNumbersOverlay` (gutter).
 
+import 'package:flutter/gestures.dart' show PointerSignalEvent;
 import 'package:flutter/widgets.dart';
 
 import 'lib_text_metrics.dart';
@@ -791,6 +792,31 @@ class _SemiCodeViewState extends State<SemiCodeView> {
     });
   }
 
+  /// The one `mouseWheelZoom` gesture accumulator of this viewer.
+  ///
+  /// Upstream keeps the gesture in a single closure on the view node
+  /// (`mouseHandler.ts:144-147`), and the content and the line-number gutter
+  /// both reach that node, so the port shares one instance between
+  /// `MonacoEditorView` and `EditorLineNumberGutter` here (see
+  /// [EditorWheelZoomGesture] — a wheel that starts over the gutter and
+  /// continues over the content keeps accumulating).
+  final EditorWheelZoomGesture _zoomWheelGesture = EditorWheelZoomGesture();
+
+  /// The `mouseWheelZoom` claim for a wheel over the gutter, whose signal
+  /// never enters `MonacoEditorView` (the gutter is a sibling in the `Row`).
+  ///
+  /// Returns true when the signal was consumed for zoom and the caller must
+  /// skip its scroll half; false (including when `mouseWheelZoom` is off) also
+  /// drops any partial gesture, exactly like the view's own handler.
+  /// 1:1: the zoom half of the single view-node wheel listener
+  /// (`mouseHandler.ts:149-188`, gated at `:152`), which the gutter reaches
+  /// with no listener of its own.
+  bool _handleZoomWheelSignal(PointerSignalEvent event) =>
+      _zoomWheelGesture.handleWheelSignal(
+        event,
+        zoomStep: widget.mouseWheelZoom ? _zoomBy : null,
+      );
+
   @override
   Widget build(BuildContext context) {
     // A tracked folding model can change without notifying (collapsed flags are its own
@@ -839,6 +865,17 @@ class _SemiCodeViewState extends State<SemiCodeView> {
                 'editorLineNumber.activeForeground',
                 fallback: _theme.colors.foreground,
               ),
+              // The gutter's wheel reaches the same view node upstream's zoom
+              // listener is on (`mouseHandler.ts:149-188`) and the same scroll
+              // gates (`editorScrollbar.ts:58-63` → `scrollableElement.ts:
+              // 471,487-488,571-577`). This host has no `editor.scrollbar.*`
+              // option plumbing (its content takes `MonacoEditorView`'s
+              // defaults too), so the two gates get the upstream defaults the
+              // content uses here — `true`/`true` — and only the zoom claim
+              // needs the viewer's own state.
+              handleMouseWheel: true,
+              alwaysConsumeMouseWheel: true,
+              onZoomWheelSignal: _handleZoomWheelSignal,
             ),
           // Upstream `lineNumbers: 'off'`: `lineNumbersWidth` is 0 while
           // `lineDecorationsWidth` is still reserved before `contentLeft`
@@ -893,6 +930,9 @@ class _SemiCodeViewState extends State<SemiCodeView> {
               onCaretMoved: widget.showCaret ? _onCaretMoved : null,
               onSelectionChanged: widget.onSelectionChanged,
               onZoomChange: widget.mouseWheelZoom ? _zoomBy : null,
+              // One gesture for the gutter and the content, like upstream's
+              // single view-node closure (`mouseHandler.ts:144-147`).
+              zoomGesture: _zoomWheelGesture,
             ),
           ),
         ],

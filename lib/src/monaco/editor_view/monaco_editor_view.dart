@@ -200,8 +200,9 @@ class EditorWheelZoomGesture {
   /// (`mouseHandler.ts:149-186`).
   ///
   /// Claims [event] for zoom when [zoomStep] is non-null (i.e.
-  /// `editor.mouseWheelZoom` is on) and Ctrl/Cmd is held, registering with the
-  /// pointer-signal resolver the way upstream's handler calls
+  /// `editor.mouseWheelZoom` is on) and the platform's zoom modifiers are
+  /// held (`hasMouseWheelZoomModifiers`, `mouseHandler.ts:190-197`), registering
+  /// with the pointer-signal resolver the way upstream's handler calls
   /// `preventDefault`/`stopPropagation` (`:164-165`/`:183-184`) so the page around
   /// the editor does not scroll while zooming. Returns `true` when the caller
   /// must skip its scroll half — the zoom listener runs before the scroll
@@ -229,17 +230,44 @@ class EditorWheelZoomGesture {
     return false;
   }
 
-  /// Ctrl/Cmd without Shift/Alt — `hasMouseWheelZoomModifiers`
-  /// (`mouseHandler.ts:190-197`). Like the view before it, the port reads
-  /// both control and meta on every platform rather than branching on
-  /// `platform.isMacintosh`.
+  /// `hasMouseWheelZoomModifiers` (`mouseHandler.ts:190-197`), 1:1 including
+  /// its platform branch:
+  ///
+  /// * macOS (`platform.isMacintosh`, darwin only — `base/common/platform.ts:
+  ///   78,104,148`): Cmd **or** Ctrl — "cmd + two fingers scroll (`metaKey`)
+  ///   and also the two fingers pinch gesture (`ctrKey`)" — never Shift/Alt;
+  /// * every other platform: Ctrl only **and not while Cmd is held**
+  ///   (`ctrlKey && !metaKey`), never Shift/Alt.
+  ///
+  /// The platform reads `defaultTargetPlatform == TargetPlatform.macOS` —
+  /// the repo's `platform.isMacintosh` convention (e.g. `:3288`, `:3309`,
+  /// `click_link_trigger_modifier.dart:33-37`) — so tests can pin the branch
+  /// through `debugDefaultTargetPlatformOverride`.
   bool _zoomModifiersPressed() {
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
-    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
-        pressed.contains(LogicalKeyboardKey.controlRight) ||
-        pressed.contains(LogicalKeyboardKey.metaLeft) ||
-        pressed.contains(LogicalKeyboardKey.metaRight);
+    bool held(LogicalKeyboardKey left, LogicalKeyboardKey right) =>
+        pressed.contains(left) || pressed.contains(right);
+    final bool ctrl = held(
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.controlRight,
+    );
+    final bool meta = held(
+      LogicalKeyboardKey.metaLeft,
+      LogicalKeyboardKey.metaRight,
+    );
+    final bool shift = held(
+      LogicalKeyboardKey.shiftLeft,
+      LogicalKeyboardKey.shiftRight,
+    );
+    final bool alt = held(
+      LogicalKeyboardKey.altLeft,
+      LogicalKeyboardKey.altRight,
+    );
+    final bool isMacintosh = defaultTargetPlatform == TargetPlatform.macOS;
+    return isMacintosh
+        ? ((meta || ctrl) && !shift && !alt)
+        : (ctrl && !meta && !shift && !alt);
   }
 
   /// Drops any partial gesture — the reset `MonacoEditorView

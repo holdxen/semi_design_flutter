@@ -46,6 +46,40 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textmate/textmate.dart'
     show RawTheme, Theme;
 
+/// Upstream `MinimapCharRenderer.blockRenderChar` output for one PROPORTIONAL
+/// block cell (`minimapCharRenderer.ts:103,115`): `c = 0.5 *
+/// (foregroundAlpha / 255)`, `cell = background + (tokenColor - background)
+/// * c`, written at `max(foregroundAlpha, backgroundAlpha)`. Channels round
+/// like upstream's `Uint8ClampedArray` (ties to even); neither `useLighterFont`
+/// nor the token's own alpha takes part (the blocks renderer reads
+/// `color.r/g/b` only, `:100-115`).
+int _blockArgb(
+  int tokenRgb, {
+  int bgRgb = 0xFFFFFE,
+  int foregroundAlpha = 255,
+  int backgroundAlpha = 255,
+}) {
+  final double c = 0.5 * (foregroundAlpha / 255);
+  int channel(int token, int bg) {
+    final double v = bg + (token - bg) * c;
+    if (v <= 0) return 0;
+    if (v >= 255) return 255;
+    final int floorV = v.floor();
+    final double diff = v - floorV;
+    if (diff < 0.5) return floorV;
+    if (diff > 0.5) return floorV + 1;
+    return floorV.isEven ? floorV : floorV + 1;
+  }
+
+  final int alpha = foregroundAlpha > backgroundAlpha
+      ? foregroundAlpha
+      : backgroundAlpha;
+  return (alpha << 24) |
+      (channel((tokenRgb >> 16) & 0xFF, (bgRgb >> 16) & 0xFF) << 16) |
+      (channel((tokenRgb >> 8) & 0xFF, (bgRgb >> 8) & 0xFF) << 8) |
+      channel(tokenRgb & 0xFF, bgRgb & 0xFF);
+}
+
 class _Recorder implements Canvas {
   final List<({Rect rect, Paint paint})> rects = <({Rect rect, Paint paint})>[];
 
@@ -608,19 +642,18 @@ void main() {
         final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, 0);
         expect(runs.length, 5);
         expect(runs.first.rect.left, closeTo(2, 0.001));
-        expect(runs.first.rect.width, closeTo(5 * 1.1, 0.001));
+        expect(runs.first.rect.width, closeTo(5, 0.001));
         // Proportional rows take upstream's block glyph box: the row is
         // `baseCharHeight * scale` = 3px (`editorOptions.ts:2890`) with the
         // `Constants.BASE_CHAR_HEIGHT * scale` = 2px block at its top
         // (`minimap.ts:2184-2186`, `minimapCharRenderer.ts:83-95`), not the
         // legacy `rowHeight * 0.55` bar.
         expect(runs.first.rect.height, closeTo(2, 0.001));
-        expect(
-          runs.first.paint.color.toARGB32(),
-          const Color(0xFF0000FF)
-              .withValues(alpha: 0.38 * (50 / 60) / (12 / 15))
-              .toARGB32(),
-        );
+        // Upstream `blockRenderChar`: the cell is the token colour blended
+        // `0.5 * (foregroundAlpha / 255)` into the resolved background
+        // (`minimapCharRenderer.ts:103`) — opaque at the default 255, and
+        // the lighter-font coverage (`50/60 : 12/15`) never applies.
+        expect(runs.first.paint.color.toARGB32(), _blockArgb(0x0000FF));
         // No 1×1 glyph pixels in the blocks path.
         expect(_glyphPixels(recorder), isEmpty);
       });
@@ -920,14 +953,16 @@ void main() {
       painter.paint(recorder, const Size(84, 200));
       final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, 0);
       expect(runs.length, 5);
+      // `foregroundAlpha` now feeds the BLEND factor
+      // (`c = 0.5 * 128 / 255`, `minimapCharRenderer.ts:103`); the cell stays
+      // opaque because `destAlpha = max(128, 255)` (`:115`).
       expect(
         runs.first.paint.color.toARGB32(),
-        const Color(0xFF0000FF)
-            .withValues(alpha: 0.38 * (50 / 60) / (12 / 15) * 128 / 255)
-            .toARGB32(),
+        _blockArgb(0x0000FF, foregroundAlpha: 128),
       );
 
-      // Fallback bar (no viewModel → not tokenized): foreground at 0.38 * 128/255.
+      // Fallback bar (no viewModel → not tokenized): foreground blended with
+      // the same `foregroundAlpha`.
       final _Recorder fallback = _Recorder();
       _painter(
         f,
@@ -941,7 +976,7 @@ void main() {
       expect(bars.length, 1);
       expect(
         bars.single.paint.color.toARGB32(),
-        const Color(0xFF000000).withValues(alpha: 0.38 * 128 / 255).toARGB32(),
+        _blockArgb(0x000000, foregroundAlpha: 128),
       );
     });
   });

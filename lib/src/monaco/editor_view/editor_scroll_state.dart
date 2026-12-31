@@ -247,6 +247,19 @@ void registerWheelScroll(
 /// `consumeMouseWheel = didScroll` by comparing the future scroll position).
 /// Used when `alwaysConsumeMouseWheel` is false, so a wheel that changes
 /// nothing is left for an enclosing scrollable to handle.
+///
+/// The port implements upstream's **editor** consume rule exactly:
+/// `consumeMouseWheel = didScroll || alwaysConsumeMouseWheel`
+/// (`scrollableElement.ts:571-577`). The third term upstream declares —
+/// `consumeMouseWheelIfScrollbarIsNeeded && (vertical.isNeeded() ||
+/// horizontal.isNeeded())` (`:576`; option default **false** at `:780`) — is
+/// deliberately absent: `editorScrollbar.ts:44-65` never sets it and no
+/// `src/vs/editor/**` call site does (grep leaves only VS Code workbench
+/// hosts — `hoverWidget.ts:42`, `actionList.ts:2914`, the chat widgets,
+/// `terminalInstance.ts:2331` (false), `inlineChatZoneWidget.ts:140`,
+/// `connectionDiagnosticsReport.ts:62` — none of which the port hosts), so
+/// the Monaco editor always runs the two-term rule. Pinned by
+/// `test/monaco/editor_view/wheel_consume_rule_test.dart`.
 bool wheelWouldScroll(
   EditorScrollState scroll,
   PointerScrollEvent event, {

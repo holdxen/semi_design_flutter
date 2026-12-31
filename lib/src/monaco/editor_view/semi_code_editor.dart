@@ -35729,6 +35729,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   width: _metrics.lineHeight,
                   lineHeights: _lineHeights,
                   viewZoneController: _mergedViewZones,
+                  // The band is part of the view node upstream's wheel
+                  // handling is registered on (`editorScrollbar.ts:45` +
+                  // `mouseHandler.ts:188`), so it takes the same sensitivity
+                  // options, the same `editor.scrollbar.*` gates and the
+                  // same zoom claim as the content, the strip and the gutter.
+                  wheelSensitivity: options.mouseWheelScrollSensitivity,
+                  fastScrollSensitivity: options.fastScrollSensitivity,
+                  scrollPredominantAxis: options.scrollPredominantAxis,
+                  handleMouseWheel: _scrollbarHandleMouseWheel,
+                  alwaysConsumeMouseWheel: _scrollbarAlwaysConsumeMouseWheel,
+                  onZoomWheelSignal: _handleZoomWheelSignal,
                 ),
               if (options.lineNumbersEnabled)
                 EditorLineNumberGutter(

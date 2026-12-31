@@ -66,6 +66,40 @@ MinimapPainter _painter(
   renderCharacters: false,
 );
 
+/// Upstream `MinimapCharRenderer.blockRenderChar` output for one PROPORTIONAL
+/// block cell (`minimapCharRenderer.ts:103,115`): `c = 0.5 *
+/// (foregroundAlpha / 255)`, `cell = background + (tokenColor - background)
+/// * c`, written at `max(foregroundAlpha, backgroundAlpha)`. Channels round
+/// like upstream's `Uint8ClampedArray` (ties to even); neither `useLighterFont`
+/// nor the token's own alpha takes part (the blocks renderer reads
+/// `color.r/g/b` only, `:100-115`).
+int _blockArgb(
+  int tokenRgb, {
+  int bgRgb = 0xFFFFFE,
+  int foregroundAlpha = 255,
+  int backgroundAlpha = 255,
+}) {
+  final double c = 0.5 * (foregroundAlpha / 255);
+  int channel(int token, int bg) {
+    final double v = bg + (token - bg) * c;
+    if (v <= 0) return 0;
+    if (v >= 255) return 255;
+    final int floorV = v.floor();
+    final double diff = v - floorV;
+    if (diff < 0.5) return floorV;
+    if (diff > 0.5) return floorV + 1;
+    return floorV.isEven ? floorV : floorV + 1;
+  }
+
+  final int alpha = foregroundAlpha > backgroundAlpha
+      ? foregroundAlpha
+      : backgroundAlpha;
+  return (alpha << 24) |
+      (channel((tokenRgb >> 16) & 0xFF, (bgRgb >> 16) & 0xFF) << 16) |
+      (channel((tokenRgb >> 8) & 0xFF, (bgRgb >> 8) & 0xFF) << 8) |
+      channel(tokenRgb & 0xFF, bgRgb & 0xFF);
+}
+
 Color _colorOf(WidgetTester tester) => tester
     .widget<ColoredBox>(
       find.descendant(
@@ -136,10 +170,14 @@ void main() {
           .where((({Rect rect, Paint paint}) r) => r.rect.left == 2)
           .toList();
       expect(bars, isNotEmpty);
-      // The bar renderer is unchanged: still the port's foreground bar.
+      // The bar is the foreground blended `0.5 * (foregroundAlpha / 255)`
+      // into that resolved background (`minimapCharRenderer.ts:103`).
       expect(
         bars.first.paint.color.toARGB32(),
-        SemiCodeTheme.vs.colors.foreground.withValues(alpha: 0.38).toARGB32(),
+        _blockArgb(
+          SemiCodeTheme.vs.colors.foreground.toARGB32() & 0xFFFFFF,
+          bgRgb: 0x123456,
+        ),
       );
     });
 

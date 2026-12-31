@@ -521,3 +521,7 @@ wave186 为四路并行（proportional slider/blocks +9、条带滚轮+粘性菜
 ### 7.39 wave187：LSP 无变更（当前基线仍 312）
 
 wave187 为四路并行（列块粘贴 +38、键盘拆分+G7 +14、滚轮缩放/门 +13、粘性几何/层叠 +10 = 75），全部新增测试都不在 `test/monaco/lsp` 下。`flutter test test/monaco/lsp` 单独复跑仍 **312 passed / 0 failed**，`flutter test test/monaco` **25027 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-31-monaco-tests-after-wave187.log`）。
+
+### 7.40 wave188：LSP 无变更（当前基线仍 312）
+
+wave188 为四路并行（滚轮族收尾 +19、proportional 渲染保真 +10、G7 尾三件 +7、multiCursorLimit +10 = 46），全部新增测试都不在 `test/monaco/lsp` 下。`flutter test test/monaco/lsp` 单独复跑仍 **312 passed / 0 failed**，`flutter test test/monaco` **25073 passed / 137 skipped / 0 failed**（`docs/porting_audit/runs/2026-12-31-monaco-tests-after-wave188.log`）。

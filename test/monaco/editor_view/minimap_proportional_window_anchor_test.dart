@@ -132,12 +132,17 @@ void main() {
       final MinimapVerticalMapping mapping = _mapping();
       final MinimapSliderLayout slider = _slider(mapping);
 
-      // The port's proportional slider top is upstream's scroll-driven
-      // `sliderTop` (`minimap.ts:440-441`): `maxMinimapSliderTop` clamps to
-      // `minimapHeight - sliderHeight` = 400 - floor(400/20 * 2) = 360, so
-      // `sliderTop = scrollTop * 360 / 19600`.
+      // The thumb is upstream's RETURNED `sliderTopAligned`
+      // (`minimap.ts:488-493`), not the scroll-driven raw `sliderTop`
+      // (`:441`). `maxMinimapSliderTop` clamps to `minimapHeight -
+      // sliderHeight` = 400 - floor(400/20 * 2) = 360, so the raw top is
+      // `scrollTop * 360 / 19600` = 146.9388, and the window quantises it:
+      //   viewportStartLineNumber = 8000 / 20 + 1 = 401 (`:452`), partialLine
+      //   = 0 (`:482-487`, scrollTop sits on a line top)
+      //   startLineNumber = floor(401 - 146.9388 / 2) = 327 (`:456`)
+      //   sliderTopAligned = (401 - 327 + 0 + 0) * 2 = 148 (`:490`)
       expect(mapping.scale, closeTo(0.1, 1e-12));
-      expect(slider.rect.top, closeTo(_scrollTop * 360 / _maxScrollTop, 1e-9));
+      expect(slider.rect.top, closeTo(148, 1e-9));
       expect(slider.rect.height, 40); // floor(400 * 0.1)
 
       final MinimapVerticalMapping window = mapping.withSliderTop(
@@ -206,27 +211,27 @@ void main() {
       //   extraLinesBottom  = max(0, 400 / 20 - 1) = 19 > 0 → branch 1
       //   maxTop = (0 + 1000 + 19 - 20 - 1) * 3 = 2994
       //   maxTop = min(400 - 60, 2994) = 340
-      //   sliderTop = 8000 * 340 / 19600 = 138.7755
+      //   raw sliderTop = 8000 * 340 / 19600 = 138.7755
+      //   startLineNumber = floor(401 - 138.7755 / 3) = floor(354.7415) = 354
+      //   sliderTopAligned = (401 - 354 + 0 + 0) * 3 = 141 (`minimap.ts:490`)
       final List<double> tops = _barTops(recorder);
       final List<Rect> bars = _bars(recorder);
-      // Window top content = `scrollTop - sliderTop / scale` = 8000 -
-      // 925.1701 = 7074.8299 → line 354 starts 2.22px above the canvas
-      // (the port's window is fractional; upstream quantises it to
-      // `startLineNumber`, `minimap.ts:456`).
+      // Window top content = `scrollTop - sliderTopAligned / scale` = 8000 -
+      // 141 / 0.15 = 7060 = line 354's top (`minimap.ts:278-280`), so the
+      // quantised window starts exactly on a document row: the first bar
+      // sits at y = 0, never a fraction above the canvas.
       expect(tops, isNotEmpty);
-      expect(tops.first, closeTo(-2.224489795918373, 1e-6));
+      expect(tops.first, closeTo(0, 1e-6));
       // The viewport's first line is painted at the slider's top.
       expect(
-        tops.any(
-          (double t) => (t - _scrollTop * 340 / _maxScrollTop).abs() < 1e-9,
-        ),
+        tops.any((double t) => (t - 141).abs() < 1e-9),
         isTrue,
         reason: 'line 401 must sit at the slider top (sliderTopAligned)',
       );
-      // One bar per window line — 354…488 (135 rows), 3px apart, with the
+      // One bar per window line — 354…487 (134 rows), 3px apart, with the
       // 2px block glyph (`minimapCharRenderer.ts:83-95`): upstream renders
       // every window line (`minimap.ts:2198-2220`), no `step` sampling.
-      expect(tops.length, 135);
+      expect(tops.length, 134);
       expect(tops[1] - tops[0], closeTo(3, 1e-9));
       expect(bars.first.height, closeTo(2, 1e-9));
       expect(bars.length, tops.length);
@@ -295,14 +300,16 @@ void main() {
       //   extraLinesBottom = max(0, 200 / 20 - 1) = 9 > 0 → branch 1
       //   maxTop = (0 + 100000 + 9 - 10 - 1) * 3 = 299994
       //   maxTop = min(200 - 30, 299994) = 170
-      // sliderTop = 1000000 / 1999800 * 170 = 85.0085 → window top
-      // content = 1000000 - 566.7233 = 999433.2767 → line 49972 starts
-      // at -1.9915px; the window ends where the row leaves the canvas
-      // (line 50040), i.e. 68 rows — upstream's `minimapLinesFitting`
-      // window (`minimap.ts:480`) un-quantised.
+      // raw sliderTop = 1000000 / 1999800 * 170 = 85.0085;
+      // startLineNumber = floor(50001 - 85.0085 / 3) = floor(49972.6638)
+      // = 49972 (`minimap.ts:456`), sliderTopAligned = (50001 - 49972) * 3
+      // = 87 → window top content = 1000000 - 87 / 0.15 = 999420 = line
+      // 49972's top, so the first bar starts at y = 0; the window ends
+      // where the row leaves the canvas (line 50038), i.e. 67 rows —
+      // upstream's quantised window (`minimap.ts:480,490`).
       expect(tops, isNotEmpty);
-      expect(tops.first, closeTo(-1.9914991499149863, 1e-6));
-      expect(tops.length, 68);
+      expect(tops.first, closeTo(0, 1e-6));
+      expect(tops.length, 67);
       expect(tops[1] - tops[0], closeTo(3, 1e-9));
       // No `step` inflation: the bar is upstream's 2px block glyph
       // (`Constants.BASE_CHAR_HEIGHT * scale`) inside the 3px row.

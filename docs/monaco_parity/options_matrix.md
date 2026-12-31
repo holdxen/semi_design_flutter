@@ -110,7 +110,7 @@ construction option.
 | 95 | `multiCursorModifier` | implemented | options_behavior_test.dart（multiCursorModifier）；已接入 Alt/Ctrl 点击多光标判断。 |
 | 96 | `mouseMiddleClickAction` | implemented | test/monaco/editor_view/click_link_gesture_state_test.dart（wave173，36：mousedown trigger 捕获/mouseup 同行执行/keydown 取消/keyup 取消/reset/三值 openLink+ctrlLeftClick）+ test/monaco/editor_view/click_link_gesture_widget_test.dart（wave173，19：view+semi 手势接线）+ test/monaco/parity/options_registry_test.dart（默认值/值域）；wave173 审计并晋升 implemented（旧 explicitException 行为未接入为过期描述）：上游 `editorOptions.ts:6645-6649,7102` `MouseMiddleClickAction = 'default' | 'openLink' | 'ctrlLeftClick'`（`EditorStringEnumOption.validate` `:1432-1434` 非法值回退 default）；端口 `MonacoMouseMiddleClickAction`（defaultAction/openLink/ctrlLeftClick，`.key`/`.jsonValue`/`.fromValue` 未知回 default、copyWith/optionValue/==/hashCode）与 `ClickLinkGestureState` 状态机（`clickLinkGesture.ts:39-47,194-235`：mousedown 记录 trigger 捕获、mouseup 同行校验后执行、`openLink` 中键触发、`ctrlLeftClick` 中键重定向为 Ctrl+左键 trigger、keydown/keyup 取消）在 view+semi 接线：文档链接中键 openLink 执行、definition fallback 仅左键触发。测试：`click_link_gesture_state_test.dart` 36 + `click_link_gesture_widget_test.dart` 19。残余：`default` 的平台 paste/列选择语义不在上游 mouseHandler 内、端口保留既有中键列拖拽路径（不影响本项三值接线覆盖）。 |
 | 97 | `multiCursorPaste` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
-| 98 | `multiCursorLimit` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 98 | `multiCursorLimit` | implemented | test/monaco/controller/multi_cursor_limit_test.dart；wave188 审计并晋升 implemented（旧 explicitException 行为未接入为过期描述）：上游 `editorOptions.ts:6662-6663` `EditorIntOption(..., 'multiCursorLimit', 10000, 1, 100000)`、`cursorCommon.ts:69,94` （字段 + shouldRecreate 含该选项 → live update）；唯一消费点 `cursor.ts:122-128 setStates` 在 normalize **之前** `states.slice(0, multiCursorLimit)`（head 截断），随后 `reachedMaxCursorCount` → 提示事件。端口：`_setCursorStates` 单 choke 点（head `sublist(0, limit)` 后交 `_cursors.setSelections`，先于 normalize —— `cursor_collection.dart:252-317` 存储序=调用序故 head slice≡上游）+ 全部 32 处 `setSelections` 调用点改名接入、`_addCursor` 头部余量守卫（达限无状态变更但 reveal/announce 仍跑，对齐 `multicursor.ts:85-87`）；clamp 1..100000 在消费点施加。测试：`multi_cursor_limit_test.dart` 10（head 截断序、先截后 normalize、达限逐字节、默认 10000 不动、limit=1 上游 oracle、addCursorsToBottom/Top、insertCursorAbove、live update、selectHighlights；RED 2/8）。残余：`reachedMaxCursorCount` 提示文案（`codeEditorWidget.ts:1813-1837`）未移植（无通知服务）、clamp 在消费点而 getter 报原始值、`insertCursorAbove/Below` 数组序为既有分歧（未引入）。 |
 | 99 | `occurrencesHighlight` | implemented | test/monaco/controller/word_highlighter_test.dart； |
 | 100 | `occurrencesHighlightDelay` | implemented | test/monaco/controller/word_highlighter_test.dart；已接入 wordHighlighter 的延迟渲染（毫秒）。 |
 | 101 | `occurrencesHighlightFromAllProviders` | implemented | test/monaco/controller/word_highlighter_test.dart；已作为 DocumentHighlightService.provideHighlights 的 mergeProviders 接入 wordHighlighter。 |
@@ -229,8 +229,8 @@ Construction/configuration options; not part of the 180 `EditorOption` keys. The
 
 | Group | Entries | implemented | partial | explicit exception |
 |---|---:|---:|---:|---:|
-| Editor options | 180 | 92 | 13 | 75 |
+| Editor options | 180 | 93 | 13 | 74 |
 | Model-level options | 7 | 4 | 1 | 2 |
 | Standalone options | 2 | 1 | 1 | 0 |
 | Config-schema options | 1 | 1 | 0 | 0 |
-| **Total** | **190** | **98** | **15** | **77** |
+| **Total** | **190** | **99** | **15** | **76** |

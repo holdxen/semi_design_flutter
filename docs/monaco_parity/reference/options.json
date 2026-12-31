@@ -983,10 +983,10 @@
       "key": "multiCursorLimit",
       "type": "integer",
       "default": 10000,
-      "status": "explicitException",
+      "status": "implemented",
       "min": 1,
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "note": "wave188 审计并晋升 implemented（旧 explicitException 行为未接入为过期描述）：上游 `editorOptions.ts:6662-6663` `EditorIntOption(..., 'multiCursorLimit', 10000, 1, 100000)`、`cursorCommon.ts:69,94` （字段 + shouldRecreate 含该选项 → live update）；唯一消费点 `cursor.ts:122-128 setStates` 在 normalize **之前** `states.slice(0, multiCursorLimit)`（head 截断），随后 `reachedMaxCursorCount` → 提示事件。端口：`_setCursorStates` 单 choke 点（head `sublist(0, limit)` 后交 `_cursors.setSelections`，先于 normalize —— `cursor_collection.dart:252-317` 存储序=调用序故 head slice≡上游）+ 全部 32 处 `setSelections` 调用点改名接入、`_addCursor` 头部余量守卫（达限无状态变更但 reveal/announce 仍跑，对齐 `multicursor.ts:85-87`）；clamp 1..100000 在消费点施加。测试：`multi_cursor_limit_test.dart` 10（head 截断序、先截后 normalize、达限逐字节、默认 10000 不动、limit=1 上游 oracle、addCursorsToBottom/Top、insertCursorAbove、live update、selectHighlights；RED 2/8）。残余：`reachedMaxCursorCount` 提示文案（`codeEditorWidget.ts:1813-1837`）未移植（无通知服务）、clamp 在消费点而 getter 报原始值、`insertCursorAbove/Below` 数组序为既有分歧（未引入）。",
+      "coveredBy": "test/monaco/controller/multi_cursor_limit_test.dart"
     },
     {
       "key": "occurrencesHighlight",

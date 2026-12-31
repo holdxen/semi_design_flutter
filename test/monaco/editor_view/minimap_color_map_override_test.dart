@@ -54,16 +54,39 @@ import 'package:semi_design_flutter/src/monaco/editor_view/view_model.dart';
 import 'package:semi_design_flutter/src/monaco/textmate/textmate.dart'
     show RawTheme, Theme;
 
-/// The port's solid-run opacity for one minimap line (`kMinimapRunOpacity`).
-const double _normalAlpha = 0.38;
+/// Upstream `MinimapCharRenderer.blockRenderChar` output for one PROPORTIONAL
+/// block cell (`minimapCharRenderer.ts:103,115`): `c = 0.5 *
+/// (foregroundAlpha / 255)`, `cell = background + (tokenColor - background)
+/// * c`, written at `max(foregroundAlpha, backgroundAlpha)`. Channels round
+/// like upstream's `Uint8ClampedArray` (ties to even); neither `useLighterFont`
+/// nor the token's own alpha takes part (the blocks renderer reads
+/// `color.r/g/b` only, `:100-115`).
+int _blockArgb(
+  int tokenRgb, {
+  int bgRgb = 0xFFFFFE,
+  int foregroundAlpha = 255,
+  int backgroundAlpha = 255,
+}) {
+  final double c = 0.5 * (foregroundAlpha / 255);
+  int channel(int token, int bg) {
+    final double v = bg + (token - bg) * c;
+    if (v <= 0) return 0;
+    if (v >= 255) return 255;
+    final int floorV = v.floor();
+    final double diff = v - floorV;
+    if (diff < 0.5) return floorV;
+    if (diff > 0.5) return floorV + 1;
+    return floorV.isEven ? floorV : floorV + 1;
+  }
 
-/// `MinimapCharRenderer` softens the light-background bitmap by `50/60` and the
-/// normal one by `12/15`; the port scales a run's alpha by their ratio
-/// `(50/60)/(12/15) = 25/24` on light backgrounds.
-const double _lightAlpha = 0.38 * 25 / 24;
-
-int _runArgb(int rgb, double alpha) =>
-    Color(0xFF000000 | rgb).withValues(alpha: alpha).toARGB32();
+  final int alpha = foregroundAlpha > backgroundAlpha
+      ? foregroundAlpha
+      : backgroundAlpha;
+  return (alpha << 24) |
+      (channel((tokenRgb >> 16) & 0xFF, (bgRgb >> 16) & 0xFF) << 16) |
+      (channel((tokenRgb >> 8) & 0xFF, (bgRgb >> 8) & 0xFF) << 8) |
+      channel(tokenRgb & 0xFF, bgRgb & 0xFF);
+}
 
 List<String?> _vsMap() =>
     Theme.createFromRawTheme(MonacoThemes.vs.tokenTheme).getColorMap();
@@ -492,15 +515,16 @@ void main() {
       final _RectRecorder first = _RectRecorder();
       before.paint(first, const Size(84, 200));
 
-      // Theme table: light background -> lighter-font alpha.
+      // Theme table: the cell is the token colour blended 50% into the
+      // light `#fffffe` DefaultBackground (`minimapCharRenderer.ts:103`).
       expect(first.rects.first.paint.color.toARGB32(), 0xFFFFFFFE);
       expect(
         _runsAt(first, 0).first.paint.color.toARGB32(),
-        _runArgb(0x0000FF, _lightAlpha),
+        _blockArgb(0x0000FF),
       );
       expect(
         _runsAt(first, 0)[1].paint.color.toARGB32(),
-        _runArgb(0x000000, _lightAlpha),
+        _blockArgb(0x000000),
       );
 
       f.monaco.languages.setColorMap(override);
@@ -523,17 +547,23 @@ void main() {
       // Keyword: id from the theme table, colour from the override table.
       expect(
         runs.first.paint.color.toARGB32(),
-        _runArgb(keywordRgb, _normalAlpha),
+        _blockArgb(keywordRgb, bgRgb: 0x101010),
       );
       expect(
         runs.first.paint.color.toARGB32(),
-        _runArgb(0x00FF00, _normalAlpha),
+        _blockArgb(0x00FF00, bgRgb: 0x101010),
       );
       // Default-coloured tokens use the override's DefaultForeground id 1.
-      expect(runs[1].paint.color.toARGB32(), _runArgb(0x0A0B0C, _normalAlpha));
+      expect(
+        runs[1].paint.color.toARGB32(),
+        _blockArgb(0x0A0B0C, bgRgb: 0x101010),
+      );
       // An id the override did not change still reads the override table
       // (`#098658` number at the same id).
-      expect(runs[3].paint.color.toARGB32(), _runArgb(0x098658, _normalAlpha));
+      expect(
+        runs[3].paint.color.toARGB32(),
+        _blockArgb(0x098658, bgRgb: 0x101010),
+      );
 
       f.monaco.languages.setColorMap(null);
       expect(f.tracker.colorMap, vsMap);
@@ -547,11 +577,11 @@ void main() {
       final List<({Rect rect, Paint paint})> restored = _runsAt(third, 0);
       expect(
         restored.first.paint.color.toARGB32(),
-        _runArgb(0x0000FF, _lightAlpha),
+        _blockArgb(0x0000FF),
       );
       expect(
         restored[1].paint.color.toARGB32(),
-        _runArgb(0x000000, _lightAlpha),
+        _blockArgb(0x000000),
       );
       expect(f.tracker.backgroundIsLight(), isTrue);
     });
@@ -572,7 +602,7 @@ void main() {
       before.paint(first, const Size(84, 200));
       expect(
         _runsAt(first, 0).first.paint.color.toARGB32(),
-        _runArgb(0x0000FF, _lightAlpha),
+        _blockArgb(0x0000FF),
       );
       expect(_minimapBackgroundColor(tester).toARGB32(), 0xFFFFFFFE);
 
@@ -592,7 +622,7 @@ void main() {
       expect(second.rects.first.paint.color.toARGB32(), 0xFF101010);
       expect(
         _runsAt(second, 0).first.paint.color.toARGB32(),
-        _runArgb(0x00FF00, _normalAlpha),
+        _blockArgb(0x00FF00, bgRgb: 0x101010),
       );
 
       // `MonacoThemeService.setColorMapOverride(null)` (what
@@ -610,7 +640,7 @@ void main() {
       cleared.paint(third, const Size(84, 200));
       expect(
         _runsAt(third, 0).first.paint.color.toARGB32(),
-        _runArgb(0x0000FF, _lightAlpha),
+        _blockArgb(0x0000FF),
       );
 
       await tester.pumpWidget(const SizedBox.shrink());

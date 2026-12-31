@@ -241,7 +241,13 @@ void main() {
           maxScrollTop: 19980,
         );
         expect(slider.sliderHeight, 40);
-        expect(slider.rect.top, closeTo(8000 * 360 / 19980, 1e-9));
+        // The thumb is upstream's `sliderTopAligned`, not the raw
+        // `scrollTop * ratio` (`minimap.ts:441` vs `:488-493`):
+        //   viewportStartLineNumber = 8000 / 20 + 1 = 401, partialLine = 0
+        //   raw    = 8000 * 360 / 19980 = 144.1441
+        //   start  = floor(401 - 144.1441 / 2) = floor(328.928) = 328
+        //   aligned = (401 - 328 + 0 + 0) * 2 = 146
+        expect(slider.rect.top, closeTo(146, 1e-9));
 
         // wave185's anchoring invariants: the window follows whatever
         // slider the port computes (`MinimapVerticalMapping.withSliderTop`),
