@@ -210,12 +210,33 @@ class ViewModel {
     final Set<int> merged = <int>{
       for (final Set<int> lines in _hiddenAreaSources.values) ...lines,
     };
-    final bool changed = !_sameHiddenLines(_hiddenAreaLines, merged);
+    // `viewModelLines.ts:246-249` (`if (!hasVisibleLine) {
+    // // Cannot have everything be hidden => reveal everything!
+    // this.setHiddenAreas([]); }`): when the merged ranges cover every model
+    // line, upstream reveals everything by clearing the effective hidden
+    // ranges (`hiddenAreasDecorationIds`) while the per-source ranges stay
+    // recorded. Mirror that: a stale range left over from a previous, longer
+    // document cannot leave the current document with an empty projection.
+    final Set<int> effective = _hidesEveryModelLine(merged)
+        ? const <int>{}
+        : merged;
+    final bool changed = !_sameHiddenLines(_hiddenAreaLines, effective);
     if (!changed && !forceUpdate) return false;
-    _hiddenAreaLines = merged;
+    _hiddenAreaLines = effective;
     _dirty = true;
     _rebuild();
     return changed;
+  }
+
+  /// Whether [lines] covers every line of the current model (and the model has
+  /// at least one line). Out-of-range line numbers cannot hide a line.
+  bool _hidesEveryModelLine(Set<int> lines) {
+    final int lineCount = model.getLineCount();
+    if (lineCount <= 0 || lines.isEmpty) return false;
+    for (int line = 1; line <= lineCount; line++) {
+      if (!lines.contains(line)) return false;
+    }
+    return true;
   }
 
   /// The explicitly hidden model lines (see [setHiddenAreas]) — the merged
@@ -311,6 +332,22 @@ class ViewModel {
 
   void _onModelChanged(TextModelContentChangedEvent event) {
     _dirty = true;
+    // `viewModelImpl.ts:359-363` (`RawContentChangedType.Flush`):
+    // `this._lines.onModelFlushed()` clears the hidden-area decorations, and
+    // the flushed event is followed by `ViewFlushedEvent` — every view state
+    // derived from model coordinates is dropped (a whole-document `setValue`
+    // is a new document for the projection). The port's `ViewModel` outlives
+    // a `Document.setValue` / controller `value=` replacement, so without this
+    // reset the previous content's hidden ranges and folds are applied to the
+    // new lines (a shorter document can end up with an empty projection, making
+    // `_lineAt` call `.last` on an empty list).
+    if (event.isFlush) {
+      _hiddenAreaSources.clear();
+      _hiddenAreaLines = const <int>{};
+      _collapsed.clear();
+      _rebuild();
+      return;
+    }
     // Fast path: with no folds and no wrapping, view lines are an identity
     // projection of model lines. A single change can then update only the
     // affected rows instead of rebuilding all 100k rows on every keystroke.
@@ -441,6 +478,25 @@ class ViewModel {
 
     _lines = lines;
     _modelToViewFirst = firstViewOfModel;
+    // `viewModelLines.ts:441-447` (`_ensureAtLeastOneVisibleLine`): a model
+    // with rows must never project to zero view lines. Folds and explicit
+    // hidden areas can otherwise hide everything (`setCollapsedRegions` has no
+    // upstream equivalent that checks this, and a stale range can outlive a
+    // content change it was not meant for). When nothing is visible, reveal
+    // the first model line, exactly like upstream.
+    if (_lines.isEmpty && modelLineCount > 0) {
+      final String content = model.getLineContent(1);
+      _lines = <ViewLine>[
+        ViewLine(
+          viewLineNumber: 1,
+          modelLineNumber: 1,
+          content: content,
+          startColumn: 1,
+          endColumn: content.length,
+        ),
+      ];
+      _modelToViewFirst[1] = 1;
+    }
   }
 
   /// Splits [content] into wrap segments.
