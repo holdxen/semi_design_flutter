@@ -218,6 +218,7 @@ class DiffEditorPane extends StatefulWidget {
     this.mouseWheelScrollSensitivity = 1,
     this.fastScrollSensitivity = 5,
     this.scrollPredominantAxis = true,
+    this.onZoomChange,
     this.revealHorizontalRightPadding = 45,
     this.applyScrollMetrics = true,
     required this.renderIndicators,
@@ -339,6 +340,17 @@ class DiffEditorPane extends StatefulWidget {
 
   /// 1:1: `editor.scrollPredominantAxis` (default `true`).
   final bool scrollPredominantAxis;
+
+  /// The `editor.mouseWheelZoom` step callback of this pane's inner editor
+  /// (`null` = option off, the upstream default `false` at
+  /// `editorOptions.ts:6614-6615`).
+  ///
+  /// 1:1: `mouseHandler.ts:149-188` — the view-node zoom listener gated at
+  /// `:152` on `EditorOption.mouseWheelZoom`. `SemiDiffEditor` owns the zoom
+  /// level and hands the *same* callback to both panes, because upstream's
+  /// zoom target is the global `EditorZoom` (`mouseHandler.ts:161-163,182`)
+  /// that every inner editor follows (`editorConfiguration.ts:94`).
+  final ValueChanged<double>? onZoomChange;
 
   /// 1:1: modified inner editor `revealHorizontalRightPadding`: the diff editor
   /// gives its modified / unified pane `15 + ENTIRE_DIFF_OVERVIEW_WIDTH(30)
@@ -535,6 +547,23 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
     debugLabel: 'DiffEditorPane',
     canRequestFocus: false,
   );
+
+  /// The one `mouseWheelZoom` gesture accumulator of this pane.
+  ///
+  /// Upstream keeps the gesture locals in one closure per inner editor's
+  /// `MouseHandler` (`mouseHandler.ts:140-147`), and the pane's line-number
+  /// gutter, glyph margin, bands and scrollbars all sit under that inner
+  /// editor's `viewDomNode` (`view.ts:187-194`) — in the port they are
+  /// siblings of the inner `MonacoEditorView`, so they share this instance
+  /// with it (the same [DiffEditorPane.onZoomChange] reaches both).
+  final EditorWheelZoomGesture _zoomWheelGesture = EditorWheelZoomGesture();
+
+  /// The last pointer signal the revert gutter's own listener handled.
+  ///
+  /// Hit-test dispatch runs deepest-first, so for a wheel that lands on the
+  /// strip this is the very signal [_handlePointerSignal] is about to see;
+  /// [_sameSignal] then suppresses the pane's zoom claim for it.
+  PointerSignalEvent? _revertGutterSignal;
 
   /// A drag selection inside one inline deleted-code zone
   /// (`copySelection.ts`'s `domNode` selection, in the zone's own coordinates).
@@ -2202,6 +2231,29 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
 
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
+    // The zoom half (upstream `mouseHandler.ts:149-188`): claim the wheel
+    // for `editor.mouseWheelZoom` before any scroll gate — the capture
+    // listener on the viewDomNode runs before the scrollable element's
+    // (`:188` vs `editorScrollbar.ts:45`) and `handleMouseWheel` only gates
+    // that scroll half. Skipped for the root-level revert gutter, which
+    // upstream's own listener keeps scroll-only (`gutterFeature.ts:166-170`).
+    final PointerSignalEvent? stripSignal = _revertGutterSignal;
+    if (!(stripSignal != null && _sameSignal(stripSignal, event)) &&
+        _zoomWheelGesture.handleWheelSignal(
+          event,
+          zoomStep: widget.onZoomChange,
+        )) {
+      return;
+    }
+    _handleScrollWheel(event);
+  }
+
+  /// The scroll half of a pane wheel (`editorScrollbar.ts:45` +
+  /// `scrollableElement.ts:467,471,487-488,572-577`), also used by the
+  /// root-level revert gutter, whose upstream listener delegates straight to
+  /// the modified editor's scroll (`gutterFeature.ts:166-170`).
+  void _handleScrollWheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
     final bool shift =
@@ -2237,6 +2289,27 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
       stepY: 60,
     );
   }
+
+  /// The revert gutter's wheel listener (`gutterFeature.ts:166-170`): it
+  /// records the event so [_handlePointerSignal] skips its zoom claim — this
+  /// listener is deeper in the hit-test path, so it always runs first — and
+  /// delegates the scroll, gated on the modified editor's `handleMouseWheel`.
+  /// Upstream the strip sits outside both inner `viewDomNode`s
+  /// (`gutterFeature.ts:64`), so a wheel there never zooms.
+  void _handleRevertGutterSignal(PointerSignalEvent event) {
+    _revertGutterSignal = event;
+    _handleScrollWheel(event);
+  }
+
+  /// Whether [a] and [b] are the same pointer signal.
+  ///
+  /// Hit-test dispatch hands each entry `event.transformed(entry.transform)`
+  /// (`events.dart:513-522`), so listeners at different depths can receive
+  /// different instances of one signal; `original` is the identity Flutter
+  /// itself uses (`PointerSignalResolver._isSameEvent`,
+  /// `pointer_signal_resolver.dart`).
+  static bool _sameSignal(PointerSignalEvent a, PointerSignalEvent b) =>
+      (a.original ?? a) == (b.original ?? b);
 
   @override
   Widget build(BuildContext context) {
@@ -2322,7 +2395,10 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                       widget.onRevertHunk != null)
                     SizedBox(
                       width: diffGutterMenuWidth,
-                      child: _buildRevertGutterMenu(),
+                      child: Listener(
+                        onPointerSignal: _handleRevertGutterSignal,
+                        child: _buildRevertGutterMenu(),
+                      ),
                     ),
                   if (widget.glyphMargin)
                     SizedBox(
@@ -2388,6 +2464,11 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                           widget.mouseWheelScrollSensitivity,
                       fastScrollSensitivity: widget.fastScrollSensitivity,
                       scrollPredominantAxis: widget.scrollPredominantAxis,
+                      onZoomChange: widget.onZoomChange,
+                      // One gesture for the pane's gutter/bands/scrollbars
+                      // and this content, like upstream's single per-editor
+                      // closure (`mouseHandler.ts:144-147`).
+                      zoomGesture: _zoomWheelGesture,
                       revealHorizontalRightPadding:
                           widget.revealHorizontalRightPadding,
                       // In the side-by-side layout both panes share `scroll`:

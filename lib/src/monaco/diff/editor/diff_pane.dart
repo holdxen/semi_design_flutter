@@ -117,6 +117,7 @@ class DiffPane extends StatefulWidget {
     this.mouseWheelScrollSensitivity = 1,
     this.fastScrollSensitivity = 5,
     this.scrollPredominantAxis = true,
+    this.onZoomChange,
     this.revealHorizontalRightPadding = 45,
     this.renderIndicators = true,
     this.persistentCollapseControl = false,
@@ -255,6 +256,18 @@ class DiffPane extends StatefulWidget {
   /// 1:1: `editor.scrollPredominantAxis` (default `true`).
   final bool scrollPredominantAxis;
 
+  /// The `editor.mouseWheelZoom` step callback of this pane's inner editor
+  /// (`null` = option off, the upstream default `false` at
+  /// `editorOptions.ts:6614-6615`).
+  ///
+  /// 1:1: `mouseHandler.ts:149-188` — the view-node zoom listener gated at
+  /// `:152` on `EditorOption.mouseWheelZoom`. `SemiDiffEditor` owns the zoom
+  /// level and hands the *same* callback to both panes (and to this
+  /// fallback), because upstream's zoom target is the global `EditorZoom`
+  /// (`mouseHandler.ts:161-163,182`) that every inner editor follows
+  /// (`editorConfiguration.ts:94`).
+  final ValueChanged<double>? onZoomChange;
+
   /// 1:1: modified inner editor `revealHorizontalRightPadding` (default 45):
   /// the unified fallback pane is the modified editor, so it gets
   /// `15 + ENTIRE_DIFF_OVERVIEW_WIDTH(30) = 45` (`diffEditorEditors.ts:174`,
@@ -318,7 +331,34 @@ class DiffPane extends StatefulWidget {
 }
 
 class _DiffPaneState extends State<DiffPane> {
+  /// The one `mouseWheelZoom` gesture accumulator of this pane.
+  ///
+  /// Upstream keeps the gesture locals in one closure per inner editor's
+  /// `MouseHandler` (`mouseHandler.ts:140-147`), and the pane's line-number
+  /// gutter, bands and scrollbars all sit under that inner editor's
+  /// `viewDomNode` (`view.ts:187-194`) — in the port they are siblings of
+  /// the inner `MonacoEditorView`, so they share this instance with it (the
+  /// same [DiffPane.onZoomChange] reaches both).
+  final EditorWheelZoomGesture _zoomWheelGesture = EditorWheelZoomGesture();
+
   void _handlePointerSignal(PointerSignalEvent event) {
+    // The zoom half (upstream `mouseHandler.ts:149-188`): claim the wheel
+    // for `editor.mouseWheelZoom` before any scroll gate — the capture
+    // listener on the viewDomNode runs before the scrollable element's
+    // (`:188` vs `editorScrollbar.ts:45`) and `handleMouseWheel` only gates
+    // that scroll half.
+    if (_zoomWheelGesture.handleWheelSignal(
+      event,
+      zoomStep: widget.onZoomChange,
+    )) {
+      return;
+    }
+    _handleScrollWheel(event);
+  }
+
+  /// The scroll half of a pane wheel (`editorScrollbar.ts:45` +
+  /// `scrollableElement.ts:467,471,487-488,572-577`).
+  void _handleScrollWheel(PointerSignalEvent event) {
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
     final bool shift =
@@ -554,6 +594,11 @@ class _DiffPaneState extends State<DiffPane> {
                           pane.mouseWheelScrollSensitivity,
                       fastScrollSensitivity: pane.fastScrollSensitivity,
                       scrollPredominantAxis: pane.scrollPredominantAxis,
+                      onZoomChange: pane.onZoomChange,
+                      // One gesture for the pane's gutter/bands/scrollbars
+                      // and this content, like upstream's single per-editor
+                      // closure (`mouseHandler.ts:144-147`).
+                      zoomGesture: _zoomWheelGesture,
                       revealHorizontalRightPadding:
                           pane.revealHorizontalRightPadding,
                       // Input-like: a focused pane draws the same vertical caret

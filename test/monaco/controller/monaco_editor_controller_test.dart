@@ -281,12 +281,34 @@ void main() {
       final MonacoEditorController controller = MonacoEditorController(
         text: '1\n2\n3\n4\n5\n6',
       );
+      // The argument carries the view's `viewportLines` (= floor(height /
+      // lineHeight)); upstream resolves the page step as
+      // `dynamicArgs.pageSize || viewModel.cursorConfig.pageSize`
+      // (`coreCommands.ts:676`) with `pageSize = max(1, floor(h/lh) - 2)`
+      // (`cursorCommon.ts:129`), so viewportLines 4 -> page step 2.
       controller.executeCommand('cursorPageDown', <String, Object>{
-        'viewportLines': 2,
+        'viewportLines': 4,
       });
       expect(controller.primarySelection.getPosition(), const Position(3, 1));
       controller.executeCommand('cursorPageDown', 1);
       expect(controller.primarySelection.getPosition(), const Position(4, 1));
+      controller.dispose();
+    });
+
+    test('cursorPageUp resolves the page step from viewportLines too', () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '1\n2\n3\n4\n5\n6',
+      );
+      // viewportLines 4 -> pageSize max(1, 4 - 2) = 2: line 1 -> 3.
+      controller.executeCommand('cursorPageDown', <String, Object>{
+        'viewportLines': 4,
+      });
+      expect(controller.primarySelection.getPosition(), const Position(3, 1));
+      // viewportLines 3 -> pageSize max(1, 3 - 2) = 1: line 3 -> 2.
+      controller.executeCommand('cursorPageUp', <String, Object>{
+        'viewportLines': 3,
+      });
+      expect(controller.primarySelection.getPosition(), const Position(2, 1));
       controller.dispose();
     });
   });

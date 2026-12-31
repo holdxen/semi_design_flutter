@@ -263,8 +263,9 @@ ColumnSelectResult columnSelectRight({
 
 /// 1:1: `ColumnSelection.columnSelectUp` (`:106-110`).
 ///
-/// [pageSize] is `config.pageSize` (the command passes the viewport line count
-/// when paged).
+/// [pageSize] is `config.pageSize` (`cursorCommon.ts:129`,
+/// `max(1, floor(height / lineHeight) - 2)`); the command derives it from
+/// the view's viewport line count (`max(1, viewportLines - 2)`).
 ColumnSelectResult columnSelectUp({
   required ColumnSelectModel model,
   required ColumnSelectData prevColumnSelectData,

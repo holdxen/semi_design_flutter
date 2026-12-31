@@ -740,6 +740,35 @@ void main() {
       ]);
     });
 
+    test('a mirror sync preserves the prev operation type '
+        '(linkedEditing.ts:243-249)', () async {
+      final s = await _session();
+      addTearDown(s.controller.dispose);
+      expect(
+        s.controller.getPrevEditOperationType(),
+        EditOperationType.other,
+      );
+
+      // The keystroke records `TypingOther` at `cursor.ts:386`.
+      await _type(s.controller, 'i');
+      expect(s.controller.value, '<iooo></iooo>');
+
+      // Upstream saves the field, runs
+      // `editor.executeEdits('linkedEditing', edits)` and restores it
+      // (`linkedEditing.ts:244-249`): `Cursor.executeEdits`
+      // (`cursor.ts:475-515`) never writes `prevEditOperationType` itself
+      // and the `cursor.ts:255` content-listener reset — the port's
+      // `_handleDocumentChanged` (`monaco_editor_controller.dart:5314-5319`)
+      // — would otherwise record `Other` for the mirror batch.
+      expect(
+        s.controller.getPrevEditOperationType(),
+        EditOperationType.typingOther,
+        reason: 'linkedEditing.ts:244-248 saves/restores the field around '
+            'its executeEdits batch, so the mirror sync leaves the typing '
+            'type in place',
+      );
+    });
+
     test('simple insert - middle', () async {
       final s = await _session(line: 1, column: 3);
       addTearDown(s.controller.dispose);

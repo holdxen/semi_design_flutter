@@ -33,14 +33,27 @@
 //
 // What this suite decides
 // ----------------------
-// The port anchored a FRACTIONAL window with `withSliderTop(rect.top)` and
-// returned the raw `scrollTop * computedSliderRatio` (`minimap.ts:441`) as
-// the thumb. Measured against the transcription below (1px scroll steps,
+// The port used to anchor a FRACTIONAL window with `withSliderTop(rect.top)`
+// and returned the raw `scrollTop * computedSliderRatio` (`minimap.ts:441`)
+// as the thumb. Measured against the transcription below (1px scroll steps,
 // four fixtures) the port's thumb and window were up to **2.173 minimap
 // rows** away from upstream's — above the 1-row budget — so the quantized
 // window, the hysteresis and `sliderTopAligned` were ported. These tests
 // pin the result: exact equality on the sliding branch, the bounded ≤1-row
 // residual on the all-lines-fit branch, and the two-frame hysteresis.
+//
+// wave190 closed the two remaining residuals, both of them places where
+// upstream's THUMB is not the window y of `scrollTop` and the port was
+// deriving the window from the thumb anyway:
+//   * `minimap.ts:443-446` — all lines fit: raw thumb, window pinned to
+//     line 1 (was up to exactly 1 row / 20 content px off);
+//   * `minimap.ts:491-493` — `scrollTop < paddingTop`: thumb ramped from 0
+//     while the window keeps `startLineNumber` (was up to 16.6 content px
+//     = 0.83 rows off at pad 110).
+// The two regime-split tests below pin both to floating-point noise; the
+// existing tests keep their own bounds — wave188's all-lines-fit ≤1-row
+// budget guard, and the full-sweep window bound, tightened from ≤1 row to
+// `1e-6` content px.
 
 import 'dart:math' as math;
 
@@ -68,6 +81,7 @@ class _UpstreamLayout {
     required this.sliderHeight,
     required this.computedSliderRatio,
     required this.sliderNeeded,
+    required this.allLinesFit,
   });
 
   /// `MinimapLayout.sliderTop` — the RAW `scrollTop * ratio` in the
@@ -81,6 +95,12 @@ class _UpstreamLayout {
   final double sliderHeight;
   final double computedSliderRatio;
   final bool sliderNeeded;
+
+  /// Whether `MinimapLayout.create` took the "All lines fit in the minimap"
+  /// branch (`minimap.ts:443`), i.e.
+  /// `minimapLinesFitting >= extraLinesAtTheTop + lineCount +
+  /// extraLinesAtTheBottom`.
+  final bool allLinesFit;
 }
 
 /// Previous-frame record carried through `MinimapLayout.create`'s
@@ -175,6 +195,7 @@ _UpstreamLayout _upstreamCreate({
       sliderHeight: sliderHeight,
       computedSliderRatio: computedSliderRatio,
       sliderNeeded: maxMinimapSliderTop > 0,
+      allLinesFit: true,
     );
   }
 
@@ -261,6 +282,7 @@ _UpstreamLayout _upstreamCreate({
     sliderHeight: sliderHeight,
     computedSliderRatio: computedSliderRatio,
     sliderNeeded: true,
+    allLinesFit: false,
   );
 }
 
@@ -425,7 +447,10 @@ _sweep({
     );
     if (!port.sliderNeeded || !up.sliderNeeded) continue;
     final double thumbDiff = (port.rect.top - up.sliderTop).abs();
-    final double portWindowTop = scrollTop - port.rect.top / mapping.scale;
+    // The window is what production anchors with (`withSliderTop`), which is
+    // the thumb except where wave190 decoupled the two (`:443-446`,
+    // `:491-493`).
+    final double portWindowTop = scrollTop - port.windowTop / mapping.scale;
     final double upWindowTop =
         paddingTop +
         (up.startLineNumber - 1) * _lineHeight -
@@ -441,6 +466,105 @@ _sweep({
     maxThumbDiff: maxThumbDiff,
     maxWindowDiff: maxWindowDiff,
     worstAt: worstAt,
+  );
+}
+
+/// One sweep split by the upstream regime each frame belongs to:
+///
+/// * `allFit` — the transcription took `minimap.ts:443-446` (every line fits,
+///   upstream pins `startLineNumber = 1` and keeps the RAW thumb);
+/// * `ramp` — the sliding branch with `scrollTop < paddingTop`, where
+///   upstream ramps the THUMB (`:491-493`) but keeps the quantized window;
+/// * `sliding` — everything else (`:488-490`, thumb IS the window y).
+///
+/// The window difference is measured in CONTENT px
+/// (`portWindowTop = scrollTop - windowTop / scale` vs the transcription's
+/// `paddingTop + (startLineNumber - 1 - topPaddingLineCount) * lineHeight`),
+/// and the frame counts are returned so no regime can pass vacuously.
+({
+  int allFitFrames,
+  double allFitWindowDiff,
+  int rampFrames,
+  double rampWindowDiff,
+  int slidingFrames,
+  double slidingWindowDiff,
+  double maxThumbDiff,
+}) _regimeSweep({
+  required int lineCount,
+  required double paddingTop,
+  required bool sbl,
+  required double step,
+  double? upTo,
+}) {
+  final double scrollHeight = _scrollHeight(
+    lineCount: lineCount,
+    paddingTop: paddingTop,
+    scrollBeyondLastLine: sbl,
+  );
+  final double maxScrollTop = scrollHeight - _viewportHeight;
+  final double limit = math.min(maxScrollTop, upTo ?? maxScrollTop);
+  final MinimapWindowHistory history = MinimapWindowHistory();
+  _PrevLayout? previous;
+  int allFitFrames = 0;
+  int rampFrames = 0;
+  int slidingFrames = 0;
+  double allFitWindowDiff = 0;
+  double rampWindowDiff = 0;
+  double slidingWindowDiff = 0;
+  double maxThumbDiff = 0;
+  for (double scrollTop = 0; scrollTop <= limit; scrollTop += step) {
+    final MinimapVerticalMapping mapping = _mapping(
+      lineCount: lineCount,
+      scrollTop: scrollTop,
+      paddingTop: paddingTop,
+      scrollBeyondLastLine: sbl,
+    );
+    final MinimapSliderLayout port = _slider(
+      mapping,
+      contentHeight: scrollHeight,
+      scrollTop: scrollTop,
+      history: history,
+    );
+    final _UpstreamLayout up = _upstreamFor(
+      lineCount: lineCount,
+      scrollTop: scrollTop,
+      paddingTop: paddingTop,
+      scrollBeyondLastLine: sbl,
+      previous: previous,
+    );
+    previous = (
+      scrollTop: scrollTop,
+      scrollHeight: scrollHeight,
+      startLineNumber: up.startLineNumber,
+      topPaddingLineCount: up.topPaddingLineCount,
+    );
+    if (!port.sliderNeeded || !up.sliderNeeded) continue;
+    maxThumbDiff = math.max(maxThumbDiff, (port.rect.top - up.sliderTop).abs());
+    final double portWindowTop = scrollTop - port.windowTop / mapping.scale;
+    final double upWindowTop =
+        paddingTop +
+        (up.startLineNumber - 1) * _lineHeight -
+        up.topPaddingLineCount * _lineHeight;
+    final double diff = (portWindowTop - upWindowTop).abs();
+    if (up.allLinesFit) {
+      allFitFrames++;
+      allFitWindowDiff = math.max(allFitWindowDiff, diff);
+    } else if (scrollTop < paddingTop) {
+      rampFrames++;
+      rampWindowDiff = math.max(rampWindowDiff, diff);
+    } else {
+      slidingFrames++;
+      slidingWindowDiff = math.max(slidingWindowDiff, diff);
+    }
+  }
+  return (
+    allFitFrames: allFitFrames,
+    allFitWindowDiff: allFitWindowDiff,
+    rampFrames: rampFrames,
+    rampWindowDiff: rampWindowDiff,
+    slidingFrames: slidingFrames,
+    slidingWindowDiff: slidingWindowDiff,
+    maxThumbDiff: maxThumbDiff,
   );
 }
 
@@ -475,22 +599,17 @@ void main() {
             // number on both sides). Below the padding upstream ramps the
             // thumb from 0 with `(scrollTop / paddingTop) * (topPadding +
             // partialLine) * minimapLineHeight` (`minimap.ts:491-493`),
-            // which is deliberately NOT the window y of `scrollTop`, so the
-            // port's content-anchored window sits up to half a row off there
-            // — inside the 1-row budget.
-            if (paddingTop == 0) {
-              expect(
-                r.maxWindowDiff,
-                lessThan(1e-6),
-                reason: 'sbl=$sbl (content px)',
-              );
-            } else {
-              expect(
-                r.maxWindowDiff / _lineHeight,
-                lessThanOrEqualTo(1 + 1e-9),
-                reason: 'sbl=$sbl (window drift in rows)',
-              );
-            }
+            // which is deliberately NOT the window y of `scrollTop`, so
+            // wave188 left the port's content-anchored window up to half a
+            // row off there (measured 10.2 content px at pad 100). The window
+            // is now anchored on `startLineNumber` in that branch too, so
+            // every frame of this sweep is exact — the ≤1-row bound this test
+            // used to carry is tightened to floating-point noise.
+            expect(
+              r.maxWindowDiff,
+              lessThan(1e-6),
+              reason: 'sbl=$sbl (content px)',
+            );
           }
         }
       },
@@ -501,12 +620,14 @@ void main() {
       () {
         // Upstream returns the RAW `scrollTop * ratio` here and pins the
         // window to line 1, so the port's thumb is byte-for-byte upstream's
-        // (0 rows) while its content-anchored window drifts by at most one
-        // row: `1 - floor(paddingTop / lineHeight)` rows with
+        // (0 rows) while its content-anchored window used to drift by at most
+        // one row: `1 - floor(paddingTop / lineHeight)` rows with
         // `scrollBeyondLastLine` on (exactly 1 at the scroll limit) and
         // `floor(paddingTop/lineHeight) + floor(paddingBottom/lineHeight)`
-        // without it. That residual is inside the 1-row budget, so the
-        // pinned line-1 window is deliberately NOT ported here.
+        // without it. wave190 anchors the window on `startLineNumber = 1` /
+        // `topPaddingLineCount = extraLinesAtTheTop` (`:445-446`) instead, so
+        // that residual is gone; this 1-row budget stays as the guard it was
+        // and the exactness is pinned by the regime-split test below.
         for (final double paddingTop in <double>[0, 10, 30, 100]) {
           for (final bool sbl in <bool>[true, false]) {
             for (final int lineCount in <int>[50, 100, 150]) {
@@ -533,6 +654,131 @@ void main() {
                     '(window drift in rows)',
               );
             }
+          }
+        }
+      },
+    );
+
+    test(
+      'all lines fit: the window is pinned to line 1 (minimap.ts:443-446)',
+      () {
+        // Upstream's all-lines-fit branch keeps the RAW thumb (`:441`) and
+        // pins the WINDOW to `startLineNumber = 1`, `topPaddingLineCount =
+        // extraLinesAtTheTop` (`:445-446`), so line 1 sits at row
+        // `extraLinesAtTheTop` (`getYForLineNumber`, `:278-280`) and the
+        // window never moves with the scroll. The port derived its window
+        // from the raw thumb instead, so it drifted by up to exactly ONE
+        // row (20 content px at the scroll limit of the pad-0
+        // `scrollBeyondLastLine` fixture) — measured pre-fix at 7 px steps
+        // over every fixture below. The thumb is untouched: it stays
+        // upstream's raw `scrollTop * ratio`.
+        for (final double paddingTop in <double>[0, 10, 30, 100]) {
+          for (final bool sbl in <bool>[true, false]) {
+            for (final int lineCount in <int>[50, 100, 150]) {
+              final ({
+                int allFitFrames,
+                double allFitWindowDiff,
+                int rampFrames,
+                double rampWindowDiff,
+                int slidingFrames,
+                double slidingWindowDiff,
+                double maxThumbDiff,
+              }) r = _regimeSweep(
+                lineCount: lineCount,
+                paddingTop: paddingTop,
+                sbl: sbl,
+                step: 7,
+              );
+              expect(
+                r.allFitFrames,
+                greaterThan(0),
+                reason:
+                    'pad=$paddingTop sbl=$sbl lines=$lineCount must take the '
+                    'all-lines-fit branch',
+              );
+              expect(
+                r.maxThumbDiff,
+                lessThan(1e-9),
+                reason: 'pad=$paddingTop sbl=$sbl lines=$lineCount (thumb)',
+              );
+              expect(
+                r.allFitWindowDiff,
+                lessThan(1e-9),
+                reason:
+                    'pad=$paddingTop sbl=$sbl lines=$lineCount '
+                    '(window top content px vs the line-1 pin)',
+              );
+            }
+          }
+        }
+      },
+    );
+
+    test(
+      'scrollTop < paddingTop: the window follows startLineNumber, not the '
+      'ramped thumb (minimap.ts:491-493)',
+      () {
+        // Below the padding upstream ramps the THUMB from 0 with
+        // `(scrollTop / paddingTop) * (topPaddingLineCount + partialLine) *
+        // minimapLineHeight` (`:491-493`) while the window keeps the
+        // quantized `startLineNumber` / `topPaddingLineCount` of `:448-478`,
+        // so there the thumb is deliberately NOT the window y of
+        // `scrollTop`. Anchoring the window on the thumb left the port up to
+        // 10.2 content px = 0.51 rows off upstream's window (pad 100,
+        // scrollTop 49, pre-fix); the window is pinned exactly now and the
+        // ramped thumb itself is byte-for-byte upstream's.
+        for (final double paddingTop in <double>[100, 110]) {
+          for (final bool sbl in <bool>[true, false]) {
+            final ({
+              int allFitFrames,
+              double allFitWindowDiff,
+              int rampFrames,
+              double rampWindowDiff,
+              int slidingFrames,
+              double slidingWindowDiff,
+              double maxThumbDiff,
+            }) r = _regimeSweep(
+              lineCount: 1000,
+              paddingTop: paddingTop,
+              sbl: sbl,
+              step: 1,
+              upTo: paddingTop,
+            );
+            expect(
+              r.rampFrames,
+              greaterThan(0),
+              reason: 'pad=$paddingTop sbl=$sbl must see scrollTop < padding',
+            );
+            expect(
+              r.allFitFrames,
+              0,
+              reason: 'pad=$paddingTop sbl=$sbl must stay on the '
+                  'sliding branch (1000 lines never all fit)',
+            );
+            expect(
+              r.maxThumbDiff,
+              lessThan(1e-9),
+              reason: 'pad=$paddingTop sbl=$sbl (ramped thumb)',
+            );
+            expect(
+              r.rampWindowDiff,
+              lessThan(1e-9),
+              reason:
+                  'pad=$paddingTop sbl=$sbl '
+                  '(window top content px below the padding)',
+            );
+            // …and the ramp meets the aligned branch exactly at
+            // `scrollTop == paddingTop` (the frame `upTo` includes).
+            expect(
+              r.slidingFrames,
+              greaterThan(0),
+              reason: 'pad=$paddingTop sbl=$sbl must reach the boundary',
+            );
+            expect(
+              r.slidingWindowDiff,
+              lessThan(1e-9),
+              reason: 'pad=$paddingTop sbl=$sbl (boundary continuity)',
+            );
           }
         }
       },

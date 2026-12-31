@@ -52,6 +52,7 @@ import '../textbuffer/range.dart';
 import '../textbuffer/strings.dart' show nextCharLength;
 import '../textbuffer/selection.dart';
 import '../textbuffer/word_character_classifier.dart' show usualWordSeparators;
+import '../cursor_columns.dart' show mouseTargetMouseColumn;
 import '../controller/monaco_editor_controller.dart';
 import '../controller/column_selection.dart';
 import '../controller/goto_line.dart' show visibleColumnFromColumn;
@@ -3574,20 +3575,39 @@ class _MonacoEditorViewState extends MonacoEditorViewStateOf
   /// `MouseTargetFactory._getMouseColumn` (`mouseTarget.ts:466-472,859-872`):
   /// inside a line, the position's visible column; past the line end, the
   /// character cell under the mouse (typical half-width character width).
+  ///
+  /// The 0-based value returned here folds in upstream's two unit shifts:
+  /// `_getMouseColumn` reports a *1-based* column (`mouseTarget.ts:866-872`)
+  /// and `CoreNavigationCommands.ColumnSelect` converts it with `- 1`
+  /// (`coreCommands.ts:470-471`). The port's `metrics.charWidth` measures
+  /// the same `'n'` sample upstream uses for `typicalHalfwidthCharacterWidth`
+  /// (`lib_text_metrics.dart:16-17` vs `fontMeasurements.ts:183`), and this
+  /// view's `localPosition` is already content-relative (its box starts at
+  /// upstream's `layoutInfo.contentLeft`, so upstream's `- contentLeft`
+  /// correction has nothing to remove).
   int _mouseVisibleColumnAt(Offset localPosition, Position position) {
     final String lineText = widget.document.getLineContent(position.lineNumber);
     if (position.column <
         widget.document.getLineMaxColumn(position.lineNumber)) {
+      // `mouseTarget.ts:467-470`: a position before the line's max column
+      // reports that position's visible column (upstream adds `+ 1` for its
+      // 1-based mouseColumn; the consumer's `- 1` cancels it).
       return visibleColumnFromColumn(
         lineText,
         position.column,
         widget.tabSize,
       );
     }
+    // `mouseTarget.ts:413,866-872`: past the line end the raw per-cell
+    // mouseColumn for the content offset, minus the consumer's `- 1`.
     final double contentX = localPosition.dx + _scroll.scrollLeft;
     final double charWidth = widget.metrics.charWidth;
-    if (contentX < 0 || charWidth <= 0) return 0;
-    return (contentX / charWidth).round();
+    // Port-only guard: upstream's measurement pass clamps
+    // `typicalHalfwidthCharacterWidth` to a usable minimum
+    // (`fontMeasurements.ts:145-157`), so its divisor is never 0; a view
+    // that has not measured yet has no geometry to map.
+    if (charWidth <= 0) return 0;
+    return mouseTargetMouseColumn(contentX, charWidth) - 1;
   }
 
   /// 1:1: mouse column selection (`coreCommands.ts` `ColumnSelect` /

@@ -118,7 +118,11 @@ void main() {
       Selection(3, 3, 3, 3),
     ]);
     controller.setSelections(<Selection>[caret(1, 3)]);
-    controller.executeCommand('cursorColumnSelectPageDown', 2);
+    // The argument is the view's `viewportLines`; upstream's paged step is
+    // `CursorConfiguration.pageSize = max(1, floor(height / lineHeight) - 2)`
+    // (`cursorCommon.ts:129`), so viewportLines 4 -> page step 2 -> lines
+    // 1..3 below (viewportLines 2 would clamp to a 1-line step).
+    controller.executeCommand('cursorColumnSelectPageDown', 4);
     expect(controller.selections, <Selection>[
       Selection(1, 3, 1, 3),
       Selection(2, 3, 2, 3),

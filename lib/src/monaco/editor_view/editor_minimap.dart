@@ -40,7 +40,11 @@
 //     the slider geometry (`sliderHeight`, `sliderTop`, `sliderNeeded`,
 //     `computedSliderRatio`), the `fill`/`fit` (editor-height) branch, and
 //     the proportional window anchoring: `startLineNumber` derived from the
-//     slider top and the returned `sliderTopAligned` (`:449-495,488-495`);
+//     slider top and the returned `sliderTopAligned` (`:449-495,488-495`) —
+//     plus the two branches where that thumb is NOT the window y of
+//     `scrollTop`, so window and thumb are anchored separately: the
+//     all-lines-fit line-1 pin (`:443-446`) and the `scrollTop < paddingTop`
+//     ramp (`:491-493`);
 //   * `minimap.ts:1375-1397,1437-1450,1510-1528,1608-1621` and
 //     `minimap.css:8-19,38-55` — `showSlider: always` vs `mouseover`
 //     (`.minimap-slider` opacity on hover / `.slider-scrolling` for 500ms
@@ -869,9 +873,11 @@ double minimapScrollOffset(
 /// canvas may re-anchor beneath the slider"). A mapping resolved without a
 /// slider keeps the viewport-anchored window ([sliderTop] `== 0`); the widget
 /// and the painter call [withSliderTop] with
-/// `resolveMinimapSlider(...).rect.top` so paint, hit testing and the slider
-/// share that one window. `fill`/`fit` never re-anchor: their window starts
-/// at line 1 whatever the slider does (`minimap.ts:377-395`).
+/// `resolveMinimapSlider(...).windowTop` so paint and hit testing share that
+/// one window — that number IS the thumb (`rect.top`) except where upstream
+/// decouples the two (`minimap.ts:443-446` line-1 pin, `:491-493` thumb
+/// ramp). `fill`/`fit` never re-anchor: their window starts at line 1
+/// whatever the slider does (`minimap.ts:377-395`).
 class MinimapVerticalMapping {
   MinimapVerticalMapping._({
     required this.lineHeight,
@@ -1774,8 +1780,9 @@ typedef MinimapWindowDecision = ({
 /// timers), so this holder pins ONE decision per distinct scroll frame:
 /// [resolveMinimapSlider] returns the stored slider while the frame's
 /// inputs are unchanged and only re-derives — chaining from the stored
-/// decision, exactly upstream's `previousLayout` — when they move on. Paint,
-/// hit testing and the thumb therefore always share one window.
+/// decision, exactly upstream's `previousLayout` — when they move on. Paint
+/// and hit testing therefore always share one window, and the thumb is
+/// drawn from that same frame (`rect.top` / `windowTop`).
 class MinimapWindowHistory {
   _MinimapWindowFrame? _frame;
 
@@ -1889,6 +1896,25 @@ _proportionalMinimapSlider({
   final int lineCount = mapping.lineCount;
   final ViewLayout? resolved = mapping.layout;
 
+  // Content-space top of a window line, mirroring `lineTop` of the port's
+  // `ViewLayout` (upstream `viewLayout.getVerticalOffsetForLineNumber`).
+  double lineTopOf(int line) => resolved != null
+      ? resolved.lineTop(line)
+      : layoutInfo.paddingTop + (line - 1) * lineHeight;
+
+  // The WINDOW anchor for a decision: upstream paints `startLineNumber` at
+  // row `topPaddingLineCount` (`getYForLineNumber`, `minimap.ts:278-280`),
+  // so anchoring here puts that line on that row whatever the thumb does.
+  //
+  // Only the two branches where upstream DECOUPLES the thumb from the window
+  // need it — the all-lines-fit pin (`:443-446`) and the `scrollTop <
+  // paddingTop` ramp (`:491-493`). Everywhere else the returned
+  // `sliderTopAligned` already IS the window y of `scrollTop` (`:488-490`),
+  // so the anchor stays the thumb byte-for-byte.
+  double windowAnchorFor(int start, int topPadding) =>
+      topPadding * minimapLineHeight -
+      (lineTopOf(start) - scrollTop) * mapping.scale;
+
   // `minimap.ts:406-414` — the slider's height.
   final double expectedViewportLineCount = viewportHeight / lineHeight;
   final bool viewportContainsWhitespaceGaps =
@@ -1956,30 +1982,41 @@ _proportionalMinimapSlider({
   final double computedSliderRatio = maxMinimapSliderTop / maxScrollTop;
   final double rawSliderTop = scrollTop * computedSliderRatio;
   final double editorPixelsPerPixel = maxScrollTop / maxMinimapSliderTop;
-  MinimapSliderLayout slider(double top) => MinimapSliderLayout(
-    rect: Rect.fromLTWH(0, top, size.width, sliderHeight),
-    sliderNeeded: true,
-    editorPixelsPerPixel: editorPixelsPerPixel,
-    sliderTop: top,
-    // Kept as the raw computed value: `Rect.height` re-derives
-    // `bottom - top`, which round-trips a fractionally different number for
-    // some thumb tops (the contained branch stores the raw value too).
-    sliderHeight: sliderHeight,
-  );
+  MinimapSliderLayout slider(double top, {double? windowTop}) =>
+      MinimapSliderLayout(
+        rect: Rect.fromLTWH(0, top, size.width, sliderHeight),
+        sliderNeeded: true,
+        editorPixelsPerPixel: editorPixelsPerPixel,
+        sliderTop: top,
+        // Kept as the raw computed value: `Rect.height` re-derives
+        // `bottom - top`, which round-trips a fractionally different number
+        // for some thumb tops (the contained branch stores the raw value
+        // too).
+        sliderHeight: sliderHeight,
+        // `null` keeps the default coupling: the thumb IS the window y of
+        // `scrollTop` (`minimap.ts:488-490`). Only the two branches where
+        // upstream decouples them pass a value.
+        windowTop: windowTop,
+      );
 
   final int minimapLinesFitting = layoutInfo.minimapLineCount;
   if (minimapLinesFitting >=
       extraLinesAtTheTop + lineCount + extraLinesAtTheBottom) {
     // `minimap.ts:443-446` — "All lines fit in the minimap": upstream keeps
-    // the RAW `sliderTop` (`:441`) and pins the window to `startLineNumber =
-    // 1`, `topPaddingLineCount = extraLinesAtTheTop`. The port's fractional
-    // window sits at most one row off that pin (bounded by
-    // `1 - floor(paddingTop / lineHeight)` rows with `scrollBeyondLastLine`,
-    // `floor(paddingTop/lineHeight) + floor(paddingBottom/lineHeight)`
-    // without it — both pinned by the oracle test) while the thumb is
-    // upstream's raw value byte-for-byte, so this branch is unchanged.
+    // the RAW `sliderTop` (`:441`) as the thumb AND pins the window to
+    // `startLineNumber = 1`, `topPaddingLineCount = extraLinesAtTheTop`
+    // (`:445-446`), so line 1 sits at row `extraLinesAtTheTop`
+    // (`getYForLineNumber`, `:278-280`) on every frame — here the window is
+    // static and independent of the thumb. Anchoring it on the raw thumb
+    // instead made it drift up to a full row (measured 20 content px with
+    // `scrollBeyondLastLine`, 10 without — oracle test), so the anchor is
+    // decoupled exactly where upstream decouples it while `rect.top` keeps
+    // drawing the raw thumb byte-for-byte.
     return (
-      layout: slider(rawSliderTop),
+      layout: slider(
+        rawSliderTop,
+        windowTop: windowAnchorFor(1, extraLinesAtTheTop.toInt()),
+      ),
       decision: (
         scrollTop: scrollTop,
         scrollHeight: scrollHeight,
@@ -2060,7 +2097,17 @@ _proportionalMinimapSlider({
   // with this number puts its top content position at
   // `paddingTop + (startLineNumber - 1 - topPaddingLineCount) * lineHeight`
   // — upstream's `getYForLineNumber` window (`minimap.ts:278-280`) exactly.
+  //
+  // Below the padding (`:491-493`) that identity stops holding: upstream
+  // ramps the THUMB from 0 with `(scrollTop / paddingTop) * (topPadding +
+  // partialLine) * minimapLineHeight` while the window keeps the quantized
+  // `startLineNumber` / `topPaddingLineCount` of `:448-478`, so there the
+  // thumb is deliberately NOT the window y of `scrollTop`. Anchoring on it
+  // left the port up to 16.6 content px = 0.83 rows off upstream's window
+  // (pad 110; 10.4 px = 0.52 rows at pad 100 — oracle test), so that branch
+  // anchors on the window while the thumb stays upstream's.
   final double sliderTopAligned;
+  final double windowTop;
   if (scrollTop >= layoutInfo.paddingTop) {
     sliderTopAligned =
         (viewportStartLineNumber -
@@ -2068,15 +2115,19 @@ _proportionalMinimapSlider({
                 topPaddingLineCount +
                 partialLine) *
         minimapLineHeight;
+    // `minimap.ts:488-490`: above the padding the returned thumb IS the
+    // window y of `scrollTop`, so the anchor stays the thumb byte-for-byte.
+    windowTop = sliderTopAligned;
   } else {
     sliderTopAligned =
         (scrollTop / layoutInfo.paddingTop) *
             (topPaddingLineCount + partialLine) *
             minimapLineHeight;
+    windowTop = windowAnchorFor(startLineNumber, topPaddingLineCount);
   }
 
   return (
-    layout: slider(sliderTopAligned),
+    layout: slider(sliderTopAligned, windowTop: windowTop),
     decision: (
       scrollTop: scrollTop,
       scrollHeight: scrollHeight,
@@ -2096,7 +2147,8 @@ class MinimapSliderLayout {
     required this.editorPixelsPerPixel,
     required this.sliderTop,
     required this.sliderHeight,
-  });
+    double? windowTop,
+  }) : windowTop = windowTop ?? sliderTop;
 
   /// Slider rectangle in minimap coordinates (full minimap width).
   final Rect rect;
@@ -2108,11 +2160,31 @@ class MinimapSliderLayout {
   /// (`MinimapLayout.getDesiredScrollTopFromDelta`).
   final double editorPixelsPerPixel;
 
-  /// `MinimapLayout.sliderTop`.
+  /// `MinimapLayout.sliderTop` — the THUMB (`minimap.ts:1675`
+  /// `this._slider.setTop(layout.sliderTop)`).
   final double sliderTop;
 
   /// `MinimapLayout.sliderHeight`.
   final double sliderHeight;
+
+  /// Minimap-space y the WINDOW is anchored at: the value the widget and the
+  /// painter hand to `MinimapVerticalMapping.withSliderTop`, so the window's
+  /// top content position is `scrollTop - windowTop / scale`.
+  ///
+  /// Defaults to [sliderTop], which is upstream's own coupling
+  /// (`minimap.ts:488-490`: `sliderTopAligned` IS the window y of
+  /// `scrollTop`). It is passed separately only where upstream DECOUPLES the
+  /// thumb from the window:
+  ///
+  /// * the all-lines-fit branch returns the RAW thumb (`:441`) while pinning
+  ///   the window to `startLineNumber = 1`, `topPaddingLineCount =
+  ///   extraLinesAtTheTop` (`:443-446`);
+  /// * the `scrollTop < paddingTop` ramp (`:491-493`) returns a thumb that is
+  ///   deliberately not the window y of `scrollTop` either.
+  ///
+  /// [rect.top] keeps drawing the thumb; this keeps the painted rows, the hit
+  /// inversion and `startLineNumber`'s window on upstream's numbers.
+  final double windowTop;
 }
 
 /// Resolves the minimap slider for the current frame.
@@ -2125,9 +2197,11 @@ class MinimapSliderLayout {
 /// `sliderTop` / `sliderNeeded` triple
 /// ([_proportionalMinimapSlider] maps each term to its port line).
 /// The caller then re-anchors the proportional window under the returned
-/// `rect.top` (`MinimapVerticalMapping.withSliderTop`, upstream's
-/// `sliderTopAligned` rule `minimap.ts:488-495`), so the thumb and the
-/// painted rows share one window. `fill`/`fit`
+/// `windowTop` (`MinimapVerticalMapping.withSliderTop`, upstream's
+/// `sliderTopAligned` rule `minimap.ts:488-495`), which equals the thumb
+/// except where upstream pins the window away from it (`:443-446` line-1
+/// pin, `:491-493` thumb ramp), so paint and hit testing share one window.
+/// `fill`/`fit`
 /// (`layoutInfo.minimapHeightIsEditorHeight`) use upstream's
 /// editor-height branch (`minimap.ts:377-395`):
 ///
@@ -2688,11 +2762,13 @@ class _EditorMinimapState extends State<EditorMinimap> {
                   history: _windowHistory,
                 );
                 // Re-anchor the proportional window under this frame's
-                // slider (`minimap.ts:449-495`): the hit-test mapping the
-                // Listener below receives must be the very window the
-                // painter draws (a no-op for `fill`/`fit`).
+                // window anchor (`minimap.ts:449-495`): the hit-test
+                // mapping the Listener below receives must be the very
+                // window the painter draws (a no-op for `fill`/`fit`).
+                // `windowTop` is the thumb except where upstream decouples
+                // it from the window (`:443-446`, `:491-493`).
                 final MinimapVerticalMapping windowMapping = mapping
-                    .withSliderTop(sliderLayout.rect.top);
+                    .withSliderTop(sliderLayout.windowTop);
                 return Listener(
                   behavior: HitTestBehavior.opaque,
                   onPointerDown: (PointerDownEvent event) => _handlePointerDown(
@@ -3106,12 +3182,14 @@ class MinimapPainter extends CustomPainter {
       scrollTop: scrollTop,
       maxScrollTop: maxScrollTop,
     );
-    // Re-anchor the proportional window under this frame's slider, exactly
-    // like the widget's hit-test mapping (`MinimapLayout.create`,
-    // `minimap.ts:449-495`): the painted rows, the hit inversion and the
-    // thumb must share one window. `fill`/`fit` are unaffected
-    // (`withSliderTop` is a no-op there).
-    mapping = mapping.withSliderTop(sliderLayout.rect.top);
+    // Re-anchor the proportional window under this frame's window anchor,
+    // exactly like the widget's hit-test mapping (`MinimapLayout.create`,
+    // `minimap.ts:449-495`): the painted rows and the hit inversion must
+    // share one window, and that window is upstream's `startLineNumber` /
+    // `topPaddingLineCount` even where the THUMB is not its y (`:443-446`,
+    // `:491-493`). `fill`/`fit` are unaffected (`withSliderTop` is a no-op
+    // there).
+    mapping = mapping.withSliderTop(sliderLayout.windowTop);
 
     final MinimapTokensColorTracker? tracker = tokensColorTracker;
     final Color background = _minimapBackground(colors, tracker);
@@ -3129,10 +3207,12 @@ class MinimapPainter extends CustomPainter {
     }
 
     // `proportional`: one row is `baseCharHeight * scale` (2px text,
-    // 3px blocks) and the window is a slider-anchored slice of the
-    // document — its top is
-    // `scrollTop - sliderTop / scale`, so the thumb covers the viewport's
-    // rows inside it (`MinimapLayout.create`, `minimap.ts:449-495`).
+    // 3px blocks) and the window is an anchored slice of the document —
+    // its top is `scrollTop - windowTop / scale`, i.e. upstream's
+    // `startLineNumber` / `topPaddingLineCount` window
+    // (`MinimapLayout.create`, `minimap.ts:449-495,278-280`). The thumb
+    // covers the viewport's rows inside it except on the two branches
+    // where upstream decouples them (`minimap.ts:443-446,491-493`).
     // `fill`/`fit`: the whole document is drawn statically at the layout's
     // resolved line height (`mapping.isContained`,
     // `MinimapVerticalMapping`).

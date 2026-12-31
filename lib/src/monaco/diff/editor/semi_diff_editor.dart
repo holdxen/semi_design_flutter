@@ -197,6 +197,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.mouseWheelScrollSensitivity = 1,
     this.fastScrollSensitivity = 5,
     this.scrollPredominantAxis = true,
+    this.mouseWheelZoom = false,
     this.revealHorizontalRightPadding = 15,
     this.showOverviewRuler = true,
     this.renderOverviewRuler,
@@ -331,6 +332,16 @@ class SemiDiffEditor extends StatefulWidget {
 
   /// 1:1: `editor.scrollPredominantAxis` (default `true`).
   final bool scrollPredominantAxis;
+
+  /// 1:1: `editor.mouseWheelZoom` (default `false`, `editorOptions.ts:
+  /// 6614-6619`): when true, Ctrl+wheel (Cmd/Ctrl on macOS) over a pane
+  /// zooms the diff's font instead of scrolling.
+  ///
+  /// Upstream this option reaches both inner editors with the rest of the
+  /// `editor.*` table (`diffEditorEditors.ts:64-65,96-100`), and each
+  /// editor's `MouseHandler` gates its view-node zoom listener on it
+  /// (`mouseHandler.ts:152`).
+  final bool mouseWheelZoom;
 
   /// 1:1: `editor.revealHorizontalRightPadding` (default 15, range
   /// `0..1000`, `editorOptions.ts:6794-6797`).
@@ -1998,16 +2009,39 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     super.dispose();
   }
 
+  /// The current `editor.zoomLevel` of this diff editor, clamped to
+  /// `-5..20` exactly like `EditorZoom.setZoomLevel` (`editorZoom.ts:26`).
+  ///
+  /// Upstream this lives in the global `EditorZoom` singleton that every
+  /// editor's configuration observes (`editorConfiguration.ts:94`), so a
+  /// zoom started in one pane also resizes the other; the port has no
+  /// global zoom, so the diff editor owns one level shared by its panes.
+  int _zoomLevel = 0;
+
+  /// One `mouseWheelZoom` step (+1 zooms in), the port's `EditorZoom`
+  /// mutation (`mouseHandler.ts:161-163,182`).
+  void _zoomBy(double steps) {
+    final int next = (_zoomLevel + steps.round()).clamp(-5, 20);
+    if (next == _zoomLevel) return;
+    setState(() {
+      _zoomLevel = next;
+      _measure();
+    });
+  }
+
   void _measure() {
     final String family = widget.fontFamily ?? _defaultMonospaceFamily;
     final List<String>? fallback = widget.fontFamily == null
         ? _defaultMonospaceFallback
         : null;
+    // `fontInfo.ts:48`: `1 + EditorZoom.getZoomLevel() * 0.1`.
+    final double zoomMultiplier = 1 + _zoomLevel * 0.1;
+    final double fontSize = widget.fontSize * zoomMultiplier;
 
     _textStyle = TextStyle(
       fontFamily: family,
       fontFamilyFallback: fallback,
-      fontSize: widget.fontSize,
+      fontSize: fontSize,
       height: 1.0,
       color: widget.theme.colors.foreground,
     );
@@ -2016,10 +2050,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       fontSize: widget.fontSize,
       lineHeight: widget.lineHeight,
       measuredCharWidth: measureCharWidth(
-        fontSize: widget.fontSize,
+        fontSize: fontSize,
         fontFamily: family,
         fontFamilyFallback: fallback,
       ),
+      zoomLevelMultiplier: zoomMultiplier,
     );
   }
 
@@ -2229,7 +2264,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       options.lineNumbersMinChars,
     );
     final double perDigit = measureDigitWidth(
-      fontSize: widget.fontSize,
+      // The digits scale with the zoom like the rows beside them
+      // (`fontInfo.ts:48`), the same rule `SemiCodeView._gutterWidth` uses.
+      fontSize: widget.fontSize * (1 + _zoomLevel * 0.1),
       fontFamily: _textStyle.fontFamily,
       fontFamilyFallback: _textStyle.fontFamilyFallback,
     );
@@ -3350,6 +3387,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           mouseWheelScrollSensitivity: widget.mouseWheelScrollSensitivity,
           fastScrollSensitivity: widget.fastScrollSensitivity,
           scrollPredominantAxis: widget.scrollPredominantAxis,
+          onZoomChange: widget.mouseWheelZoom ? _zoomBy : null,
           revealHorizontalRightPadding: isOriginal
               ? widget.revealHorizontalRightPadding
               : _modifiedRevealHorizontalRightPadding,
@@ -3665,6 +3703,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         mouseWheelScrollSensitivity: widget.mouseWheelScrollSensitivity,
         fastScrollSensitivity: widget.fastScrollSensitivity,
         scrollPredominantAxis: widget.scrollPredominantAxis,
+        onZoomChange: widget.mouseWheelZoom ? _zoomBy : null,
         revealHorizontalRightPadding: _modifiedRevealHorizontalRightPadding,
         onContentWidthChanged: (double width) =>
             _onPaneContentWidth(false, width),
@@ -3798,6 +3837,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         mouseWheelScrollSensitivity: widget.mouseWheelScrollSensitivity,
         fastScrollSensitivity: widget.fastScrollSensitivity,
         scrollPredominantAxis: widget.scrollPredominantAxis,
+        onZoomChange: widget.mouseWheelZoom ? _zoomBy : null,
         revealHorizontalRightPadding: _modifiedRevealHorizontalRightPadding,
         onContentWidthChanged: (double width) =>
             _onPaneContentWidth(false, width),

@@ -564,4 +564,68 @@ void main() {
       });
     },
   );
+
+  group(
+    'cursorColumnSelectPageUp/Down pageSize (cursorCommon.ts:129)',
+    () {
+      // Upstream `CursorConfiguration.pageSize` is
+      // `Math.max(1, Math.floor(layoutInfo.height / this.lineHeight) - 2)`
+      // (`cursorCommon.ts:129`), and `ColumnSelection.columnSelectUp/Down`
+      // step by `config.pageSize` when paged (`cursorColumnSelection.ts:107,
+      // 113`). The hosting view passes `viewportLines = floor(height /
+      // lineHeight)` (`view_layout.dart:903` `lineCountForViewportHeight`),
+      // so the paged step is `viewportLines - 2` clamped to 1 — never the
+      // raw viewport line count.
+      MonacoEditorController lines(int count) => MonacoEditorController(
+        text: List<String>.generate(
+          count,
+          (int i) => 'line${i + 1}',
+        ).join('\n'),
+      );
+
+      test('page down steps by viewportLines - 2, not viewportLines', () {
+        final MonacoEditorController controller = lines(20);
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[caret(1, 3)]);
+        // viewportLines 10 -> upstream pageSize = max(1, 10 - 2) = 8.
+        controller.executeCommand('cursorColumnSelectPageDown', 10);
+        expect(controller.selections, hasLength(9));
+        expect(controller.selections.first, sel(1, 3, 1, 3));
+        expect(controller.selections.last, sel(9, 3, 9, 3));
+      });
+
+      test('page up steps by viewportLines - 2 from the active line', () {
+        final MonacoEditorController controller = lines(20);
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[caret(10, 3)]);
+        controller.executeCommand('cursorColumnSelectPageUp', 10);
+        expect(controller.selections, hasLength(9));
+        expect(controller.selections.first, sel(2, 3, 2, 3));
+        expect(controller.selections.last, sel(10, 3, 10, 3));
+      });
+
+      test('a viewport of two lines still moves at least one line', () {
+        final MonacoEditorController controller = lines(20);
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[caret(1, 3)]);
+        // viewportLines 2 -> pageSize = max(1, 2 - 2) = 1.
+        controller.executeCommand('cursorColumnSelectPageDown', 2);
+        expect(controller.selections, <Selection>[
+          sel(1, 3, 1, 3),
+          sel(2, 3, 2, 3),
+        ]);
+      });
+
+      test('without a viewport argument the page still moves one line', () {
+        final MonacoEditorController controller = lines(20);
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[caret(1, 3)]);
+        controller.executeCommand('cursorColumnSelectPageDown');
+        expect(controller.selections, <Selection>[
+          sel(1, 3, 1, 3),
+          sel(2, 3, 2, 3),
+        ]);
+      });
+    },
+  );
 }

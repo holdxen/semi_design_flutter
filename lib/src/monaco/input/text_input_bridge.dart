@@ -410,16 +410,23 @@ class EditorInputBridge with TextInputClient {
       })?
       adjusted = _autoClose(oldText: controller.value, value: value);
       if (adjusted == null) {
-        final ({String text, TextSelection selection})? overtype =
-            _adjustOvertype(oldText: controller.value, value: value);
+        final ({
+          String text,
+          TextSelection selection,
+          EditOperationResult? stackPush,
+          EditOperationType? operationType,
+        })? overtype = _adjustOvertype(
+          oldText: controller.value,
+          value: value,
+        );
         if (overtype != null) {
           adjusted = (
             text: overtype.text,
             selection: overtype.selection,
             autoClosedOpenStart: null,
             autoClosedCloseOffset: null,
-            stackPush: null,
-            operationType: null,
+            stackPush: overtype.stackPush,
+            operationType: overtype.operationType,
           );
         }
       }
@@ -434,7 +441,10 @@ class EditorInputBridge with TextInputClient {
         // The interceptor the bridge ran owns its push flags
         // (`AutoClosingOpenCharTypeOperation` `:176-177` and
         // `SurroundSelectionOperation` `:445-446` both return a result; the
-        // skip-over and overtype branches keep the heuristic, see `_autoClose`).
+        // skip-over keeps the heuristic for typing, see `_autoClose`; the
+        // overtype branch carries `SimpleCharacterTypeOperation`'s own
+        // conditional `Before` push when the port drops the platform's copy
+        // of a caret-only replace).
         stackPush = adjusted.stackPush;
       }
     }
@@ -596,7 +606,12 @@ class EditorInputBridge with TextInputClient {
   ///   * skip-over → `AutoClosingOvertypeOperation` (`:133-134`, conditional)
   ///     for typing, but `AutoClosingOvertypeWithInterceptorsOperation`
   ///     (`:146-147`, `true`/`false`) on a commit.
-  ({String text, TextSelection selection})? _adjustOvertype({
+  ({
+    String text,
+    TextSelection selection,
+    EditOperationResult? stackPush,
+    EditOperationType? operationType,
+  })? _adjustOvertype({
     required String oldText,
     required TextEditingValue value,
   }) {
@@ -634,9 +649,31 @@ class EditorInputBridge with TextInputClient {
         oldText.substring(0, oldStart) +
         inserted +
         oldTail.substring(removeCount);
+    // `SimpleCharacterTypeOperation.getEdits`
+    // (`cursorTypeEditOperations.ts:557-570`): in overtype mode the
+    // operation is `ReplaceOvertypeCommand` (`:561`) and its result carries
+    // `getTypingOperation(ch, prev)` (`:565`) plus the conditional
+    // `shouldPushStackElementBetween(prev, opType)` `Before` push (`:567`,
+    // `After: false` `:568`) — the pair `Cursor.type` feeds from
+    // `this._prevEditOperationType` (`cursor.ts:578`). The port drops the
+    // platform's copy of a replace that changes no text (typing the
+    // character already there), so `applyTextInput`'s caret-only branch
+    // cannot derive either half from an edited text and the bridge declares
+    // them here instead — the same pattern as the skip-over branch above.
+    // A replace that *does* change the document keeps `stackPush: null`: the
+    // text-changing path already derives the identical pair from its diff.
+    final bool caretOnly = adjusted == oldText;
+    final ({EditOperationType type, bool pushBefore}) declaration =
+        controller.simpleCharacterTypeOperation(inserted);
     return (
       text: adjusted,
       selection: TextSelection.collapsed(offset: oldStart + inserted.length),
+      stackPush: caretOnly
+          ? EditOperationResult(
+              shouldPushStackElementBefore: declaration.pushBefore,
+            )
+          : null,
+      operationType: declaration.type,
     );
   }
 

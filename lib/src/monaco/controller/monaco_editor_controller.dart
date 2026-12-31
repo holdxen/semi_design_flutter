@@ -20,6 +20,7 @@ import '../commands/column_selection_paste_command.dart';
 import '../commands/command_catalog.dart';
 import '../commands/context_key_service.dart';
 import '../commands/structural_diff_command.dart';
+import '../cursor_columns.dart' show toStatusbarColumn;
 import '../language/auto_closing.dart' as auto_closing;
 import '../language/collation.dart';
 import '../language/completion.dart' show CompletionProvider, CompletionService;
@@ -1091,6 +1092,13 @@ abstract interface class MonacoEditorController {
   /// [getWordAtPosition] of `language/document_highlight.dart`.
   WordAtPosition? getConfiguredWordAtPosition(Position position);
 
+  /// 1:1: `ICodeEditor.getStatusbarColumn(position)`
+  /// (`codeEditorWidget.ts:655-661`): validate the position like
+  /// `model.validatePosition` (`:657`), then report
+  /// `CursorColumns.toStatusbarColumn(lineContent, column, tabSize)`
+  /// (`:660`) — the "Col" value the status bar shows.
+  int statusbarColumnOf(Position position);
+
   /// The service-wide language-configuration layer behind
   /// [languageConfiguration] and [languageConfigurationRegistry].
   ///
@@ -1801,6 +1809,25 @@ abstract interface class MonacoEditorController {
   /// cursor did not handle resets it, `cursor.ts:255`) and is what the next
   /// typing/delete operation consults for its `shouldPushStackElementBefore`.
   EditOperationType getPrevEditOperationType();
+
+  /// `SimpleCharacterTypeOperation.getEdits`
+  /// (`cursorTypeEditOperations.ts:557-570`) for a one-character typing edit
+  /// of [ch]: the `EditOperationResult.type` upstream records at
+  /// `cursor.ts:386` (`:565`, `getTypingOperation(ch, prev)`) and the
+  /// `shouldPushStackElementBefore` `cursor.ts:361` consumes (`:567`,
+  /// `shouldPushStackElementBetween(prev, opType)`; `After` stays false,
+  /// `:568`).
+  ///
+  /// Both halves are read against the current [getPrevEditOperationType]
+  /// — the field `Cursor.type` passes into `typeWithInterceptors`
+  /// (`cursor.ts:578`) — so the caller must ask before it applies the edit.
+  /// The input bridge needs this because the port drops the platform's copy
+  /// of a caret-only replace (the overtype branch of `updateEditingValue`),
+  /// which leaves `applyTextInput` with no edited text to derive the type
+  /// from; the text-changing case still derives the same pair from its diff.
+  ({EditOperationType type, bool pushBefore}) simpleCharacterTypeOperation(
+    String ch,
+  );
 
   /// Applies text coming from the platform input client (M2).
   ///
@@ -2654,6 +2681,24 @@ class _MonacoEditorController implements MonacoEditorController {
       position,
       wordSeparators: _options.wordSeparators,
       wordSegmenterLocales: cursorConfiguration.wordSegmenterLocales,
+    );
+  }
+
+  @override
+  int statusbarColumnOf(Position position) {
+    _checkNotDisposed();
+    // `codeEditorWidget.ts:657`: `model.validatePosition(rawPosition)` first,
+    // so an out-of-range line/column reads the clamped position's line.
+    final Position validated = _validatePosition(
+      position.lineNumber,
+      position.column,
+    );
+    // `codeEditorWidget.ts:658-660`: tabSize from the model options, line
+    // content from the validated position's line.
+    return toStatusbarColumn(
+      _document.getLineContent(validated.lineNumber),
+      validated.column,
+      tabSize,
     );
   }
 
@@ -4530,18 +4575,21 @@ class _MonacoEditorController implements MonacoEditorController {
               autoText = '';
               autoCaret = end + ch.length;
               handled = true;
-              // Typing: `AutoClosingOvertypeOperation`
-              // (`cursorTypeEditOperations.ts:133-134`, conditional `Before`
-              // the heuristic already approximates) → no result; a commit:
-              // `AutoClosingOvertypeWithInterceptorsOperation`
-              // (`cursorTypeEditOperations.ts:145-147`, `true`/`false`).
+              // Both skip-over producers return `TypingOther`: the typing
+              // `AutoClosingOvertypeOperation` (`cursorTypeEditOperations
+              // .ts:132`) and the commit's
+              // `AutoClosingOvertypeWithInterceptorsOperation` (`:145`).
+              // Declare it for both, the way the input bridge's
+              // single-cursor skip-over branch does; only the push differs
+              // (typing `:133-134` is the conditional
+              // `shouldPushStackElementBetween(prev, TypingOther)` the
+              // heuristic already approximates → no result, commit
+              // `:145-147` is `true`/`false`).
+              planType = EditOperationType.typingOther;
               if (isCompositionCommit) {
                 planPush = const EditOperationResult(
                   shouldPushStackElementBefore: true,
                 );
-                // `AutoClosingOvertypeWithInterceptorsOperation` returns
-                // `TypingOther` (`cursorTypeEditOperations.ts:145`).
-                planType = EditOperationType.typingOther;
               }
             }
             if (!handled) {
@@ -5254,6 +5302,30 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   EditOperationType getPrevEditOperationType() => _prevEditOperationType;
+
+  @override
+  ({EditOperationType type, bool pushBefore}) simpleCharacterTypeOperation(
+    String ch,
+  ) {
+    // `cursorTypeEditOperations.ts:565-568`: `const opType =
+    // getTypingOperation(ch, prevEditOperationType)` and
+    // `shouldPushStackElementBefore: shouldPushStackElementBetween(
+    // prevEditOperationType, opType)` with `shouldPushStackElementAfter:
+    // false`. `_prevEditOperationType` is the field `cursor.ts:578` passes
+    // in, read before the batch runs (`cursor.ts:361` pushes first, `:386`
+    // records the type afterwards).
+    final EditOperationType opType = _getTypingOperation(
+      ch,
+      _prevEditOperationType,
+    );
+    return (
+      type: opType,
+      pushBefore: _shouldPushStackElementBetween(
+        _prevEditOperationType,
+        opType,
+      ),
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // Document events
@@ -6148,7 +6220,7 @@ class _MonacoEditorController implements MonacoEditorController {
       'cursorColumnSelectPageUp',
       (Object? argument) => _columnSelect(
         direction: _ColumnSelectDirection.up,
-        steps: _viewportLinesFromArgument(argument).clamp(1, 1 << 30),
+        steps: _pageSizeFromViewportLines(argument),
       ),
       allowReadOnly: false,
     );
@@ -6156,7 +6228,7 @@ class _MonacoEditorController implements MonacoEditorController {
       'cursorColumnSelectPageDown',
       (Object? argument) => _columnSelect(
         direction: _ColumnSelectDirection.down,
-        steps: _viewportLinesFromArgument(argument).clamp(1, 1 << 30),
+        steps: _pageSizeFromViewportLines(argument),
       ),
       allowReadOnly: false,
     );
@@ -6394,7 +6466,17 @@ class _MonacoEditorController implements MonacoEditorController {
   void _moveCommand(String id, CursorMove move, {bool extend = false}) {
     _register(id, (Object? argument) {
       _document.pushStackElement();
-      final int viewportLines = _viewportLinesFromArgument(argument);
+      // Upstream resolves every `CursorMove` page unit (`cursorPageUp`/
+      // `cursorPageDown`, registered with `PAGE_SIZE_MARKER` at
+      // `coreCommands.ts:797,813,865,881`) as `dynamicArgs.pageSize ||
+      // viewModel.cursorConfig.pageSize` (`coreCommands.ts:676`), where
+      // `cursorConfig.pageSize = max(1, floor(height / lineHeight) - 2)`
+      // (`cursorCommon.ts:129`). The view's argument carries the raw
+      // `viewportLines = floor(height / lineHeight)` (`view_layout.dart:903`),
+      // so convert it here. Downstream's `viewportLines` parameters are only
+      // read for page steps (`cursor_movement.dart:171,180` and
+      // `_positionMoverFor` below), so the page size passes through them.
+      final int viewportLines = _pageSizeFromViewportLines(argument);
       final bool changed = _cursors.moveSelections(
         move,
         extend: extend,
@@ -6493,6 +6575,24 @@ class _MonacoEditorController implements MonacoEditorController {
       if (value is int) return value;
     }
     return 0;
+  }
+
+  /// The page step for the paged `cursorMove` commands and for
+  /// `cursorColumnSelectPageUp/PageDown`: 1:1
+  /// `CursorConfiguration.pageSize` (`cursorCommon.ts:129`),
+  /// `Math.max(1, Math.floor(layoutInfo.height / this.lineHeight) - 2)`,
+  /// consumed by `ColumnSelection.columnSelectUp/Down` when paged
+  /// (`cursorColumnSelection.ts:107,113`) and by `CursorMoveBasedCommand`
+  /// for the `PAGE_SIZE_MARKER` units (`coreCommands.ts:670-677`).
+  ///
+  /// The hosting view passes `viewportLines = floor(height / lineHeight)`
+  /// (`view_layout.dart:903` `lineCountForViewportHeight`) as the command
+  /// argument, so the upstream page size is that value minus 2, clamped to
+  /// 1. A missing argument reads as 0 and therefore clamps to 1 — the
+  /// port's existing no-layout fallback (upstream always has layout info).
+  int _pageSizeFromViewportLines(Object? argument) {
+    final int pageSize = _viewportLinesFromArgument(argument) - 2;
+    return pageSize < 1 ? 1 : pageSize;
   }
 
   // ---------------------------------------------------------------------------
@@ -14585,6 +14685,15 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     final bool previousUserCommandActive = _userCommandActive;
     _userCommandActive = true;
+    // `linkedEditing.ts:244-249` — the contribution saves
+    // `getPrevEditOperationType()` around its
+    // `editor.executeEdits('linkedEditing', edits)` and restores it right
+    // after. `Cursor.executeEdits` (`cursor.ts:475-515`) never writes the
+    // field itself; without the save/restore the `cursor.ts:255` content
+    // reset (the port's `_handleDocumentChanged` below, reached because this
+    // batch is not wrapped in `_suspendModelSync`) would record `Other` for
+    // a mirror sync and make the next keystroke consult a stale type.
+    final EditOperationType prevEditOperationType = _prevEditOperationType;
     try {
       _document.pushEditOperations(before, operations, (
         List<IValidEditOperation> inverse,
@@ -14597,6 +14706,7 @@ class _MonacoEditorController implements MonacoEditorController {
         _setCursorStates(mapped);
         return _cursors.selections;
       });
+      _prevEditOperationType = prevEditOperationType;
     } finally {
       _userCommandActive = previousUserCommandActive;
     }

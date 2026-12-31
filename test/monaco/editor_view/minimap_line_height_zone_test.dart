@@ -325,18 +325,28 @@ void main() {
       // The thumb follows `minimap.ts:406-441`: sliderHeight
       // floor((100 / 20) * 3) = 15, `extraLinesAtTheBottom` = max(0,
       // 100/20 - 1) = 4, `maxTop = (0 + 20 + 4 - 5 - 1) * 3 = 54`, so at
-      // scrollTop 40 the thumb top is 40 * 54 / 350 = 6.1714 and the
-      // window top content is 40 - 6.1714 / 0.15 = -1.14: line 1 is the
-      // first row (the port's window is fractional where upstream clamps
-      // `startLineNumber` to 1, `minimap.ts:456-463`), then line 2's
-      // padded block, line 3 and line 4.
-      final double sliderTop = 40 * 54 / 350;
+      // scrollTop 40 the thumb top is 40 * 54 / 350 = 6.1714. The thumb is
+      // untouched by the window pin below (pinned to upstream's raw value
+      // by `minimap_proportional_window_aligned_test`); it is not painted
+      // here (`showSlider: mouseover`, no pointer over the strip).
+
+      // The WINDOW is upstream's all-lines-fit pin (`minimap.ts:443-446`):
+      // `minimapLinesFitting` floor(200 / 3) = 66 >= `extraLinesAtTheTop` 0
+      // + lineCount 20 + `extraLinesAtTheBottom` 4, so `startLineNumber = 1`
+      // and `topPaddingLineCount = 0` — line 1 is painted at row 0
+      // (`getYForLineNumber`, `minimap.ts:278-280`) whatever the scroll
+      // position is. Before wave190 the port rode the window on the raw
+      // thumb, so the window top content was `40 - 6.1714 / 0.15 = -1.14`
+      // and every bar sat `6.1714` px lower than upstream; the window is now
+      // anchored on `startLineNumber`, and paint (`yForViewLine`) still
+      // discriminates it from an unanchored window (which would put line 1
+      // at `(0 - 40) * 0.15 = -6`).
       final List<double> tops = _barTops(recorder);
       expect(tops.take(4).toList(), <Matcher>[
-        closeTo(-6 + sliderTop, 0.001), // line 1 @ (0 - 40) * 0.15
-        closeTo(-3 + sliderTop + 1, 0.001), // line 2 + 1px centre padding
-        closeTo(3 + sliderTop, 0.001), // line 3 @ (60 - 40) * 0.15
-        closeTo(10.5 + sliderTop, 0.001), // line 4 @ (110 - 40) * 0.15
+        closeTo(0, 0.001), // line 1 @ 0 (window pinned to line 1)
+        closeTo(4, 0.001), // line 2 + 1px centre padding
+        closeTo(9, 0.001), // line 3 @ 60 * 0.15
+        closeTo(16.5, 0.001), // line 4 @ (110 - 0) * 0.15, past the zone
       ]);
     });
 
